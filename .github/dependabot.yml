@@ -9,15 +9,24 @@ updates:
     open-pull-requests-limit: 5
     groups:
       dotnet-platform:
+        update-types:
+          - minor
+          - patch
         patterns:
           - "Microsoft.AspNetCore.*"
           - "Microsoft.Extensions.*"
           - "Microsoft.EntityFrameworkCore*"
           - "Npgsql*"
       opentelemetry:
+        update-types:
+          - minor
+          - patch
         patterns:
           - "OpenTelemetry*"
       tests:
+        update-types:
+          - minor
+          - patch
         patterns:
           - "xunit*"
           - "TngTech.ArchUnitNET*"
@@ -25,6 +34,9 @@ updates:
           - "CsCheck"
           - "Microsoft.AspNetCore.Mvc.Testing"
       analyzers-and-tools:
+        update-types:
+          - minor
+          - patch
         patterns:
           - "Microsoft.CodeAnalysis.*"
           - "nuget-license"
