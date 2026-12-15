@@ -29,17 +29,20 @@ starts from `docker compose down`.
 
   ```bash
   docker run -d --name themis-pg18 -v themis_postgres-data:/var/lib/postgresql postgres:18
-  docker exec themis-pg18 pg_isready -U postgres   # repeat until it reports "accepting connections"
-  docker exec themis-pg18 pg_dumpall -U postgres --clean --if-exists > themis-18.sql
-  docker rm -f themis-pg18
-  docker volume rm themis_postgres-data
+  until docker exec themis-pg18 pg_isready -U postgres; do sleep 1; done
+  # The volume is removed only if the dump succeeded and ends with pg_dumpall's completion marker.
+  docker exec themis-pg18 pg_dumpall -U postgres --clean --if-exists > themis-18.sql \
+    && grep -q 'PostgreSQL database cluster dump complete' themis-18.sql \
+    && docker rm -f themis-pg18 \
+    && docker volume rm themis_postgres-data
   docker compose up -d --wait
   docker compose exec -T postgres psql -U postgres -d postgres -q < themis-18.sql
   ```
 
-  The restore reports two harmless errors about the `postgres` role itself (`current user cannot be dropped` and
-  `role "postgres" already exists`). `pg_upgrade` is not an option here: it needs the binaries of both versions, and
-  the `postgres:19` image ships only 19.
+  If the dump fails, the block deletes nothing: the old volume stays, and `postgres:19` refuses to start on it. Fix the
+  cause, run `docker rm -f themis-pg18`, and run the block again. The restore reports two harmless errors about the
+  `postgres` role itself (`current user cannot be dropped` and `role "postgres" already exists`). `pg_upgrade` is not
+  an option here: it needs the binaries of both versions, and the `postgres:19` image ships only 19.
 
 On first start PostgreSQL runs `docker/postgres/initdb/10-themis-bootstrap.sh` (that directory alone is the image's
 `/docker-entrypoint-initdb.d`; `db/bootstrap` is mounted read-only at `/themis-bootstrap`). The script runs two files:
