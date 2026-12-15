@@ -19,7 +19,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      # postgres:18 keeps its data in a versioned directory under /var/lib/postgresql (RR-59).
+      # postgres:19 keeps its data in a versioned directory under /var/lib/postgresql (RR-59).
       - postgres-data:/var/lib/postgresql
       - ./db/bootstrap:/themis-bootstrap:ro
       - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro

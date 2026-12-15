@@ -13,11 +13,14 @@
 
 | Service | Image | Port | Credentials (development only) |
 |---|---|---|---|
-| PostgreSQL | `postgres:18` | 127.0.0.1:5432 | superuser `postgres` / `postgres`, database `themis` |
+| PostgreSQL | `postgres:19` | 127.0.0.1:5432 | superuser `postgres` / `postgres`, database `themis` |
 | Keycloak | `quay.io/keycloak/keycloak:26.8` | 127.0.0.1:8080 | admin console `admin` / `admin`; realm `themis`, client `themis-api` (secret `themis-dev-secret`), user `dev` / `dev` |
 
 Both ports are published on the loopback interface only (RR-79), and every credential in the table is a development
-placeholder. The PostgreSQL volume is mounted at `/var/lib/postgresql`, the path `postgres:18` expects (RR-59).
+placeholder. The PostgreSQL volume is mounted at `/var/lib/postgresql`, the path `postgres:19` expects (RR-59).
+The image keeps each major version's data in its own directory under it (`19/docker` for `postgres:19`). On a volume
+that `postgres:18` created, `postgres:19` refuses to start and names `/var/lib/postgresql/18/docker`; run
+`docker compose down -v` to drop the old data (or upgrade it with `pg_upgrade`) before the next start.
 
 On first start PostgreSQL runs `docker/postgres/initdb/10-themis-bootstrap.sh` (that directory alone is the image's
 `/docker-entrypoint-initdb.d`; `db/bootstrap` is mounted read-only at `/themis-bootstrap`). The script runs two files:
