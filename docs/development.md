@@ -19,8 +19,11 @@
 Both ports are published on the loopback interface only (RR-79), and every credential in the table is a development
 placeholder. The PostgreSQL volume is mounted at `/var/lib/postgresql`, the path `postgres:19` expects (RR-59).
 The image keeps each major version's data in its own directory under it (`19/docker` for `postgres:19`). On a volume
-that `postgres:18` created, `postgres:19` refuses to start and names `/var/lib/postgresql/18/docker`; run
-`docker compose down -v` to drop the old data (or upgrade it with `pg_upgrade`) before the next start.
+that `postgres:18` created, `postgres:19` refuses to start and names `/var/lib/postgresql/18/docker`. To start again
+on an empty database, run `docker compose down` and then `docker volume rm themis_postgres-data`; this deletes all local
+PostgreSQL data and leaves Keycloak's volume alone (`docker compose down -v` would delete both). To keep the data,
+dump it with `pg_dump` while `postgres:18` still runs and restore it after the switch; `pg_upgrade` cannot run inside
+the `postgres:19` service, because it needs the binaries of both versions and the image ships only 19.
 
 On first start PostgreSQL runs `docker/postgres/initdb/10-themis-bootstrap.sh` (that directory alone is the image's
 `/docker-entrypoint-initdb.d`; `db/bootstrap` is mounted read-only at `/themis-bootstrap`). The script runs two files:
