@@ -150,19 +150,19 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (1, Gen.Int[1, 99_999].Select(c => (decimal?)(c / 10_000m))),
         (1, Gen.Const<decimal?>(0m)));
 
-    private static readonly Gen<string> StockStatus = Gen.FrequencyConst((8, "Available"), (2, "Blocked"));
+    private static readonly Gen<string> StockStatus = Gen.Frequency((8, "Available"), (2, "Blocked"));
 
-    private static readonly Gen<int?> LineWarehouse = Gen.FrequencyConst((5, (int?)null), (3, 0), (2, 1));
+    private static readonly Gen<int?> LineWarehouse = Gen.Frequency((5, (int?)null), (3, 0), (2, 1));
 
-    private static readonly Gen<bool> UnknownItem = Gen.FrequencyConst((19, false), (1, true));
+    private static readonly Gen<bool> UnknownItem = Gen.Frequency((19, false), (1, true));
 
     /// <summary>An outbound line carries an entered cost in one case of ten, which R-INV-05 rejects; the other nine cost at the moving average.</summary>
-    private static readonly Gen<bool> CostOnOutbound = Gen.FrequencyConst((9, false), (1, true));
+    private static readonly Gen<bool> CostOnOutbound = Gen.Frequency((9, false), (1, true));
 
     private static readonly Gen<LineSpec> Line = Gen.Select(ItemIndex, UnknownItem, Quantity, LineWarehouse, StockStatus, EnteredUnitCost, CostOnOutbound,
         (item, unknown, quantity, warehouse, status, cost, costOnOutbound) => new LineSpec(item, unknown, quantity, warehouse, status, quantity < 0 && !costOnOutbound ? null : cost));
 
-    private static readonly Gen<string?> ReasonCode = Gen.FrequencyConst((14, "CountDifference"), (1, "Scrap"), (1, (string?)null), (1, "Other"));
+    private static readonly Gen<string?> ReasonCode = Gen.Frequency((14, "CountDifference"), (1, "Scrap"), (1, (string?)null), (1, "Other"));
 
     private static readonly Gen<string?> PostingDate = Gen.Frequency(
         (14, Gen.Int[2, 12].Select(month => (string?)$"2026-{month:00}-15")),
@@ -170,12 +170,12 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (1, Gen.Const((string?)null)),
         (1, Gen.Const<string?>("2027-03-01")));
 
-    private static readonly Gen<int?> HeaderWarehouse = Gen.FrequencyConst((6, (int?)0), (3, 1), (1, null));
+    private static readonly Gen<int?> HeaderWarehouse = Gen.Frequency((6, (int?)0), (3, 1), (1, null));
 
     private static readonly Gen<DraftSpec> Draft = Gen.Select(ReasonCode, PostingDate, HeaderWarehouse, Line.List[1, 3], (reason, date, warehouse, lines) => new DraftSpec(reason, date, warehouse, lines));
 
-    private static readonly Gen<bool> Stale = Gen.FrequencyConst((9, false), (1, true));
-    private static readonly Gen<bool> Preparer = Gen.FrequencyConst((9, false), (1, true));
+    private static readonly Gen<bool> Stale = Gen.Frequency((9, false), (1, true));
+    private static readonly Gen<bool> Preparer = Gen.Frequency((9, false), (1, true));
 
     private static readonly Gen<Step> StepGen = Gen.Frequency(
         (3, Gen.Select(ItemIndex, Preparer, (item, preparer) => new Step(Kind.CreateItem, item, 0, null, false, preparer))),
@@ -272,7 +272,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>Posted drafts of the concurrent variant: small signed quantities over the shared items, mostly costed inbound and uncosted outbound, Open periods only.</summary>
     private static readonly Gen<DraftSpec> ConcurrentDraft = Gen.Select(
         Gen.Int[2, 12].Select(month => (string?)$"2026-{month:00}-15"),
-        Gen.Select(Gen.Int[0, 2], Gen.Frequency((1, Gen.Int[1, 20].Select(q => (decimal)q)), (1, Gen.Int[1, 20].Select(q => -(decimal)q))), Gen.FrequencyConst((7, (decimal?)null), (3, 1.25m)), (item, quantity, cost) => new LineSpec(item, false, quantity, null, "Available", quantity > 0 ? cost : null)).List[1, 3],
+        Gen.Select(Gen.Int[0, 2], Gen.Frequency((1, Gen.Int[1, 20].Select(q => (decimal)q)), (1, Gen.Int[1, 20].Select(q => -(decimal)q))), Gen.Frequency((7, (decimal?)null), (3, 1.25m)), (item, quantity, cost) => new LineSpec(item, false, quantity, null, "Available", quantity > 0 ? cost : null)).List[1, 3],
         (date, lines) => new DraftSpec("CountDifference", date, 0, lines));
 
     // ---- running a sequence ----------------------------------------------------------------------------------------
