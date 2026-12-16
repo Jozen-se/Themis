@@ -1,4 +1,4 @@
-"""Fixture tests for the snapshot converter (RR-141). Run by CI: python3 -m unittest discover -s eng/snapshots."""
+"""Fixture tests for the snapshot converter (RR-141, RR-148). Run by CI: python3 -m unittest discover -s eng/snapshots."""
 
 import json
 import os
@@ -156,6 +156,22 @@ class ConvertTests(unittest.TestCase):
                 snapshot.convert(f"<doc node='n' rev='1'>{xml}</doc>")
 
 
+    def test_RR_148_a_mention_of_another_document_is_written_as_its_title(self):
+        self.assertEqual(
+            "See Themis Foundation Design.",
+            _convert_paragraph("<text>See </text><mention ref='project/51f4caaa-2d53-4cc2-b486-0be0a7366534' "
+                               "title='Themis Foundation Design'/><text>.</text>"))
+
+    def test_RR_148_a_mention_takes_its_label_then_its_name_then_its_title(self):
+        self.assertEqual("Label", _convert_paragraph("<mention label='@Label' name='Name' title='Title' ref='project/x'/>"))
+        self.assertEqual("Name", _convert_paragraph("<mention name='Name' title='Title' ref='project/x'/>"))
+
+    def test_RR_148_a_mention_without_label_name_or_title_is_refused_and_its_ref_never_written(self):
+        with self.assertRaises(ValueError) as refused:
+            _convert_paragraph("<mention ref='project/51f4caaa-2d53-4cc2-b486-0be0a7366534'/>")
+        self.assertIn("no label, name or title", str(refused.exception))
+
+
 class SnapshotTests(unittest.TestCase):
     def test_RR_141_the_header_and_its_url_are_kept_and_the_revision_line_names_the_new_revision_and_date(self):
         current = HEADER + "\n# Themis Fixture\n\nOld body\n"
@@ -206,6 +222,118 @@ class SnapshotTests(unittest.TestCase):
                 written = f.read()
             self.assertIn("(https://claude.ai/code/artifact/old), revision 9, taken 2026-11-05.", written)
             self.assertTrue(written.endswith(FIXTURE_MARKDOWN.rstrip("\n") + "\n"))
+
+
+# A paged read as the read tool returns it (RR-148): the first read stops inside a table and at the document's end, each
+# gap naming its count and the id it resumes from; a follow-up page names the gap's parent, opens with a gap counting
+# the blocks read already, and prints its ids short after the first.
+def _row(text, ident):
+    return f"<row id='{ident}'><cell><paragraph><text>{text}</text></paragraph></cell></row>"
+
+
+PAGED_FIRST_XML = (
+    "<doc node='n' rev='9' complete='false'>"
+    "<paragraph id='s1.0' heading='1'><text>Themis Fixture</text></paragraph>"
+    "<table id='.10'>" + _row("H", ".11") + _row("r1", ".12") + "<gap blocks='3' cap='true' from='s1.13'/></table>"
+    "<gap blocks='2' cap='true' from='s1.20'/>"
+    "</doc>"
+)
+PAGED_ROWS_XML = (
+    "<doc node='n' rev='9' parent='s1.10' complete='false'><table id='s1.10'><gap blocks='2'/>"
+    + _row("r2", "s1.13") + _row("r3", ".14") + _row("r4", ".15") + "</table></doc>"
+)
+PAGED_BLOCKS_XML = (
+    "<doc node='n' rev='9'><gap blocks='2'/>"
+    "<paragraph id='s1.20'><text>After</text></paragraph><paragraph id='.21'><text>End</text></paragraph></doc>"
+)
+PAGED_MARKDOWN = "\n".join([
+    "# Themis Fixture", "", "| H |", "|---|", "| r1 |", "| r2 |", "| r3 |", "| r4 |", "", "After", "", "End", "",
+])
+
+
+def _page(xml, rev=9, complete=True):
+    return {"rev": rev, "complete": complete, "xml": xml}
+
+
+class PagedReadTests(unittest.TestCase):
+    def test_RR_148_a_two_page_read_is_merged_by_filling_its_block_gap(self):
+        first = _page("<doc node='n' rev='9' complete='false'><paragraph id='a.1' heading='1'><text>T</text></paragraph>"
+                      "<gap blocks='2' from='a.2'/></doc>", complete=False)
+        page = _page("<doc node='n' rev='9'><gap blocks='1'/><paragraph id='a.2'><text>B</text></paragraph>"
+                     "<list id='.3' kind='bullet'><listItem><paragraph><text>C</text></paragraph></listItem></list></doc>")
+        self.assertEqual("# T\n\nB\n\n- C\n", snapshot.convert(snapshot.merge_pages(first, [page])))
+
+    def test_RR_148_a_three_page_read_is_merged_filling_a_table_row_gap_and_a_block_gap_in_any_page_order(self):
+        first = _page(PAGED_FIRST_XML, complete=False)
+        rows, blocks = _page(PAGED_ROWS_XML, complete=False), _page(PAGED_BLOCKS_XML)
+        self.assertEqual(PAGED_MARKDOWN, snapshot.convert(snapshot.merge_pages(first, [rows, blocks])))
+        self.assertEqual(PAGED_MARKDOWN, snapshot.convert(snapshot.merge_pages(first, [blocks, rows])))
+
+    def test_RR_148_a_page_that_is_itself_paged_is_filled_by_the_next_page(self):
+        first = _page("<doc node='n' rev='9' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                      "<gap blocks='3' from='a.2'/></doc>", complete=False)
+        second = _page("<doc node='n' rev='9' complete='false'><gap blocks='1'/><paragraph id='a.2'><text>B</text>"
+                       "</paragraph><gap blocks='2' from='a.3'/></doc>", complete=False)
+        third = _page("<doc node='n' rev='9'><gap blocks='2'/><paragraph id='a.3'><text>C</text></paragraph>"
+                      "<paragraph id='.4'><text>D</text></paragraph></doc>")
+        self.assertEqual("A\n\nB\n\nC\n\nD\n", snapshot.convert(snapshot.merge_pages(first, [third, second])))
+
+    def _refused(self, pages, message):
+        with self.assertRaises(ValueError) as refused:
+            snapshot.merge_pages(_page(PAGED_FIRST_XML, complete=False), pages)
+        self.assertIn(message, str(refused.exception))
+
+    def test_RR_148_a_page_of_another_revision_is_refused(self):
+        self._refused([_page(PAGED_ROWS_XML), _page(PAGED_BLOCKS_XML, rev=10)], "revision 10")
+        self._refused([_page(PAGED_ROWS_XML), _page(PAGED_BLOCKS_XML.replace("rev='9'", "rev='10'"))], "revision 10")
+
+    def test_RR_148_a_page_of_another_document_is_refused(self):
+        self._refused([_page(PAGED_ROWS_XML), _page(PAGED_BLOCKS_XML.replace("node='n'", "node='m'"))], "document node")
+
+    def test_RR_148_a_fill_whose_count_is_not_the_gaps_is_refused(self):
+        short_rows = PAGED_ROWS_XML.replace(_row("r4", ".15"), "")
+        self._refused([_page(short_rows), _page(PAGED_BLOCKS_XML)], "but the gap names 3")
+        extra_block = PAGED_BLOCKS_XML.replace("</doc>", "<paragraph id='.22'><text>More</text></paragraph></doc>")
+        self._refused([_page(PAGED_ROWS_XML), _page(extra_block)], "but the gap names 2")
+
+    def test_RR_148_a_page_that_does_not_start_where_its_gap_follows_is_refused(self):
+        self._refused([_page(PAGED_ROWS_XML.replace("<gap blocks='2'/>", "<gap blocks='1'/>")), _page(PAGED_BLOCKS_XML)],
+                      "starts after 1 blocks")
+
+    def test_RR_148_a_gap_left_unfilled_is_refused(self):
+        self._refused([_page(PAGED_ROWS_XML)], "is left")
+        self._refused([_page(PAGED_BLOCKS_XML)], "is left")
+
+    def test_RR_148_a_page_that_fills_no_gap_is_refused(self):
+        stray = _page("<doc node='n' rev='9'><gap blocks='9'/><paragraph id='z.1'><text>X</text></paragraph></doc>")
+        self._refused([_page(PAGED_ROWS_XML), _page(PAGED_BLOCKS_XML), stray], "page 4 fills no gap")
+        complete = _page("<doc node='n' rev='9'><paragraph id='a.1'><text>A</text></paragraph></doc>")
+        with self.assertRaises(ValueError):
+            snapshot.merge_pages(complete, [_page(PAGED_BLOCKS_XML)])
+
+    def test_RR_148_two_pages_that_fill_the_same_gap_are_refused(self):
+        self._refused([_page(PAGED_ROWS_XML), _page(PAGED_BLOCKS_XML), _page(PAGED_BLOCKS_XML)], "both start at")
+
+    def test_RR_148_the_command_line_merges_the_pages_given_with_page_and_refuses_a_paged_read_without_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, "snapshot.md")
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(HEADER + "\n# Themis Fixture\n\nOld body\n")
+            paths = []
+            for name, data in (("first", _page(PAGED_FIRST_XML, complete=False)),
+                               ("rows", _page(PAGED_ROWS_XML, complete=False)), ("blocks", _page(PAGED_BLOCKS_XML))):
+                path = os.path.join(directory, name + ".json")
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump([{"type": "text", "text": "notice"}, {"type": "text", "text": json.dumps({"data": data})}], f)
+                paths.append(path)
+            args = [target, "--revision", "9", "--date", "2026-12-16"]
+            with self.assertRaises(ValueError):
+                snapshot.main([paths[0]] + args)
+            snapshot.main([paths[0]] + args + ["--page", paths[2], "--page", paths[1]])
+            with open(target, encoding="utf-8") as f:
+                written = f.read()
+            self.assertIn("revision 9, taken 2026-12-16.", written)
+            self.assertTrue(written.endswith(PAGED_MARKDOWN))
 
 
 if __name__ == "__main__":

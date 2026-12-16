@@ -17,4 +17,6 @@
 
 The snapshots under `design/` are generated from the live documents and are not edited by hand. The live documents
 are authoritative; a snapshot is refreshed in its own pull request (label `docs`) whenever the live document changes
-in a way the code depends on, and the pull request names the decisions that changed.
+in a way the code depends on, and the pull request names the decisions that changed. A snapshot is written by
+`eng/snapshots/snapshot.py` from a read of the live document; a read that comes back in pages is converted by giving
+the first read and each follow-up page with `--page` (RR-148), as the script's usage text describes.
