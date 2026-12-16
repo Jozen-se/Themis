@@ -51,7 +51,7 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build Themis.sln --configuration Release --no-restore
 
-      # RR-59, RR-65: the local stack itself, not only Testcontainers, starts on postgres:18 with its bootstrap, and
+      # RR-59, RR-65: the local stack itself, not only Testcontainers, starts on postgres:19 with its bootstrap, and
       # the migrator runs against it. The passwords are CI placeholders, passed as the compose stack expects them.
       - name: The compose stack starts and Themis.Migrator migrates it (RR-59, RR-65, RR-79)
         env:
@@ -62,9 +62,9 @@ jobs:
           docker compose up -d --wait
           dotnet run --project src/Themis.Migrator --configuration Release --no-build -- --connection "Host=127.0.0.1;Port=5432;Database=themis;Username=themis_migrator;Password=${THEMIS_MIGRATOR_PASSWORD}"
           # Over the compose network, so the server asks for the password (loopback inside the container may be trusted).
-          docker run --rm --network themis_default -e PGPASSWORD="$THEMIS_APP_PASSWORD" postgres:18 psql --no-psqlrc -v ON_ERROR_STOP=1 -h postgres -U themis_app -d themis -c 'SELECT current_user'
-          docker run --rm --network themis_default -e PGPASSWORD="$THEMIS_REPORTING_PASSWORD" postgres:18 psql --no-psqlrc -v ON_ERROR_STOP=1 -h postgres -U themis_reporting -d themis -c 'SELECT current_user'
-          if refused=$(docker run --rm --network themis_default -e PGPASSWORD=wrong postgres:18 psql --no-psqlrc -h postgres -U themis_app -d themis -c 'SELECT 1' 2>&1); then echo "themis_app logged in with a wrong password."; exit 1; fi
+          docker run --rm --network themis_default -e PGPASSWORD="$THEMIS_APP_PASSWORD" postgres:19 psql --no-psqlrc -v ON_ERROR_STOP=1 -h postgres -U themis_app -d themis -c 'SELECT current_user'
+          docker run --rm --network themis_default -e PGPASSWORD="$THEMIS_REPORTING_PASSWORD" postgres:19 psql --no-psqlrc -v ON_ERROR_STOP=1 -h postgres -U themis_reporting -d themis -c 'SELECT current_user'
+          if refused=$(docker run --rm --network themis_default -e PGPASSWORD=wrong postgres:19 psql --no-psqlrc -h postgres -U themis_app -d themis -c 'SELECT 1' 2>&1); then echo "themis_app logged in with a wrong password."; exit 1; fi
           echo "$refused"
           if ! echo "$refused" | grep -q 'password authentication failed for user "themis_app"'; then echo "The wrong password was refused for another reason."; exit 1; fi
 
