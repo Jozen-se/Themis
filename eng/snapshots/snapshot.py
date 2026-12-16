@@ -32,7 +32,8 @@ Give the first read as <read.json> and each follow-up page with --page, in the o
 fill the read's gaps in document order, one page each, with exactly N children after a leading gap of exactly the
 count of children before the gap. Refused, so that a refresh stops rather than guesses: a page of another document or
 revision, a gap with a missing or unknown attribute, a count that does not match, a page out of order, a gap left, a
-page not used, and what the real reads have not shown (two gaps under one parent, a gap inside a page's blocks).
+page not used, a gap that is not the last child of its parent, a page that repeats
+an id already read, and what the real reads have not shown (two gaps under one parent, a gap inside a page's blocks).
 
 Mentions (RR-148). A person's mention is written from its label, then its name, without a leading "@". A mention of
 another document (ref project/<id>) is written with the document's name from eng/snapshots/documents.json, never from
@@ -310,6 +311,9 @@ def merge_pages(first, pages):
     parents = [holders[gap] for gap in gaps]
     if len(set(map(id, parents))) != len(parents):
         raise ValueError("the first read has two gaps under one parent, which no real read has shown; ask the planner")
+    for gap, holder in zip(gaps, parents):
+        if list(holder)[-1] is not gap:
+            raise ValueError(f"the gap from {gap.get('from')!r} is not the last child of its parent, as a real read leaves it")
 
     for number, page in enumerate(pages, start=2):
         where = f"page {number}"
@@ -342,6 +346,10 @@ def merge_pages(first, pages):
         if not blocks or blocks[0].get("id") != gap.get("from"):
             raise ValueError(f"{where} does not start at {gap.get('from')!r}, where the next gap resumes; give the "
                              "pages in the order they were read")
+        known = {el.get("id") for el in root.iter() if el.get("id")}
+        repeated = sorted({el.get("id") for block in blocks for el in block.iter() if el.get("id") in known})
+        if repeated:
+            raise ValueError(f"{where} repeats ids the merged read already holds: {', '.join(repeated[:5])}")
         position = list(holder).index(gap)
         if before != position:
             raise ValueError(f"{where} counts {before} children before it, but its gap follows {position}")

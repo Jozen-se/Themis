@@ -262,6 +262,10 @@ def _spec_reads():
     return [snapshot._load_data(path) for path in SPEC_PAGES]
 
 
+def _page_of(xml):
+    return {"rev": int(snapshot.ET.fromstring(xml).get("rev")), "complete": "gap" not in xml, "xml": xml}
+
+
 def _with_xml(read, old, new, count=1):
     xml = read["xml"]
     assert xml.count(old) == count, (old, xml.count(old))
@@ -340,6 +344,29 @@ class PagedReadTests(unittest.TestCase):
             with self.subTest(new=new):
                 self._refused("a real read gives", first=_with_xml(first, old, new))
         self._refused("a real read gives", [_with_xml(rows, "<gap blocks='3'/>", "<gap blocks='3' from='x.1'/>"), blocks])
+
+    def test_RR_148_a_gap_that_is_not_the_last_child_of_its_parent_is_refused(self):
+        first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='2' cap='true' from='a.2'/><paragraph id='a.3'><text>C</text></paragraph></doc>")
+        page = _page_of("<doc node='n' rev='1'><gap blocks='1'/><paragraph id='a.2'><text>B</text></paragraph>"
+                        "<paragraph id='a.3'><text>C</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "not the last child"):
+            snapshot.merge_pages(first, [page])
+        first, rows, blocks = _spec_reads()
+        self._refused("not the last child", first=_with_xml(
+            first, "from='mg02r038kzp.25606'/></table>",
+            "from='mg02r038kzp.25606'/><row id='x.1'><cell><paragraph><text>X</text></paragraph></cell></row></table>"))
+
+    def test_RR_148_a_page_that_repeats_an_id_already_read_is_refused(self):
+        first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='2' cap='true' from='a.2'/></doc>")
+        page = _page_of("<doc node='n' rev='1'><gap blocks='1'/><paragraph id='a.2'><text>B</text></paragraph>"
+                        "<paragraph id='a.1'><text>A</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "repeats ids the merged read already holds: a.1"):
+            snapshot.merge_pages(first, [page])
+        first, rows, blocks = _spec_reads()
+        repeated = _with_xml(blocks, "<paragraph id='.25961'", "<paragraph id='.25465'")
+        self._refused("repeats ids", [rows, repeated])
 
     def test_RR_148_what_no_real_read_has_shown_is_refused(self):
         first, rows, blocks = _spec_reads()
