@@ -13,11 +13,36 @@
 
 | Service | Image | Port | Credentials (development only) |
 |---|---|---|---|
-| PostgreSQL | `postgres:18` | 127.0.0.1:5432 | superuser `postgres` / `postgres`, database `themis` |
+| PostgreSQL | `postgres:19` | 127.0.0.1:5432 | superuser `postgres` / `postgres`, database `themis` |
 | Keycloak | `quay.io/keycloak/keycloak:26.8` | 127.0.0.1:8080 | admin console `admin` / `admin`; realm `themis`, client `themis-api` (secret `themis-dev-secret`), user `dev` / `dev` |
 
 Both ports are published on the loopback interface only (RR-79), and every credential in the table is a development
-placeholder. The PostgreSQL volume is mounted at `/var/lib/postgresql`, the path `postgres:18` expects (RR-59).
+placeholder. The PostgreSQL volume is mounted at `/var/lib/postgresql`, the path `postgres:19` expects (RR-59).
+The image keeps each major version's data in its own directory under it (`19/docker` for `postgres:19`). On a volume
+that `postgres:18` created, `postgres:19` refuses to start and names `/var/lib/postgresql/18/docker`. Either way below
+starts from `docker compose down`.
+
+- To start again on an empty database, run `docker volume rm themis_postgres-data`. This deletes all local PostgreSQL
+  data and nothing else. `docker compose down -v` deletes the `keycloak-data` volume as well: the `themis` realm is
+  re-imported on the next start, but any change made by hand in the local Keycloak is lost.
+- To keep the data, dump it from a `postgres:18` container on the old volume, then restore it into 19:
+
+  ```bash
+  docker run -d --name themis-pg18 -v themis_postgres-data:/var/lib/postgresql postgres:18
+  until docker exec themis-pg18 pg_isready -U postgres; do sleep 1; done
+  # The volume is removed only if the dump succeeded and ends with pg_dumpall's completion marker.
+  docker exec themis-pg18 pg_dumpall -U postgres --clean --if-exists > themis-18.sql \
+    && grep -q 'PostgreSQL database cluster dump complete' themis-18.sql \
+    && docker rm -f themis-pg18 \
+    && docker volume rm themis_postgres-data
+  docker compose up -d --wait
+  docker compose exec -T postgres psql -U postgres -d postgres -q < themis-18.sql
+  ```
+
+  If the dump fails, the block deletes nothing: the old volume stays, and `postgres:19` refuses to start on it. Fix the
+  cause, run `docker rm -f themis-pg18`, and run the block again. The restore reports two harmless errors about the
+  `postgres` role itself (`current user cannot be dropped` and `role "postgres" already exists`). `pg_upgrade` is not
+  an option here: it needs the binaries of both versions, and the `postgres:19` image ships only 19.
 
 On first start PostgreSQL runs `docker/postgres/initdb/10-themis-bootstrap.sh` (that directory alone is the image's
 `/docker-entrypoint-initdb.d`; `db/bootstrap` is mounted read-only at `/themis-bootstrap`). The script runs two files:
