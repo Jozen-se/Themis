@@ -6,20 +6,40 @@ documents"). This script is the converter that produces those copies, so that ev
 reviewable. Python standard library only.
 
 Input: the JSON of one Claude Docs read of the document at the released revision ({"data": {"rev", "xml", "complete"}},
-or a JSON array whose text element holds that object, as the read tool saves it). A single read must be complete,
-with no gap left.
-
-A long document comes back in pages (RR-148): the first read has complete=false and one or more gaps, each
-<gap blocks='N' from='<id>'/>, and names in "next" the payload of the follow-up read. Repeat the read with that
-payload, and again with each page's own "next", until a page's "next" is gone; save every page. Then give the first
-read as <read.json> and each follow-up page with --page, in any order. Every page must be of the same document and at
-the revision of the first read; each gap is filled from the page that starts at its "from" id, and must get exactly
-the number of blocks or table rows it names. A gap left, a count that does not match, or a page not used is refused.
+or a JSON array whose text element holds that object, as the read tool saves it). Every read must be of --revision,
+in both its "rev" field and the rev attribute of its XML root.
 
 Usage:
   eng/snapshots/snapshot.py <read.json> <docs/design/snapshot.md> --revision <n> --date <YYYY-MM-DD>
   eng/snapshots/snapshot.py <read.json> <docs/design/snapshot.md> --revision <n> --date <YYYY-MM-DD>
       --page <page2.json> [--page <page3.json> ...]
+
+Without --page, the read must be complete, with no gap left.
+
+Paged reads (RR-148). A long document comes back in pages. What follows is what the real reads show (Phase 0
+Specification rev 283, kept trimmed under eng/snapshots/fixtures):
+- The first read has complete=false, and the read's "next" names the payload of the follow-up read. Where the read
+  stops, it leaves <gap blocks='N' cap='true' from='<id>'/> as the last child of the element it stopped in: one in a
+  table (blocks='3', three rows), one at the end of the document (blocks='119', 119 top-level blocks).
+- N counts the immediate children of the gap's parent that are missing (rows of a table, top-level blocks of the
+  document), not their descendants.
+- A follow-up page is read with the "next" payload, then with each page's own "next" until it is gone. A page says
+  which gap it fills: its <doc> names the gap's parent element in "parent" (no "parent" for the document itself) and
+  holds that element; under it, a leading <gap blocks='K'/> counts the K children read already, and the children from
+  the gap's "from" id on follow it. A page may say complete=false while more pages follow, with no gap of its own.
+- Ids are printed in full once and short (".90") after, taking the prefix of the last full id above them.
+Give the first read as <read.json> and each follow-up page with --page, in the order the reads were made. The pages
+fill the read's gaps in document order, one page each, with exactly N children after a leading gap of exactly the
+count of children before the gap. Refused, so that a refresh stops rather than guesses: a page of another document or
+revision, a gap with a missing or unknown attribute, a count that does not match, a page out of order, a gap left, a
+page not used, and what the real reads have not shown (two gaps under one parent, a gap inside a page's blocks).
+
+Mentions (RR-148). A person's mention is written from its label, then its name, without a leading "@". A mention of
+another document (ref project/<id>) is written with the document's name from eng/snapshots/documents.json, never from
+the read's title: the read fills the title from the document's current name at read time (and may cut it short), so a
+snapshot pinned to a revision would change whenever a document is renamed. The map holds the documents CLAUDE.md
+lists under "Live planning documents" and "Reference only", with CLAUDE.md's names; a test keeps the two in step. A
+project ref the map does not hold, or any other ref without a label or name, is refused with an error naming the ref.
 
 The snapshot keeps its first seven lines (the header the repository owns: the SNAPSHOT marker, the revision line with
 the live document's URL, and the notes under it). The revision line is rewritten to name the revision and date; the
@@ -30,9 +50,17 @@ import argparse
 import json
 import re
 import sys
+import os
 import xml.etree.ElementTree as ET
 
 HEADER_LINES = 7
+DOCUMENTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "documents.json")
+with open(DOCUMENTS_PATH, encoding="utf-8") as _f:
+    DOCUMENTS = json.load(_f)  # document id -> name, for mentions of another document (RR-148)
+
+# The gap attributes the real paged reads use (RR-148); a gap with any other set is refused.
+FILL_GAP = {"blocks", "cap", "from"}  # where a read stops: a later page fills it
+LEAD_GAP = {"blocks"}  # at the start of a page: the children read already
 REVISION_LINE = re.compile(r"(\(https://claude\.ai/[^)]*\)), revision \d+, taken [0-9-]+\.")
 
 
@@ -63,6 +91,20 @@ def _wrap(tag, inner):
     fence = "`" * (max((len(run) for run in re.findall(r"`+", inner)), default=0) + 1)
     pad = " " if inner.startswith("`") or inner.endswith("`") else ""
     return fence + pad + inner + pad + fence
+
+
+def _mention(el, code):
+    """A mention's text (RR-148): a document from the fixed map, never from the read's title; a person from label or name."""
+    ref = el.get("ref")
+    if ref and ref.startswith("project/"):
+        name = DOCUMENTS.get(ref[len("project/"):])
+        if name is None:
+            raise ValueError(f"the mention of {ref!r} names a document that is not in eng/snapshots/documents.json")
+        return _escape(name, code)
+    text = el.get("label") or el.get("name")
+    if not text:
+        raise ValueError(f"a mention ({'ref ' + repr(ref) if ref else 'no ref'}) has no label or name in the read")
+    return _escape(text.lstrip("@"), code)
 
 
 def _inline(el, code=False):
@@ -98,12 +140,7 @@ def _inline(el, code=False):
         elif tag == "link":
             out += "[" + _inline(child, code) + "](" + child.get("href", "") + ")"
         elif tag == "mention":
-            # RR-148: a person's mention carries a label or a name, another document's mention a title. A raw ref
-            # (project/<uuid>) is never written into a snapshot.
-            text = child.get("label") or child.get("name") or child.get("title")
-            if not text:
-                raise ValueError(f"a mention (ref {child.get('ref')!r}) has no label, name or title in the read")
-            out += text.lstrip("@")
+            out += _mention(child, code)
         elif tag == "date":
             out += child.get("value", "")
         elif tag == "dropdown":
@@ -243,81 +280,80 @@ def _resolve_ids(root):
             prefix = ident[:ident.rindex(".")] if "." in ident else None
 
 
-def _fill_count(blocks):
-    """The blocks or rows a fill covers: its elements, plus those a gap inside it names for a later page."""
-    return sum(int(b.get("blocks")) if b.tag == "gap" else 1 for b in blocks)
+def _gap_blocks(gap, attributes, where):
+    """The count a gap names. Its attributes must be exactly those the real reads use for that kind of gap (RR-148)."""
+    if set(gap.attrib) != attributes or (gap.get("cap") not in (None, "true")) or not gap.get("blocks").isdigit():
+        raise ValueError(f"{where} has a gap with attributes {dict(gap.attrib)}; a real read gives {sorted(attributes)}")
+    return int(gap.get("blocks"))
+
+
+def check_revision(data, revision, where):
+    """A read must be of the revision named, in its "rev" field and in its XML root's rev attribute (RR-148)."""
+    xml_revision = ET.fromstring(data["xml"]).get("rev")
+    if data.get("rev") != revision or xml_revision != str(revision):
+        raise ValueError(f"{where} is of revision {data.get('rev')} (XML {xml_revision}), not {revision}")
 
 
 def merge_pages(first, pages):
-    """Merges the follow-up page reads of a paged read into the first read and returns the whole document's XML (RR-148).
+    """Merges the follow-up pages of a paged read into the first read; returns the whole document's XML (RR-148).
 
-    first and pages are read data objects ({"rev", "xml", ...}). A gap <gap blocks='N' from='X'/> in the first read
-    (or in a page merged into it) is filled by the page whose blocks start at X under the same parent: the page's
-    <doc> names that parent in its "parent" attribute (none for the document itself), opens with a gap counting the
-    blocks before X, which were read already, and then holds the blocks from X on. Refused: a page of another
-    document or revision, a page that fills no gap, a fill whose count is not the gap's, and a gap left unfilled.
+    first and pages are read data objects ({"rev", "xml", ...}), the pages in the order they were read. See the module
+    docstring for the format, taken from real reads, and for what is refused.
     """
     root = ET.fromstring(first["xml"])
     _resolve_ids(root)
     node, revision = root.get("node"), first.get("rev")
-    fills = {}
+    holders = {child: parent for parent in root.iter() for child in parent}
+    gaps = [gap for gap in root.iter("gap")]
+    for gap in gaps:
+        _gap_blocks(gap, FILL_GAP, "the first read")
+    parents = [holders[gap] for gap in gaps]
+    if len(set(map(id, parents))) != len(parents):
+        raise ValueError("the first read has two gaps under one parent, which no real read has shown; ask the planner")
+
     for number, page in enumerate(pages, start=2):
-        if page.get("rev") != revision:
-            raise ValueError(f"page {number} is of revision {page.get('rev')}, not {revision} as the first read")
+        where = f"page {number}"
+        if page.get("rev") != revision or ET.fromstring(page["xml"]).get("rev") != str(revision):
+            raise ValueError(f"{where} is of revision {page.get('rev')}, not {revision} as the first read")
+        if number - 2 >= len(gaps):
+            raise ValueError(f"{where} fills no gap of the read")
         page_root = ET.fromstring(page["xml"])
         _resolve_ids(page_root)
-        if page_root.get("rev") not in (None, str(revision)):
-            raise ValueError(f"page {number} is of revision {page_root.get('rev')}, not {revision} as the first read")
         if page_root.get("node") != node:
-            raise ValueError(f"page {number} is of document node {page_root.get('node')!r}, not {node!r}")
-        parent = page_root.get("parent")
+            raise ValueError(f"{where} is of document node {page_root.get('node')!r}, not {node!r}")
+        gap, holder = gaps[number - 2], parents[number - 2]
+        parent = None if holder is root else holder.get("id")
+        if page_root.get("parent") != parent:
+            raise ValueError(f"{where} fills under {page_root.get('parent') or 'the document'}, but the next gap is "
+                             f"under {parent or 'the document'}; give the pages in the order they were read")
         container = page_root
         if parent is not None:
             matches = [c for c in page_root if c.get("id") == parent]
-            if len(matches) != 1:
-                raise ValueError(f"page {number} names parent {parent!r} but does not hold it")
+            if len(page_root) != 1 or len(matches) != 1:
+                raise ValueError(f"{where} names parent {parent!r} but does not hold it alone")
             container = matches[0]
         children = list(container)
-        before = 0
-        if children and children[0].tag == "gap" and children[0].get("from") is None:
-            before = int(children[0].get("blocks"))
-            children = children[1:]
-        if not children or children[0].tag == "gap":
-            raise ValueError(f"page {number} holds no blocks to fill a gap with")
-        key = (parent, children[0].get("id"))
-        if key in fills:
-            raise ValueError(f"pages {fills[key][0]} and {number} both start at {key[1]!r}")
-        fills[key] = (number, before, children)
-
-    used = set()
-    while True:
-        # The first gap left in document order, with the element that holds it.
-        found = next(((holder, gap) for holder in root.iter() for gap in holder if gap.tag == "gap"), None)
-        if found is None:
-            break
-        holder, gap = found
-        parent = None if holder is root else holder.get("id")
-        key = (parent, gap.get("from"))
-        if key not in fills:
-            raise ValueError(
-                f"a gap of {gap.get('blocks')} blocks from {gap.get('from')!r} under {parent or 'the document'} "
-                "is left; no page fills it")
-        number, before, blocks = fills[key]
-        siblings = list(holder)
-        position = siblings.index(gap)
+        if not children or children[0].tag != "gap":
+            raise ValueError(f"{where} does not open with the gap that counts the children read already")
+        before = _gap_blocks(children[0], LEAD_GAP, where)
+        blocks = children[1:]
+        if any(el.tag == "gap" for block in blocks for el in block.iter()):
+            raise ValueError(f"{where} holds a gap of its own, which no real read has shown; ask the planner")
+        if not blocks or blocks[0].get("id") != gap.get("from"):
+            raise ValueError(f"{where} does not start at {gap.get('from')!r}, where the next gap resumes; give the "
+                             "pages in the order they were read")
+        position = list(holder).index(gap)
         if before != position:
-            raise ValueError(f"page {number} starts after {before} blocks, but its gap follows {position}")
-        if _fill_count(blocks) != int(gap.get("blocks")):
-            raise ValueError(
-                f"page {number} fills the gap from {gap.get('from')!r} with {_fill_count(blocks)} blocks, "
-                f"but the gap names {gap.get('blocks')}")
+            raise ValueError(f"{where} counts {before} children before it, but its gap follows {position}")
+        if len(blocks) != _gap_blocks(gap, FILL_GAP, "the first read"):
+            raise ValueError(f"{where} fills the gap from {gap.get('from')!r} with {len(blocks)} children, "
+                             f"but the gap names {gap.get('blocks')}")
         holder.remove(gap)
         for offset, block in enumerate(blocks):
             holder.insert(position + offset, block)
-        used.add(number)
-    unused = sorted(number for number, _, _ in fills.values() if number not in used)
-    if unused:
-        raise ValueError(f"page {', '.join(map(str, unused))} fills no gap of the read")
+    if len(pages) < len(gaps):
+        left = gaps[len(pages)]
+        raise ValueError(f"a gap of {left.get('blocks')} from {left.get('from')!r} is left; no page fills it")
     root.attrib.pop("complete", None)
     return ET.tostring(root, encoding="unicode")
 
@@ -347,18 +383,20 @@ def main(argv=None):
     parser.add_argument("read")
     parser.add_argument("snapshot")
     parser.add_argument("--page", action="append", default=[],
-                        help="a follow-up page read of a paged read (RR-148); repeat for every page")
+                        help="a follow-up page of a paged read, in the order read (RR-148); repeat for every page")
     parser.add_argument("--revision", required=True, type=int)
     parser.add_argument("--date", required=True)
     args = parser.parse_args(argv)
     if args.page:
         data = _load_data(args.read)
-        xml = merge_pages(data, [_load_data(page) for page in args.page])
+        pages = [_load_data(page) for page in args.page]
+        for number, read in enumerate([data] + pages, start=1):
+            check_revision(read, args.revision, "the first read" if number == 1 else f"page {number}")
+        xml = merge_pages(data, pages)
     else:
         data = load_read(args.read)
+        check_revision(data, args.revision, "the read")
         xml = data["xml"]
-    if data.get("rev") != args.revision:
-        raise ValueError(f"the read is of revision {data.get('rev')}, not {args.revision}")
     with open(args.snapshot, encoding="utf-8") as f:
         current = f.read()
     result = write_snapshot(current, convert(xml), args.revision, args.date)
