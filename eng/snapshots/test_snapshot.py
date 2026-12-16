@@ -183,12 +183,16 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual("Name", _convert_paragraph("<mention user='u_1' name='@Name' title='Title'/>"))
         self.assertEqual("A \\<b> B", _convert_paragraph("<mention name='A &lt;b&gt; B'/>"))
 
-    def test_RR_148_every_document_link_in_claude_md_is_in_the_map_with_the_same_name(self):
+    def test_RR_148_a_mention_whose_label_or_name_is_only_an_at_sign_is_refused_naming_its_ref(self):
+        for attribute in ("label", "name"):
+            with self.subTest(attribute=attribute), self.assertRaisesRegex(ValueError, "user/1"):
+                _convert_paragraph(f"<text>a</text><mention ref='user/1' {attribute}='@'/><text>b</text>")
+        self.assertEqual("Name", _convert_paragraph("<mention ref='user/1' label='@' name='@Name'/>"))
+
+    def test_RR_148_the_map_holds_exactly_the_document_links_in_claude_md_with_the_same_names(self):
         links = _claude_md_document_links()
         self.assertGreaterEqual(len(links), 6)
-        for document, name in links.items():
-            with self.subTest(document=document):
-                self.assertEqual(name, snapshot.DOCUMENTS.get(document))
+        self.assertEqual(links, snapshot.DOCUMENTS)
 
 
 class SnapshotTests(unittest.TestCase):
@@ -367,6 +371,15 @@ class PagedReadTests(unittest.TestCase):
         first, rows, blocks = _spec_reads()
         repeated = _with_xml(blocks, "<paragraph id='.25961'", "<paragraph id='.25465'")
         self._refused("repeats ids", [rows, repeated])
+
+    def test_RR_148_a_read_or_page_without_a_document_node_is_refused(self):
+        first = _page_of("<doc rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='1' cap='true' from='b.1'/></doc>")
+        page = _page_of("<doc rev='1'><gap blocks='1'/><paragraph id='b.1'><text>OTHER</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "names no document node"):
+            snapshot.merge_pages(first, [page])
+        first, rows, blocks = _spec_reads()
+        self._refused("document node", [rows, _with_xml(blocks, " node='a6a62da8-b8b5'", "")])
 
     def test_RR_148_what_no_real_read_has_shown_is_refused(self):
         first, rows, blocks = _spec_reads()

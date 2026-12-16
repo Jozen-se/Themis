@@ -102,10 +102,11 @@ def _mention(el, code):
         if name is None:
             raise ValueError(f"the mention of {ref!r} names a document that is not in eng/snapshots/documents.json")
         return _escape(name, code)
-    text = el.get("label") or el.get("name")
+    text = (el.get("label") or "").lstrip("@") or (el.get("name") or "").lstrip("@")
     if not text:
+        # Stripped first, so a label or name of "@" alone is refused rather than written as nothing.
         raise ValueError(f"a mention ({'ref ' + repr(ref) if ref else 'no ref'}) has no label or name in the read")
-    return _escape(text.lstrip("@"), code)
+    return _escape(text, code)
 
 
 def _inline(el, code=False):
@@ -304,6 +305,8 @@ def merge_pages(first, pages):
     root = ET.fromstring(first["xml"])
     _resolve_ids(root)
     node, revision = root.get("node"), first.get("rev")
+    if not node:
+        raise ValueError("the first read names no document node; a real read always does")
     holders = {child: parent for parent in root.iter() for child in parent}
     gaps = [gap for gap in root.iter("gap")]
     for gap in gaps:
@@ -323,7 +326,7 @@ def merge_pages(first, pages):
             raise ValueError(f"{where} fills no gap of the read")
         page_root = ET.fromstring(page["xml"])
         _resolve_ids(page_root)
-        if page_root.get("node") != node:
+        if not page_root.get("node") or page_root.get("node") != node:
             raise ValueError(f"{where} is of document node {page_root.get('node')!r}, not {node!r}")
         gap, holder = gaps[number - 2], parents[number - 2]
         parent = None if holder is root else holder.get("id")
