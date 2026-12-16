@@ -16,7 +16,7 @@ namespace Themis.Integration.Tests;
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private const string ConnectionEnvironmentVariable = "THEMIS_TEST_CONNECTION";
-    private const string Image = "postgres:18";
+    private const string Image = "postgres:19";
 
     /// <summary>
     /// The test-only placeholder password of the three LOGIN roles. 01-roles.sql sets no password (RR-65), so the
