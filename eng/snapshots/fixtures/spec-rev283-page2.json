@@ -1,0 +1,13 @@
+{
+ "verdict": "allow",
+ "rev": 283,
+ "data": {
+  "rev": 283,
+  "xml": "<doc node='a6a62da8-b8b5' rev='283' parent='mg02r038kzp.25465' complete='false'><table id='mg02r038kzp.25465' rev='9' h='bfda871f'><gap blocks='3'/><row id='.25606' h='cd8860a3'><cell id='.25607' h='6b8bb89a'><paragraph id='.25608' h='612cbe14'><text id='.25609'><code>source_line_id</code></text></paragraph></cell><cell id='.25623' h='d8e66a56'><paragraph id='.25624' h='f9917d74'><text id='.25625'>→ DocumentLine</text></paragraph></cell><cell id='.25639' h='446d8d9e'><paragraph id='.25640' h='18f5384d'><text id='.25641'>Y</text></paragraph></cell><cell id='.25642' h='1532b2bf'><paragraph id='.25643' h='13492f12'><text id='.25644'>The sales order line.</text></paragraph></cell></row><row id='.25665' h='dcf7298d'><cell id='.25666' h='e9d91995'><paragraph id='.25667' h='e353cfbc'><text id='.25668'><code>quantity_base</code></text></paragraph></cell><cell id='.25681' h='ed2c48fe'><paragraph id='.25682' h='822bab8d'><text id='.25683'>Quantity</text></paragraph></cell><cell id='.25691' h='2ca19a17'><paragraph id='.25692' h='18f5384d'><text id='.25693'>Y</text></paragraph></cell><cell id='.25694' h='7ef3af71'><paragraph id='.25695' h='cfc95159'><text id='.25696'>Remaining reserved quantity; reduced as deliveries ship.</text></paragraph></cell></row><row id='.25752' h='5fe023ed'><cell id='.25753' h='b0b36063'><paragraph id='.25754' h='073c1634'><text id='.25755'><code>status</code></text></paragraph></cell><cell id='.25761' h='c8d63245'><paragraph id='.25762' h='d50cf50a'><text id='.25763'>Enum: Active, Consumed, Released</text></paragraph></cell><cell id='.25795' h='15af1e19'><paragraph id='.25796' h='18f5384d'><text id='.25797'>Y</text></paragraph></cell><cell id='.25798' h='17018cee'><paragraph id='.25799' h='2c214558'><text id='.25800'>Consumed when shipped in full; Released on cancel or close-short.</text></paragraph></cell></row></table></doc>",
+  "complete": false,
+  "next": {
+   "kind": "view",
+   "from": "mg02r038kzp.25865"
+  }
+ }
+}

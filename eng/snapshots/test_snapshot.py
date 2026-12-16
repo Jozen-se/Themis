@@ -1,7 +1,8 @@
-"""Fixture tests for the snapshot converter (RR-141). Run by CI: python3 -m unittest discover -s eng/snapshots."""
+"""Fixture tests for the snapshot converter (RR-141, RR-148). Run by CI: python3 -m unittest discover -s eng/snapshots."""
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -156,6 +157,44 @@ class ConvertTests(unittest.TestCase):
                 snapshot.convert(f"<doc node='n' rev='1'>{xml}</doc>")
 
 
+    def test_RR_148_a_known_document_mention_is_written_with_its_mapped_name_whatever_title_the_read_carries(self):
+        for title in ("Themis Foundation Design", "Jozen ERP Foundation Design", "Themis Found", ""):
+            with self.subTest(title=title):
+                self.assertEqual(
+                    "See Themis Foundation Design.",
+                    _convert_paragraph("<text>See </text><mention ref='project/51f4caaa-2d53-4cc2-b486-0be0a7366534' "
+                                       f"title='{title}'/><text>.</text>"))
+
+    def test_RR_148_an_unknown_document_mention_is_refused_naming_its_ref_even_with_a_title(self):
+        with self.assertRaises(ValueError) as refused:
+            _convert_paragraph("<mention ref='project/00000000-0000-0000-0000-000000000000' title='Some Document'/>")
+        self.assertIn("project/00000000-0000-0000-0000-000000000000", str(refused.exception))
+
+    def test_RR_148_a_mention_of_another_ref_kind_is_refused_naming_its_ref_unless_it_has_a_label_or_name(self):
+        with self.assertRaises(ValueError) as refused:
+            _convert_paragraph("<mention ref='file/a305237f-42a0' title='Tab'/>")
+        self.assertIn("file/a305237f-42a0", str(refused.exception))
+        self.assertEqual("Tab", _convert_paragraph("<mention ref='file/a305237f-42a0' name='Tab'/>"))
+        with self.assertRaises(ValueError):
+            _convert_paragraph("<mention title='Title only'/>")
+
+    def test_RR_148_a_person_mention_takes_its_label_then_its_name_strips_the_at_and_is_escaped(self):
+        self.assertEqual("Label", _convert_paragraph("<mention label='@Label' name='Name' title='Title'/>"))
+        self.assertEqual("Name", _convert_paragraph("<mention user='u_1' name='@Name' title='Title'/>"))
+        self.assertEqual("A \\<b> B", _convert_paragraph("<mention name='A &lt;b&gt; B'/>"))
+
+    def test_RR_148_a_mention_whose_label_or_name_is_only_an_at_sign_is_refused_naming_its_ref(self):
+        for attribute in ("label", "name"):
+            with self.subTest(attribute=attribute), self.assertRaisesRegex(ValueError, "user/1"):
+                _convert_paragraph(f"<text>a</text><mention ref='user/1' {attribute}='@'/><text>b</text>")
+        self.assertEqual("Name", _convert_paragraph("<mention ref='user/1' label='@' name='@Name'/>"))
+
+    def test_RR_148_the_map_holds_exactly_the_document_links_in_claude_md_with_the_same_names(self):
+        links = _claude_md_document_links()
+        self.assertGreaterEqual(len(links), 6)
+        self.assertEqual(links, snapshot.DOCUMENTS)
+
+
 class SnapshotTests(unittest.TestCase):
     def test_RR_141_the_header_and_its_url_are_kept_and_the_revision_line_names_the_new_revision_and_date(self):
         current = HEADER + "\n# Themis Fixture\n\nOld body\n"
@@ -207,6 +246,177 @@ class SnapshotTests(unittest.TestCase):
             self.assertIn("(https://claude.ai/code/artifact/old), revision 9, taken 2026-11-05.", written)
             self.assertTrue(written.endswith(FIXTURE_MARKDOWN.rstrip("\n") + "\n"))
 
+
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
+SPEC_PAGES = [os.path.join(FIXTURES, f"spec-rev283-page{n}.json") for n in (1, 2, 3)]
+
+
+def _claude_md_document_links():
+    """Name by document id for each link in CLAUDE.md's "Live planning documents" and "Reference only" lists whose id
+    is a document (project) id, a UUID; the Atlas link is a published page, not a document."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "CLAUDE.md"), encoding="utf-8") as f:
+        text = f.read()
+    section = text[text.index("## Live planning documents"):]
+    section = section[:section.index("\n## ", 1)]
+    link = re.compile(r"^- (.+?): https://claude\.ai/(?:code/)?artifact/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b")
+    return {m.group(2): m.group(1) for m in map(link.match, section.split("\n")) if m}
+
+
+def _spec_reads():
+    return [snapshot._load_data(path) for path in SPEC_PAGES]
+
+
+def _page_of(xml):
+    return {"rev": int(snapshot.ET.fromstring(xml).get("rev")), "complete": "gap" not in xml, "xml": xml}
+
+
+def _with_xml(read, old, new, count=1):
+    xml = read["xml"]
+    assert xml.count(old) == count, (old, xml.count(old))
+    return dict(read, xml=xml.replace(old, new))
+
+
+# The real paged read of Phase 0 Specification rev 283, trimmed (RR-148): the first read stops in a table
+# (<gap blocks='3'/>, three rows) and at the document's end; page 2 fills the table, page 3 the document.
+class PagedReadTests(unittest.TestCase):
+    def test_RR_148_the_real_three_page_read_is_merged_filling_a_table_row_gap_and_a_block_gap(self):
+        first, rows, blocks = _spec_reads()
+        merged = snapshot.merge_pages(first, [rows, blocks])
+        root = snapshot.ET.fromstring(merged)
+        self.assertIsNone(root.find(".//gap"))
+        self.assertEqual(6 + 7, len(root))  # the 6 top-level blocks read first, then the 7 of page 3
+        self.assertEqual(3 + 3, len(root[5]))  # the table's 3 rows read first, then the 3 rows of page 2
+        markdown = snapshot.convert(merged)
+        self.assertIn("This spec turns the kernel in Themis Foundation Design", markdown)
+        self.assertIn("| `source_line_id` | → DocumentLine | Y | The sales order line. |", markdown)
+        self.assertIn("A reservation is a claim, not a ledger entry", markdown)
+        self.assertLess(markdown.index("Only when a specific lot is promised."), markdown.index("`source_line_id`"))
+
+    def test_RR_148_a_two_page_read_is_merged(self):
+        first, _, blocks = _spec_reads()
+        first = _with_xml(first, "<gap blocks='3' cap='true' from='mg02r038kzp.25606'/>", "")
+        self.assertIsNone(snapshot.ET.fromstring(snapshot.merge_pages(first, [blocks])).find(".//gap"))
+
+    def test_RR_148_a_gap_counts_the_immediate_children_of_its_parent_not_their_descendants(self):
+        first, rows, blocks = _spec_reads()
+        descendants = sum(1 for block in list(snapshot.ET.fromstring(blocks["xml"]))[1:] for _ in block.iter())
+        first = _with_xml(first, "<gap blocks='7' ", f"<gap blocks='{descendants}' ")
+        with self.assertRaisesRegex(ValueError, "with 7 children, but the gap names"):
+            snapshot.merge_pages(first, [rows, blocks])
+
+    def _refused(self, message, pages=None, first=None):
+        reads = _spec_reads()
+        with self.assertRaisesRegex(ValueError, message):
+            snapshot.merge_pages(first or reads[0], reads[1:] if pages is None else pages)
+
+    def test_RR_148_a_page_of_another_revision_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        self._refused("page 3 is of revision 284", [rows, dict(blocks, rev=284)])
+        self._refused("page 2 is of revision", [_with_xml(rows, "rev='283'", "rev='284'"), blocks])
+
+    def test_RR_148_a_page_of_another_document_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        self._refused("document node", [rows, _with_xml(blocks, "node='a6a62da8-b8b5'", "node='other'")])
+
+    def test_RR_148_a_fill_whose_count_is_not_the_gaps_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        self._refused("with 3 children, but the gap names 4", first=_with_xml(first, "<gap blocks='3' ", "<gap blocks='4' "))
+        self._refused("with 7 children, but the gap names 6", first=_with_xml(first, "<gap blocks='7' ", "<gap blocks='6' "))
+
+    def test_RR_148_a_page_whose_leading_gap_does_not_match_its_gaps_position_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        self._refused("counts 5 children before it", [rows, _with_xml(blocks, "<gap blocks='6'/>", "<gap blocks='5'/>")])
+
+    def test_RR_148_pages_out_of_order_are_refused(self):
+        first, rows, blocks = _spec_reads()
+        self._refused("give the pages in the order they were read", [blocks, rows])
+
+    def test_RR_148_a_gap_left_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        self._refused("is left", [rows])
+        self._refused("give the pages in the order", [blocks])
+
+    def test_RR_148_a_page_not_used_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        self._refused("page 4 fills no gap", [rows, blocks, blocks])
+
+    def test_RR_148_a_gap_with_a_missing_or_unknown_attribute_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        for old, new in (("cap='true' from='mg02r038kzp.25606'", "from='mg02r038kzp.25606'"),
+                         ("cap='true' from='mg02r038kzp.25606'", "cap='true' rows='3' from='mg02r038kzp.25606'"),
+                         ("<gap blocks='3' cap='true' ", "<gap cap='true' ")):
+            with self.subTest(new=new):
+                self._refused("a real read gives", first=_with_xml(first, old, new))
+        self._refused("a real read gives", [_with_xml(rows, "<gap blocks='3'/>", "<gap blocks='3' from='x.1'/>"), blocks])
+
+    def test_RR_148_a_gap_that_is_not_the_last_child_of_its_parent_is_refused(self):
+        first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='2' cap='true' from='a.2'/><paragraph id='a.3'><text>C</text></paragraph></doc>")
+        page = _page_of("<doc node='n' rev='1'><gap blocks='1'/><paragraph id='a.2'><text>B</text></paragraph>"
+                        "<paragraph id='a.3'><text>C</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "not the last child"):
+            snapshot.merge_pages(first, [page])
+        first, rows, blocks = _spec_reads()
+        self._refused("not the last child", first=_with_xml(
+            first, "from='mg02r038kzp.25606'/></table>",
+            "from='mg02r038kzp.25606'/><row id='x.1'><cell><paragraph><text>X</text></paragraph></cell></row></table>"))
+
+    def test_RR_148_a_page_that_repeats_an_id_already_read_is_refused(self):
+        first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='2' cap='true' from='a.2'/></doc>")
+        page = _page_of("<doc node='n' rev='1'><gap blocks='1'/><paragraph id='a.2'><text>B</text></paragraph>"
+                        "<paragraph id='a.1'><text>A</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "repeats ids the merged read already holds: a.1"):
+            snapshot.merge_pages(first, [page])
+        first, rows, blocks = _spec_reads()
+        repeated = _with_xml(blocks, "<paragraph id='.25961'", "<paragraph id='.25465'")
+        self._refused("repeats ids", [rows, repeated])
+
+    def test_RR_148_a_read_or_page_without_a_document_node_is_refused(self):
+        first = _page_of("<doc rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='1' cap='true' from='b.1'/></doc>")
+        page = _page_of("<doc rev='1'><gap blocks='1'/><paragraph id='b.1'><text>OTHER</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "names no document node"):
+            snapshot.merge_pages(first, [page])
+        first, rows, blocks = _spec_reads()
+        self._refused("document node", [rows, _with_xml(blocks, " node='a6a62da8-b8b5'", "")])
+
+    def test_RR_148_what_no_real_read_has_shown_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        two_under_one = _with_xml(first, "<gap blocks='7' ", "<gap blocks='1' cap='true' from='x.1'/><gap blocks='7' ")
+        self._refused("two gaps under one parent", first=two_under_one)
+        nested = _with_xml(blocks, "</doc>", "<paragraph id='.99999'><gap blocks='1' cap='true' from='x.1'/></paragraph></doc>")
+        self._refused("a gap of its own", [rows, nested])
+
+    def test_RR_148_the_command_line_merges_the_pages_in_order_and_checks_every_reads_revision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, "snapshot.md")
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(HEADER.replace("Themis Fixture", "Themis Phase 0 Specification")
+                        + "\n# Themis Phase 0 Specification\n\nOld body\n")
+            first, rows, blocks = SPEC_PAGES
+            args = [target, "--revision", "283", "--date", "2026-12-16"]
+            with self.assertRaisesRegex(ValueError, "not complete"):
+                snapshot.main([first] + args)
+            with self.assertRaisesRegex(ValueError, "the first read is of revision 283 .XML 283., not 284"):
+                snapshot.main([first, target, "--revision", "284", "--date", "2026-12-16", "--page", rows, "--page", blocks])
+            snapshot.main([first] + args + ["--page", rows, "--page", blocks])
+            with open(target, encoding="utf-8") as f:
+                written = f.read()
+            self.assertIn("revision 283, taken 2026-12-16.", written)
+            self.assertIn("Themis Foundation Design", written)
+            self.assertNotIn("project/", written)
+
+    def test_RR_148_a_single_read_must_match_the_revision_in_its_xml_too(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, "snapshot.md")
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(HEADER + "\n# Themis Fixture\n\nOld body\n")
+            read = os.path.join(directory, "read.json")
+            with open(read, "w", encoding="utf-8") as f:
+                json.dump({"data": {"rev": 9, "complete": True, "xml": FIXTURE_XML.replace("rev='9'", "rev='8'")}}, f)
+            with self.assertRaisesRegex(ValueError, "XML 8"):
+                snapshot.main([read, target, "--revision", "9", "--date", "2026-12-16"])
 
 if __name__ == "__main__":
     unittest.main()
