@@ -42,6 +42,12 @@ public static partial class EventNames
             Generated("ACCOUNT", "UNBLOCK"),
             Generated("ACCOUNT", "DEACTIVATE"),
             Generated("ACCOUNT", "REACTIVATE"),
+            // Milestone 2 step 5 (D-71, P5-15).
+            Generated("ITEM_POSTING_GROUP", "CREATE"),
+            Generated("ITEM_POSTING_GROUP", "UPDATE"),
+            Generated("POSTING_PROFILE_RULE", "CREATE"),
+            Generated("POSTING_PROFILE_RULE", "UPDATE"),
+            Generated("POSTING_PROFILE_RULE", "END"),
         }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
         StringComparer.Ordinal));
 

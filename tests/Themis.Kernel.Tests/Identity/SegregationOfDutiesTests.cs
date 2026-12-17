@@ -116,10 +116,13 @@ public sealed class SegregationOfDutiesTests
         Assert.Equal(["SETTING.CLEAR", "SETTING.READ", "SETTING.SET"], settingsAdministrator.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(clerk, p => p.StartsWith("SETTING.", StringComparison.Ordinal));
         Assert.DoesNotContain(preparer, p => p.StartsWith("SETTING.", StringComparison.Ordinal));
-        // Milestone 2 step 3: the organisation administrator holds the organisation commands and reads and nothing else; the clerk holds none of them.
+        // Milestone 2 step 3: the organisation administrator holds the organisation commands and reads and nothing else (since step 5 the
+        // item posting group and posting profile rule commands too, D-71); the clerk holds none of them.
         HashSet<string> organisationAdministrator = [.. fixture.Assignments.Where(a => a.UserId == Milestone1IdentityFixture.OrganisationAdministratorId).SelectMany(a => roles[a.RoleId].Permissions)];
         Assert.Equal(
-            ["ACCOUNT.BLOCK", "ACCOUNT.CREATE", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE", "ACCOUNT.READ", "ACCOUNT.UNBLOCK", "ACCOUNT.UPDATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.READ", "CHART_OF_ACCOUNTS.UPDATE", "COMPANY.CREATE", "COMPANY.READ", "COMPANY.UPDATE", "SITE.CREATE", "SITE.READ", "SITE.UPDATE", "WAREHOUSE.CREATE", "WAREHOUSE.READ", "WAREHOUSE.UPDATE"],
+            ["ACCOUNT.BLOCK", "ACCOUNT.CREATE", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE", "ACCOUNT.READ", "ACCOUNT.UNBLOCK", "ACCOUNT.UPDATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.READ", "CHART_OF_ACCOUNTS.UPDATE", "COMPANY.CREATE", "COMPANY.READ", "COMPANY.UPDATE",
+                "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.READ", "ITEM_POSTING_GROUP.UPDATE", "POSTING_PROFILE_RULE.CREATE", "POSTING_PROFILE_RULE.END", "POSTING_PROFILE_RULE.READ", "POSTING_PROFILE_RULE.UPDATE",
+                "SITE.CREATE", "SITE.READ", "SITE.UPDATE", "WAREHOUSE.CREATE", "WAREHOUSE.READ", "WAREHOUSE.UPDATE"],
             organisationAdministrator.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(clerk, p => p.StartsWith("COMPANY.", StringComparison.Ordinal) && p != "COMPANY.READ");
         Assert.DoesNotContain(clerk, p => p.StartsWith("SITE.", StringComparison.Ordinal) || p.StartsWith("WAREHOUSE.", StringComparison.Ordinal) || p.StartsWith("CHART_OF_ACCOUNTS.", StringComparison.Ordinal) || p.StartsWith("ACCOUNT.", StringComparison.Ordinal));

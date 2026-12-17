@@ -40,7 +40,7 @@ public sealed class GeneralLedgerFixtureTests
     private static string Audit => $"now(), '{System}', now(), '{System}'";
 
     [Fact]
-    public async Task The_fixture_holds_1460_and_TEST_ADJ_in_the_companys_chart_and_the_two_rules_with_an_audit_event_each_and_no_outbox_event()
+    public async Task P5_13_the_fixture_holds_1460_and_TEST_ADJ_in_the_companys_chart_and_the_five_rules_with_an_audit_event_each_and_no_outbox_event()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
         const string seedAudit = "FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_FIXTURE' AND entity_type IN ('Account', 'PostingProfileRule')";
@@ -55,7 +55,11 @@ public sealed class GeneralLedgerFixtureTests
         Assert.Equal(false, await ScalarAsync(connection, "SELECT is_control FROM kernel.account WHERE account_number = 'TEST-ADJ'"));
         Assert.Equal("Active,Active", await ScalarAsync(connection, "SELECT string_agg(status, ',') FROM kernel.account"));
 
-        Assert.Equal(2L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.posting_profile_rule WHERE company_id = @company", ("company", Company)));
+        // P5-13 (milestone 2 step 5): INVENTORY and one INVENTORY_ADJUSTMENT rule per reason code.
+        Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.posting_profile_rule WHERE company_id = @company", ("company", Company)));
+        Assert.Equal("CountDifference,OpeningBalance,Other,Scrap", await ScalarAsync(connection, "SELECT string_agg(reason_code, ',' ORDER BY reason_code) FROM kernel.posting_profile_rule WHERE account_role = 'INVENTORY_ADJUSTMENT' AND account_id = @account", ("account", Milestone1GeneralLedgerFixture.AdjustmentAccountId)));
+        // D-69 (milestone 2 step 5): every rule carries its company's chart.
+        Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.posting_profile_rule WHERE chart_id <> @chart", ("chart", Chart)));
         Assert.Equal(Milestone1GeneralLedgerFixture.InventoryAccountId, await ScalarAsync(connection, "SELECT account_id FROM kernel.posting_profile_rule WHERE account_role = 'INVENTORY' AND item_posting_group = 'TRADE_GOODS' AND reason_code IS NULL"));
         Assert.Equal(Milestone1GeneralLedgerFixture.AdjustmentAccountId, await ScalarAsync(connection, "SELECT account_id FROM kernel.posting_profile_rule WHERE account_role = 'INVENTORY_ADJUSTMENT' AND item_posting_group = 'TRADE_GOODS' AND reason_code = 'CountDifference'"));
         Assert.Equal(new DateOnly(2026, 1, 1), await ScalarAsync(connection, "SELECT DISTINCT valid_from FROM kernel.posting_profile_rule"));
@@ -64,8 +68,8 @@ public sealed class GeneralLedgerFixtureTests
         Assert.Equal(false, await ScalarAsync(connection, "SELECT expects_control FROM kernel.posting_profile_rule WHERE account_role = 'INVENTORY_ADJUSTMENT'"));
 
         // R-AUD-01: one audit event per seeded row under the system user; no outbox event, because no command ran.
-        Assert.Equal(4L, await ScalarAsync(connection, $"SELECT count(*) {seedAudit}"));
-        Assert.Equal(4L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {seedAudit}"));
+        Assert.Equal(7L, await ScalarAsync(connection, $"SELECT count(*) {seedAudit}"));
+        Assert.Equal(7L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {seedAudit}"));
         Assert.Equal(WellKnownUsers.System.Value, await ScalarAsync(connection, $"SELECT DISTINCT user_id {seedAudit}"));
         Assert.Equal("1460", await ScalarAsync(connection, $"SELECT changes->'accountNumber'->>'after' {seedAudit} AND entity_id = @id", ("id", Milestone1GeneralLedgerFixture.InventoryAccountId)));
         Assert.Equal("CountDifference", await ScalarAsync(connection, $"SELECT changes->'reasonCode'->>'after' {seedAudit} AND entity_id = @id", ("id", Milestone1GeneralLedgerFixture.InventoryAdjustmentRuleId)));
@@ -74,8 +78,8 @@ public sealed class GeneralLedgerFixtureTests
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", _db.ConnectionStringFor("themis_migrator"), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
 
         Assert.Equal(2L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.account"));
-        Assert.Equal(2L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.posting_profile_rule"));
-        Assert.Equal(4L, await ScalarAsync(connection, $"SELECT count(*) {seedAudit}"));
+        Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.posting_profile_rule"));
+        Assert.Equal(7L, await ScalarAsync(connection, $"SELECT count(*) {seedAudit}"));
     }
 
     [Fact]
@@ -87,19 +91,20 @@ public sealed class GeneralLedgerFixtureTests
         Guid nonControl = Milestone1GeneralLedgerFixture.AdjustmentAccountId;
 
         // R-PP-04 in both directions, through the composite foreign key on (account_id, expects_control). The probes run
-        // in 2020, before the fixture's open-ended rules, so the no-overlap constraint stays out of the way.
+        // in 2020, before the fixture's open-ended rules, so the no-overlap constraint stays out of the way (since milestone 2 step 5
+        // the fixture has a Scrap rule from 2026-01-01 too, so the Scrap probes run in 2020 as well).
         await AssertFailsAsync(connection, ForeignKeyViolation, Rule("INVENTORY", nonControl, group: "TRADE_GOODS", from: "2020-01-01", to: "2021-01-01"));
-        await AssertFailsAsync(connection, ForeignKeyViolation, Rule("INVENTORY_ADJUSTMENT", control, group: "TRADE_GOODS", reason: "Scrap"));
+        await AssertFailsAsync(connection, ForeignKeyViolation, Rule("INVENTORY_ADJUSTMENT", control, group: "TRADE_GOODS", reason: "Scrap", from: "2020-01-01", to: "2021-01-01"));
         // R-PP-06: a key the role does not use.
         await AssertFailsAsync(connection, CheckViolation, Rule("INVENTORY", control, group: "TRADE_GOODS", reason: "Scrap", from: "2020-01-01", to: "2021-01-01"));
-        await AssertFailsAsync(connection, CheckViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", party: "EU"));
+        await AssertFailsAsync(connection, CheckViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", party: "EU", from: "2020-01-01", to: "2021-01-01"));
         // The role list, the enum values, the validity order and the item posting group reference.
         await AssertFailsAsync(connection, CheckViolation, Rule("NOT_A_ROLE", nonControl));
         await AssertFailsAsync(connection, CheckViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Bogus"));
         await AssertFailsAsync(connection, CheckViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2026-01-01", to: "2026-01-01"));
-        await AssertFailsAsync(connection, ForeignKeyViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "NOPE", reason: "Scrap"));
+        await AssertFailsAsync(connection, ForeignKeyViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "NOPE", reason: "Scrap", from: "2020-01-01", to: "2021-01-01"));
         // A rule that follows every constraint is accepted.
-        await ExecuteAsync(connection, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap"));
+        await ExecuteAsync(connection, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2020-01-01", to: "2021-01-01"));
 
         // R-PP-04: the referenced account cannot flip its control flag; the alternate key (id, is_control) is what the rule points at.
         await AssertFailsAsync(connection, ForeignKeyViolation, $"UPDATE kernel.account SET is_control = false WHERE id = '{control}'");
@@ -123,10 +128,10 @@ public sealed class GeneralLedgerFixtureTests
         await ExecuteAsync(connection, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS"));
         // Two rules that both leave the reason empty overlap: an empty key counts as a value (Specification, Effective dating).
         await AssertFailsAsync(connection, ExclusionViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", from: "2026-03-01"));
-        // Adjacent ranges touch without overlapping: valid_to is exclusive.
-        await ExecuteAsync(connection, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2026-01-01", to: "2026-07-01"));
-        await ExecuteAsync(connection, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2026-07-01"));
-        await AssertFailsAsync(connection, ExclusionViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2026-06-30", to: "2026-07-02"));
+        // Adjacent ranges touch without overlapping: valid_to is exclusive. In 2020, before the fixture's Scrap rule (milestone 2 step 5).
+        await ExecuteAsync(connection, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2020-01-01", to: "2020-07-01"));
+        await ExecuteAsync(connection, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2020-07-01", to: "2021-01-01"));
+        await AssertFailsAsync(connection, ExclusionViolation, Rule("INVENTORY_ADJUSTMENT", nonControl, group: "TRADE_GOODS", reason: "Scrap", from: "2020-06-30", to: "2020-07-02"));
         await transaction.RollbackAsync(Ct);
     }
 
@@ -142,8 +147,9 @@ public sealed class GeneralLedgerFixtureTests
         // Per role: a rule with exactly the role's keys and the right kind of account is accepted; the other kind of
         // account is refused (R-PP-04); each key the role does not use is refused when set (R-PP-06). Together with the
         // refusal of a code outside the list (previous test) this proves the three generated constraints role by role.
-        // Closed one-year ranges before 2026, so no probe overlaps the fixture's open-ended rules or an earlier probe.
-        int year = 2000;
+        // Closed one-year ranges before 2026, so no probe overlaps the fixture's open-ended rules or an earlier probe (from 1900 since
+        // milestone 2 step 5, so the probes end before 2026 now that the fixture also maps reason Other).
+        int year = 1900;
         foreach (AccountRoleDefinition role in AccountRoles.All)
         {
             Guid right = role.ExpectsControlAccount ? control : nonControl;
@@ -195,8 +201,9 @@ public sealed class GeneralLedgerFixtureTests
     private static string Rule(string role, Guid account, string? group = null, string? party = null, string? scope = null, Guid? taxCode = null, string? reason = null, string from = "2026-01-01", string? to = null)
     {
         static string Text(string? value) => value is null ? "NULL" : $"'{value}'";
-        return "INSERT INTO kernel.posting_profile_rule (id, company_id, account_role, item_posting_group, party_posting_group, ship_to_scope, tax_code_id, reason_code, account_id, valid_from, valid_to, created_at, created_by, updated_at, updated_by) " +
-            $"VALUES (gen_random_uuid(), '{Company}', '{role}', {Text(group)}, {Text(party)}, {Text(scope)}, {(taxCode is null ? "NULL" : $"'{taxCode}'")}, {Text(reason)}, '{account}', '{from}', {Text(to)}, {Audit})";
+        // D-69 (milestone 2 step 5): the rule takes its company's chart.
+        return "INSERT INTO kernel.posting_profile_rule (id, company_id, account_role, item_posting_group, party_posting_group, ship_to_scope, tax_code_id, reason_code, account_id, chart_id, valid_from, valid_to, created_at, created_by, updated_at, updated_by) " +
+            $"VALUES (gen_random_uuid(), '{Company}', '{role}', {Text(group)}, {Text(party)}, {Text(scope)}, {(taxCode is null ? "NULL" : $"'{taxCode}'")}, {Text(reason)}, '{account}', (SELECT chart_of_accounts_id FROM kernel.company WHERE id = '{Company}'), '{from}', {Text(to)}, {Audit})";
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, string sql)

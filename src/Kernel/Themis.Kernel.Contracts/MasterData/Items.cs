@@ -10,13 +10,15 @@ namespace Themis.Kernel.Contracts.MasterData;
 /// ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the
 /// body, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is
 /// stored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any
-/// command in milestone 1.
+/// command in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the
+/// company, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6).
 /// </summary>
-[CommandRules("R-MD-05", "R-INV-02", "RR-45")]
+[CommandRules("R-MD-05", "R-INV-02", "RR-45", "R-PP-05", "D-71", "R-LED-08")]
 [CommandAudits("Item", "ItemCompany")]
 [CommandEvents("ITEM_CREATED", "ITEM_COMPANY_CREATED")]
-[CommandErrors("company_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision")]
+[CommandErrors("company_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete")]
 [Command("ITEM.CREATE")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record CreateItem(
     Guid CompanyId,
     Code ItemNumber,
@@ -66,6 +68,7 @@ public sealed record ItemView(
 
 /// <summary>GET /v1/kernel/companies/{companyId}/items/{id} (ITEM.READ, D-47): the scope is the company in the route, checked before anything is loaded.</summary>
 [Query("ITEM.READ")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record GetItem(Guid CompanyId, Guid Id) : IQuery<ItemView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
@@ -73,6 +76,7 @@ public sealed record GetItem(Guid CompanyId, Guid Id) : IQuery<ItemView>, IScope
 
 /// <summary>GET /v1/kernel/companies/{companyId}/items/by-number/{itemNumber} (ITEM.READ, D-47): the same read by item number.</summary>
 [Query("ITEM.READ")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record GetItemByNumber(Guid CompanyId, Code ItemNumber) : IQuery<ItemView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);

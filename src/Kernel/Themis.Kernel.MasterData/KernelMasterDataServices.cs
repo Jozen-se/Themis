@@ -6,7 +6,7 @@ using Themis.Kernel.Contracts.Queries;
 
 namespace Themis.Kernel.MasterData;
 
-/// <summary>Registers ITEM.CREATE and the item queries. Called by the composition root only.</summary>
+/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7). Called by the composition root only.</summary>
 internal static class KernelMasterDataServices
 {
     public static IServiceCollection AddKernelMasterData(this IServiceCollection services)
@@ -19,6 +19,15 @@ internal static class KernelMasterDataServices
         services.TryAddSingleton<IItemCreateSeam, NoItemCreateSeam>();
         services.AddScoped<IQueryHandler<GetItem, ItemView>, GetItemHandler>();
         services.AddScoped<IQueryHandler<GetItemByNumber, ItemView>, GetItemByNumberHandler>();
+
+        // Milestone 2 step 5 (P5-7): the item posting group commands, installation scope and Normal, and their read.
+        services.AddScoped<ICommandHandler<CreateItemPostingGroup, ItemPostingGroupView>, CreateItemPostingGroupHandler>();
+        services.AddScoped<ICommandHandler<UpdateItemPostingGroup, ItemPostingGroupView>, UpdateItemPostingGroupHandler>();
+        services.AddSingleton<ICommandValidator<CreateItemPostingGroup>, CreateItemPostingGroupValidator>();
+        services.AddSingleton<ICommandValidator<UpdateItemPostingGroup>, UpdateItemPostingGroupValidator>();
+        services.AddSingleton(new UniqueConstraintRule(ItemPostingGroups.CodeIndex, "R-MD-05", ItemPostingGroups.Duplicate, "The item posting group code already exists."));
+        services.AddScoped<IQueryHandler<GetItemPostingGroup, ItemPostingGroupView>, GetItemPostingGroupHandler>();
+        services.AddScoped<IQueryHandler<ListItemPostingGroups, IReadOnlyList<ItemPostingGroupView>>, ListItemPostingGroupsHandler>();
         return services;
     }
 }

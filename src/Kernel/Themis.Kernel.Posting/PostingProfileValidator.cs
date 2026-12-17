@@ -5,60 +5,97 @@ using Themis.Kernel.Primitives;
 namespace Themis.Kernel.Posting;
 
 /// <summary>
-/// The posting profile rule check of step 6, used by the fixture seeder now and by the Phase 0 commands later: the
-/// account belongs to the company's chart, the account is Active (Specification, PostingProfileRule), control roles
-/// map only to control accounts and other roles only to non-control accounts (R-PP-04), and a rule sets only the
-/// mapping keys of its role (R-PP-06). The database constraints enforce the same and are the second line of defence.
+/// The per-rule checks of a posting profile rule (milestone 2 step 5 brief, item 5; P5-9, D-71), used by
+/// POSTING_PROFILE_RULE.CREATE and UPDATE and by the test and development fixture seeder, every violation returned
+/// together, each a 422 with its rule: R-PP-07, a rule names only mapping keys whose reference data exists (no ship-to scope
+/// until the EU country list exists, no tax code until TaxCode exists, D-55) and an account that is Active and in its
+/// company's chart; R-PP-04, control roles map only to control accounts and other roles only to non-control accounts;
+/// R-PP-06, a rule sets only the mapping keys of its role. The database constraints enforce chart, control flag and keys too
+/// and are the second line of defence.
 /// </summary>
 internal static class PostingProfileValidator
 {
+    public const string ShipToScopeNotAvailable = "ship_to_scope_not_available";
+    public const string TaxCodeNotAvailable = "tax_code_not_available";
+    public const string AccountNotActive = "account_not_active";
+    public const string AccountOtherChart = "account_other_chart";
+    public const string AccountControlMismatch = "account_control_mismatch";
+    public const string KeyNotInRole = "key_not_in_role";
+
+    /// <summary>The checks of a new rule: its keys (R-PP-07, R-PP-06) and its account (R-PP-07, R-PP-04).</summary>
+    public static IReadOnlyList<Error> CheckRule(AccountRoleDefinition role, PostingKeys keys, Guid accountChartId, Code accountNumber, MasterDataStatus accountStatus, bool accountIsControl, Guid companyChartId)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        ArgumentNullException.ThrowIfNull(keys);
+        List<Error> errors = [];
+
+        // R-PP-07 (D-55, D-71): no key whose reference data does not exist yet.
+        if (keys.ShipToScope is { } scope)
+        {
+            errors.Add(Error.Rule("R-PP-07", ShipToScopeNotAvailable, $"A rule cannot name ship-to scope {scope} until the EU country list exists (Phase 1, D-55)."));
+        }
+
+        if (keys.TaxCodeId is { } tax)
+        {
+            errors.Add(Error.Rule("R-PP-07", TaxCodeNotAvailable, $"A rule cannot name tax code {tax} until TaxCode exists (Phase 2, D-55, D-71)."));
+        }
+
+        errors.AddRange(CheckAccount(role, accountChartId, accountNumber, accountStatus, accountIsControl, companyChartId));
+
+        // R-PP-06: a rule sets only the mapping keys of its role.
+        foreach (MappingKeys key in AccountRoles.RankingOrder)
+        {
+            if (keys.Has(key) && !role.Uses(key))
+            {
+                errors.Add(Error.Rule("R-PP-06", KeyNotInRole, $"{role.Code} does not use the {key} key; a rule for it leaves that key empty."));
+            }
+        }
+
+        return errors;
+    }
+
+    /// <summary>The checks of a rule's account (R-PP-07, R-PP-04): Active, in the company's chart, and the control flag the role expects.</summary>
+    public static IReadOnlyList<Error> CheckAccount(AccountRoleDefinition role, Guid accountChartId, Code accountNumber, MasterDataStatus accountStatus, bool accountIsControl, Guid companyChartId)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        List<Error> errors = [];
+        if (accountStatus != MasterDataStatus.Active)
+        {
+            errors.Add(Error.Rule("R-PP-07", AccountNotActive, $"Account {accountNumber} is {accountStatus}; a rule's account must be Active."));
+        }
+
+        if (accountChartId != companyChartId)
+        {
+            errors.Add(Error.Rule("R-PP-07", AccountOtherChart, $"Account {accountNumber} belongs to another chart than the company's (D-69)."));
+        }
+
+        // R-PP-04: control roles map only to control accounts and other roles only to non-control accounts.
+        if (role.ExpectsControlAccount != accountIsControl)
+        {
+            errors.Add(Error.Rule("R-PP-04", AccountControlMismatch, role.ExpectsControlAccount
+                ? $"{role.Code} maps only to a control account; {accountNumber} is not one."
+                : $"{role.Code} maps only to a non-control account; {accountNumber} is a control account."));
+        }
+
+        return errors;
+    }
+
+    /// <summary>The fixture seeder's check of one rule against the account the fixture defines and its company's chart.</summary>
     public static Result Validate(PostingProfileRuleDefinition rule, AccountDefinition account, Guid companyChartId)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(account);
-        List<Error> errors = [];
-
-        AccountRoleDefinition? role = AccountRoles.Find(rule.AccountRole);
-        if (role is null)
-        {
-            errors.Add(Error.Validation("account_role_unknown", $"{rule.AccountRole} is not an account role."));
-        }
-
         if (account.Id != rule.AccountId)
         {
             throw new ArgumentException("The account is not the rule's account.", nameof(account));
         }
 
-        if (account.ChartId != companyChartId)
+        if (AccountRoles.Find(rule.AccountRole) is not { } role)
         {
-            errors.Add(Error.Validation("account_other_chart", $"Account {account.AccountNumber} belongs to another chart than the company's."));
+            return Result.Failure([Error.Validation("account_role_unknown", $"{rule.AccountRole} is not an account role.")]);
         }
 
-        if (account.Status != MasterDataStatus.Active)
-        {
-            errors.Add(Error.Validation("account_not_active", $"Account {account.AccountNumber} is {account.Status}; a rule's account must be Active."));
-        }
-
-        if (role is not null)
-        {
-            // R-PP-04: control roles map only to control accounts and other roles only to non-control accounts.
-            if (role.ExpectsControlAccount != account.IsControl)
-            {
-                errors.Add(Error.Rule("R-PP-04", "account_control_mismatch", role.ExpectsControlAccount
-                    ? $"{role.Code} maps only to a control account; {account.AccountNumber} is not one."
-                    : $"{role.Code} maps only to a non-control account; {account.AccountNumber} is a control account."));
-            }
-
-            // R-PP-06: a rule sets only the mapping keys of its role.
-            foreach (MappingKeys key in AccountRoles.RankingOrder)
-            {
-                if (rule.Keys.Has(key) && !role.Uses(key))
-                {
-                    errors.Add(Error.Rule("R-PP-06", "key_not_in_role", $"{role.Code} does not use the {key} key; a rule for it leaves that key empty."));
-                }
-            }
-        }
-
+        IReadOnlyList<Error> errors = CheckRule(role, rule.Keys, account.ChartId, account.AccountNumber, account.Status, account.IsControl, companyChartId);
         return errors.Count == 0 ? Result.Success() : Result.Failure(errors);
     }
 

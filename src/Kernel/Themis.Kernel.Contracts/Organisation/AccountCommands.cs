@@ -17,6 +17,7 @@ namespace Themis.Kernel.Contracts.Organisation;
 [CommandEvents("ACCOUNT_CREATED")]
 [CommandErrors("chart_required", "account_number_required", "name_required", "name_too_long", "account_type_required", "chart_of_accounts_unknown", "account_number_duplicate")]
 [Command("ACCOUNT.CREATE")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateAccount(Guid ChartId, Code AccountNumber, string Name, AccountType? AccountType, bool IsControl = false) : ICommand<AccountView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
@@ -35,6 +36,7 @@ public sealed record CreateAccount(Guid ChartId, Code AccountNumber, string Name
 [CommandEvents("ACCOUNT_UPDATED")]
 [CommandErrors("name_required", "name_too_long", "account_type_required", "is_control_required", "account_not_found", "version_stale", "transition_not_allowed", "account_number_fixed", "account_chart_fixed", "account_type_fixed", "account_control_fixed")]
 [Command("ACCOUNT.UPDATE")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record UpdateAccount(Guid Id, string Name, AccountType? AccountType, bool? IsControl, long ExpectedVersion, Code? AccountNumber = null, Guid? ChartId = null) : ICommand<AccountView>, IVersionedCommand;
 
 /// <summary>
@@ -47,6 +49,7 @@ public sealed record UpdateAccount(Guid Id, string Name, AccountType? AccountTyp
 [CommandEvents("ACCOUNT_BLOCKED")]
 [CommandErrors("reason_required", "reason_too_long", "account_not_found", "version_stale", "transition_not_allowed", "account_used_by_posting_rule")]
 [Command("ACCOUNT.BLOCK")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record BlockAccount(Guid Id, string? Reason, long ExpectedVersion) : ICommand<AccountView>, IVersionedCommand;
 
 /// <summary>ACCOUNT.UNBLOCK (step 4 brief, item 2): Blocked to Active on the current version; no guard.</summary>
@@ -55,6 +58,7 @@ public sealed record BlockAccount(Guid Id, string? Reason, long ExpectedVersion)
 [CommandEvents("ACCOUNT_UNBLOCKED")]
 [CommandErrors("account_not_found", "version_stale", "transition_not_allowed")]
 [Command("ACCOUNT.UNBLOCK")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record UnblockAccount(Guid Id, long ExpectedVersion) : ICommand<AccountView>, IVersionedCommand;
 
 /// <summary>
@@ -67,6 +71,7 @@ public sealed record UnblockAccount(Guid Id, long ExpectedVersion) : ICommand<Ac
 [CommandEvents("ACCOUNT_DEACTIVATED")]
 [CommandErrors("account_not_found", "version_stale", "transition_not_allowed", "account_used_by_posting_rule", "account_balance_not_zero")]
 [Command("ACCOUNT.DEACTIVATE")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record DeactivateAccount(Guid Id, long ExpectedVersion) : ICommand<AccountView>, IVersionedCommand;
 
 /// <summary>ACCOUNT.REACTIVATE (step 4 brief, item 2): Inactive to Active on the current version; no guard.</summary>
@@ -75,6 +80,7 @@ public sealed record DeactivateAccount(Guid Id, long ExpectedVersion) : ICommand
 [CommandEvents("ACCOUNT_REACTIVATED")]
 [CommandErrors("account_not_found", "version_stale", "transition_not_allowed")]
 [Command("ACCOUNT.REACTIVATE")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record ReactivateAccount(Guid Id, long ExpectedVersion) : ICommand<AccountView>, IVersionedCommand;
 
 /// <summary>An account as the commands and queries return it: its chart, number, name, type, control flag, status and version (R-API-02).</summary>
@@ -82,6 +88,7 @@ public sealed record AccountView(Guid Id, Guid ChartId, Code AccountNumber, stri
 
 /// <summary>GET /v1/kernel/accounts/{id} (ACCOUNT.READ, D-47): installation scope (RR-52); a missing account is 404.</summary>
 [Query("ACCOUNT.READ")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record GetAccount(Guid Id) : IQuery<AccountView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
@@ -92,6 +99,7 @@ public sealed record GetAccount(Guid Id) : IQuery<AccountView>, IScopedRequest
 /// number, at most <see cref="OrganisationRoutes.ListLimit"/> rows (the step 3 list limit); a missing chart is 404.
 /// </summary>
 [Query("ACCOUNT.READ")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record ListAccounts(Guid ChartId) : IQuery<IReadOnlyList<AccountView>>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;

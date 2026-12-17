@@ -64,7 +64,7 @@ internal static class Milestone1IdentityFixture
 
     /// <summary>
     /// Administers the organisation (milestone 2 step 3): the chart of accounts header, company, site and warehouse
-    /// commands with their reads and, since step 4, the account commands with ACCOUNT.READ, held by the organisation administrator only, so the clerk's permissions stay those
+    /// commands with their reads, since step 4 the account commands with ACCOUNT.READ and, since step 5, the item posting group and posting profile rule commands with their reads, held by the organisation administrator only, so the clerk's permissions stay those
     /// milestone 1 proves. Its company-wide assignment in SE01 satisfies the installation-scope commands (RR-52).
     /// </summary>
     public const string OrganisationAdministratorRoleCode = "ORGANISATION_ADMINISTRATOR";
@@ -127,6 +127,15 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.AccountDeactivate,
                 PermissionCatalog.AccountReactivate,
                 PermissionCatalog.AccountRead,
+                // Milestone 2 step 5 (D-71): the item posting group and posting profile rule commands with their reads. The role
+                // holds no INVENTORY_ADJUSTMENT.POST, so the P5-12 pairs hold (R-SEC-02).
+                PermissionCatalog.ItemPostingGroupCreate,
+                PermissionCatalog.ItemPostingGroupUpdate,
+                PermissionCatalog.ItemPostingGroupRead,
+                PermissionCatalog.PostingProfileRuleCreate,
+                PermissionCatalog.PostingProfileRuleUpdate,
+                PermissionCatalog.PostingProfileRuleEnd,
+                PermissionCatalog.PostingProfileRuleRead,
             ]),
         ],
         [

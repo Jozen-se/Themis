@@ -18,7 +18,7 @@ namespace Themis.Kernel.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("kernel")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1706,6 +1706,9 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_company");
 
+                    b.HasAlternateKey("Id", "ChartOfAccountsId")
+                        .HasName("ak_company_id_chart_of_accounts");
+
                     b.HasIndex("BaseCurrency");
 
                     b.HasIndex("ChartOfAccountsId");
@@ -2383,6 +2386,9 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_account");
 
+                    b.HasAlternateKey("Id", "ChartId")
+                        .HasName("ak_account_id_chart");
+
                     b.HasAlternateKey("Id", "IsControl")
                         .HasName("ak_account_id_is_control");
 
@@ -2796,6 +2802,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("account_role");
 
+                    b.Property<Guid>("ChartId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("chart_id");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
@@ -2872,10 +2882,14 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("ItemPostingGroup");
 
+                    b.HasIndex("AccountId", "ChartId");
+
                     b.HasIndex("AccountId", "ExpectsControl");
 
                     b.HasIndex("CompanyId", "AccountRole")
                         .HasDatabaseName("ix_posting_profile_rule_company_role");
+
+                    b.HasIndex("CompanyId", "ChartId");
 
                     b.ToTable("posting_profile_rule", "kernel", t =>
                         {
@@ -3679,11 +3693,27 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasOne("Themis.Kernel.Persistence.Entities.Posting.Account", null)
                         .WithMany()
+                        .HasForeignKey("AccountId", "ChartId")
+                        .HasPrincipalKey("Id", "ChartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_posting_profile_rule_account_chart");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Posting.Account", null)
+                        .WithMany()
                         .HasForeignKey("AccountId", "ExpectsControl")
                         .HasPrincipalKey("Id", "IsControl")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_posting_profile_rule_account_control");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ChartId")
+                        .HasPrincipalKey("Id", "ChartOfAccountsId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_posting_profile_rule_company_chart");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Posting.StockBalance", b =>

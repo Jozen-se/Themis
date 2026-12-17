@@ -65,3 +65,26 @@ public interface IScopeResolver<in TRequest>
 {
     Task<Result<RequestScope>> ResolveAsync(TRequest request, IUnitOfWork unitOfWork, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The scope kinds a command or query type can act in, declared on the type (RR-150, milestone 2 step 5 brief, P5-14):
+/// the scope the pipeline authorises against at run time is always one of these. The permission catalogue marks a
+/// permission installation-scope exactly when one of its request types declares <see cref="ScopeKind.Installation"/>
+/// (D-70), and an integration test holds every declaration to its request's scope resolver or own scope on an explicit
+/// registry of sample records per type.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = false)]
+public sealed class ScopeKindsAttribute : Attribute
+{
+    public ScopeKindsAttribute(params ScopeKind[] kinds)
+    {
+        if (kinds is null || kinds.Length == 0)
+        {
+            throw new ArgumentException("A request declares at least one scope kind.", nameof(kinds));
+        }
+
+        Kinds = kinds;
+    }
+
+    public IReadOnlyList<ScopeKind> Kinds { get; }
+}

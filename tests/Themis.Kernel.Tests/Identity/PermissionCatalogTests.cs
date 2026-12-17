@@ -57,17 +57,18 @@ public sealed class PermissionCatalogTests
     }
 
     [Fact]
-    public void The_catalogue_is_well_formed_and_D_69_R_SEC_02_the_v1_conflict_pairs_are_the_specification_examples()
+    public void The_catalogue_is_well_formed_and_D_69_D_71_R_SEC_02_the_v1_conflict_pairs_are_the_specification_examples()
     {
         Assert.All(PermissionCatalog.Definition.Permissions, permission => Assert.True(PermissionCodes.IsValid(permission.Code)));
         Assert.Equal(PermissionCatalog.Definition.Permissions.Count, PermissionCatalog.Definition.Permissions.Select(p => p.Code).Distinct(StringComparer.Ordinal).Count());
         // Step 4 brief: INVENTORY_ADJUSTMENT.POST is Sensitive; milestone 2 step 2: SETTING.SET and SETTING.CLEAR are too; milestone 2
         // step 3: COMPANY.CREATE, COMPANY.UPDATE and the chart of accounts header commands; milestone 2 step 4: the six account
-        // commands (D-69); the rest Normal.
+        // commands (D-69); milestone 2 step 5: the three posting profile rule commands (P5-8); the rest Normal.
         string[] sensitive =
         [
             "INVENTORY_ADJUSTMENT.POST", "SETTING.SET", "SETTING.CLEAR", "COMPANY.CREATE", "COMPANY.UPDATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.UPDATE",
             "ACCOUNT.CREATE", "ACCOUNT.UPDATE", "ACCOUNT.BLOCK", "ACCOUNT.UNBLOCK", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE",
+            "POSTING_PROFILE_RULE.CREATE", "POSTING_PROFILE_RULE.UPDATE", "POSTING_PROFILE_RULE.END",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -76,14 +77,16 @@ public sealed class PermissionCatalogTests
         [
             "SETTING.SET", "SETTING.CLEAR", "SETTING.READ", "COMPANY.CREATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.UPDATE", "CHART_OF_ACCOUNTS.READ",
             "ACCOUNT.CREATE", "ACCOUNT.UPDATE", "ACCOUNT.BLOCK", "ACCOUNT.UNBLOCK", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE", "ACCOUNT.READ",
+            "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.UPDATE", "ITEM_POSTING_GROUP.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 
-        // D-69: ACCOUNT.MAINTAIN with MANUAL_JOURNAL.POST is replaced by four pairs.
+        // D-69: ACCOUNT.MAINTAIN with MANUAL_JOURNAL.POST is replaced by four pairs; D-71 (P5-12): the three rule commands, each with INVENTORY_ADJUSTMENT.POST.
         Assert.Equal(
             [
                 ("ACCOUNT.CREATE", "MANUAL_JOURNAL.POST"), ("ACCOUNT.REACTIVATE", "MANUAL_JOURNAL.POST"), ("ACCOUNT.UNBLOCK", "MANUAL_JOURNAL.POST"), ("ACCOUNT.UPDATE", "MANUAL_JOURNAL.POST"),
                 ("CUSTOMER.SET_CREDIT_LIMIT", "SALES_ORDER.APPROVE_CREDIT"), ("FISCAL_PERIOD.REOPEN", "MANUAL_JOURNAL.POST"),
+                ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.CREATE"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.END"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.UPDATE"),
             ],
             PermissionCatalog.Definition.Conflicts.Select(pair => (pair.PermissionA, pair.PermissionB)).Order());
         Assert.Equal(PermissionCatalog.Pair("B.X", "A.Y"), PermissionCatalog.Pair("A.Y", "B.X"));

@@ -3,6 +3,8 @@ using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Primitives;
 
+using Themis.Kernel.Contracts.Security;
+
 namespace Themis.Kernel.Contracts.Organisation;
 
 /// <summary>
@@ -58,6 +60,7 @@ public interface IOrganisationReader
 /// is the company it names, resolved after the record is loaded, so a missing company is a 404 (Build Brief, Authorisation).
 /// </summary>
 [Query("COMPANY.READ")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record GetCompany(Guid Id) : IQuery<CompanyInfo>;
 
 public static class OrganisationRoutes

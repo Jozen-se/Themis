@@ -160,7 +160,8 @@ public sealed class AccountPostingLockTests : IAsyncLifetime
         string seededAccounts = await AccountsAsync();
         string seededRules = await RulesAsync();
         (Guid created, _) = await CreateAccountAsync(_host, "6931", cancellationToken: Ct);
-        await SeedRulesAsync(_db, [AdjustmentRule(Se01, created, Kernel.Contracts.Posting.ReasonCode.Scrap, "2026-01-01")], new Dictionary<Guid, Guid> { [Se01] = Bas }, checkCharts: true, Ct);
+        // For any reason: the fixture maps each reason from 2026 since milestone 2 step 5 (P5-13), so a Scrap rule would overlap it.
+        await SeedRulesAsync(_db, [AdjustmentRule(Se01, created, null, "2026-01-01")], new Dictionary<Guid, Guid> { [Se01] = Bas }, Ct);
         CommandReply renamed = await _host.PostAsync(Update(Inventory1460), new { name = "Renamed by a test", accountType = "Asset", isControl = true }, "rr133-rename", ifMatch: "\"1\"", cancellationToken: Ct);
         Assert.True(renamed.Status == 200, renamed.Body);
         await SetStatusAsync(_db, TestAdj, MasterDataStatus.Inactive, Ct);
@@ -196,7 +197,7 @@ public sealed class AccountPostingLockTests : IAsyncLifetime
         (string)(await _host.ScalarAsync("SELECT string_agg(concat_ws('|', id, chart_id, account_number, name, account_type, is_control, status, version), ',' ORDER BY id) FROM kernel.account", Ct))!;
 
     private async Task<string> RulesAsync() =>
-        (string)(await _host.ScalarAsync("SELECT string_agg(concat_ws('|', id, company_id, account_role, item_posting_group, reason_code, account_id, valid_from, valid_to, version), ',' ORDER BY id) FROM kernel.posting_profile_rule", Ct))!;
+        (string)(await _host.ScalarAsync("SELECT string_agg(concat_ws('|', id, company_id, account_role, item_posting_group, reason_code, account_id, chart_id, valid_from, valid_to, version), ',' ORDER BY id) FROM kernel.posting_profile_rule", Ct))!;
 
     private async Task<Guid> DraftAsync(string key)
     {

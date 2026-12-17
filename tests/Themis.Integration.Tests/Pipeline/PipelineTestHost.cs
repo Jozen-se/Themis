@@ -15,6 +15,7 @@ using Themis.FixtureModule.Contracts;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
@@ -102,6 +103,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
 
     public TestCompanyUpdateSeam CompanyUpdateSeam => Services.GetRequiredService<TestCompanyUpdateSeam>();
 
+    /// <summary>Milestone 2 step 5: the posting profile rule seam of the race tests (RR-150, P5-16, P5-19).</summary>
+    public TestPostingProfileRuleSeam PostingProfileRuleSeam => Services.GetRequiredService<TestPostingProfileRuleSeam>();
+
     /// <summary>Starts the host against the fixture's database, or against <paramref name="database"/> on the same server when named.</summary>
     public static async Task<PipelineTestHost> StartAsync(PostgresFixture db, string? database = null)
     {
@@ -139,6 +143,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         // Milestone 2 step 3: the organisation create seam (RR-45) and the company update seam (D-65).
         builder.Services.AddSingleton<TestOrganisationCreateSeam>();
         builder.Services.AddSingleton<IOrganisationCreateSeam>(provider => provider.GetRequiredService<TestOrganisationCreateSeam>());
+        builder.Services.AddSingleton<TestPostingProfileRuleSeam>();
+        builder.Services.AddSingleton<IPostingProfileRuleSeam>(provider => provider.GetRequiredService<TestPostingProfileRuleSeam>());
         builder.Services.AddSingleton<TestCompanyUpdateSeam>();
         builder.Services.AddSingleton<ICompanyUpdateSeam>(provider => provider.GetRequiredService<TestCompanyUpdateSeam>());
         // RR-62: the dispatcher's role probe (docs/development/test-seams.md).
@@ -176,6 +182,13 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
+        // Milestone 2 step 5 (D-71): the item posting group and posting profile rule commands and reads.
+        app.MapCommandRoutes(ItemPostingGroupRoutes.Commands);
+        app.MapQuery<GetItemPostingGroup, ItemPostingGroupView>(ItemPostingGroupRoutes.Group);
+        app.MapQuery<ListItemPostingGroups, IReadOnlyList<ItemPostingGroupView>>(ItemPostingGroupRoutes.Groups);
+        app.MapCommandRoutes(PostingProfileRuleRoutes.Commands);
+        app.MapQuery<GetPostingProfileRule, PostingProfileRuleView>(PostingProfileRuleRoutes.Rule);
+        app.MapQuery<ListPostingProfileRules, IReadOnlyList<PostingProfileRuleView>>(PostingProfileRuleRoutes.CompanyRules);
         app.MapCommandRoutes(DocumentRoutes.Commands);
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
         app.MapCommandRoutes(SettingRoutes.Commands);
@@ -235,7 +248,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>
     /// The settings routes default to the settings administrator, the fixture user who holds SETTINGS_ADMINISTRATOR
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
-    /// site and warehouse routes, and since step 4 the account routes, the company create and update, and the site and warehouse reads under a company) to
+    /// site and warehouse routes, since step 4 the account routes and since step 5 the item posting group and posting profile rule routes, the
+    /// company create and update, and the site, warehouse and posting profile rule reads under a company) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
     /// </summary>
@@ -253,7 +267,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     {
         string route = path.Split('?')[0];
         if (route.StartsWith("/v1/kernel/charts-of-accounts", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/accounts", StringComparison.Ordinal)
-            || route.StartsWith("/v1/kernel/sites", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/warehouses", StringComparison.Ordinal))
+            || route.StartsWith("/v1/kernel/sites", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/warehouses", StringComparison.Ordinal)
+            || route.StartsWith("/v1/kernel/item-posting-groups", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/posting-profile-rules", StringComparison.Ordinal))
         {
             return true;
         }
@@ -261,7 +276,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         string[] segments = route.Trim('/').Split('/');
         // /v1/kernel/companies (create), /v1/kernel/companies/{id}/update, /v1/kernel/companies/{id}/sites[/{id}] and /warehouses[/{id}].
         return segments.Length >= 3 && segments[0] == "v1" && segments[1] == "kernel" && segments[2] == "companies"
-            && (segments.Length == 3 || (segments.Length >= 5 && segments[4] is "update" or "sites" or "warehouses"));
+            && (segments.Length == 3 || (segments.Length >= 5 && segments[4] is "update" or "sites" or "warehouses" or "posting-profile-rules"));
     }
 
     /// <summary>A request with no token at all.</summary>

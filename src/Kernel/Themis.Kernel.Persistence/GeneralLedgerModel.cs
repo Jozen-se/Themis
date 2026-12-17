@@ -13,6 +13,8 @@ namespace Themis.Kernel.Persistence;
 /// (id, is_control); posting_profile_rule with the constraints generated from the account role catalogue (the role
 /// list, R-PP-06, and the stored expects_control column whose composite foreign key to the account enforces
 /// R-PP-04), the enum checks of the fixed keys, and the item posting group reference by code as ItemCompany has it.
+/// Since milestone 2 step 5 (D-69, P5-11) the rule carries chart_id with composite foreign keys (account_id, chart_id) to
+/// the account and (company_id, chart_id) to the company, so a rule's account always lies in its company's chart.
 /// The no-overlap exclusion constraint (R-MD-02) is raw SQL in the migration, since the model cannot express it.
 /// </summary>
 internal static class GeneralLedgerModel
@@ -34,6 +36,8 @@ internal static class GeneralLedgerModel
             entity.HasIndex(e => new { e.ChartId, e.AccountNumber }).IsUnique().HasDatabaseName("ux_account_chart_number");
             // R-PP-04: the posting profile rule references (id, is_control), so a rule's account cannot change its control flag.
             entity.HasAlternateKey(e => new { e.Id, e.IsControl }).HasName("ak_account_id_is_control");
+            // D-69 (milestone 2 step 5, P5-11): the posting profile rule references (id, chart_id), so a rule's account lies in its company's chart.
+            entity.HasAlternateKey(e => new { e.Id, e.ChartId }).HasName("ak_account_id_chart");
             entity.HasOne<ChartOfAccounts>().WithMany().HasForeignKey(e => e.ChartId).HasConstraintName("fk_account_chart").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
@@ -53,6 +57,7 @@ internal static class GeneralLedgerModel
             entity.Property(e => e.TaxCodeId).HasColumnName("tax_code_id");
             entity.Property(e => e.ReasonCode).HasColumnName("reason_code").HasMaxLength(20);
             entity.Property(e => e.AccountId).HasColumnName("account_id");
+            entity.Property(e => e.ChartId).HasColumnName("chart_id");
             // R-PP-04: generated from the account role catalogue; the foreign key below checks it against the account.
             entity.Property(e => e.ExpectsControl).HasColumnName("expects_control").HasComputedColumnSql(AccountRoleConstraints.ExpectsControlSql(), stored: true);
             entity.Property(e => e.ValidFrom).HasColumnName("valid_from");
@@ -62,6 +67,11 @@ internal static class GeneralLedgerModel
             entity.HasOne<ItemPostingGroup>().WithMany().HasForeignKey(e => e.ItemPostingGroup).HasPrincipalKey(g => g.Code).HasConstraintName("fk_posting_profile_rule_item_posting_group").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Account>().WithMany().HasForeignKey(e => new { e.AccountId, e.ExpectsControl }).HasPrincipalKey(a => new { a.Id, a.IsControl })
                 .HasConstraintName("fk_posting_profile_rule_account_control").OnDelete(DeleteBehavior.Restrict);
+            // D-69 (milestone 2 step 5, P5-11): the rule's account and its company share the rule's chart, so a rule never maps to an account of another chart.
+            entity.HasOne<Account>().WithMany().HasForeignKey(e => new { e.AccountId, e.ChartId }).HasPrincipalKey(a => new { a.Id, a.ChartId })
+                .HasConstraintName("fk_posting_profile_rule_account_chart").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Company>().WithMany().HasForeignKey(e => new { e.CompanyId, e.ChartId }).HasPrincipalKey(c => new { c.Id, c.ChartOfAccountsId })
+                .HasConstraintName("fk_posting_profile_rule_company_chart").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("ck_posting_profile_rule_account_role", AccountRoleConstraints.RoleListSql());

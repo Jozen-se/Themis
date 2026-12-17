@@ -25,6 +25,14 @@ internal static class ItemStore
     public static async Task<bool> ItemPostingGroupExistsAsync(IUnitOfWork unitOfWork, Code code, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT count(*) FROM kernel.item_posting_group WHERE code = @code", new Dictionary<string, object?> { ["code"] = code.Value }, cancellationToken) is long count && count > 0;
 
+    /// <summary>
+    /// Lock class 1b (R-LED-08, D-71, P5-19): the company row FOR SHARE, as a posting holds it, before ITEM.CREATE checks the
+    /// posting profile; a posting profile change, which takes the row FOR UPDATE, waits for this command or this read waits for
+    /// it. False when the company does not exist.
+    /// </summary>
+    public static async Task<bool> LockCompanyForShareAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
+        (await unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.company WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = companyId }, reader => reader.GetGuid(0), cancellationToken)).Count == 1;
+
     /// <summary>The company a warehouse belongs to, or null when the warehouse does not exist.</summary>
     public static async Task<Guid?> WarehouseCompanyAsync(IUnitOfWork unitOfWork, Guid warehouseId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT company_id FROM kernel.warehouse WHERE id = @id", new Dictionary<string, object?> { ["id"] = warehouseId }, cancellationToken) as Guid?;
