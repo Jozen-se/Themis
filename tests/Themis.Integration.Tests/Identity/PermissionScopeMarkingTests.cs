@@ -149,6 +149,10 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(EndPostingProfileRule)] = _ => [Sample<EndPostingProfileRule>(("Id", Rule))],
         [typeof(GetPostingProfileRule)] = _ => [Sample<GetPostingProfileRule>(("Id", Rule))],
         [typeof(ListPostingProfileRules)] = _ => [Sample<ListPostingProfileRules>(("CompanyId", Company))],
+        // Milestone 2 step 6: FISCAL_YEAR.CREATE and FISCAL_YEAR.READ, company scope (the year's company for GET by id).
+        [typeof(CreateFiscalYear)] = _ => [Sample<CreateFiscalYear>(("CompanyId", Company))],
+        [typeof(GetFiscalYear)] = _ => [Sample<GetFiscalYear>(("Id", Milestone1OrganisationFixture.FiscalYearId))],
+        [typeof(ListFiscalYears)] = _ => [Sample<ListFiscalYears>(("CompanyId", Company))],
         [typeof(CreateInventoryAdjustment)] = _ => [Sample<CreateInventoryAdjustment>(("CompanyId", Company))],
         [typeof(UpdateInventoryAdjustment)] = draft => [Sample<UpdateInventoryAdjustment>(("Id", draft))],
         [typeof(DiscardInventoryAdjustment)] = draft => [Sample<DiscardInventoryAdjustment>(("Id", draft))],
