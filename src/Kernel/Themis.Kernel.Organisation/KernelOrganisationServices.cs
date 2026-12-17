@@ -85,6 +85,9 @@ internal static class KernelOrganisationServices
         services.AddScoped<IQueryHandler<ListSites, IReadOnlyList<SiteInfo>>, ListSitesHandler>();
         services.AddScoped<IQueryHandler<GetWarehouse, WarehouseView>, GetWarehouseHandler>();
         services.AddScoped<IQueryHandler<ListWarehouses, IReadOnlyList<WarehouseView>>, ListWarehousesHandler>();
+        // Milestone 2 step 6: the fiscal year and period seams (docs/development/test-seams.md); the integration tests register theirs first.
+        services.TryAddSingleton<IFiscalYearSeam, NoFiscalYearSeam>();
+        services.TryAddSingleton<IFiscalPeriodSeam, NoFiscalPeriodSeam>();
         // Milestone 2 step 6 (P6-1, P6-5, P6-9, P6-10): the fiscal year and period commands and reads.
         services.AddFiscalYearCommands();
         services.AddFiscalPeriodCommands();

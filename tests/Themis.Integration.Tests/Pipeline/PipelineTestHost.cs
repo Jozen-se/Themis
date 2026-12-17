@@ -106,6 +106,14 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>Milestone 2 step 5: the posting profile rule seam of the race tests (RR-150, P5-16, P5-19).</summary>
     public TestPostingProfileRuleSeam PostingProfileRuleSeam => Services.GetRequiredService<TestPostingProfileRuleSeam>();
 
+    public TestPostingLockSeam PostingLockSeam => Services.GetRequiredService<TestPostingLockSeam>();
+
+    public TestNumberSeriesCommandSeam NumberSeriesCommandSeam => Services.GetRequiredService<TestNumberSeriesCommandSeam>();
+
+    public TestFiscalYearSeam FiscalYearSeam => Services.GetRequiredService<TestFiscalYearSeam>();
+
+    public TestFiscalPeriodSeam FiscalPeriodSeam => Services.GetRequiredService<TestFiscalPeriodSeam>();
+
     /// <summary>Starts the host against the fixture's database, or against <paramref name="database"/> on the same server when named.</summary>
     public static async Task<PipelineTestHost> StartAsync(PostgresFixture db, string? database = null)
     {
@@ -145,6 +153,15 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IOrganisationCreateSeam>(provider => provider.GetRequiredService<TestOrganisationCreateSeam>());
         builder.Services.AddSingleton<TestPostingProfileRuleSeam>();
         builder.Services.AddSingleton<IPostingProfileRuleSeam>(provider => provider.GetRequiredService<TestPostingProfileRuleSeam>());
+        // Milestone 2 step 6: the posting lock, number series, fiscal year and fiscal period seams of the race tests.
+        builder.Services.AddSingleton<TestPostingLockSeam>();
+        builder.Services.AddSingleton<IPostingLockSeam>(provider => provider.GetRequiredService<TestPostingLockSeam>());
+        builder.Services.AddSingleton<TestNumberSeriesCommandSeam>();
+        builder.Services.AddSingleton<INumberSeriesCommandSeam>(provider => provider.GetRequiredService<TestNumberSeriesCommandSeam>());
+        builder.Services.AddSingleton<TestFiscalYearSeam>();
+        builder.Services.AddSingleton<IFiscalYearSeam>(provider => provider.GetRequiredService<TestFiscalYearSeam>());
+        builder.Services.AddSingleton<TestFiscalPeriodSeam>();
+        builder.Services.AddSingleton<IFiscalPeriodSeam>(provider => provider.GetRequiredService<TestFiscalPeriodSeam>());
         builder.Services.AddSingleton<TestCompanyUpdateSeam>();
         builder.Services.AddSingleton<ICompanyUpdateSeam>(provider => provider.GetRequiredService<TestCompanyUpdateSeam>());
         // RR-62: the dispatcher's role probe (docs/development/test-seams.md).
