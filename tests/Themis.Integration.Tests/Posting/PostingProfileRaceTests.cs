@@ -59,6 +59,8 @@ public sealed class PostingProfileRaceTests : IAsyncLifetime
         _host.ItemCreateSeam.AfterProfileCheck = null;
         _host.PostingFailures.AfterLedgerWrites = null;
         await _host.DisposeAsync();
+        // Review of pull request 85: leave the shared database as the fixture seeded it for the classes that do not truncate first.
+        await _db.TruncateAsync(CancellationToken.None);
     }
 
     // ---- RR-150: a rule CREATE against ACCOUNT.BLOCK (D-69) ----

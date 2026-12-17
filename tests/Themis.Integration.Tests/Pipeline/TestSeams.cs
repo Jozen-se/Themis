@@ -137,8 +137,8 @@ internal sealed class TestCompanyUpdateSeam : ICompanyUpdateSeam
 }
 
 /// <summary>
-/// Milestone 2 step 5: the test implementation of the posting profile rule seam; runs whatever a test set after a rule command
-/// took its locks (the rule row, the company row FOR UPDATE and the account FOR SHARE) and before its checks (RR-150, P5-16, P5-19).
+/// Milestone 2 step 5: the test implementation of the posting profile rule seam; runs whatever a test set at the point where each
+/// rule command calls it while holding its locks (IPostingProfileRuleSeam says where) (RR-150, P5-16, P5-19).
 /// </summary>
 internal sealed class TestPostingProfileRuleSeam : IPostingProfileRuleSeam
 {

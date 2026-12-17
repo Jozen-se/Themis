@@ -26,8 +26,13 @@ public static class PostingEvents
     private static readonly ItemType[] Stocked = [ItemType.Stocked];
     private static readonly ItemType[] AnyItem = [ItemType.Stocked, ItemType.NonStocked, ItemType.Service];
 
-    /// <summary>The document types whose commands are built in this release (D-67): INVENTORY_ADJUSTMENT since milestone 1.</summary>
-    public static IReadOnlySet<string> BuiltDocumentTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { DocumentTypes.InventoryAdjustment };
+    /// <summary>
+    /// The document types whose commands are built in this release and post to the general ledger (D-67): read from the
+    /// document type registry (<see cref="DocumentTypes.All"/>, PostsGeneralLedger), never kept by hand, so a later step that
+    /// registers a posting document type makes its events' roles count at once. INVENTORY_ADJUSTMENT since milestone 1.
+    /// </summary>
+    public static IReadOnlySet<string> BuiltDocumentTypes { get; } =
+        DocumentTypes.All.Where(type => type.PostsGeneralLedger).Select(type => type.Code).ToHashSet(StringComparer.Ordinal);
 
     public static IReadOnlyList<PostingEventDefinition> All { get; } =
     [
@@ -86,7 +91,7 @@ public sealed record PendingRuleEnd(Guid RuleId, BusinessDate ValidTo) : Pending
 /// not Closed onwards, with no end, dates inside Closed periods excepted; a company with no such period has an empty
 /// horizon. With no pending change the whole company is checked (step 6's VALIDATE_POSTING_PROFILE); with one, the check
 /// covers what the change touches: the group and the roles an activation makes count, or the role and the groups an ending
-/// rule can cover. The caller holds the company row lock (class 1b) before it calls, so the reads are final (P5-19).
+/// rule can cover, and returns every gap in that slice after the change, gaps that were already there included. The caller holds the company row lock (class 1b) before it calls, so the reads are final (P5-19).
 /// </summary>
 public interface IPostingProfileCompleteness
 {

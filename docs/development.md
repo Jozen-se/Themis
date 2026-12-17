@@ -920,7 +920,7 @@ an item or a rule change: the gap stops the master data change, never a later po
 | `ITEM_POSTING_GROUP.READ` | `GET /v1/kernel/item-posting-groups/{id}`, `GET /v1/kernel/item-posting-groups` | one group, or every group by code |
 | `POSTING_PROFILE_RULE.CREATE` | `POST /v1/kernel/posting-profile-rules` | `companyId`, `accountRole`, `accountId`, `validFrom`, `validTo` (exclusive, optional) and the role's keys; company-scope, Sensitive |
 | `POSTING_PROFILE_RULE.UPDATE` | `POST /v1/kernel/posting-profile-rules/{id}/update` | a new `accountId` from `effectiveFrom`: the rule ends there and a successor with the same role, keys and end starts there; returns the successor and the predecessor |
-| `POSTING_PROFILE_RULE.END` | `POST /v1/kernel/posting-profile-rules/{id}/end` | a new `validTo`, never later than the current one; rejected under R-PP-05 when the profile would become incomplete |
+| `POSTING_PROFILE_RULE.END` | `POST /v1/kernel/posting-profile-rules/{id}/end` | a new `validTo` after valid_from and earlier than the current valid_to when there is one; rejected under R-PP-05 when the profile would become incomplete |
 | `POSTING_PROFILE_RULE.READ` | `GET /v1/kernel/posting-profile-rules/{id}`, `GET /v1/kernel/companies/{companyId}/posting-profile-rules?accountRole=&date=` | one rule, or the company's rules by role and valid_from |
 
 How a company's profile is set up, in this order:

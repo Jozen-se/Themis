@@ -1,4 +1,5 @@
 using CsCheck;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Posting;
@@ -53,6 +54,16 @@ public sealed class PostingProfileGapsTests
         })];
 
     // 1. The catalogue and the counted roles (P5-3, D-67).
+
+    [Fact]
+    public void P5_3_D_67_D_32_every_registered_document_type_that_posts_to_the_general_ledger_is_built_and_has_a_posting_event()
+    {
+        // Review of pull request 85: the built set is the registry's general-ledger-posting types, and each has at least one
+        // catalogue event, so a step that registers a posting type without its events fails here instead of leaving its roles uncounted.
+        string[] posting = [.. DocumentTypes.All.Where(type => type.PostsGeneralLedger).Select(type => type.Code).Order(StringComparer.Ordinal)];
+        Assert.Equal(posting, PostingEvents.BuiltDocumentTypes.Order(StringComparer.Ordinal));
+        Assert.All(posting, code => Assert.Contains(PostingEvents.All, posting => string.Equals(posting.DocumentType, code, StringComparison.Ordinal)));
+    }
 
     [Fact]
     public void P5_3_D_67_counted_roles_are_the_roles_of_the_events_whose_document_types_are_built()
