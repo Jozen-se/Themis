@@ -24,6 +24,8 @@ internal static class KernelDocumentServices
         services.AddSingleton<IScopeResolver<DiscardInventoryAdjustment>, InventoryAdjustmentScopeResolver>();
         services.AddSingleton<IScopeResolver<PostInventoryAdjustment>, InventoryAdjustmentScopeResolver>();
         services.AddScoped<IQueryHandler<GetInventoryAdjustment, InventoryAdjustmentView>, GetInventoryAdjustmentHandler>();
+        // Milestone 2 step 6 (P6-2, P6-6): the number series commands and reads.
+        services.AddNumberSeriesCommands();
         return services;
     }
 }

@@ -107,12 +107,14 @@ public sealed record DiscardInventoryAdjustment(Guid Id, long ExpectedVersion) :
 /// INVENTORY_ADJUSTMENT.POST (step 8 brief; Sensitive permission): Draft to Posted on the current version. In one
 /// transaction the posting service writes the inventory entries, the balanced journal entry, the cache updates,
 /// the audit events and INVENTORY_ADJUSTED, or nothing (R-LED-05, R-LED-07). The guards of the state machine run
-/// first (R-DOC-01, R-LED-04, R-INV-05), the stock and cost checks after their rows are locked (R-INV-03, R-LED-08).
+/// first (R-DOC-01, R-INV-05), the period check after the company row lock (R-LED-04, P6-1: Open posts, SoftClosed only
+/// with FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are
+/// locked (R-INV-03, R-LED-08).
 /// </summary>
 [CommandRules("R-LED-05", "R-LED-08", "R-INV-03", "R-INV-05", "R-PP-02", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-69")]
 [CommandAudits("Document", "DocumentLine")]
 [CommandEvents("INVENTORY_ADJUSTED")]
-[CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "entered_unit_cost_on_outbound", "entered_unit_cost_required", "document_currency_not_base_currency", "stock_insufficient", "posting_rule_missing", "posting_rule_account_not_active", "amount_out_of_range", "number_series_missing")]
+[CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "entered_unit_cost_on_outbound", "entered_unit_cost_required", "document_currency_not_base_currency", "stock_insufficient", "posting_rule_missing", "posting_rule_account_not_active", "amount_out_of_range", "number_series_missing")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Posted")]
 [Command("INVENTORY_ADJUSTMENT.POST")]
 [ScopeKinds(ScopeKind.Company)]

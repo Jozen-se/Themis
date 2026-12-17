@@ -13,7 +13,8 @@ public enum NumberSeriesScope
 /// <summary>
 /// Phase 0 Specification, NumberSeries, as the test and development fixture defines a series (step 7 brief). The
 /// fiscal year is required exactly when the scope is PerFiscalYear and belongs to the series' company; gapless
-/// cannot be false where the registry requires it; padding is a minimum width, not a limit.
+/// cannot be false where the registry requires it; padding is a minimum width, not a limit. Since milestone 2 step 6 a
+/// PerFiscalYear series carries its prefix template ({fiscal_year} exactly once), a Continuous series none.
 /// </summary>
 public sealed record NumberSeriesDefinition(
     Guid Id,
@@ -24,7 +25,8 @@ public sealed record NumberSeriesDefinition(
     string? Prefix,
     int Padding,
     long NextNumber,
-    bool Gapless);
+    bool Gapless,
+    string? PrefixTemplate = null);
 
 /// <summary>The number series of a test and development fixture, written by the migrator's seeder.</summary>
 public sealed record NumberSeriesFixtureDefinition(IReadOnlyList<NumberSeriesDefinition> Series);
@@ -53,6 +55,36 @@ public interface INumberSeriesService
     /// FOR UPDATE and the same rejection under R-DOC-08 when the series does not exist.
     /// </summary>
     Task<Result<IReadOnlyList<NumberTaken>>> TakeInstallationAsync(IUnitOfWork unitOfWork, IReadOnlyList<NumberRequest> requests, DateTimeOffset now, UserId takenBy, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The prefix template of a PerFiscalYear series (milestone 2 step 6; Specification, NumberSeries): the prefix with the token
+/// {fiscal_year} exactly once, replaced by the fiscal year's code, so JE{fiscal_year}- gives JE2027- for year code 2027. An
+/// expanded prefix, like every prefix, is at most <see cref="MaxPrefixLength"/> characters.
+/// </summary>
+public static class NumberSeriesPrefix
+{
+    public const string FiscalYearToken = "{fiscal_year}";
+    public const int MaxPrefixLength = 40;
+
+    /// <summary>True when the template contains the token exactly once, as the check ck_number_series_prefix_template requires.</summary>
+    public static bool IsValidTemplate(string? template)
+    {
+        if (string.IsNullOrEmpty(template))
+        {
+            return false;
+        }
+
+        int first = template.IndexOf(FiscalYearToken, StringComparison.Ordinal);
+        return first >= 0 && template.IndexOf(FiscalYearToken, first + FiscalYearToken.Length, StringComparison.Ordinal) < 0;
+    }
+
+    /// <summary>The prefix of the fiscal year with code <paramref name="fiscalYearCode"/>.</summary>
+    public static string Expand(string template, string fiscalYearCode)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        return template.Replace(FiscalYearToken, fiscalYearCode, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>The one way a number is written (Specification, NumberSeries): the prefix, then the sequence padded to at least the padding width.</summary>

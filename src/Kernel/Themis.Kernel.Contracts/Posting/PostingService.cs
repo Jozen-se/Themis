@@ -26,8 +26,10 @@ public sealed record PostingLine(Guid LineId, int LineNumber, Guid ItemId, Code 
 /// What the document framework hands the posting service for INVENTORY_ADJUSTMENT.POST after the guards passed and
 /// the document row is locked (lock class 1): the document, its company and the document's currency (compared with
 /// the base currency the posting reads under lock class 1b, D-65; the minor units and the rounding mode come from
-/// that read too), the posting and document dates, the fiscal period and year of the posting date (R-LED-04), the
-/// reason code and the Open lines in line number order.
+/// that read too), the posting and document dates, the reason code, the Open lines in line number order and, since
+/// milestone 2 step 6, whether the user holds FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (P6-8). The
+/// fiscal period and year are no longer handed over: the posting service reads them itself right after its company row
+/// lock and applies R-LED-04 there (P6-1).
 /// </summary>
 public sealed record InventoryAdjustmentPosting(
     Guid DocumentId,
@@ -35,10 +37,9 @@ public sealed record InventoryAdjustmentPosting(
     CurrencyCode Currency,
     BusinessDate PostingDate,
     BusinessDate DocumentDate,
-    Guid FiscalPeriodId,
-    Guid FiscalYearId,
     ReasonCode ReasonCode,
-    IReadOnlyList<PostingLine> Lines);
+    IReadOnlyList<PostingLine> Lines,
+    bool MayPostSoftClosed);
 
 /// <summary>A line after posting: its inventory entry, the signed cost and the unit cost stored on the line as on the entry (R-DOC-05).</summary>
 public sealed record PostedLine(Guid LineId, Guid InventoryEntryId, MovementType MovementType, decimal CostAmount, decimal UnitCost);

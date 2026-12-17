@@ -117,11 +117,14 @@ public sealed class SegregationOfDutiesTests
         Assert.DoesNotContain(clerk, p => p.StartsWith("SETTING.", StringComparison.Ordinal));
         Assert.DoesNotContain(preparer, p => p.StartsWith("SETTING.", StringComparison.Ordinal));
         // Milestone 2 step 3: the organisation administrator holds the organisation commands and reads and nothing else (since step 5 the
-        // item posting group and posting profile rule commands too, D-71); the clerk holds none of them.
+        // item posting group and posting profile rule commands too, D-71, and since step 6 the fiscal year, period and number series
+        // commands); the clerk holds none of them.
         HashSet<string> organisationAdministrator = [.. fixture.Assignments.Where(a => a.UserId == Milestone1IdentityFixture.OrganisationAdministratorId).SelectMany(a => roles[a.RoleId].Permissions)];
         Assert.Equal(
             ["ACCOUNT.BLOCK", "ACCOUNT.CREATE", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE", "ACCOUNT.READ", "ACCOUNT.UNBLOCK", "ACCOUNT.UPDATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.READ", "CHART_OF_ACCOUNTS.UPDATE", "COMPANY.CREATE", "COMPANY.READ", "COMPANY.UPDATE",
-                "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.READ", "ITEM_POSTING_GROUP.UPDATE", "POSTING_PROFILE_RULE.CREATE", "POSTING_PROFILE_RULE.END", "POSTING_PROFILE_RULE.READ", "POSTING_PROFILE_RULE.UPDATE",
+                "FISCAL_PERIOD.CLOSE", "FISCAL_PERIOD.REOPEN", "FISCAL_PERIOD.SOFT_CLOSE", "FISCAL_YEAR.CREATE", "FISCAL_YEAR.READ", "INSTALLATION_NUMBER_SERIES.READ", "INSTALLATION_NUMBER_SERIES.UPDATE",
+                "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.READ", "ITEM_POSTING_GROUP.UPDATE", "NUMBER_SERIES.CREATE", "NUMBER_SERIES.READ", "NUMBER_SERIES.UPDATE",
+                "POSTING_PROFILE_RULE.CREATE", "POSTING_PROFILE_RULE.END", "POSTING_PROFILE_RULE.READ", "POSTING_PROFILE_RULE.UPDATE",
                 "SITE.CREATE", "SITE.READ", "SITE.UPDATE", "WAREHOUSE.CREATE", "WAREHOUSE.READ", "WAREHOUSE.UPDATE"],
             organisationAdministrator.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(clerk, p => p.StartsWith("COMPANY.", StringComparison.Ordinal) && p != "COMPANY.READ");

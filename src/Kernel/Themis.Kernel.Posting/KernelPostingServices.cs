@@ -24,6 +24,8 @@ internal static class KernelPostingServices
         services.TryAddSingleton<IPostingHook, NoPostingHook>();
         // The test seam of the step 5 race tests (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<IPostingProfileRuleSeam, NoPostingProfileRuleSeam>();
+        // Milestone 2 step 6: the named lock points of the P6-1 race tests (docs/development/test-seams.md); the integration tests register theirs first.
+        services.TryAddSingleton<IPostingLockSeam, NoPostingLockSeam>();
         services.AddSingleton<IPostingService, InventoryPostingService>();
 
         // Milestone 2 step 5 (D-71): the posting profile rule commands, company scope and Sensitive, and their read.
@@ -42,6 +44,8 @@ internal static class KernelPostingServices
 
         // Step 5 brief, item 7: an overlap only the exclusion constraint finds (SQLSTATE 23P01, two CREATEs racing) is the R-MD-02 rejection, never a 500.
         services.AddSingleton(new UniqueConstraintRule(PostingRules.OverlapConstraint, "R-MD-02", PostingRules.Overlap, "A rule with the same role and keys overlaps this validity."));
+        // Milestone 2 step 6 (P6-3, P6-4): VALIDATE_POSTING_PROFILE.
+        services.AddPostingProfileValidation();
         return services;
     }
 }

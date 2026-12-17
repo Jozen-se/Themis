@@ -96,6 +96,16 @@ public sealed class Program
         app.MapCommandRoutes(PostingProfileRuleRoutes.Commands);
         app.MapQuery<GetPostingProfileRule, PostingProfileRuleView>(PostingProfileRuleRoutes.Rule);
         app.MapQuery<ListPostingProfileRules, IReadOnlyList<PostingProfileRuleView>>(PostingProfileRuleRoutes.CompanyRules);
+        // Milestone 2 step 6: number series, fiscal years and periods, and VALIDATE_POSTING_PROFILE.
+        app.MapCommandRoutes(NumberSeriesRoutes.Commands);
+        app.MapQuery<GetNumberSeries, NumberSeriesView>(NumberSeriesRoutes.SeriesItem);
+        app.MapQuery<ListNumberSeries, IReadOnlyList<NumberSeriesView>>(NumberSeriesRoutes.CompanySeries);
+        app.MapQuery<GetInstallationNumberSeries, NumberSeriesView>(NumberSeriesRoutes.InstallationSeriesItem);
+        app.MapQuery<ListInstallationNumberSeries, IReadOnlyList<NumberSeriesView>>(NumberSeriesRoutes.InstallationSeries);
+        app.MapCommandRoutes(FiscalYearRoutes.Commands);
+        app.MapQuery<GetFiscalYear, FiscalYearView>(FiscalYearRoutes.Year);
+        app.MapQuery<ListFiscalYears, IReadOnlyList<FiscalYearView>>(FiscalYearRoutes.CompanyYears);
+        app.MapQuery<ValidatePostingProfile, PostingProfileValidation>(PostingProfileValidationRoutes.Validation);
         app.MapCommandRoutes(DocumentRoutes.Commands);
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
         app.MapCommandRoutes(SettingRoutes.Commands);

@@ -616,6 +616,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("prefix");
 
+                    b.Property<string>("PrefixTemplate")
+                        .HasColumnType("text")
+                        .HasColumnName("prefix_template");
+
                     b.Property<string>("Scope")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -666,6 +670,8 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_number_series_next_number", "next_number >= 1");
 
                             t.HasCheckConstraint("ck_number_series_padding", "padding BETWEEN 0 AND 20");
+
+                            t.HasCheckConstraint("ck_number_series_prefix_template", "CASE WHEN scope = 'PerFiscalYear' THEN prefix_template IS NOT NULL AND length(prefix_template) - length(replace(prefix_template, '{fiscal_year}', '')) = 13 ELSE prefix_template IS NULL END");
 
                             t.HasCheckConstraint("ck_number_series_scope", "scope IN ('Continuous', 'PerFiscalYear')");
                         });

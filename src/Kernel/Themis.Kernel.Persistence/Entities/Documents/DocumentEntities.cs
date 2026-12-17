@@ -118,6 +118,9 @@ internal sealed class NumberSeries : MasterDataRow
 
     public string? Prefix { get; set; }
 
+    /// <summary>Milestone 2 step 6: the prefix with the token {fiscal_year}, required for a PerFiscalYear series and empty otherwise; CREATE_YEAR copies it.</summary>
+    public string? PrefixTemplate { get; set; }
+
     public required int Padding { get; set; }
 
     public required long NextNumber { get; set; }

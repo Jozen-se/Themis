@@ -70,4 +70,11 @@ public interface IUnitOfWorkFactory
     /// temporary table is refused with 25006; role switches and advisory locks still work. Used by the query dispatcher only.
     /// </summary>
     Task<IKernelUnitOfWork> BeginReadOnlyAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The read-only unit of work of a query that must read one snapshot (milestone 2 step 6, P6-3): the same as
+    /// <see cref="BeginReadOnlyAsync"/>, at REPEATABLE READ, so every statement of the transaction reads the snapshot its first
+    /// statement took. Used by the query dispatcher for a query marked with QuerySnapshotAttribute only.
+    /// </summary>
+    Task<IKernelUnitOfWork> BeginReadOnlySnapshotAsync(CancellationToken cancellationToken);
 }

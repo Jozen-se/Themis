@@ -307,7 +307,7 @@ public sealed class InventoryAdjustmentPostingTests : IAsyncLifetime
 
         Assert.Equal(422, closedReply.Status);
         Assert.Equal("R-LED-04", closedReply.RuleId);
-        Assert.Equal(PostInventoryAdjustmentHandler.FiscalPeriodNotOpen, closedReply.Code);
+        Assert.Equal(Themis.Kernel.Contracts.Organisation.FiscalPeriodCodes.NotOpen, closedReply.Code);
         Assert.Equal(422, missingReply.Status);
         Assert.Equal("R-LED-04", missingReply.RuleId);
         Assert.Equal(PostInventoryAdjustmentHandler.PostingDateRequired, missingReply.Code);

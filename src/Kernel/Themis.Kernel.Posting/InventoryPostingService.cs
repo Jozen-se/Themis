@@ -12,8 +12,11 @@ namespace Themis.Kernel.Posting;
 /// <summary>
 /// The kernel posting service for INVENTORY_ADJUSTMENT.POST (R-LED-05, R-LED-07; step 8 brief): after the document
 /// framework ran the guards and locked the document row (class 1), it reads the company row FOR SHARE (class 1b,
-/// D-65), taking the base currency, its minor units and the rounding mode from that locked read and rejecting a
-/// document whose currency is not the base currency, then takes the locks of classes 2 and 3 in the lock order
+/// D-65), taking the base currency, its minor units and the rounding mode from that locked read; resolves the posting
+/// date's fiscal period in its own statement right after that lock and applies R-LED-04 there (milestone 2 step 6, P6-1,
+/// P6-8): an Open period posts, a SoftClosed one only with FISCAL_PERIOD.POST_SOFT_CLOSED, a Closed one or a date in no
+/// period is rejected, and the journal entry takes its period and fiscal year from that read; no fiscal_period row is
+/// locked beyond the foreign key's KEY SHARE. It rejects a document whose currency is not the base currency, then takes the locks of classes 2 and 3 in the lock order
 /// (R-LED-08), so every stock and cost check runs on locked rows; costs the Open lines in line order with the moving
 /// average algorithm in the company's rounding mode (RR-74, R-MON-02), carrying the cost state and stock from line
 /// to line (R-INV-05, R-INV-07, R-INV-09);
@@ -38,13 +41,17 @@ internal sealed class InventoryPostingService : IPostingService
 
     private readonly IAccountResolver _accounts;
     private readonly INumberSeriesService _numbers;
+    private readonly IOrganisationReader _organisation;
     private readonly IPostingHook _hook;
+    private readonly IPostingLockSeam _seam;
 
-    public InventoryPostingService(IAccountResolver accounts, INumberSeriesService numbers, IPostingHook hook)
+    public InventoryPostingService(IAccountResolver accounts, INumberSeriesService numbers, IOrganisationReader organisation, IPostingHook hook, IPostingLockSeam seam)
     {
         _accounts = accounts;
         _numbers = numbers;
+        _organisation = organisation;
         _hook = hook;
+        _seam = seam;
     }
 
     public async Task<Result<PostingOutcome>> PostInventoryAdjustmentAsync(InventoryAdjustmentPosting posting, ICommandContext context, CancellationToken cancellationToken)
@@ -81,7 +88,33 @@ internal sealed class InventoryPostingService : IPostingService
         // currency and the rounding mode come from that locked row and the minor units from the currency row read right
         // after it, never from an earlier read, so a COMPANY.UPDATE of them cannot cross this posting: its versioned
         // UPDATE waits behind the share lock, and its R-MD-06 checks then see these entries.
+        await _seam.BeforeCompanyLockAsync(posting.DocumentId, posting.CompanyId, cancellationToken);
         CompanyTerms terms = await LedgerStore.LockCompanyTermsAsync(unitOfWork, posting.CompanyId, cancellationToken);
+        await _seam.AfterCompanyLockAsync(posting.DocumentId, posting.CompanyId, cancellationToken);
+
+        // R-LED-04 and P6-1 (milestone 2 step 6): the period of the posting date, read in its own statement after the company row
+        // lock, never as a join in the locking statement and never locked beyond the journal entry's foreign key (KEY SHARE).
+        // Every period command takes the company row FOR UPDATE, so the status read here cannot change before this posting
+        // commits, and a period command that came first has committed before this read.
+        Result<FiscalPeriodInfo> period = await _organisation.ResolveFiscalPeriodAsync(unitOfWork, posting.CompanyId, posting.PostingDate, cancellationToken);
+        if (period.IsFailure)
+        {
+            return Result<PostingOutcome>.Failure(period.Errors);
+        }
+
+        switch (period.Value.Status)
+        {
+            case FiscalPeriodStatus.Open:
+                break;
+            case FiscalPeriodStatus.SoftClosed when posting.MayPostSoftClosed:
+                // P6-8: the handler evaluated FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company.
+                break;
+            case FiscalPeriodStatus.SoftClosed:
+                return Error.Rule("R-LED-04", FiscalPeriodCodes.SoftClosed, $"Fiscal period {period.Value.PeriodNumber} of the posting date {posting.PostingDate} is SoftClosed; posting there needs {FiscalPeriodPermissions.PostSoftClosed} in the document's company.");
+            default:
+                return Error.Rule("R-LED-04", FiscalPeriodCodes.NotOpen, $"Fiscal period {period.Value.PeriodNumber} of the posting date {posting.PostingDate} is {period.Value.Status}; posting needs an Open period.");
+        }
+
         if (terms.BaseCurrency != posting.Currency.Value)
         {
             // Specification, INVENTORY_ADJUSTMENT POST: a guard without a rule of its own, under R-DOC-01 with a code naming it.
@@ -191,7 +224,7 @@ internal sealed class InventoryPostingService : IPostingService
         List<NumberRequest> requests = [new(DocumentTypes.InventoryAdjustment)];
         if (writesJournal)
         {
-            requests.Add(new NumberRequest(DocumentTypes.JournalEntry, posting.FiscalYearId));
+            requests.Add(new NumberRequest(DocumentTypes.JournalEntry, period.Value.FiscalYearId));
         }
 
         Result<IReadOnlyList<NumberTaken>> numbers = await _numbers.TakeAsync(unitOfWork, posting.CompanyId, requests, now, by, cancellationToken);
@@ -205,7 +238,7 @@ internal sealed class InventoryPostingService : IPostingService
         if (writesJournal)
         {
             string entryNumber = numbers.Value[1].Number;
-            entry = new JournalEntryRow(EntityId.New(), entryNumber, posting.FiscalPeriodId, $"{JournalDescription} {documentNumber}", [.. journalLines.Select((journalLine, index) => journalLine with { LineNumber = index + 1 })]);
+            entry = new JournalEntryRow(EntityId.New(), entryNumber, period.Value.Id, $"{JournalDescription} {documentNumber}", [.. journalLines.Select((journalLine, index) => journalLine with { LineNumber = index + 1 })]);
             // R-LED-02: the entry balances by construction; checked before anything is written.
             if (entry.Lines.Sum(journalLine => journalLine.Amount) != 0)
             {

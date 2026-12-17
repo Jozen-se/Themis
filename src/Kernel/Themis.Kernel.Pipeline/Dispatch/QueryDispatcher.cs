@@ -87,7 +87,10 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
         }
 
         // RR-81: a read-only transaction, so a query that tries to write or lock rows is refused by PostgreSQL (25006).
-        await using IKernelUnitOfWork unitOfWork = await _unitOfWorkFactory.BeginReadOnlyAsync(cancellationToken);
+        // P6-3 (milestone 2 step 6): a query marked QuerySnapshot reads one snapshot, at REPEATABLE READ.
+        await using IKernelUnitOfWork unitOfWork = typeof(TQuery).GetCustomAttribute<QuerySnapshotAttribute>(inherit: false) is not null
+            ? await _unitOfWorkFactory.BeginReadOnlySnapshotAsync(cancellationToken)
+            : await _unitOfWorkFactory.BeginReadOnlyAsync(cancellationToken);
         try
         {
             Result<Principal> resolved = await _accessControl.ResolvePrincipalAsync(unitOfWork, subject, cancellationToken);

@@ -250,8 +250,8 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
 
             // A journal entry of another fiscal year is matched to its own series, never to this one: without a 2027 series it is simply not counted.
             await ExecuteAsync(connection, $"UPDATE kernel.number_series SET next_number = 4 WHERE id = '{series}'");
-            await ExecuteAsync(connection, "INSERT INTO kernel.number_series (id, company_id, document_type, scope, fiscal_year_id, prefix, padding, next_number, gapless, type_requires_gapless, created_at, created_by, updated_at, updated_by) " +
-                $"VALUES (gen_random_uuid(), '{Company}', 'INVENTORY_ADJUSTMENT', 'PerFiscalYear', '{Milestone1OrganisationFixture.FiscalYearId}', 'IAG-', 6, 1, true, false, {Audit})");
+            await ExecuteAsync(connection, "INSERT INTO kernel.number_series (id, company_id, document_type, scope, fiscal_year_id, prefix, prefix_template, padding, next_number, gapless, type_requires_gapless, created_at, created_by, updated_at, updated_by) " +
+                $"VALUES (gen_random_uuid(), '{Company}', 'INVENTORY_ADJUSTMENT', 'PerFiscalYear', '{Milestone1OrganisationFixture.FiscalYearId}', 'IAG-', 'IAG{{fiscal_year}}-', 6, 1, true, false, {Audit})");
             IReadOnlyList<string> uncovered = await InvariantQueries.RowsAsync(connection, "I-09", Ct);
             Assert.Equal(2, uncovered.Count);
             Assert.Contains(uncovered, row => row.Contains("document_type=INVENTORY_ADJUSTMENT", StringComparison.Ordinal) && row.Contains("violation=gapless series of a document type this query does not cover", StringComparison.Ordinal));

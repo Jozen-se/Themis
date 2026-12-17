@@ -48,6 +48,14 @@ public static partial class EventNames
             Generated("POSTING_PROFILE_RULE", "CREATE"),
             Generated("POSTING_PROFILE_RULE", "UPDATE"),
             Generated("POSTING_PROFILE_RULE", "END"),
+            // Milestone 2 step 6 (D-44, P6-11): one event per changed row.
+            Generated("FISCAL_YEAR", "CREATE"),
+            Generated("FISCAL_PERIOD", "CREATE"),
+            Generated("FISCAL_PERIOD", "SOFT_CLOSE"),
+            Generated("FISCAL_PERIOD", "REOPEN"),
+            Generated("FISCAL_PERIOD", "CLOSE"),
+            Generated("NUMBER_SERIES", "CREATE"),
+            Generated("NUMBER_SERIES", "UPDATE"),
         }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
         StringComparer.Ordinal));
 

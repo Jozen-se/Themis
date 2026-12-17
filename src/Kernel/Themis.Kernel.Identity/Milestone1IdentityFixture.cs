@@ -136,6 +136,18 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.PostingProfileRuleUpdate,
                 PermissionCatalog.PostingProfileRuleEnd,
                 PermissionCatalog.PostingProfileRuleRead,
+                // Milestone 2 step 6: the fiscal year, period and number series commands with their reads. FISCAL_PERIOD.POST_SOFT_CLOSED
+                // is held by no fixture role; the tests assign it where they need it (P6-8).
+                PermissionCatalog.FiscalYearCreate,
+                PermissionCatalog.FiscalYearRead,
+                PermissionCatalog.FiscalPeriodSoftClose,
+                PermissionCatalog.FiscalPeriodReopen,
+                PermissionCatalog.FiscalPeriodClose,
+                PermissionCatalog.NumberSeriesCreate,
+                PermissionCatalog.NumberSeriesUpdate,
+                PermissionCatalog.NumberSeriesRead,
+                PermissionCatalog.InstallationNumberSeriesUpdate,
+                PermissionCatalog.InstallationNumberSeriesRead,
             ]),
         ],
         [

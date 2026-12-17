@@ -44,3 +44,13 @@ public interface IQueryDispatcher
     Task<Commands.CommandResponse> DispatchAsync<TQuery, TResult>(TQuery query, CorrelationId? correlationId, CancellationToken cancellationToken)
         where TQuery : IQuery<TResult>;
 }
+
+/// <summary>
+/// Marks a query whose statements must read one snapshot (milestone 2 step 6, P6-3): the query dispatcher then begins its
+/// read-only transaction at REPEATABLE READ instead of READ COMMITTED, so a change committed between two of the handler's
+/// statements is not seen by the second. Still READ ONLY (RR-81).
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
+public sealed class QuerySnapshotAttribute : Attribute
+{
+}

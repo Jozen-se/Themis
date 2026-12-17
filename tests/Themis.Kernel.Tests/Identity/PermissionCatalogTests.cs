@@ -43,7 +43,7 @@ public sealed class PermissionCatalogTests
     }
 
     [Fact]
-    public void Every_permission_in_the_catalogue_has_its_command_or_query_or_awaits_a_named_step()
+    public void Every_permission_in_the_catalogue_has_its_command_or_query_or_awaits_a_named_step_or_P6_8_is_checked_by_a_handler()
     {
         HashSet<string> registered = [.. ProductionRequestTypes().Select(PermissionOf)];
 
@@ -51,13 +51,17 @@ public sealed class PermissionCatalogTests
         {
             bool hasType = registered.Contains(permission.Code);
             bool awaiting = PermissionCatalog.AwaitingCommands.ContainsKey(permission.Code);
-            Assert.True(hasType || awaiting, $"{permission.Code} has no command or query and is not listed as awaiting a step.");
+            // Milestone 2 step 6 (P6-8): a handler-checked permission has no command of its own; the command that checks it must exist.
+            bool handlerChecked = PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out string? checkedBy);
+            Assert.True(hasType || awaiting || handlerChecked, $"{permission.Code} has no command or query, is not checked by a handler and is not listed as awaiting a step.");
             Assert.False(hasType && awaiting, $"{permission.Code} has its command or query now; remove it from the awaiting list.");
+            Assert.False(handlerChecked && (hasType || awaiting), $"{permission.Code} is handler-checked and must have no command or query of its own.");
+            Assert.True(!handlerChecked || registered.Contains(checkedBy!), $"{permission.Code} is checked by {checkedBy}, which has no command.");
         }
     }
 
     [Fact]
-    public void The_catalogue_is_well_formed_and_D_69_D_71_R_SEC_02_the_v1_conflict_pairs_are_the_specification_examples()
+    public void The_catalogue_is_well_formed_and_D_69_D_71_R_SEC_02_the_v1_conflict_pairs_are_the_specification_examples_and_P6_12_FISCAL_PERIOD_REOPEN_keeps_its_pair()
     {
         Assert.All(PermissionCatalog.Definition.Permissions, permission => Assert.True(PermissionCodes.IsValid(permission.Code)));
         Assert.Equal(PermissionCatalog.Definition.Permissions.Count, PermissionCatalog.Definition.Permissions.Select(p => p.Code).Distinct(StringComparer.Ordinal).Count());
@@ -69,6 +73,9 @@ public sealed class PermissionCatalogTests
             "INVENTORY_ADJUSTMENT.POST", "SETTING.SET", "SETTING.CLEAR", "COMPANY.CREATE", "COMPANY.UPDATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.UPDATE",
             "ACCOUNT.CREATE", "ACCOUNT.UPDATE", "ACCOUNT.BLOCK", "ACCOUNT.UNBLOCK", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE",
             "POSTING_PROFILE_RULE.CREATE", "POSTING_PROFILE_RULE.UPDATE", "POSTING_PROFILE_RULE.END",
+            // Milestone 2 step 6 (Build item 8): the fiscal year, period and number series change commands and FISCAL_PERIOD.POST_SOFT_CLOSED.
+            "FISCAL_YEAR.CREATE", "FISCAL_PERIOD.SOFT_CLOSE", "FISCAL_PERIOD.REOPEN", "FISCAL_PERIOD.CLOSE", "FISCAL_PERIOD.POST_SOFT_CLOSED",
+            "NUMBER_SERIES.CREATE", "NUMBER_SERIES.UPDATE", "INSTALLATION_NUMBER_SERIES.UPDATE",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -78,6 +85,7 @@ public sealed class PermissionCatalogTests
             "SETTING.SET", "SETTING.CLEAR", "SETTING.READ", "COMPANY.CREATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.UPDATE", "CHART_OF_ACCOUNTS.READ",
             "ACCOUNT.CREATE", "ACCOUNT.UPDATE", "ACCOUNT.BLOCK", "ACCOUNT.UNBLOCK", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE", "ACCOUNT.READ",
             "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.UPDATE", "ITEM_POSTING_GROUP.READ",
+            "INSTALLATION_NUMBER_SERIES.UPDATE", "INSTALLATION_NUMBER_SERIES.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 
