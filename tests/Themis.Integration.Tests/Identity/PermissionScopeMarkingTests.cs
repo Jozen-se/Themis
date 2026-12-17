@@ -161,6 +161,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(CreateFiscalYear)] = _ => [Sample<CreateFiscalYear>(("CompanyId", Company))],
         [typeof(GetFiscalYear)] = _ => [Sample<GetFiscalYear>(("Id", Milestone1OrganisationFixture.FiscalYearId))],
         [typeof(ListFiscalYears)] = _ => [Sample<ListFiscalYears>(("CompanyId", Company))],
+        [typeof(ValidatePostingProfile)] = _ => [Sample<ValidatePostingProfile>(("CompanyId", Company))],
         [typeof(CreateInventoryAdjustment)] = _ => [Sample<CreateInventoryAdjustment>(("CompanyId", Company))],
         [typeof(UpdateInventoryAdjustment)] = draft => [Sample<UpdateInventoryAdjustment>(("Id", draft))],
         [typeof(DiscardInventoryAdjustment)] = draft => [Sample<DiscardInventoryAdjustment>(("Id", draft))],
