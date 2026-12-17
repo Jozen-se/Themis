@@ -2,6 +2,7 @@ using Npgsql;
 using Testcontainers.PostgreSql;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.MasterData;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Posting;
 
@@ -84,6 +85,10 @@ public sealed class PostgresFixture : IAsyncLifetime
             "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.document, kernel.item_company, kernel.item, fixture.counter; " +
             "DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%'; " +
             OrganisationCleanupSql +
+            // Since milestone 2 step 5: the item posting groups the group and rule tests create go (items and rules are gone by now), and
+            // the fixture's TRADE_GOODS is restored as seeded at version 1.
+            $"DELETE FROM kernel.item_posting_group WHERE id <> '{Milestone1MasterDataFixture.TradeGoodsId}'; " +
+            $"UPDATE kernel.item_posting_group SET name = 'Trade goods', version = 1 WHERE id = '{Milestone1MasterDataFixture.TradeGoodsId}'; " +
             "UPDATE kernel.number_series SET next_number = CASE WHEN company_id IS NULL AND document_type = 'PARTY' THEN 2 ELSE 1 END, version = 1", cancellationToken);
 
     /// <summary>The organisation rows the step 3 tests create, removed, and the fixture's own rows restored (milestone 2 step 3).</summary>
