@@ -34,7 +34,7 @@ internal sealed class PostingRuleActivity : IPostingRuleActivity
     {
         ArgumentNullException.ThrowIfNull(unitOfWork);
 
-        // R-PP-05, D-69: by account over the rules of every company, not by chart (Gate B ties a rule's account to its company's chart).
+        // R-PP-05, D-69: by account over the rules of every company; since step 5 a rule's account always lies in its company's chart (chart_id).
         return unitOfWork.QueryAsync(DatabaseRole.Kernel,
             $"""
             SELECT r.id, r.company_id, c.code, r.account_role, r.item_posting_group, r.party_posting_group, r.ship_to_scope, r.tax_code_id, r.reason_code, r.valid_from, r.valid_to

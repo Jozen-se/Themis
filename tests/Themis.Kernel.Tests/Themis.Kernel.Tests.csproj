@@ -5,6 +5,8 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- Milestone 2 step 5: the completeness property test (brief, Tests; CsCheck, Apache-2.0, already used by the invariant tests). -->
+    <PackageReference Include="CsCheck" />
   </ItemGroup>
 
   <ItemGroup>

@@ -15,6 +15,7 @@ namespace Themis.Kernel.Contracts.Organisation;
 [CommandEvents("CHART_OF_ACCOUNTS_CREATED")]
 [CommandErrors("code_required", "name_required", "name_too_long", "template_too_long", "chart_of_accounts_code_duplicate")]
 [Command("CHART_OF_ACCOUNTS.CREATE")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateChartOfAccounts(Code Code, string Name, string? Template = null) : ICommand<ChartOfAccountsView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
@@ -29,6 +30,7 @@ public sealed record CreateChartOfAccounts(Code Code, string Name, string? Templ
 [CommandEvents("CHART_OF_ACCOUNTS_UPDATED")]
 [CommandErrors("name_required", "name_too_long", "template_too_long", "chart_of_accounts_not_found", "version_stale", "chart_of_accounts_code_fixed")]
 [Command("CHART_OF_ACCOUNTS.UPDATE")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record UpdateChartOfAccounts(Guid Id, string Name, long ExpectedVersion, string? Template = null, Code? Code = null) : ICommand<ChartOfAccountsView>, IVersionedCommand;
 
 /// <summary>A chart of accounts header as the API returns it; the ETag is the version (R-API-02).</summary>
@@ -46,6 +48,7 @@ public sealed record ChartOfAccountsView(Guid Id, Code Code, string Name, string
 [CommandEvents("PARTY_CREATED", "COMPANY_CREATED")]
 [CommandErrors("code_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "base_currency_unknown", "chart_of_accounts_unknown", "company_code_duplicate", "organisation_number_duplicate", "number_series_missing")]
 [Command("COMPANY.CREATE")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateCompany(
     Code Code,
     string LegalName,
@@ -73,6 +76,7 @@ public sealed record CreateCompany(
 [CommandEvents("COMPANY_UPDATED", "PARTY_UPDATED")]
 [CommandErrors("legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed")]
 [Command("COMPANY.UPDATE")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateCompany(
     Guid Id,
     string LegalName,
@@ -98,6 +102,7 @@ public sealed record UpdateCompany(
 [CommandEvents("SITE_CREATED")]
 [CommandErrors("company_required", "code_required", "name_required", "name_too_long", "time_zone_invalid", "company_unknown", "site_code_duplicate")]
 [Command("SITE.CREATE")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record CreateSite(Guid CompanyId, Code Code, string Name, string? TimeZone = null) : ICommand<SiteInfo>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
@@ -109,6 +114,7 @@ public sealed record CreateSite(Guid CompanyId, Code Code, string Name, string? 
 [CommandEvents("SITE_UPDATED")]
 [CommandErrors("name_required", "name_too_long", "time_zone_invalid", "site_not_found", "version_stale", "site_code_fixed")]
 [Command("SITE.UPDATE")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateSite(Guid Id, string Name, long ExpectedVersion, string? TimeZone = null, Code? Code = null) : ICommand<SiteInfo>, IVersionedCommand;
 
 /// <summary>
@@ -124,6 +130,7 @@ public sealed record UpdateSite(Guid Id, string Name, long ExpectedVersion, stri
 [CommandEvents("WAREHOUSE_CREATED", "WAREHOUSE_UPDATED")]
 [CommandErrors("company_required", "site_required", "code_required", "name_required", "name_too_long", "site_unknown", "site_other_company", "warehouse_code_duplicate", "warehouse_default_taken")]
 [Command("WAREHOUSE.CREATE")]
+[ScopeKinds(ScopeKind.Company, ScopeKind.Site)]
 public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, string Name, bool IsDefault = false) : ICommand<WarehouseView>;
 
 /// <summary>
@@ -137,6 +144,7 @@ public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, str
 [CommandEvents("WAREHOUSE_UPDATED")]
 [CommandErrors("name_required", "name_too_long", "warehouse_not_found", "version_stale", "warehouse_code_fixed", "warehouse_not_active", "warehouse_default_taken")]
 [Command("WAREHOUSE.UPDATE")]
+[ScopeKinds(ScopeKind.Site)]
 public sealed record UpdateWarehouse(Guid Id, string Name, bool IsDefault, long ExpectedVersion, Code? Code = null) : ICommand<WarehouseView>, IVersionedCommand;
 
 /// <summary>A warehouse as the commands and queries return it: its site and company, code, name, default flag, status and version (R-API-02).</summary>
@@ -144,6 +152,7 @@ public sealed record WarehouseView(Guid Id, Guid SiteId, Guid CompanyId, Code Co
 
 /// <summary>GET /v1/kernel/charts-of-accounts/{id} (CHART_OF_ACCOUNTS.READ, D-47): installation scope (RR-52).</summary>
 [Query("CHART_OF_ACCOUNTS.READ")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record GetChartOfAccounts(Guid Id) : IQuery<ChartOfAccountsView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
@@ -151,6 +160,7 @@ public sealed record GetChartOfAccounts(Guid Id) : IQuery<ChartOfAccountsView>, 
 
 /// <summary>GET /v1/kernel/charts-of-accounts (CHART_OF_ACCOUNTS.READ): every chart, ordered by code, at most <see cref="OrganisationRoutes.ListLimit"/> rows.</summary>
 [Query("CHART_OF_ACCOUNTS.READ")]
+[ScopeKinds(ScopeKind.Installation)]
 public sealed record ListChartsOfAccounts : IQuery<IReadOnlyList<ChartOfAccountsView>>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
@@ -158,6 +168,7 @@ public sealed record ListChartsOfAccounts : IQuery<IReadOnlyList<ChartOfAccounts
 
 /// <summary>GET /v1/kernel/companies/{companyId}/sites/{id} (SITE.READ, D-47): the scope is the company in the route, checked before anything is loaded.</summary>
 [Query("SITE.READ")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record GetSite(Guid CompanyId, Guid Id) : IQuery<SiteInfo>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
@@ -165,6 +176,7 @@ public sealed record GetSite(Guid CompanyId, Guid Id) : IQuery<SiteInfo>, IScope
 
 /// <summary>GET /v1/kernel/companies/{companyId}/sites (SITE.READ): the company's sites, ordered by code, at most <see cref="OrganisationRoutes.ListLimit"/> rows.</summary>
 [Query("SITE.READ")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record ListSites(Guid CompanyId) : IQuery<IReadOnlyList<SiteInfo>>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
@@ -176,6 +188,7 @@ public sealed record ListSites(Guid CompanyId) : IQuery<IReadOnlyList<SiteInfo>>
 /// company is 404.
 /// </summary>
 [Query("WAREHOUSE.READ")]
+[ScopeKinds(ScopeKind.Site)]
 public sealed record GetWarehouse(Guid CompanyId, Guid Id) : IQuery<WarehouseView>;
 
 /// <summary>
@@ -185,6 +198,7 @@ public sealed record GetWarehouse(Guid CompanyId, Guid Id) : IQuery<WarehouseVie
 /// (R-SEC-01: without a site it never satisfies the company-scoped list).
 /// </summary>
 [Query("WAREHOUSE.READ")]
+[ScopeKinds(ScopeKind.Company, ScopeKind.Site)]
 public sealed record ListWarehouses(Guid CompanyId, Guid? SiteId = null) : IQuery<IReadOnlyList<WarehouseView>>, IScopedRequest
 {
     public RequestScope Scope => SiteId is { } site && site != Guid.Empty ? RequestScope.ForSite(CompanyId, site) : RequestScope.ForCompany(CompanyId);

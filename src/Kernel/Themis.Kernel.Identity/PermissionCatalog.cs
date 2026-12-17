@@ -42,6 +42,13 @@ internal static class PermissionCatalog
     public const string AccountDeactivate = "ACCOUNT.DEACTIVATE";
     public const string AccountReactivate = "ACCOUNT.REACTIVATE";
     public const string AccountRead = "ACCOUNT.READ";
+    public const string ItemPostingGroupCreate = "ITEM_POSTING_GROUP.CREATE";
+    public const string ItemPostingGroupUpdate = "ITEM_POSTING_GROUP.UPDATE";
+    public const string ItemPostingGroupRead = "ITEM_POSTING_GROUP.READ";
+    public const string PostingProfileRuleCreate = "POSTING_PROFILE_RULE.CREATE";
+    public const string PostingProfileRuleUpdate = "POSTING_PROFILE_RULE.UPDATE";
+    public const string PostingProfileRuleEnd = "POSTING_PROFILE_RULE.END";
+    public const string PostingProfileRuleRead = "POSTING_PROFILE_RULE.READ";
 
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
@@ -87,6 +94,15 @@ internal static class PermissionCatalog
             new(AccountDeactivate, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(AccountReactivate, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(AccountRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // Step 5 brief (milestone 2; P5-7, P5-8): the item posting group commands and their read are installation-scope and
+            // Normal; the posting profile rule commands are company-scope and Sensitive, POSTING_PROFILE_RULE.READ Normal.
+            new(ItemPostingGroupCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ItemPostingGroupUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ItemPostingGroupRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PostingProfileRuleCreate, PermissionRiskLevel.Sensitive),
+            new(PostingProfileRuleUpdate, PermissionRiskLevel.Sensitive),
+            new(PostingProfileRuleEnd, PermissionRiskLevel.Sensitive),
+            new(PostingProfileRuleRead, PermissionRiskLevel.Normal),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.
@@ -97,6 +113,11 @@ internal static class PermissionCatalog
             Pair(AccountUnblock, ManualJournalPost),
             Pair(AccountReactivate, ManualJournalPost),
             Pair(FiscalPeriodReopen, ManualJournalPost),
+            // Step 5 brief, P5-12 (D-71): whoever decides where adjustments post does not post them; END redirects too (D-49).
+            // Each later posting command that resolves rules gets the same three pairs.
+            Pair(PostingProfileRuleCreate, InventoryAdjustmentPost),
+            Pair(PostingProfileRuleUpdate, InventoryAdjustmentPost),
+            Pair(PostingProfileRuleEnd, InventoryAdjustmentPost),
         ]);
 
     /// <summary>Permissions seeded ahead of their commands, with the milestone step that builds the command. Empty since step 8 built INVENTORY_ADJUSTMENT.POST; later steps add their permissions here first.</summary>

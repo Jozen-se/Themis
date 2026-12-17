@@ -36,10 +36,10 @@ internal static class AccountTestData
 
     /// <summary>
     /// Seeds posting profile rules through the test and development seeder, with the seeder's own rule check against the
-    /// companies' charts unless <paramref name="checkCharts"/> is false: a rule whose account lies in another chart than its
-    /// company's can be written until Gate B adds that constraint (step 4 brief: the check runs by account, not by chart).
+    /// companies' charts. Until milestone 2 step 5 the check could be switched off to write a rule whose account lies in another
+    /// chart than its company's; since step 5 the composite foreign keys refuse such a rule (D-69, P5-11), so the switch is gone.
     /// </summary>
-    public static async Task SeedRulesAsync(PostgresFixture db, IReadOnlyList<PostingProfileRuleDefinition> rules, IReadOnlyDictionary<Guid, Guid> chartByCompany, bool checkCharts, CancellationToken cancellationToken)
+    public static async Task SeedRulesAsync(PostgresFixture db, IReadOnlyList<PostingProfileRuleDefinition> rules, IReadOnlyDictionary<Guid, Guid> chartByCompany, CancellationToken cancellationToken)
     {
         List<AccountDefinition> accounts = [];
         foreach (Guid accountId in rules.Select(rule => rule.AccountId).Distinct())
@@ -49,7 +49,7 @@ internal static class AccountTestData
 
         GeneralLedgerFixtureDefinition fixture = new(accounts, rules);
         Result<int> seeded = await GeneralLedgerFixtureSeeder.ApplyAsync(db.ConnectionStringFor("themis_migrator"), fixture,
-            definition => checkCharts ? PostingProfileValidator.CheckFixture(definition, chartByCompany) : Result.Success(),
+            definition => PostingProfileValidator.CheckFixture(definition, chartByCompany),
             TimeProvider.System.GetUtcNow(), WellKnownUsers.System, cancellationToken);
         Assert.True(seeded.IsSuccess, seeded.IsFailure ? seeded.Primary!.Message : null);
 
@@ -107,7 +107,8 @@ internal static class AccountTestData
     }
 
     /// <summary>A rule of the INVENTORY_ADJUSTMENT role, which expects a non-control account (R-PP-04), keyed by item group TRADE_GOODS and a reason code.</summary>
-    public static PostingProfileRuleDefinition AdjustmentRule(Guid company, Guid account, ReasonCode reason, string validFrom, string? validTo = null) =>
+    /// <summary>An INVENTORY_ADJUSTMENT rule for TRADE_GOODS; a null reason maps any reason, which no fixture rule of SE01 does (the fixture maps each reason since step 5, P5-13).</summary>
+    public static PostingProfileRuleDefinition AdjustmentRule(Guid company, Guid account, ReasonCode? reason, string validFrom, string? validTo = null) =>
         new(Guid.NewGuid(), company, AccountRoles.InventoryAdjustment, account, BusinessDate.Parse(validFrom), validTo is null ? null : BusinessDate.Parse(validTo), ItemPostingGroup: Code.From(Milestone1GeneralLedgerFixture.TradeGoods), ReasonCode: reason);
 
     private static async Task<AccountDefinition> AccountDefinitionAsync(PostgresFixture db, Guid accountId, CancellationToken cancellationToken)

@@ -82,7 +82,7 @@ public sealed class PostingProfileValidatorTests
     }
 
     [Fact]
-    public void The_milestone_1_fixture_holds_1460_as_control_TEST_ADJ_as_non_control_and_two_rules_from_2026_01_01()
+    public void P5_13_the_milestone_1_fixture_holds_1460_as_control_TEST_ADJ_as_non_control_and_a_rule_per_reason_code_from_2026_01_01()
     {
         GeneralLedgerFixtureDefinition fixture = Milestone1GeneralLedgerFixture.For(Company, Chart);
 
@@ -91,12 +91,13 @@ public sealed class PostingProfileValidatorTests
         Assert.Equal([AccountType.Asset, AccountType.Expense], fixture.Accounts.Select(a => a.AccountType));
         Assert.All(fixture.Accounts, a => Assert.Equal(MasterDataStatus.Active, a.Status));
         Assert.Equal("Test placeholder, inventory adjustment (D-20 open)", fixture.Accounts[1].Name);
-        Assert.Equal([AccountRoles.Inventory, AccountRoles.InventoryAdjustment], fixture.Rules.Select(r => r.AccountRole));
+        // P5-13 (milestone 2 step 5): INVENTORY and one INVENTORY_ADJUSTMENT rule per reason code, so the profile is complete for TRADE_GOODS.
+        Assert.Equal([AccountRoles.Inventory, AccountRoles.InventoryAdjustment, AccountRoles.InventoryAdjustment, AccountRoles.InventoryAdjustment, AccountRoles.InventoryAdjustment], fixture.Rules.Select(r => r.AccountRole));
         Assert.All(fixture.Rules, r => Assert.Equal("TRADE_GOODS", r.ItemPostingGroup!.Value.Value));
         Assert.All(fixture.Rules, r => Assert.Equal(BusinessDate.Parse("2026-01-01"), r.ValidFrom));
         Assert.All(fixture.Rules, r => Assert.Null(r.ValidTo));
         Assert.Null(fixture.Rules[0].ReasonCode);
-        Assert.Equal(ReasonCode.CountDifference, fixture.Rules[1].ReasonCode);
+        Assert.Equal([ReasonCode.CountDifference, ReasonCode.Scrap, ReasonCode.Other, ReasonCode.OpeningBalance], fixture.Rules.Skip(1).Select(r => r.ReasonCode!.Value));
     }
 
     [Fact]

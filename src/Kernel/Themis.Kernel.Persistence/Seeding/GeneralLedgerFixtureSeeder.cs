@@ -66,6 +66,8 @@ internal static class GeneralLedgerFixtureSeeder
 
         foreach (PostingProfileRuleDefinition rule in fixture.Rules)
         {
+            // D-69 (milestone 2 step 5): the rule takes its company's chart; the composite foreign keys refuse an account of another chart.
+            Guid chartId = await context.Companies.Where(company => company.Id == rule.CompanyId).Select(company => company.ChartOfAccountsId).SingleAsync(cancellationToken);
             inserted += await AddIfMissingAsync(context, commandId, "PostingProfileRule", rule.Id, now, by, () => new PostingProfileRule
             {
                 Id = rule.Id,
@@ -77,6 +79,7 @@ internal static class GeneralLedgerFixtureSeeder
                 TaxCodeId = rule.TaxCodeId,
                 ReasonCode = rule.ReasonCode?.ToString(),
                 AccountId = rule.AccountId,
+                ChartId = chartId,
                 ValidFrom = rule.ValidFrom.Value,
                 ValidTo = rule.ValidTo?.Value,
                 CreatedAt = now,
@@ -93,6 +96,7 @@ internal static class GeneralLedgerFixtureSeeder
                 ["taxCodeId"] = new(null, rule.TaxCodeId?.ToString()),
                 ["reasonCode"] = new(null, rule.ReasonCode?.ToString()),
                 ["accountId"] = new(null, rule.AccountId.ToString()),
+                ["chartId"] = new(null, chartId.ToString()),
                 ["validFrom"] = new(null, rule.ValidFrom.ToString()),
                 ["validTo"] = new(null, rule.ValidTo?.ToString()),
             }, cancellationToken);

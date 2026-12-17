@@ -23,6 +23,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
     [
         typeof(IOrganisationReader), typeof(ISettingsReader), typeof(IPostingService),
         typeof(INumberSeriesService), typeof(IAccountResolver), typeof(IAccessControl), typeof(IPostingRuleActivity),
+        // Milestone 2 step 5 (D-71): the completeness check resets the role like the active-rule check beside it.
+        typeof(IPostingProfileCompleteness),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>

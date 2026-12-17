@@ -115,7 +115,7 @@ public sealed class AccountCommandTests : IAsyncLifetime
 
         // The trigger in another company: a rule of a second company on the same chart references the account.
         Guid se02 = await CreateCompanyAsync(_host, "SE02", "556000-0002", Bas, Ct);
-        await SeedRulesAsync(_db, [AdjustmentRule(se02, account, ReasonCode.Scrap, "2026-01-01")], new Dictionary<Guid, Guid> { [se02] = Bas }, checkCharts: true, Ct);
+        await SeedRulesAsync(_db, [AdjustmentRule(se02, account, ReasonCode.Scrap, "2026-01-01")], new Dictionary<Guid, Guid> { [se02] = Bas }, Ct);
 
         CommandReply type = await _host.PostAsync(Update(account), new { name = "Renamed", accountType = "Expense", isControl = false }, "upd-type", ifMatch: "\"2\"", cancellationToken: Ct);
         CommandReply renamed = await _host.PostAsync(Update(account), new { name = "Renamed again", accountType = "Asset", isControl = false }, "upd-name", ifMatch: "\"2\"", cancellationToken: Ct);
@@ -173,7 +173,9 @@ public sealed class AccountCommandTests : IAsyncLifetime
         Assert.Equal(422, block.Status);
         Assert.Equal(("R-PP-05", "account_used_by_posting_rule"), (block.RuleId, block.Code));
         Assert.Contains("company SE01, role INVENTORY_ADJUSTMENT, item group TRADE_GOODS, reason code CountDifference, valid from 2026-01-01 (open-ended)", block.Body, StringComparison.Ordinal);
-        Assert.Equal(Milestone1GeneralLedgerFixture.InventoryAdjustmentRuleId.ToString(), block.Json!["errors"]![0]!["details"]!["ruleIds"]!.GetValue<string>());
+        // Since milestone 2 step 5 TEST-ADJ carries the fixture's four INVENTORY_ADJUSTMENT rules, one per reason code (P5-13), ordered by id.
+        Assert.Equal(string.Join(",", Milestone1GeneralLedgerFixture.InventoryAdjustmentRuleId, Milestone1GeneralLedgerFixture.ScrapRuleId, Milestone1GeneralLedgerFixture.OtherRuleId, Milestone1GeneralLedgerFixture.OpeningBalanceRuleId),
+            block.Json!["errors"]![0]!["details"]!["ruleIds"]!.GetValue<string>());
         Assert.Equal(422, deactivate.Status);
         Assert.Equal(("R-PP-05", "account_used_by_posting_rule"), (deactivate.RuleId, deactivate.Code));
         // The versioned update ran first and was rolled back with the rejection: nothing changed, the rejection is stored.
@@ -200,13 +202,13 @@ public sealed class AccountCommandTests : IAsyncLifetime
         [
             // A rule of a second company, ended: SE02 has no Closed period, so it is active.
             AdjustmentRule(se02, secondCompany, ReasonCode.Scrap, "2025-01-01", "2025-02-01"),
-            // A future-dated rule of SE01.
-            AdjustmentRule(Se01, futureDated, ReasonCode.Scrap, "2030-01-01"),
+            // A future-dated rule of SE01, for any reason: the fixture maps each reason from 2026 since milestone 2 step 5 (P5-13).
+            AdjustmentRule(Se01, futureDated, null, "2030-01-01"),
             // An open-ended rule in a company without fiscal years.
             AdjustmentRule(se02, openEnded, ReasonCode.Other, "2026-01-01"),
             // A rule whose whole validity, January to May 2025, lies inside SE03's Closed periods.
             AdjustmentRule(se03, closed, ReasonCode.Scrap, "2025-01-01", "2025-06-01"),
-        ], charts, checkCharts: true, Ct);
+        ], charts, Ct);
 
         foreach ((Guid account, string label) in new[] { (secondCompany, "second company"), (futureDated, "future-dated"), (openEnded, "open-ended") })
         {
@@ -226,7 +228,8 @@ public sealed class AccountCommandTests : IAsyncLifetime
     {
         (Guid account, _) = await CreateAccountAsync(_host, "6986", cancellationToken: Ct);
         // SE01's fiscal year 2026 has period 1 Closed and periods 2 to 12 Open: a rule of February alone lies inside an Open period.
-        await SeedRulesAsync(_db, [AdjustmentRule(Se01, account, ReasonCode.Scrap, "2026-02-01", "2026-03-01")], new Dictionary<Guid, Guid> { [Se01] = Bas }, checkCharts: true, Ct);
+        // For any reason, since the fixture maps each reason from 2026 (milestone 2 step 5, P5-13).
+        await SeedRulesAsync(_db, [AdjustmentRule(Se01, account, null, "2026-02-01", "2026-03-01")], new Dictionary<Guid, Guid> { [Se01] = Bas }, Ct);
 
         CommandReply block = await _host.PostAsync(Lifecycle(account, "block"), new { reason = "Retired" }, "blk-ended", ifMatch: "\"1\"", cancellationToken: Ct);
 
@@ -235,14 +238,15 @@ public sealed class AccountCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_PP_05_D_69_the_check_finds_a_referencing_rule_by_account_even_in_a_company_whose_chart_differs()
+    public async Task R_PP_05_D_69_the_check_finds_a_referencing_rule_by_account_in_a_company_on_another_chart()
     {
         CommandReply chart = await _host.PostAsync(OrganisationBodies.Charts, new { code = "K3", name = "K3-kontoplan" }, "acc-k3", cancellationToken: Ct);
         Guid k3 = chart.Json!["id"]!.GetValue<Guid>();
         Guid se04 = await CreateCompanyAsync(_host, "SE04", "556000-0004", k3, Ct);
-        (Guid account, _) = await CreateAccountAsync(_host, "6987", cancellationToken: Ct);
-        // Nothing ties a rule's account to its company's chart before Gate B, so the seeder writes it with its chart check off.
-        await SeedRulesAsync(_db, [AdjustmentRule(se04, account, ReasonCode.Scrap, "2026-01-01")], new Dictionary<Guid, Guid> { [se04] = k3 }, checkCharts: false, Ct);
+        // Rewritten in milestone 2 step 5: a rule's account now lies in its company's chart (D-69, P5-11), so the account is
+        // created in K3 and the check still finds the rule by account, over the rules of every company.
+        (Guid account, _) = await CreateAccountAsync(_host, "6987", chart: k3, cancellationToken: Ct);
+        await SeedRulesAsync(_db, [AdjustmentRule(se04, account, ReasonCode.Scrap, "2026-01-01")], new Dictionary<Guid, Guid> { [se04] = k3 }, Ct);
 
         CommandReply block = await _host.PostAsync(Lifecycle(account, "block"), new { reason = "Retired" }, "blk-k3", ifMatch: "\"1\"", cancellationToken: Ct);
 

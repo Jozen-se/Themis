@@ -80,6 +80,12 @@ internal sealed class TestItemCreateSeam : IItemCreateSeam
 
     public Task AfterDuplicateCheckAsync(Code itemNumber, CancellationToken cancellationToken) =>
         AfterDuplicateCheck is { } afterDuplicateCheck ? afterDuplicateCheck(itemNumber, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>Milestone 2 step 5: runs after ITEM.CREATE took the company row FOR SHARE and checked the profile (P5-19 race tests).</summary>
+    public Func<Code, CancellationToken, Task>? AfterProfileCheck { get; set; }
+
+    public Task AfterProfileCheckAsync(Code itemNumber, CancellationToken cancellationToken) =>
+        AfterProfileCheck?.Invoke(itemNumber, cancellationToken) ?? Task.CompletedTask;
 }
 
 /// <summary>
@@ -128,4 +134,16 @@ internal sealed class TestCompanyUpdateSeam : ICompanyUpdateSeam
 
     public Task AfterVersionedUpdateAsync(Guid companyId, CancellationToken cancellationToken) =>
         AfterVersionedUpdate is { } hook ? hook(companyId, cancellationToken) : Task.CompletedTask;
+}
+
+/// <summary>
+/// Milestone 2 step 5: the test implementation of the posting profile rule seam; runs whatever a test set at the point where each
+/// rule command calls it while holding its locks (IPostingProfileRuleSeam says where) (RR-150, P5-16, P5-19).
+/// </summary>
+internal sealed class TestPostingProfileRuleSeam : IPostingProfileRuleSeam
+{
+    public Func<string, Guid, CancellationToken, Task>? AfterLocks { get; set; }
+
+    public Task AfterLocksAsync(string verb, Guid companyId, CancellationToken cancellationToken) =>
+        AfterLocks?.Invoke(verb, companyId, cancellationToken) ?? Task.CompletedTask;
 }

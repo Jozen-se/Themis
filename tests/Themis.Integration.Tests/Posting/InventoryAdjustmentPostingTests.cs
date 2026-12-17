@@ -284,6 +284,8 @@ public sealed class InventoryAdjustmentPostingTests : IAsyncLifetime
     public async Task R_PP_02_a_Scrap_adjustment_with_a_non_zero_cost_is_rejected_naming_the_role_the_keys_and_the_date_and_nothing_is_saved()
     {
         Guid item = await CreateItemAsync("P-SCRAP");
+        // P5-13: the item is created on the complete profile; then the seam removes the Scrap rule, which no command can do (R-PP-05).
+        await using IncompleteProfileSeam seam = await IncompleteProfileSeam.WithoutRulesAsync(_db, Ct, Milestone1GeneralLedgerFixture.ScrapRuleId);
 
         (Guid id, CommandReply reply) = await PostNewAsync("scrap", [Line(1, item, "10", enteredUnitCost: "2.00")], reasonCode: "Scrap");
 

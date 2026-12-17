@@ -4,6 +4,7 @@ using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Primitives;
 
@@ -14,7 +15,9 @@ namespace Themis.Kernel.MasterData;
 /// number is stored uppercase and a duplicate is rejected with R-MD-05 (422), and a sales multiple or minimum order
 /// quantity finer than the base unit allows with R-INV-02 (422, code quantity_precision). An unknown base unit, item
 /// posting group or warehouse, or a warehouse of another company, is a 400 with a field-specific code and no ruleId.
-/// All of them are found inside the transaction and therefore stored as the key's result (Build Brief, Errors). One
+/// All of them are found inside the transaction and therefore stored as the key's result (Build Brief, Errors). Since
+/// milestone 2 step 5 it takes the company row FOR SHARE (class 1b) and runs the D-71 completeness check with the new Active
+/// ItemCompany row applied, rejecting a gap with R-PP-05 (422, posting_profile_incomplete, every gap named). One
 /// audit event and one outbox event per created row, the type in the event name being the row's type (D-44, R-AUD-01).
 /// </summary>
 internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
@@ -23,10 +26,12 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
     public const string ItemNumberIndex = "ux_item_item_number";
 
     private readonly IItemCreateSeam _seam;
+    private readonly IPostingProfileCompleteness _completeness;
 
-    public CreateItemHandler(IItemCreateSeam seam)
+    public CreateItemHandler(IItemCreateSeam seam, IPostingProfileCompleteness completeness)
     {
         _seam = seam;
+        _completeness = completeness;
     }
 
     public const string ItemType = "ITEM";
@@ -86,6 +91,23 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
                 return Error.Validation("default_warehouse_other_company", $"Warehouse {warehouseId} belongs to another company.");
             }
         }
+
+        // Lock class 1b (R-LED-08, D-71, P5-19): the company row FOR SHARE, held until commit, before the completeness check reads the
+        // profile, so no rule change (FOR UPDATE) can cross this activation; the check's reads run in statements that start after it.
+        if (!await ItemStore.LockCompanyForShareAsync(unitOfWork, command.CompanyId, cancellationToken))
+        {
+            return Error.Validation("company_unknown", $"Company {command.CompanyId} does not exist.");
+        }
+
+        // R-PP-05 (D-71, P5-6, P5-17): the new Active ItemCompany row activates the group in the company; the profile must stay complete
+        // for every role the item's type makes count, on every date of the horizon. A gap stops the item, never a later posting (D-32).
+        IReadOnlyList<PostingProfileGap> gaps = await _completeness.FindGapsAsync(unitOfWork, command.CompanyId, new PendingItemActivation(command.ItemPostingGroup, command.ItemType), cancellationToken);
+        if (gaps.Count > 0)
+        {
+            return PostingProfileIncomplete.For(gaps, $"Item {command.ItemNumber} in item posting group {command.ItemPostingGroup}");
+        }
+
+        await _seam.AfterProfileCheckAsync(command.ItemNumber, cancellationToken);
 
         ItemCompanyView companyRow = new(
             EntityId.New(),

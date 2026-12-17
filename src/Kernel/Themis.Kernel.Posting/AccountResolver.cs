@@ -51,6 +51,27 @@ internal static class AccountResolver
         return new AccountResolution(winner.AccountId, role.Code, winner.Id);
     }
 
+    /// <summary>
+    /// P5-18 (D-71): whether a new rule with <paramref name="newKeys"/> would beat an existing rule with
+    /// <paramref name="existingKeys"/> on a line both match: no key the role uses is set in both with different values, and
+    /// the new rule ranks above the existing one in resolution's key order (step 2).
+    /// </summary>
+    public static bool WouldBeat(AccountRoleDefinition role, PostingKeys newKeys, PostingKeys existingKeys)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        ArgumentNullException.ThrowIfNull(newKeys);
+        ArgumentNullException.ThrowIfNull(existingKeys);
+        foreach (MappingKeys key in AccountRoles.RankingOrder)
+        {
+            if (role.Uses(key) && newKeys.Has(key) && existingKeys.Has(key) && !Equal(key, newKeys, existingKeys))
+            {
+                return false;
+            }
+        }
+
+        return Compare(role, newKeys, existingKeys) > 0;
+    }
+
     /// <summary>Step 1: every non-empty key of the rule equals the line's value; only the role's keys are compared (R-PP-06).</summary>
     private static bool Matches(AccountRoleDefinition role, PostingKeys rule, PostingKeys line)
     {

@@ -185,10 +185,70 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `CreateItem` |
 | Permission | `ITEM.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, R-INV-02, RR-45 |
+| Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, R-LED-08 |
 | Audits | Item, ItemCompany |
 | Events | `ITEM_CREATED`, `ITEM_COMPANY_CREATED` |
-| Errors | `company_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision` |
+| Errors | `company_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete` |
+
+## ITEM_POSTING_GROUP.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateItemPostingGroup` |
+| Permission | `ITEM_POSTING_GROUP.CREATE` |
+| If-Match | no |
+| Rules | D-71, R-MD-05, RR-45 |
+| Audits | ItemPostingGroup |
+| Events | `ITEM_POSTING_GROUP_CREATED` |
+| Errors | `code_required`, `name_required`, `name_too_long`, `item_posting_group_duplicate` |
+
+## ITEM_POSTING_GROUP.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateItemPostingGroup` |
+| Permission | `ITEM_POSTING_GROUP.UPDATE` |
+| If-Match | required |
+| Rules | D-71, R-API-02, R-MD-06 |
+| Audits | ItemPostingGroup |
+| Events | `ITEM_POSTING_GROUP_UPDATED` |
+| Errors | `item_posting_group_code_fixed`, `name_required`, `name_too_long`, `item_posting_group_not_found`, `version_stale` |
+
+## POSTING_PROFILE_RULE.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreatePostingProfileRule` |
+| Permission | `POSTING_PROFILE_RULE.CREATE` |
+| If-Match | no |
+| Rules | D-55, D-69, D-71, R-PP-04, R-PP-06, R-PP-07, R-MD-02, R-MD-06, R-LED-08, RR-150 |
+| Audits | PostingProfileRule |
+| Events | `POSTING_PROFILE_RULE_CREATED` |
+| Errors | `company_required`, `account_role_required`, `account_role_unknown`, `account_role_not_rule_mapped`, `account_required`, `valid_from_required`, `valid_to_not_after_valid_from`, `company_unknown`, `account_unknown`, `item_posting_group_unknown`, `ship_to_scope_not_available`, `tax_code_not_available`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `key_not_in_role`, `posting_rule_overlap`, `posting_rule_used_after_date` |
+
+## POSTING_PROFILE_RULE.END
+
+| Field | Value |
+|---|---|
+| Command type | `EndPostingProfileRule` |
+| Permission | `POSTING_PROFILE_RULE.END` |
+| If-Match | required |
+| Rules | D-71, R-API-02, R-PP-05, R-MD-02, R-LED-08, RR-144 |
+| Audits | PostingProfileRule |
+| Events | `POSTING_PROFILE_RULE_ENDED` |
+| Errors | `posting_rule_field_fixed`, `valid_to_required`, `posting_rule_not_found`, `version_stale`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date`, `posting_profile_incomplete` |
+
+## POSTING_PROFILE_RULE.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdatePostingProfileRule` |
+| Permission | `POSTING_PROFILE_RULE.UPDATE` |
+| If-Match | required |
+| Rules | D-69, D-71, R-API-02, R-PP-04, R-PP-07, R-MD-02, R-LED-08, RR-150 |
+| Audits | PostingProfileRule |
+| Events | `POSTING_PROFILE_RULE_UPDATED` |
+| Errors | `posting_rule_field_fixed`, `account_required`, `effective_from_required`, `posting_rule_not_found`, `version_stale`, `account_unknown`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date` |
 
 ## SETTING.CLEAR
 

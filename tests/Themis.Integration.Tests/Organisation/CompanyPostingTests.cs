@@ -112,7 +112,8 @@ public sealed class CompanyPostingTests : IAsyncLifetime
             await _host.ScalarAsync($"INSERT INTO kernel.posting_profile_rule ({columns}) SELECT {columns} FROM jsonb_populate_recordset(NULL::kernel.posting_profile_rule, @rows::jsonb)", CancellationToken.None, ("rows", rules));
         }
 
-        Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.posting_profile_rule WHERE company_id = @company", Ct, ("company", Se01)));
+        // P5-13: the fixture holds five rules for SE01 since milestone 2 step 5.
+        Assert.Equal(5L, await _host.ScalarAsync("SELECT count(*) FROM kernel.posting_profile_rule WHERE company_id = @company", Ct, ("company", Se01)));
     }
 
     [Fact]

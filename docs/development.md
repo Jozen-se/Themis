@@ -116,7 +116,7 @@ writer in `Themis.Kernel.Persistence` (`OrganisationFixtureSeeder`). The identit
 and assignments, see Identity below) is seeded with it by `IdentitySeeder`, after the segregation-of-duties check
 (R-SEC-02); a fixture that fails the check makes the migrator exit with code 4. The master data fixture of step 5
 (the item posting group `TRADE_GOODS`, see Master data below) is seeded after it by `MasterDataFixtureSeeder`, and the
-general ledger fixture of step 6 (two accounts and two posting profile rules, see General ledger below) after that by
+general ledger fixture of step 6 (two accounts and, since milestone 2 step 5, five posting profile rules, see General ledger below) after that by
 `GeneralLedgerFixtureSeeder`, behind the posting profile rule check; a fixture that fails it exits with code 5. The
 number series fixture of step 7 (two series, see Documents below) follows by `NumberSeriesFixtureSeeder`. Every seeder
 writes its audit events with one command id per call (D-51, see Posting below). On every run,
@@ -419,8 +419,11 @@ with `--fixture milestone-1` only, each row with one `SYSTEM.SEED_FIXTURE` audit
 BAS chart, `1460` Lager av handelsvaror (Asset, control) and `TEST-ADJ` "Test placeholder, inventory adjustment
 (D-20 open)" (Expense, non-control, letters on purpose so it can never be mistaken for a BAS account), and the rules
 INVENTORY for `TRADE_GOODS` to 1460 and INVENTORY_ADJUSTMENT for `TRADE_GOODS` with reason `CountDifference` to
-TEST-ADJ, both valid from 2026-01-01 open-ended. No other reason code has a rule, so a Scrap adjustment is rejected
-with R-PP-02.
+TEST-ADJ, both valid from 2026-01-01 open-ended. Since milestone 2 step 5 (P5-13) the reasons `Scrap`, `Other` and
+`OpeningBalance` have their own rules to TEST-ADJ too, so the profile is complete for `TRADE_GOODS` and ITEM.CREATE
+accepts its items; the R-PP-02 tests remove a rule through the incomplete-profile test seam. Since step 5 every rule
+also carries `chart_id`, its company's chart, with composite foreign keys `(account_id, chart_id)` to the account and
+`(company_id, chart_id)` to the company, so a rule's account always lies in its company's chart (D-69).
 
 The account roles are the Specification's system-defined list, a catalogue in code (`AccountRoles` in
 `Themis.Kernel.Contracts`, no table, D-46) with each role's mapping keys and whether it must map to a control
@@ -434,8 +437,9 @@ stay NULL and mean "any value" for resolution. An integration test probes every 
 added to the catalogue without its migration fails CI. `tax_code_id` exists without a foreign key until the TaxCode
 table does; the R-PP-06 check keeps it empty for every milestone 1 role.
 
-`PostingProfileValidator` (`Themis.Kernel.Posting`) is the rule check the seeder runs now and the Phase 0 commands
-will run: the account belongs to the company's chart, is Active, R-PP-04 and R-PP-06. `IAccountResolver` (contract in
+`PostingProfileValidator` (`Themis.Kernel.Posting`) is the rule check the seeder and, since milestone 2 step 5, the
+posting profile rule commands run: no ship-to scope and no tax code yet, the account Active and in the company's chart
+(R-PP-07), R-PP-04 and R-PP-06, every violation a 422 with its rule. `IAccountResolver` (contract in
 `Themis.Kernel.Contracts`, implemented in `Themis.Kernel.Posting`) resolves an account for a company, role, posting
 date and the line's keys on the command's unit of work, exactly as the Specification's algorithm says: candidates
 valid on the date whose non-empty keys equal the line's, only the role's keys compared; ranked by item posting group,
@@ -901,8 +905,53 @@ THEMIS_COMMANDS_RECORD=1 dotnet test --project tests/Themis.Architecture.Tests -
 ```
 
 Test seams of step 4 (docs/development/test-seams.md): the account status seam sets an account's status without the
-R-PP-05 guard, at once or held in an open transaction, for the lock-order tests; posting profile rules for the tests come
-from the test and development seeder until step 5 adds the rule commands.
+R-PP-05 guard, at once or held in an open transaction, for the lock-order tests.
+
+## Posting profiles
+
+Milestone 2 step 5 (D-71, R-PP-07, the amended R-PP-05) builds a company's posting profile through commands: the item
+posting groups and the rules that map account roles to accounts. Since then a profile can never become incomplete through
+an item or a rule change: the gap stops the master data change, never a later posting (D-32).
+
+| Command | Route | Notes |
+|---|---|---|
+| `ITEM_POSTING_GROUP.CREATE` | `POST /v1/kernel/item-posting-groups` | `code` (unique in the installation, R-MD-05), `name` (at most 200 characters); installation-scope, Normal; no R-PP-05 guard |
+| `ITEM_POSTING_GROUP.UPDATE` | `POST /v1/kernel/item-posting-groups/{id}/update` | the name only; a `code` in the body is 400 `item_posting_group_code_fixed` |
+| `ITEM_POSTING_GROUP.READ` | `GET /v1/kernel/item-posting-groups/{id}`, `GET /v1/kernel/item-posting-groups` | one group, or every group by code |
+| `POSTING_PROFILE_RULE.CREATE` | `POST /v1/kernel/posting-profile-rules` | `companyId`, `accountRole`, `accountId`, `validFrom`, `validTo` (exclusive, optional) and the role's keys; company-scope, Sensitive |
+| `POSTING_PROFILE_RULE.UPDATE` | `POST /v1/kernel/posting-profile-rules/{id}/update` | a new `accountId` from `effectiveFrom`: the rule ends there and a successor with the same role, keys and end starts there; returns the successor and the predecessor |
+| `POSTING_PROFILE_RULE.END` | `POST /v1/kernel/posting-profile-rules/{id}/end` | a new `validTo` after valid_from and earlier than the current valid_to when there is one; rejected under R-PP-05 when the profile would become incomplete |
+| `POSTING_PROFILE_RULE.READ` | `GET /v1/kernel/posting-profile-rules/{id}`, `GET /v1/kernel/companies/{companyId}/posting-profile-rules?accountRole=&date=` | one rule, or the company's rules by role and valid_from |
+
+How a company's profile is set up, in this order:
+
+1. The item posting group, with `ITEM_POSTING_GROUP.CREATE` (once per installation; groups are installation-wide).
+2. The rules for every counted role, with `POSTING_PROFILE_RULE.CREATE`, valid from the first day of the company's earliest
+   fiscal period that is not Closed, open-ended: in Phase 0 an `INVENTORY` rule to a control account and
+   `INVENTORY_ADJUSTMENT` rules to non-control accounts for each of the four reason codes (`OpeningBalance`,
+   `CountDifference`, `Scrap`, `Other`), or one `INVENTORY_ADJUSTMENT` rule with no reason, which maps every reason. A
+   rule with no item posting group maps every group. The account must be Active and in the company's chart (R-PP-07);
+   a ship-to scope waits for the EU country list (Phase 1) and a tax code for TaxCode (Phase 2), and both are refused now.
+3. The items, with `ITEM.CREATE`. A Stocked item activates its group in the company, and the command is rejected with
+   `posting_profile_incomplete` (R-PP-05) naming every gap (company, role, keys and dates) while a counted role has no
+   rule with an Active account on some date of the horizon. Service and NonStocked items make no role count in Phase 0.
+
+The completeness check (`PostingProfileCompletenessCheck`, behind `IPostingProfileCompleteness`, next to
+`IPostingRuleActivity`) splits the horizon at each rule's dates and the Closed periods and calls the resolver's own
+`Resolve` at the start of each segment, so the check and a posting never disagree. VALIDATE_POSTING_PROFILE (step 6) will
+call the same code. The counted roles come from the posting event catalogue (`PostingEvents`): the roles of the events
+whose document types are built.
+
+A rule change is a new validity period: role, keys and valid_from never change (400 `posting_rule_field_fixed`), and a
+change or end date must lie after the latest posting date of every journal line that records the rule
+(`posting_rule_used_after_date`, R-MD-02). Every command that changes the profile takes the company row FOR UPDATE (lock
+class 1b), so it runs alone per company, against postings and item creations, which hold the row FOR SHARE. Changing the
+`INVENTORY` rule's account leaves the stock value already posted on the old account; no Phase 0 command moves it
+(RR-151, Gate D2).
+
+For access reviews: the three rule commands are Sensitive and conflict with `INVENTORY_ADJUSTMENT.POST` (R-SEC-02, P5-12);
+the organisation administrator of the fixture holds them and no `INVENTORY_ADJUSTMENT.POST`. The milestone 1 fixture
+holds a complete profile for `TRADE_GOODS` (P5-13); the R-PP-02 posting tests remove a rule through a test seam instead.
 
 ## Reporting
 

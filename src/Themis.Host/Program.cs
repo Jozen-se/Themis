@@ -5,6 +5,7 @@ using Themis.Host.Observability;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Documents;
 using Themis.Kernel.Identity;
@@ -88,6 +89,13 @@ public sealed class Program
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
+        // Milestone 2 step 5 (D-71): the item posting group and posting profile rule commands and reads.
+        app.MapCommandRoutes(ItemPostingGroupRoutes.Commands);
+        app.MapQuery<GetItemPostingGroup, ItemPostingGroupView>(ItemPostingGroupRoutes.Group);
+        app.MapQuery<ListItemPostingGroups, IReadOnlyList<ItemPostingGroupView>>(ItemPostingGroupRoutes.Groups);
+        app.MapCommandRoutes(PostingProfileRuleRoutes.Commands);
+        app.MapQuery<GetPostingProfileRule, PostingProfileRuleView>(PostingProfileRuleRoutes.Rule);
+        app.MapQuery<ListPostingProfileRules, IReadOnlyList<PostingProfileRuleView>>(PostingProfileRuleRoutes.CompanyRules);
         app.MapCommandRoutes(DocumentRoutes.Commands);
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
         app.MapCommandRoutes(SettingRoutes.Commands);

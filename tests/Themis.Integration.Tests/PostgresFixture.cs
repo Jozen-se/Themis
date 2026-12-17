@@ -2,6 +2,7 @@ using Npgsql;
 using Testcontainers.PostgreSql;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.MasterData;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Posting;
 
@@ -84,6 +85,10 @@ public sealed class PostgresFixture : IAsyncLifetime
             "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.document, kernel.item_company, kernel.item, fixture.counter; " +
             "DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%'; " +
             OrganisationCleanupSql +
+            // Since milestone 2 step 5: the item posting groups the group and rule tests create go (items and rules are gone by now), and
+            // the fixture's TRADE_GOODS is restored as seeded at version 1.
+            $"DELETE FROM kernel.item_posting_group WHERE id <> '{Milestone1MasterDataFixture.TradeGoodsId}'; " +
+            $"UPDATE kernel.item_posting_group SET name = 'Trade goods', version = 1 WHERE id = '{Milestone1MasterDataFixture.TradeGoodsId}'; " +
             "UPDATE kernel.number_series SET next_number = CASE WHEN company_id IS NULL AND document_type = 'PARTY' THEN 2 ELSE 1 END, version = 1", cancellationToken);
 
     /// <summary>The organisation rows the step 3 tests create, removed, and the fixture's own rows restored (milestone 2 step 3).</summary>
@@ -147,18 +152,26 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         foreach (PostingProfileRuleDefinition rule in fixture.Rules)
         {
-            sql.Append("INSERT INTO kernel.posting_profile_rule (id, company_id, account_role, item_posting_group, party_posting_group, ship_to_scope, tax_code_id, reason_code, account_id, valid_from, valid_to, created_at, created_by, updated_at, updated_by, version) ")
+            // D-69 (milestone 2 step 5): the rule's chart is its company's, the fixture chart.
+            sql.Append("INSERT INTO kernel.posting_profile_rule (id, company_id, account_role, item_posting_group, party_posting_group, ship_to_scope, tax_code_id, reason_code, account_id, chart_id, valid_from, valid_to, created_at, created_by, updated_at, updated_by, version) ")
                 .Append($"VALUES ('{rule.Id}', '{rule.CompanyId}', {Text(rule.AccountRole)}, {Text(rule.ItemPostingGroup?.Value)}, {Text(rule.PartyPostingGroup?.ToString())}, {Text(rule.ShipToScope?.ToString())}, ")
-                .Append($"{(rule.TaxCodeId is { } tax ? $"'{tax}'" : "NULL")}, {Text(rule.ReasonCode?.ToString())}, '{rule.AccountId}', '{rule.ValidFrom}', {Text(rule.ValidTo?.ToString())}, {audit}) ")
+                .Append($"{(rule.TaxCodeId is { } tax ? $"'{tax}'" : "NULL")}, {Text(rule.ReasonCode?.ToString())}, '{rule.AccountId}', '{chart}', '{rule.ValidFrom}', {Text(rule.ValidTo?.ToString())}, {audit}) ")
                 .Append("ON CONFLICT (id) DO UPDATE SET company_id = EXCLUDED.company_id, account_role = EXCLUDED.account_role, item_posting_group = EXCLUDED.item_posting_group, ")
                 .Append("party_posting_group = EXCLUDED.party_posting_group, ship_to_scope = EXCLUDED.ship_to_scope, tax_code_id = EXCLUDED.tax_code_id, reason_code = EXCLUDED.reason_code, ")
-                .Append("account_id = EXCLUDED.account_id, valid_from = EXCLUDED.valid_from, valid_to = EXCLUDED.valid_to, version = 1; ");
+                .Append("account_id = EXCLUDED.account_id, chart_id = EXCLUDED.chart_id, valid_from = EXCLUDED.valid_from, valid_to = EXCLUDED.valid_to, version = 1; ");
         }
 
         return sql.ToString();
 
         static string Text(string? value) => value is null ? "NULL" : $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
     }
+
+    /// <summary>
+    /// Removes every posting profile rule and account the fixture did not seed and writes the fixture's own back as seeded
+    /// (RR-133), without touching any other table: the restore half of the incomplete-profile test seam (P5-13).
+    /// </summary>
+    public Task RestoreGeneralLedgerFixtureAsync(CancellationToken cancellationToken) =>
+        CleanupAsync(GeneralLedgerCleanupSql(Milestone1OrganisationFixture.CompanyId, Milestone1OrganisationFixture.ChartOfAccountsId), cancellationToken);
 
     /// <summary>
     /// The test cleanup seam of milestone 2 step 2b (docs/development/test-seams.md; D-60): runs the statements as the

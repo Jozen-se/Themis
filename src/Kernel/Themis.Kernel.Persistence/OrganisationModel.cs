@@ -83,6 +83,8 @@ internal static class OrganisationModel
             entity.HasIndex(e => new { e.CountryCode, e.OrganisationNumberNormalised }).IsUnique().HasDatabaseName("ux_company_country_organisation_number");
             entity.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).HasConstraintName("fk_company_party").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ChartOfAccounts>().WithMany().HasForeignKey(e => e.ChartOfAccountsId).HasConstraintName("fk_company_chart_of_accounts").OnDelete(DeleteBehavior.Restrict);
+            // D-69 (milestone 2 step 5, P5-11): a posting profile rule references (id, chart_of_accounts_id), so its chart is its company's.
+            entity.HasAlternateKey(e => new { e.Id, e.ChartOfAccountsId }).HasName("ak_company_id_chart_of_accounts");
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("ck_company_status", "status IN ('Active', 'Inactive')");

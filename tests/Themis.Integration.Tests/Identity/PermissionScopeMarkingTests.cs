@@ -3,12 +3,17 @@ using System.Runtime.CompilerServices;
 using Npgsql;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Identity;
+using Themis.Kernel.Contracts.MasterData;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Identity;
+using Themis.Kernel.MasterData;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Persistence.UnitOfWork;
 using Themis.Kernel.Posting;
@@ -17,16 +22,26 @@ using Themis.Kernel.Primitives;
 namespace Themis.Integration.Tests.Identity;
 
 /// <summary>
-/// D-70, RR-52 (milestone 2 step 4, planner's condition on the installation-scope marking): a permission is marked
-/// installation-scope in the catalogue exactly when one of its requests declares installation scope, so the cross-company
-/// segregation-of-duties check sees every permission a company-wide assignment in any company can use installation-wide.
-/// The declared scope is read the way the pipeline reads it: from the request (IScopedRequest) or from its scope resolver
-/// on the fixture's own records, with a settings request at the installation level as one of the samples.
+/// D-70, RR-52 and, since milestone 2 step 5, RR-150 and P5-14: every command and query type declares the scope kinds it can
+/// act in with [ScopeKinds]; a permission is marked installation-scope in the catalogue exactly when one of its request types
+/// declares installation scope, so the cross-company segregation-of-duties check sees every permission a company-wide
+/// assignment in any company can use installation-wide. The declarations are held to the pipeline's own scope: each request
+/// type has an explicit entry in <see cref="Registry"/> with samples on the fixture's records, read the way the pipeline reads
+/// them (the request's scope resolver, else its own IScopedRequest), and the kinds the samples give are exactly the declared
+/// kinds. A new request type without an entry fails the test, so no type is matched by its name.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
 public sealed class PermissionScopeMarkingTests : IAsyncLifetime
 {
+    private static readonly Guid Company = Milestone1OrganisationFixture.CompanyId;
+    private static readonly Guid Site = Milestone1OrganisationFixture.SiteId;
+    private static readonly Guid Warehouse = Milestone1OrganisationFixture.WarehouseId;
+    private static readonly Guid Chart = Milestone1OrganisationFixture.ChartOfAccountsId;
+    private static readonly Guid Account = Milestone1GeneralLedgerFixture.AdjustmentAccountId;
+    private static readonly Guid Group = Milestone1MasterDataFixture.TradeGoodsId;
+    private static readonly Guid Rule = Milestone1GeneralLedgerFixture.InventoryRuleId;
+
     private readonly PostgresFixture _db;
     private PipelineTestHost _host = null!;
 
@@ -46,25 +61,18 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
     [Fact]
-    public async Task D_70_RR_52_a_permission_is_marked_installation_scope_exactly_when_one_of_its_requests_declares_installation_scope()
+    public void D_70_RR_52_RR_150_a_permission_is_marked_installation_scope_exactly_when_one_of_its_request_types_declares_installation_scope()
     {
-        Guid draft = await DraftAsync();
         List<Type> requests = [.. ProductionRequestTypes()];
-        Assert.True(requests.Count >= 30, $"Only {requests.Count} request types found.");
+        Assert.True(requests.Count >= 40, $"Only {requests.Count} request types found.");
 
         Dictionary<string, bool> declared = new(StringComparer.Ordinal);
-        await using NpgsqlDataSource dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
         foreach (Type type in requests)
         {
-            string permission = type.GetCustomAttribute<CommandAttribute>(inherit: false)?.PermissionCode ?? type.GetCustomAttribute<QueryAttribute>(inherit: false)!.PermissionCode;
-            bool installation = false;
-            foreach (object sample in Samples(type, draft))
-            {
-                await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
-                RequestScope scope = await ScopeAsync(type, sample, unitOfWork);
-                installation |= scope.Kind == ScopeKind.Installation;
-            }
-
+            ScopeKindsAttribute? kinds = type.GetCustomAttribute<ScopeKindsAttribute>(inherit: false);
+            Assert.True(kinds is not null, $"{type.Name} declares no [ScopeKinds] (RR-150, P5-14).");
+            string permission = Permission(type);
+            bool installation = kinds.Kinds.Contains(ScopeKind.Installation);
             declared[permission] = declared.TryGetValue(permission, out bool earlier) ? earlier || installation : installation;
         }
 
@@ -72,9 +80,113 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         {
             Assert.True(declared.TryGetValue(permission.Code, out bool installation), $"{permission.Code} has no request type.");
             Assert.True(installation == permission.InstallationScope,
-                $"{permission.Code} is marked installation-scope {permission.InstallationScope}, but its requests declare installation scope: {installation} (D-70, RR-52).");
+                $"{permission.Code} is marked installation-scope {permission.InstallationScope}, but its request types declare installation scope: {installation} (D-70, RR-52).");
         }
     }
+
+    [Fact]
+    public async Task RR_150_P5_14_every_request_types_declared_scope_kinds_are_exactly_the_kinds_its_resolver_or_own_scope_gives_on_the_registry_samples()
+    {
+        Guid draft = await DraftAsync();
+        List<Type> requests = [.. ProductionRequestTypes()];
+        Assert.Empty(requests.Where(type => !Registry.ContainsKey(type)).Select(type => type.Name));
+        Assert.Empty(Registry.Keys.Where(type => !requests.Contains(type)).Select(type => type.Name));
+
+        await using NpgsqlDataSource dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
+        foreach (Type type in requests)
+        {
+            HashSet<ScopeKind> seen = [];
+            foreach (object sample in Registry[type](draft))
+            {
+                Assert.IsType(type, sample);
+                await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
+                seen.Add((await ScopeAsync(type, sample, unitOfWork)).Kind);
+            }
+
+            IReadOnlyList<ScopeKind> declared = type.GetCustomAttribute<ScopeKindsAttribute>(inherit: false)!.Kinds;
+            Assert.True(seen.SetEquals(declared), $"{type.Name} declares {string.Join(", ", declared)}, but its samples give {string.Join(", ", seen)} (RR-150, P5-14).");
+        }
+    }
+
+    /// <summary>
+    /// The explicit registry (P5-14): for every request type, samples whose ids name the fixture's records, with every scope kind
+    /// the type can act in. A sample is built without a constructor and only the properties that decide the scope are set.
+    /// </summary>
+    private static readonly Dictionary<Type, Func<Guid, IEnumerable<object>>> Registry = new()
+    {
+        [typeof(CreateChartOfAccounts)] = _ => [Sample<CreateChartOfAccounts>()],
+        [typeof(UpdateChartOfAccounts)] = _ => [Sample<UpdateChartOfAccounts>(("Id", Chart))],
+        [typeof(GetChartOfAccounts)] = _ => [Sample<GetChartOfAccounts>(("Id", Chart))],
+        [typeof(ListChartsOfAccounts)] = _ => [Sample<ListChartsOfAccounts>()],
+        [typeof(CreateCompany)] = _ => [Sample<CreateCompany>()],
+        [typeof(UpdateCompany)] = _ => [Sample<UpdateCompany>(("Id", Company))],
+        [typeof(GetCompany)] = _ => [Sample<GetCompany>(("Id", Company))],
+        [typeof(CreateSite)] = _ => [Sample<CreateSite>(("CompanyId", Company))],
+        [typeof(UpdateSite)] = _ => [Sample<UpdateSite>(("Id", Site))],
+        [typeof(GetSite)] = _ => [Sample<GetSite>(("CompanyId", Company), ("Id", Site))],
+        [typeof(ListSites)] = _ => [Sample<ListSites>(("CompanyId", Company))],
+        [typeof(CreateWarehouse)] = _ => [Sample<CreateWarehouse>(("CompanyId", Company), ("SiteId", Site)), Sample<CreateWarehouse>(("CompanyId", Company), ("SiteId", Guid.NewGuid()))],
+        [typeof(UpdateWarehouse)] = _ => [Sample<UpdateWarehouse>(("Id", Warehouse))],
+        [typeof(GetWarehouse)] = _ => [Sample<GetWarehouse>(("CompanyId", Company), ("Id", Warehouse))],
+        [typeof(ListWarehouses)] = _ => [Sample<ListWarehouses>(("CompanyId", Company)), Sample<ListWarehouses>(("CompanyId", Company), ("SiteId", (Guid?)Site))],
+        [typeof(CreateAccount)] = _ => [Sample<CreateAccount>(("ChartId", Chart))],
+        [typeof(UpdateAccount)] = _ => [Sample<UpdateAccount>(("Id", Account))],
+        [typeof(BlockAccount)] = _ => [Sample<BlockAccount>(("Id", Account))],
+        [typeof(UnblockAccount)] = _ => [Sample<UnblockAccount>(("Id", Account))],
+        [typeof(DeactivateAccount)] = _ => [Sample<DeactivateAccount>(("Id", Account))],
+        [typeof(ReactivateAccount)] = _ => [Sample<ReactivateAccount>(("Id", Account))],
+        [typeof(GetAccount)] = _ => [Sample<GetAccount>(("Id", Account))],
+        [typeof(ListAccounts)] = _ => [Sample<ListAccounts>(("ChartId", Chart))],
+        [typeof(CreateItem)] = _ => [Sample<CreateItem>(("CompanyId", Company))],
+        [typeof(GetItem)] = _ => [Sample<GetItem>(("CompanyId", Company))],
+        [typeof(GetItemByNumber)] = _ => [Sample<GetItemByNumber>(("CompanyId", Company))],
+        [typeof(CreateItemPostingGroup)] = _ => [Sample<CreateItemPostingGroup>()],
+        [typeof(UpdateItemPostingGroup)] = _ => [Sample<UpdateItemPostingGroup>(("Id", Group))],
+        [typeof(GetItemPostingGroup)] = _ => [Sample<GetItemPostingGroup>(("Id", Group))],
+        [typeof(ListItemPostingGroups)] = _ => [Sample<ListItemPostingGroups>()],
+        [typeof(CreatePostingProfileRule)] = _ => [Sample<CreatePostingProfileRule>(("CompanyId", Company))],
+        [typeof(UpdatePostingProfileRule)] = _ => [Sample<UpdatePostingProfileRule>(("Id", Rule))],
+        [typeof(EndPostingProfileRule)] = _ => [Sample<EndPostingProfileRule>(("Id", Rule))],
+        [typeof(GetPostingProfileRule)] = _ => [Sample<GetPostingProfileRule>(("Id", Rule))],
+        [typeof(ListPostingProfileRules)] = _ => [Sample<ListPostingProfileRules>(("CompanyId", Company))],
+        [typeof(CreateInventoryAdjustment)] = _ => [Sample<CreateInventoryAdjustment>(("CompanyId", Company))],
+        [typeof(UpdateInventoryAdjustment)] = draft => [Sample<UpdateInventoryAdjustment>(("Id", draft))],
+        [typeof(DiscardInventoryAdjustment)] = draft => [Sample<DiscardInventoryAdjustment>(("Id", draft))],
+        [typeof(PostInventoryAdjustment)] = draft => [Sample<PostInventoryAdjustment>(("Id", draft))],
+        [typeof(GetInventoryAdjustment)] = draft => [Sample<GetInventoryAdjustment>(("CompanyId", Company), ("Id", draft))],
+        [typeof(SetSetting)] = _ => SettingSamples<SetSetting>(),
+        [typeof(ClearSetting)] = _ => SettingSamples<ClearSetting>(),
+        [typeof(GetSetting)] = _ =>
+        [
+            Sample<GetSetting>(("Key", "company.rounding_mode")),
+            Sample<GetSetting>(("Key", "company.rounding_mode"), ("CompanyId", (Guid?)Company)),
+            Sample<GetSetting>(("Key", "company.rounding_mode"), ("CompanyId", (Guid?)Company), ("SiteId", (Guid?)Site)),
+        ],
+    };
+
+    /// <summary>A settings write at the installation, company, site and warehouse level.</summary>
+    private static IEnumerable<object> SettingSamples<T>()
+    {
+        yield return Sample<T>(("Key", "company.rounding_mode"), ("Level", SettingLevel.Installation));
+        yield return Sample<T>(("Key", "company.rounding_mode"), ("Level", SettingLevel.Company), ("CompanyId", (Guid?)Company));
+        yield return Sample<T>(("Key", "company.rounding_mode"), ("Level", SettingLevel.Site), ("CompanyId", (Guid?)Company), ("SiteId", (Guid?)Site));
+        yield return Sample<T>(("Key", "company.rounding_mode"), ("Level", SettingLevel.Warehouse), ("CompanyId", (Guid?)Company), ("WarehouseId", (Guid?)Warehouse));
+    }
+
+    private static object Sample<T>(params (string Name, object? Value)[] values)
+    {
+        object sample = RuntimeHelpers.GetUninitializedObject(typeof(T));
+        foreach ((string name, object? value) in values)
+        {
+            PropertyInfo property = typeof(T).GetProperty(name, BindingFlags.Public | BindingFlags.Instance) ?? throw new InvalidOperationException($"{typeof(T).Name} has no property {name}.");
+            property.SetValue(sample, value);
+        }
+
+        return sample;
+    }
+
+    private static string Permission(Type type) =>
+        type.GetCustomAttribute<CommandAttribute>(inherit: false)?.PermissionCode ?? type.GetCustomAttribute<QueryAttribute>(inherit: false)!.PermissionCode;
 
     /// <summary>The scope the pipeline would use: the request's scope resolver when one is registered, else its own declaration.</summary>
     private async Task<RequestScope> ScopeAsync(Type type, object sample, IUnitOfWork unitOfWork)
@@ -94,65 +206,6 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         return ((IScopedRequest)sample).Scope;
     }
 
-    /// <summary>
-    /// Samples of a request type built without a constructor: the ids that decide the scope name the fixture's records
-    /// (the record the type's name refers to), and a settings request is sampled at the installation and the company level.
-    /// </summary>
-    private static IEnumerable<object> Samples(Type type, Guid draft)
-    {
-        Guid id = type.Name switch
-        {
-            var name when name.Contains("InventoryAdjustment", StringComparison.Ordinal) => draft,
-            var name when name.Contains("ChartOfAccounts", StringComparison.Ordinal) || name.Contains("ChartsOfAccounts", StringComparison.Ordinal) => Milestone1OrganisationFixture.ChartOfAccountsId,
-            var name when name.Contains("Account", StringComparison.Ordinal) => Milestone1GeneralLedgerFixture.AdjustmentAccountId,
-            var name when name.Contains("Warehouse", StringComparison.Ordinal) => Milestone1OrganisationFixture.WarehouseId,
-            var name when name.Contains("Site", StringComparison.Ordinal) => Milestone1OrganisationFixture.SiteId,
-            _ => Milestone1OrganisationFixture.CompanyId,
-        };
-
-        if (type.Name.Contains("Setting", StringComparison.Ordinal))
-        {
-            yield return Build(type, id, SettingLevel.Installation, company: null);
-            yield return Build(type, id, SettingLevel.Company, Milestone1OrganisationFixture.CompanyId);
-            yield break;
-        }
-
-        yield return Build(type, id, level: null, Milestone1OrganisationFixture.CompanyId);
-    }
-
-    private static object Build(Type type, Guid id, SettingLevel? level, Guid? company)
-    {
-        object sample = RuntimeHelpers.GetUninitializedObject(type);
-        Set(sample, "Id", id);
-        Set(sample, "CompanyId", company);
-        Set(sample, "SiteId", Milestone1OrganisationFixture.SiteId);
-        Set(sample, "ChartId", Milestone1OrganisationFixture.ChartOfAccountsId);
-        Set(sample, "Key", "company.rounding_mode");
-        if (level is { } settingLevel)
-        {
-            Set(sample, "Level", settingLevel);
-            // A settings read names its target, not a level; only the installation sample leaves the company empty.
-            Set(sample, "SiteId", (Guid?)null);
-        }
-
-        return sample;
-    }
-
-    private static void Set(object sample, string name, object? value)
-    {
-        PropertyInfo? property = sample.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        if (property?.SetMethod is null)
-        {
-            return;
-        }
-
-        Type target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
-        if (value is null ? Nullable.GetUnderlyingType(property.PropertyType) is not null || !property.PropertyType.IsValueType : target.IsInstanceOfType(value))
-        {
-            property.SetValue(sample, value);
-        }
-    }
-
     private static IEnumerable<Type> ProductionRequestTypes()
     {
         // Every kernel capability next to the test assembly is loaded, whichever test class ran first.
@@ -164,7 +217,8 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         return AppDomain.CurrentDomain.GetAssemblies()
             .Where(assembly => assembly.GetName().Name is { } name && name.StartsWith("Themis.", StringComparison.Ordinal) && !name.Contains("Tests", StringComparison.Ordinal) && !name.Contains("FixtureModule", StringComparison.Ordinal))
             .SelectMany(assembly => assembly.GetTypes())
-            .Where(type => type.GetCustomAttribute<CommandAttribute>(inherit: false) is not null || type.GetCustomAttribute<QueryAttribute>(inherit: false) is not null);
+            .Where(type => type.GetCustomAttribute<CommandAttribute>(inherit: false) is not null || type.GetCustomAttribute<QueryAttribute>(inherit: false) is not null)
+            .Distinct();
     }
 
     private async Task<Guid> DraftAsync()

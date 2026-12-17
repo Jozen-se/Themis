@@ -42,6 +42,9 @@ internal sealed class PostingProfileRule : MasterDataRow
 
     public required Guid AccountId { get; set; }
 
+    /// <summary>The company's chart, set on create (D-69, milestone 2 step 5): the composite foreign keys keep the rule's account in its company's chart.</summary>
+    public required Guid ChartId { get; set; }
+
     public bool ExpectsControl { get; private set; }
 
     public required DateOnly ValidFrom { get; set; }

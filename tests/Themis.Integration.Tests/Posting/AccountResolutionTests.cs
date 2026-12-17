@@ -57,6 +57,8 @@ public sealed class AccountResolutionTests : IAsyncLifetime
     [Fact]
     public async Task R_PP_02_a_Scrap_adjustment_on_2026_06_15_has_no_rule_and_the_rejection_names_the_role_the_keys_and_the_date()
     {
+        // P5-13: the fixture is complete for TRADE_GOODS since step 5; the seam removes the Scrap rule for this test.
+        await using IncompleteProfileSeam seam = await IncompleteProfileSeam.WithoutRulesAsync(_db, Ct, Milestone1GeneralLedgerFixture.ScrapRuleId);
         IAccountResolver resolver = _host.Services.GetRequiredService<IAccountResolver>();
         await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
 

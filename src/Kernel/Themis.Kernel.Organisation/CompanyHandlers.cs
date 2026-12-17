@@ -182,8 +182,10 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
             return Error.Rule(OrganisationErrors.RuleUnique, OrganisationErrors.OrganisationNumberDuplicate, $"A company of {after.CountryCode} with organisation number {organisationNumber} already exists.");
         }
 
-        // Lock class 1 (R-LED-08): the versioned update waits behind a posting's FOR SHARE of class 1b (D-65).
-        if (await OrganisationStore.UpdateCompanyAsync(unitOfWork, after, normalised, command.ExpectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
+        // Lock class 1 (R-LED-08): the versioned update waits behind a posting's FOR SHARE of class 1b (D-65). It keeps the stored
+        // chart: since milestone 2 step 5 the posting profile rules reference (company, chart) (D-69), so the chart is written only
+        // after the R-MD-06 checks passed, and fk_posting_profile_rule_company_chart never answers in their place.
+        if (await OrganisationStore.UpdateCompanyAsync(unitOfWork, after with { ChartOfAccountsId = before.ChartOfAccountsId }, normalised, command.ExpectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Company {command.Id} changed since version {command.ExpectedVersion} was read.");
         }
@@ -196,6 +198,12 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         if (fixedAttributes.Count > 0)
         {
             return Result<CompanyInfo>.Failure(fixedAttributes);
+        }
+
+        if (after.ChartOfAccountsId != before.ChartOfAccountsId)
+        {
+            // R-MD-06 passed: the company has no posting profile rule and no posting, so no composite foreign key refers to the old chart.
+            await OrganisationStore.SetCompanyChartAsync(unitOfWork, before.Id, after.ChartOfAccountsId, cancellationToken);
         }
 
         // D-64: the company's own party follows the four fields it shares, in the same command, with its own audit event and event.

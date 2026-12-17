@@ -1,5 +1,6 @@
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Queries;
+using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Contracts.Settings;
@@ -16,6 +17,7 @@ namespace Themis.Kernel.Contracts.Settings;
 [CommandEvents("SETTING_CHANGED")]
 [CommandErrors("setting_key_invalid", "setting_target_invalid", "setting_value_required", "setting_value_invalid", "setting_unknown", "setting_not_settable", "setting_locked", "setting_level_not_allowed", "valid_from_required", "valid_from_not_allowed", "version_stale", "company_unknown", "site_unknown", "site_other_company", "warehouse_unknown", "warehouse_other_company")]
 [Command("SETTING.SET")]
+[ScopeKinds(ScopeKind.Installation, ScopeKind.Company, ScopeKind.Site)]
 public sealed record SetSetting(
     string Key,
     SettingLevel Level,
@@ -32,6 +34,7 @@ public sealed record SetSetting(
 [CommandEvents("SETTING_CHANGED")]
 [CommandErrors("setting_key_invalid", "setting_target_invalid", "setting_unknown", "setting_not_settable", "setting_locked", "setting_level_not_allowed", "valid_from_required", "valid_from_not_allowed", "version_stale", "company_unknown", "site_unknown", "site_other_company", "warehouse_unknown", "warehouse_other_company", "setting_value_absent")]
 [Command("SETTING.CLEAR")]
+[ScopeKinds(ScopeKind.Installation, ScopeKind.Company, ScopeKind.Site)]
 public sealed record ClearSetting(
     string Key,
     SettingLevel Level,
@@ -68,6 +71,7 @@ public sealed record SettingValueView(
 /// target declares the warehouse's company and site, resolved like the writes (D-63, RR-102).
 /// </summary>
 [Query("SETTING.READ")]
+[ScopeKinds(ScopeKind.Installation, ScopeKind.Company, ScopeKind.Site)]
 public sealed record GetSetting(string Key, Guid? CompanyId = null, Guid? SiteId = null, Guid? WarehouseId = null) : IQuery<SettingReadView>;
 
 /// <summary>The state of one level at the target: its current version (0 when no row), and the deciding row when there is one.</summary>

@@ -57,6 +57,7 @@ public sealed record InventoryAdjustmentLineInput(
 [CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Draft")]
 [Command("INVENTORY_ADJUSTMENT.CREATE")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record CreateInventoryAdjustment(
     Guid CompanyId,
     BusinessDate DocumentDate,
@@ -81,6 +82,7 @@ public sealed record CreateInventoryAdjustment(
 [CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "inventory_adjustment_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Draft")]
 [Command("INVENTORY_ADJUSTMENT.UPDATE")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateInventoryAdjustment(
     Guid Id,
     long ExpectedVersion,
@@ -98,6 +100,7 @@ public sealed record UpdateInventoryAdjustment(
 [CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Discarded")]
 [Command("INVENTORY_ADJUSTMENT.DISCARD")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record DiscardInventoryAdjustment(Guid Id, long ExpectedVersion) : ICommand<InventoryAdjustmentView>, IVersionedCommand;
 
 /// <summary>
@@ -112,6 +115,7 @@ public sealed record DiscardInventoryAdjustment(Guid Id, long ExpectedVersion) :
 [CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "entered_unit_cost_on_outbound", "entered_unit_cost_required", "document_currency_not_base_currency", "stock_insufficient", "posting_rule_missing", "posting_rule_account_not_active", "amount_out_of_range", "number_series_missing")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Posted")]
 [Command("INVENTORY_ADJUSTMENT.POST")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record PostInventoryAdjustment(Guid Id, long ExpectedVersion) : ICommand<InventoryAdjustmentView>, IVersionedCommand;
 
 /// <summary>A line of an inventory adjustment as the API returns it; quantities and costs travel as strings (D-37).</summary>
@@ -156,6 +160,7 @@ public sealed record InventoryAdjustmentView(
 
 /// <summary>GET /v1/kernel/companies/{companyId}/inventory-adjustments/{id} (INVENTORY_ADJUSTMENT.READ, D-47): the scope is the company in the route, checked before anything is loaded.</summary>
 [Query("INVENTORY_ADJUSTMENT.READ")]
+[ScopeKinds(ScopeKind.Company)]
 public sealed record GetInventoryAdjustment(Guid CompanyId, Guid Id) : IQuery<InventoryAdjustmentView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);

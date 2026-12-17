@@ -110,6 +110,18 @@ internal static class OrganisationStore
             cancellationToken);
     }
 
+    /// <summary>
+    /// The company's chart, on the row the versioned update locked, once the R-MD-06 checks passed (milestone 2 step 5): the
+    /// posting profile rules reference (company, chart) through fk_posting_profile_rule_company_chart (D-69).
+    /// </summary>
+    public static async Task SetCompanyChartAsync(IUnitOfWork unitOfWork, Guid companyId, Guid chartId, CancellationToken cancellationToken)
+    {
+        if (await unitOfWork.ExecuteAsync(DatabaseRole.Kernel, "UPDATE kernel.company SET chart_of_accounts_id = @chart WHERE id = @id", new Dictionary<string, object?> { ["id"] = companyId, ["chart"] = chartId }, cancellationToken) != 1)
+        {
+            throw new InvalidOperationException($"Company {companyId} disappeared under its own row lock; companies are never deleted (R-MD-03).");
+        }
+    }
+
     /// <summary>D-65: the company's first journal entry or inventory entry fixes base currency, time zone, country, organisation number and rounding mode.</summary>
     public static async Task<bool> CompanyHasPostingsAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
