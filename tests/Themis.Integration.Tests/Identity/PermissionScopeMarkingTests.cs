@@ -149,6 +149,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(EndPostingProfileRule)] = _ => [Sample<EndPostingProfileRule>(("Id", Rule))],
         [typeof(GetPostingProfileRule)] = _ => [Sample<GetPostingProfileRule>(("Id", Rule))],
         [typeof(ListPostingProfileRules)] = _ => [Sample<ListPostingProfileRules>(("CompanyId", Company))],
+        [typeof(ValidatePostingProfile)] = _ => [Sample<ValidatePostingProfile>(("CompanyId", Company))],
         [typeof(CreateInventoryAdjustment)] = _ => [Sample<CreateInventoryAdjustment>(("CompanyId", Company))],
         [typeof(UpdateInventoryAdjustment)] = draft => [Sample<UpdateInventoryAdjustment>(("Id", draft))],
         [typeof(DiscardInventoryAdjustment)] = draft => [Sample<DiscardInventoryAdjustment>(("Id", draft))],

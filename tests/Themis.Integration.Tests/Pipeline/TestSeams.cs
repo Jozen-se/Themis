@@ -198,3 +198,12 @@ internal sealed class TestFiscalPeriodSeam : IFiscalPeriodSeam
     public Task AfterLocksAsync(string verb, Guid periodId, CancellationToken cancellationToken) =>
         AfterLocks?.Invoke(verb, periodId, cancellationToken) ?? Task.CompletedTask;
 }
+
+/// <summary>The VALIDATE_POSTING_PROFILE seam of the P6-3 snapshot test: runs whatever a test set between the query's gap check and its rule read.</summary>
+internal sealed class TestPostingProfileValidationSeam : IPostingProfileValidationSeam
+{
+    public Func<Guid, CancellationToken, Task>? AfterGaps { get; set; }
+
+    public Task AfterGapsAsync(Guid companyId, CancellationToken cancellationToken) =>
+        AfterGaps?.Invoke(companyId, cancellationToken) ?? Task.CompletedTask;
+}

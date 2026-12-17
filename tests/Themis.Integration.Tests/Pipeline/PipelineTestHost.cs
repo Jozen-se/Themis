@@ -114,6 +114,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
 
     public TestFiscalPeriodSeam FiscalPeriodSeam => Services.GetRequiredService<TestFiscalPeriodSeam>();
 
+    /// <summary>Milestone 2 step 6: the VALIDATE_POSTING_PROFILE seam of the P6-3 snapshot test.</summary>
+    public TestPostingProfileValidationSeam PostingProfileValidationSeam => Services.GetRequiredService<TestPostingProfileValidationSeam>();
+
     /// <summary>Starts the host against the fixture's database, or against <paramref name="database"/> on the same server when named.</summary>
     public static async Task<PipelineTestHost> StartAsync(PostgresFixture db, string? database = null)
     {
@@ -162,6 +165,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IFiscalYearSeam>(provider => provider.GetRequiredService<TestFiscalYearSeam>());
         builder.Services.AddSingleton<TestFiscalPeriodSeam>();
         builder.Services.AddSingleton<IFiscalPeriodSeam>(provider => provider.GetRequiredService<TestFiscalPeriodSeam>());
+        builder.Services.AddSingleton<TestPostingProfileValidationSeam>();
+        builder.Services.AddSingleton<IPostingProfileValidationSeam>(provider => provider.GetRequiredService<TestPostingProfileValidationSeam>());
         builder.Services.AddSingleton<TestCompanyUpdateSeam>();
         builder.Services.AddSingleton<ICompanyUpdateSeam>(provider => provider.GetRequiredService<TestCompanyUpdateSeam>());
         // RR-62: the dispatcher's role probe (docs/development/test-seams.md).
