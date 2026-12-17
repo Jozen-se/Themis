@@ -35,7 +35,8 @@ public sealed record CreatePostingProfileRule(
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
 
-    public PostingKeys Keys => new(ItemPostingGroup, PartyPostingGroup, ShipToScope, TaxCodeId, ReasonCode);
+    /// <summary>The rule's mapping keys (a method, so it is no member of the request body).</summary>
+    public PostingKeys ToKeys() => new(ItemPostingGroup, PartyPostingGroup, ShipToScope, TaxCodeId, ReasonCode);
 }
 
 /// <summary>
@@ -112,7 +113,8 @@ public sealed record PostingProfileRuleView(
     BusinessDate? ValidTo,
     long Version) : IVersionedResult
 {
-    public PostingKeys Keys => new(ItemPostingGroup, PartyPostingGroup, ShipToScope, TaxCodeId, ReasonCode);
+    /// <summary>The rule's mapping keys (a method, so it is no member of the API response or an event payload).</summary>
+    public PostingKeys ToKeys() => new(ItemPostingGroup, PartyPostingGroup, ShipToScope, TaxCodeId, ReasonCode);
 }
 
 /// <summary>

@@ -151,10 +151,10 @@ internal sealed class CreatePostingProfileRuleHandler : ICommandHandler<CreatePo
         }
 
         await _seam.AfterLocksAsync("CREATE", command.CompanyId, cancellationToken);
-        List<Error> errors = [.. PostingProfileValidator.CheckRule(role, command.Keys, account!.ChartId, account.AccountNumber, account.Status, account.IsControl, company!.ChartId)];
+        List<Error> errors = [.. PostingProfileValidator.CheckRule(role, command.ToKeys(), account!.ChartId, account.AccountNumber, account.Status, account.IsControl, company!.ChartId)];
 
         // R-MD-02: no two rules with the same role and keys overlap in time.
-        IReadOnlyList<Guid> overlapping = await PostingProfileRuleStore.OverlappingAsync(unitOfWork, command.CompanyId, role.Code, command.Keys, validFrom, command.ValidTo, cancellationToken);
+        IReadOnlyList<Guid> overlapping = await PostingProfileRuleStore.OverlappingAsync(unitOfWork, command.CompanyId, role.Code, command.ToKeys(), validFrom, command.ValidTo, cancellationToken);
         if (overlapping.Count > 0)
         {
             errors.Add(Error.Rule("R-MD-02", PostingRules.Overlap, $"Rule {string.Join(", ", overlapping)} has the same role and keys and overlaps {validFrom}" + (command.ValidTo is { } to ? $" to {to}." : " onwards.")));
@@ -163,7 +163,7 @@ internal sealed class CreatePostingProfileRuleHandler : ICommandHandler<CreatePo
         // R-MD-02 (P5-18, D-71): a rule that would now win lines already posted must start after the latest of them; the company
         // row lock makes this read final, because no posting of the company can commit until this command does.
         IReadOnlyList<PostingRuleCandidate> rules = await PostingProfileStore.RulesAsync(unitOfWork, command.CompanyId, role.Code, cancellationToken);
-        List<Guid> beaten = [.. rules.Where(rule => AccountResolver.WouldBeat(role, command.Keys, rule.Keys)).Select(rule => rule.Id)];
+        List<Guid> beaten = [.. rules.Where(rule => AccountResolver.WouldBeat(role, command.ToKeys(), rule.Keys)).Select(rule => rule.Id)];
         if (await PostingProfileRuleStore.LatestPostingDateAsync(unitOfWork, beaten, cancellationToken) is { } posted && validFrom <= posted)
         {
             errors.Add(Error.Rule("R-MD-02", PostingRules.UsedAfterDate, $"The new rule would win journal lines posted up to {posted} under a less specific rule; valid_from {validFrom} must lie after that date, so posted history stays as it was posted (D-71).", PostingRules.Field("validFrom")));

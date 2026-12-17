@@ -56,7 +56,7 @@ internal sealed class PostingProfileCompletenessCheck : IPostingProfileCompleten
 
                 // The ending rule can only open gaps for the combinations it matches: its role, the groups its item posting group
                 // key allows that count the role, and the values of its other keys.
-                PostingKeys ruleKeys = endingRule.Keys;
+                PostingKeys ruleKeys = endingRule.ToKeys();
                 combinations = [.. PostingProfileGaps.ForGroups(active.Where(group => ruleKeys.ItemPostingGroup is not { } key || key == group.ItemPostingGroup))
                     .Where(combination => string.Equals(combination.AccountRole, endingRule.AccountRole, StringComparison.Ordinal) && Covers(endingRule.AccountRole, ruleKeys, combination.Keys))];
                 break;
