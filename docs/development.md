@@ -938,8 +938,8 @@ How a company's profile is set up, in this order:
 
 The completeness check (`PostingProfileCompletenessCheck`, behind `IPostingProfileCompleteness`, next to
 `IPostingRuleActivity`) splits the horizon at each rule's dates and the Closed periods and calls the resolver's own
-`Resolve` at the start of each segment, so the check and a posting never disagree. VALIDATE_POSTING_PROFILE (step 6) will
-call the same code. The counted roles come from the posting event catalogue (`PostingEvents`): the roles of the events
+`Resolve` at the start of each segment, so the check and a posting never disagree. VALIDATE_POSTING_PROFILE (step 6)
+calls the same code. The counted roles come from the posting event catalogue (`PostingEvents`): the roles of the events
 whose document types are built.
 
 A rule change is a new validity period: role, keys and valid_from never change (400 `posting_rule_field_fixed`), and a
@@ -952,6 +952,52 @@ class 1b), so it runs alone per company, against postings and item creations, wh
 For access reviews: the three rule commands are Sensitive and conflict with `INVENTORY_ADJUSTMENT.POST` (R-SEC-02, P5-12);
 the organisation administrator of the fixture holds them and no `INVENTORY_ADJUSTMENT.POST`. The milestone 1 fixture
 holds a complete profile for `TRADE_GOODS` (P5-13); the R-PP-02 posting tests remove a rule through a test seam instead.
+
+## Fiscal years, periods and number series
+
+Milestone 2 step 6 (P6-1 to P6-13) lets a company run its own accounting calendar through audited commands instead of the
+fixture seeder: its number series, its fiscal years with their journal entry series, and the period close.
+
+| Command | Route | Notes |
+|---|---|---|
+| `NUMBER_SERIES.CREATE` | `POST /v1/kernel/number-series` | `companyId`, `documentType` (not `JOURNAL_ENTRY`), `prefix` (at most 40 characters), `padding` (0 to 20), `startNumber` (at least 1); Continuous only until Gate D2; one per company and type (`number_series_exists`, R-MD-05); company-scope, Sensitive |
+| `NUMBER_SERIES.UPDATE` | `POST /v1/kernel/number-series/{id}/update` | `prefix`, `padding` and, on a type's latest PerFiscalYear series, `prefixTemplate`; a gapless series keeps its format once a number is taken (`number_series_format_fixed`); type, scope, gapless flag and next number never change (`number_series_field_fixed`) |
+| `NUMBER_SERIES.READ` | `GET /v1/kernel/number-series/{id}`, `GET /v1/kernel/companies/{companyId}/number-series` | one company series, or the company's series |
+| `INSTALLATION_NUMBER_SERIES.UPDATE` | `POST /v1/kernel/installation-number-series/{id}/update` | the PARTY series' `prefix` and `padding`; installation-scope, Sensitive |
+| `INSTALLATION_NUMBER_SERIES.READ` | `GET /v1/kernel/installation-number-series/{id}`, `GET /v1/kernel/installation-number-series` | one installation-level series (read it for its version before an update), or all of them |
+| `FISCAL_YEAR.CREATE` | `POST /v1/kernel/fiscal-years` | `companyId`, `code`; for the first year only `startDate`, `months` (1 to 18), `journalEntryPrefixTemplate` (with `{fiscal_year}` exactly once, for example `JE{fiscal_year}-`) and `journalEntryPadding`; a later year starts the day after the latest one and runs 12 months; company-scope, Sensitive |
+| `FISCAL_YEAR.READ` | `GET /v1/kernel/fiscal-years/{id}`, `GET /v1/kernel/companies/{companyId}/fiscal-years` | a year with its periods (their versions are the ETags of the period commands) |
+| `FISCAL_PERIOD.SOFT_CLOSE` | `POST /v1/kernel/fiscal-periods/{id}/soft-close` | Open to SoftClosed; rejected with `posting_profile_incomplete` (R-PP-05) on a gap |
+| `FISCAL_PERIOD.REOPEN` | `POST /v1/kernel/fiscal-periods/{id}/reopen` | SoftClosed to Open, with a `reason` of at most 500 characters |
+| `FISCAL_PERIOD.CLOSE` | `POST /v1/kernel/fiscal-periods/{id}/close` | SoftClosed to Closed, final (R-PER-01); every earlier period Closed, and I-06 holds up to the period's end |
+| `VALIDATE_POSTING_PROFILE` | `GET /v1/kernel/companies/{companyId}/posting-profile/validation` | a query under `POSTING_PROFILE_RULE.READ`: the gaps, the roles of unbuilt events as information and the hidden-rule warnings, read from one snapshot |
+
+A company is set up in this order:
+
+1. Its number series for the document types it uses, with `NUMBER_SERIES.CREATE` (for example `INVENTORY_ADJUSTMENT`,
+   prefix `IA-`, padding 6). Journal entry series are never created this way.
+2. Its first fiscal year, with `FISCAL_YEAR.CREATE`, giving the start date, the number of months (the year must end on
+   the last day before the company's fiscal year start month) and the journal entry template and padding. The command
+   creates the periods, all Open, and the year's `JOURNAL_ENTRY` series; from then on the fiscal year start month is
+   fixed (R-MD-06). Every later year is appended with only a code and copies each per-fiscal-year series from its
+   latest one (`JE{fiscal_year}-` gives `JE2027-` for year code 2027).
+3. Its item posting groups and posting profile rules (Posting profiles, above). When a company's periods are all
+   Closed (or it has none), `FISCAL_YEAR.CREATE` itself runs the completeness check after its inserts.
+4. Its items, with `ITEM.CREATE`.
+
+Month end runs `FISCAL_PERIOD.SOFT_CLOSE`, then `FISCAL_PERIOD.CLOSE`. A SoftClosed period still takes postings from a
+user who holds `FISCAL_PERIOD.POST_SOFT_CLOSED` in the document's company; anyone else gets `fiscal_period_soft_closed`
+(R-LED-04). `FISCAL_PERIOD.REOPEN` returns a SoftClosed period to Open with a reason. `CLOSE` needs every earlier
+period of the company Closed and the inventory ledger to reconcile with the general ledger (I-06) at every posting date
+up to the period's end; a Closed period is final in v1.
+
+Locks (P6-1, P6-2, P6-13): the company row is the one lock per company. Every company-scope step 6 change command takes
+it FOR UPDATE (lock class 1b); a posting holds it FOR SHARE until commit and reads its period in its own statement right
+after taking it, so a period never changes state under a posting in flight and no posting locks a fiscal_period row
+beyond its foreign key's KEY SHARE. The period commands first lock their own period row by its versioned update (class
+1), and `NUMBER_SERIES.UPDATE` locks its own series row by its versioned update after the company row (class Last).
+Taking a number advances the series' next number without changing its version, so an If-Match read before a posting
+still holds.
 
 ## Reporting
 
