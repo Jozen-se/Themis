@@ -61,7 +61,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
     [Fact]
-    public void D_70_RR_52_RR_150_a_permission_is_marked_installation_scope_exactly_when_one_of_its_request_types_declares_installation_scope()
+    public void D_70_RR_52_RR_150_a_permission_is_marked_installation_scope_exactly_when_one_of_its_request_types_declares_installation_scope_and_P6_8_a_handler_checked_one_as_its_checker()
     {
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.True(requests.Count >= 40, $"Only {requests.Count} request types found.");
@@ -78,6 +78,15 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
 
         foreach (PermissionDefinition permission in PermissionCatalog.Definition.Permissions)
         {
+            // Milestone 2 step 6 (P6-8): a handler-checked permission has no request type; it takes the scope of the command whose
+            // handler checks it (FISCAL_PERIOD.POST_SOFT_CLOSED, checked by INVENTORY_ADJUSTMENT.POST in the document's company).
+            if (PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out string? checkedBy))
+            {
+                Assert.True(declared.TryGetValue(checkedBy, out bool checkerInstallation), $"{checkedBy}, which checks {permission.Code}, has no request type.");
+                Assert.True(checkerInstallation == permission.InstallationScope, $"{permission.Code} is marked installation-scope {permission.InstallationScope}, unlike {checkedBy}, whose handler checks it (D-70, P6-8).");
+                continue;
+            }
+
             Assert.True(declared.TryGetValue(permission.Code, out bool installation), $"{permission.Code} has no request type.");
             Assert.True(installation == permission.InstallationScope,
                 $"{permission.Code} is marked installation-scope {permission.InstallationScope}, but its request types declare installation scope: {installation} (D-70, RR-52).");

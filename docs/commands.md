@@ -126,6 +126,66 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `COMPANY_UPDATED`, `PARTY_UPDATED` |
 | Errors | `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `rounding_mode_required`, `company_not_found`, `version_stale`, `base_currency_unknown`, `chart_of_accounts_unknown`, `organisation_number_duplicate`, `company_code_fixed`, `company_base_currency_fixed`, `company_time_zone_fixed`, `company_country_code_fixed`, `company_organisation_number_fixed`, `company_rounding_mode_fixed`, `company_chart_of_accounts_fixed`, `company_fiscal_year_start_month_fixed` |
 
+## FISCAL_PERIOD.CLOSE
+
+| Field | Value |
+|---|---|
+| Command type | `CloseFiscalPeriod` |
+| Permission | `FISCAL_PERIOD.CLOSE` |
+| If-Match | required |
+| Rules | R-DOC-01, R-PER-01, R-API-02, R-LED-08, I-06, I-07 |
+| Audits | FiscalPeriod |
+| Events | `FISCAL_PERIOD_CLOSED` |
+| Errors | `fiscal_period_not_found`, `version_stale`, `transition_not_allowed`, `fiscal_period_earlier_not_closed`, `reconciliation_failed` |
+
+## FISCAL_PERIOD.REOPEN
+
+| Field | Value |
+|---|---|
+| Command type | `ReopenFiscalPeriod` |
+| Permission | `FISCAL_PERIOD.REOPEN` |
+| If-Match | required |
+| Rules | R-DOC-01, R-API-02, R-PER-01, R-LED-08, R-SEC-02 |
+| Audits | FiscalPeriod |
+| Events | `FISCAL_PERIOD_REOPENED` |
+| Errors | `reason_required`, `reason_too_long`, `fiscal_period_not_found`, `version_stale`, `transition_not_allowed` |
+
+## FISCAL_PERIOD.SOFT_CLOSE
+
+| Field | Value |
+|---|---|
+| Command type | `SoftCloseFiscalPeriod` |
+| Permission | `FISCAL_PERIOD.SOFT_CLOSE` |
+| If-Match | required |
+| Rules | R-DOC-01, R-PP-05, R-API-02, R-LED-04, R-LED-08, D-71 |
+| Audits | FiscalPeriod |
+| Events | `FISCAL_PERIOD_SOFT_CLOSED` |
+| Errors | `fiscal_period_not_found`, `version_stale`, `transition_not_allowed`, `posting_profile_incomplete` |
+
+## FISCAL_YEAR.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateFiscalYear` |
+| Permission | `FISCAL_YEAR.CREATE` |
+| If-Match | no |
+| Rules | R-DOC-01, R-DOC-08, R-MD-05, R-MD-06, R-PP-05, R-LED-08, D-52, D-71 |
+| Audits | FiscalYear, FiscalPeriod, NumberSeries |
+| Events | `FISCAL_YEAR_CREATED`, `FISCAL_PERIOD_CREATED`, `NUMBER_SERIES_CREATED` |
+| Errors | `company_required`, `code_required`, `fiscal_year_length_invalid`, `prefix_template_invalid`, `padding_out_of_range`, `prefix_too_long`, `fiscal_year_argument_not_allowed`, `company_unknown`, `fiscal_year_code_exists`, `fiscal_year_end_not_aligned`, `number_series_missing`, `posting_profile_incomplete` |
+
+## INSTALLATION_NUMBER_SERIES.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateInstallationNumberSeries` |
+| Permission | `INSTALLATION_NUMBER_SERIES.UPDATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01 |
+| Audits | NumberSeries |
+| Events | `NUMBER_SERIES_UPDATED` |
+| Errors | `number_series_field_fixed`, `prefix_too_long`, `padding_out_of_range`, `prefix_template_not_allowed`, `number_series_not_found`, `version_stale`, `number_series_format_fixed` |
+
 ## INVENTORY_ADJUSTMENT.CREATE
 
 | Field | Value |
@@ -162,7 +222,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69 |
 | Audits | Document, DocumentLine |
 | Events | `INVENTORY_ADJUSTED` |
-| Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing` |
+| Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Posted |
 
 ## INVENTORY_ADJUSTMENT.UPDATE
@@ -213,6 +273,30 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Audits | ItemPostingGroup |
 | Events | `ITEM_POSTING_GROUP_UPDATED` |
 | Errors | `item_posting_group_code_fixed`, `name_required`, `name_too_long`, `item_posting_group_not_found`, `version_stale` |
+
+## NUMBER_SERIES.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateNumberSeries` |
+| Permission | `NUMBER_SERIES.CREATE` |
+| If-Match | no |
+| Rules | R-MD-05, R-DOC-07, R-LED-08, RR-45 |
+| Audits | NumberSeries |
+| Events | `NUMBER_SERIES_CREATED` |
+| Errors | `company_required`, `document_type_required`, `document_type_unknown`, `number_series_type_not_allowed`, `number_series_scope_not_allowed`, `prefix_too_long`, `padding_out_of_range`, `start_number_out_of_range`, `company_unknown`, `number_series_exists` |
+
+## NUMBER_SERIES.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateNumberSeries` |
+| Permission | `NUMBER_SERIES.UPDATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-DOC-07, R-LED-08 |
+| Audits | NumberSeries |
+| Events | `NUMBER_SERIES_UPDATED` |
+| Errors | `number_series_field_fixed`, `prefix_too_long`, `padding_out_of_range`, `prefix_template_invalid`, `number_series_not_found`, `version_stale`, `prefix_template_not_allowed`, `number_series_format_fixed` |
 
 ## POSTING_PROFILE_RULE.CREATE
 
