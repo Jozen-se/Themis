@@ -6,7 +6,7 @@ namespace Themis.Integration.Tests.Posting;
 /// leave a gap (R-PP-05, D-71), so no command can produce the incomplete profile the R-PP-02 tests need to prove the
 /// resolver's last defence. This seam removes fixture rules directly as the test server's superuser, through the shared
 /// cleanup seam, and puts the fixture's rules back when disposed. It lives in the integration test project only: no
-/// production assembly can reach it, which PostingProfileSeamTests proves.
+/// production assembly can reach it, which IncompleteProfileSeamTests proves.
 /// </summary>
 internal sealed class IncompleteProfileSeam : IAsyncDisposable
 {

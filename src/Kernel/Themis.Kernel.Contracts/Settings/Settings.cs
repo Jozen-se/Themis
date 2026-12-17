@@ -1,8 +1,7 @@
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Queries;
-using Themis.Kernel.Primitives;
-
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Contracts.Settings;
 
