@@ -3422,6 +3422,1327 @@
         }
       }
     },
+    "/v1/kernel/number-series": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "NUMBER_SERIES.CREATE",
+        "operationId": "CreateNumberSeries",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNumberSeries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberSeriesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/number-series/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "NUMBER_SERIES.UPDATE",
+        "operationId": "UpdateNumberSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNumberSeries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberSeriesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/installation-number-series/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "INSTALLATION_NUMBER_SERIES.UPDATE",
+        "operationId": "UpdateInstallationNumberSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInstallationNumberSeries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberSeriesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/number-series/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "NUMBER_SERIES.READ",
+        "operationId": "GetNumberSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberSeriesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/companies/{companyId}/number-series": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "NUMBER_SERIES.READ",
+        "operationId": "ListNumberSeries",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NumberSeriesView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/installation-number-series/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "INSTALLATION_NUMBER_SERIES.READ",
+        "operationId": "GetInstallationNumberSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberSeriesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/installation-number-series": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "INSTALLATION_NUMBER_SERIES.READ",
+        "operationId": "ListInstallationNumberSeries",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NumberSeriesView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/fiscal-years": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "FISCAL_YEAR.CREATE",
+        "operationId": "CreateFiscalYear",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFiscalYear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalYearView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/fiscal-periods/{id}/soft-close": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "FISCAL_PERIOD.SOFT_CLOSE",
+        "operationId": "SoftCloseFiscalPeriod",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoftCloseFiscalPeriod"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalPeriodView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/fiscal-periods/{id}/reopen": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "FISCAL_PERIOD.REOPEN",
+        "operationId": "ReopenFiscalPeriod",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenFiscalPeriod"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalPeriodView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/fiscal-periods/{id}/close": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "FISCAL_PERIOD.CLOSE",
+        "operationId": "CloseFiscalPeriod",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseFiscalPeriod"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalPeriodView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/fiscal-years/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "FISCAL_YEAR.READ",
+        "operationId": "GetFiscalYear",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalYearView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/companies/{companyId}/fiscal-years": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "FISCAL_YEAR.READ",
+        "operationId": "ListFiscalYears",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FiscalYearView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/companies/{companyId}/posting-profile/validation": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "POSTING_PROFILE_RULE.READ",
+        "operationId": "ValidatePostingProfile",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostingProfileValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/inventory-adjustments": {
       "post": {
         "tags": [
@@ -4427,6 +5748,10 @@
         },
         "description": "SETTING.CLEAR (step 2 brief; D-58): inserts a Cleared row at the slot, so the level falls through; nothing is updated or deleted. Scoped like SETTING.SET (D-63, RR-102)."
       },
+      "CloseFiscalPeriod": {
+        "type": "object",
+        "description": "FISCAL_PERIOD.CLOSE (step 6 brief, Build item 5; P6-1, P6-9, P6-13): SoftClosed to Closed on the current version, final in v1\n(R-PER-01). Under the company row lock: every earlier period of the company, in any year, is Closed (R-DOC-01,\nfiscal_period_earlier_not_closed); I-06 holds for the company at every posting date up to the period's end (R-DOC-01,\nreconciliation_failed, naming the invariant and the first failing date); I-07 is a named step that checks nothing until\nreceivables exist (Phase 2). Locks as SOFT_CLOSE and holds the company row through its I-06 scan. Company scope and Sensitive."
+      },
       "Code": {
         "type": "string",
         "description": "A business key: 1 to 40 characters from A to Z, 0 to 9, dash and underscore, stored uppercase\n(Phase 0 Specification, Conventions). Uniqueness within the scope stated on the attribute is R-MD-05."
@@ -4651,6 +5976,56 @@
         },
         "description": "COMPANY.CREATE (step 3 brief, item 3; D-64, D-65): every attribute of the Specification's Company except\npayment_tolerance (Phase 2). The rounding mode defaults to the company.rounding_mode setting definition when\nleft out; the VAT rounding level is required while D-10 is open. The command also creates the company's own\nparty from the legal name, organisation number, VAT number and country, numbered from the installation-level\nPARTY series (D-64). Installation scope (D-47, RR-52)."
       },
+      "CreateFiscalYear": {
+        "required": [
+          "companyId",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Code"
+              }
+            ]
+          },
+          "startDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "months": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "journalEntryPrefixTemplate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "journalEntryPadding": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "FISCAL_YEAR.CREATE, the Specification's CREATE_YEAR (milestone 2 step 6 brief, Build item 4; P6-1, P6-5, P6-11, P6-13):\nonly appends. The company's first year takes its start date (the first day of a month), its number of months (1 to 18)\nand the JOURNAL_ENTRY prefix template and padding, and must end on the last day before a month equal to\nfiscal_year_start_month; a later year starts the day after the company's latest year, runs 12 months and takes none of\nthose four (400, fiscal_year_argument_not_allowed). The code is unique per company (422 under R-MD-05,\nfiscal_year_code_exists). Creates the periods, all Open, and for each document type with a PerFiscalYear series in the\ncompany a series for the new year copied from that type's latest series (prefix from the template, same template,\npadding and gapless flag, next_number 1). When the company had no period that is not Closed, the D-71 completeness check\nruns after the inserts (R-PP-05). Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b) first, and\nreads fiscal_year_start_month and the latest year in statements after it."
+      },
       "CreateInventoryAdjustment": {
         "required": [
           "companyId",
@@ -4805,6 +6180,43 @@
           }
         },
         "description": "ITEM_POSTING_GROUP.CREATE (milestone 2 step 5 brief, item 2; P5-7, D-71): an installation-wide item posting group with\na code unique in the installation (R-MD-05, 422 also under a race, RR-45) and a name of at most 200 characters.\nInstallation scope and Normal. No R-PP-05 guard: a new group is not active in any company until an Active\nItemCompany row uses it, so it cannot make a posting profile incomplete (P5-4)."
+      },
+      "CreateNumberSeries": {
+        "required": [
+          "companyId",
+          "documentType",
+          "prefix",
+          "padding"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "padding": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startNumber": {
+            "type": "integer",
+            "format": "int64",
+            "default": 1
+          },
+          "seriesScope": {
+            "$ref": "#/components/schemas/NumberSeriesScope"
+          }
+        },
+        "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not\nnumbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from\nFISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series\nscope the series is Continuous (a PerFiscalYear NumberSeriesScope CreateNumberSeries.SeriesScope is invalid input), one per company and\ndocument type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 20 and a start number of at least 1 (400 otherwise). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
       },
       "CreatePostingProfileRule": {
         "required": [
@@ -5039,6 +6451,152 @@
           }
         },
         "description": "POSTING_PROFILE_RULE.END (step 5 brief, item 5; P5-6, P5-8, D-71): sets or shortens valid_to; it never extends or clears\nit, because a rule is extended by creating a new one. The new valid_to lies after valid_from, before the current valid_to\nwhen there is one (posting_rule_date_out_of_range) and after the latest posting date of every journal line that\nreferences the rule (posting_rule_used_after_date), both 422 under R-MD-02. Rejected under R-PP-05 when the profile\nwould become incomplete (posting_profile_incomplete); END of a rule whose role is not counted runs no check. The role,\nkeys and valid_from are fixed (400, posting_rule_field_fixed). Locks its rule row by the versioned update (class 1),\nthen the company row FOR UPDATE (class 1b)."
+      },
+      "FiscalPeriodStatus": {
+        "enum": [
+          "Open",
+          "SoftClosed",
+          "Closed"
+        ],
+        "description": "Fiscal periods move one way to Closed, with a single step back from SoftClosed (State machines, part 1; R-LED-04)."
+      },
+      "FiscalPeriodView": {
+        "required": [
+          "id",
+          "fiscalYearId",
+          "companyId",
+          "periodNumber",
+          "startDate",
+          "endDate",
+          "status",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fiscalYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "endDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FiscalPeriodStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A fiscal period as the commands and FISCAL_YEAR.READ return it; the version is the ETag of the period commands (R-API-02)."
+      },
+      "FiscalYearStatus": {
+        "enum": [
+          "Open",
+          "Closed"
+        ]
+      },
+      "FiscalYearView": {
+        "required": [
+          "id",
+          "companyId",
+          "code",
+          "startDate",
+          "endDate",
+          "status",
+          "version",
+          "periods"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "startDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "endDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FiscalYearStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiscalPeriodView"
+            }
+          }
+        },
+        "description": "A fiscal year with its periods in period number order (Specification, FiscalYear); the version is the year's ETag."
+      },
+      "HiddenRuleWarning": {
+        "required": [
+          "accountRole",
+          "winnerRuleId",
+          "hiddenRuleId",
+          "sharedKeys",
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "accountRole": {
+            "type": "string"
+          },
+          "winnerRuleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hiddenRuleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sharedKeys": {
+            "$ref": "#/components/schemas/PostingKeys"
+          },
+          "from": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "to": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          }
+        },
+        "description": "The hidden-rule warning (P6-4): two of the company's rules with the same role and overlapping validity, where neither rule's\nkeys specialise the other's and both match some key combination (PostingKeys HiddenRuleWarning.SharedKeys, the most specific pattern both\nmatch). From BusinessDate HiddenRuleWarning.From to BusinessDate? HiddenRuleWarning.To (exclusive; null means open-ended) the key order makes\nGuid HiddenRuleWarning.WinnerRuleId resolve that combination and hides Guid HiddenRuleWarning.HiddenRuleId there."
       },
       "InventoryAdjustmentLineInput": {
         "required": [
@@ -5461,6 +7019,83 @@
         ],
         "description": "The shared master data lifecycle (State machines, part 1; R-MD-03: never deleted)."
       },
+      "NumberSeriesScope": {
+        "enum": [
+          "Continuous",
+          "PerFiscalYear"
+        ],
+        "description": "Phase 0 Specification, NumberSeries: one running number per company and type, or one per fiscal year."
+      },
+      "NumberSeriesView": {
+        "required": [
+          "id",
+          "companyId",
+          "documentType",
+          "seriesScope",
+          "fiscalYearId",
+          "prefix",
+          "prefixTemplate",
+          "padding",
+          "nextNumber",
+          "gapless",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "seriesScope": {
+            "$ref": "#/components/schemas/NumberSeriesScope"
+          },
+          "fiscalYearId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefixTemplate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "padding": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gapless": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A number series as the commands and reads return it (Specification, NumberSeries); the version is the ETag (R-API-02) and does not move when a number is taken (P6-2)."
+      },
       "PartyPostingGroup": {
         "enum": [
           "Domestic",
@@ -5487,7 +7122,96 @@
       },
       "PostInventoryAdjustment": {
         "type": "object",
-        "description": "INVENTORY_ADJUSTMENT.POST (step 8 brief; Sensitive permission): Draft to Posted on the current version. In one\ntransaction the posting service writes the inventory entries, the balanced journal entry, the cache updates,\nthe audit events and INVENTORY_ADJUSTED, or nothing (R-LED-05, R-LED-07). The guards of the state machine run\nfirst (R-DOC-01, R-LED-04, R-INV-05), the stock and cost checks after their rows are locked (R-INV-03, R-LED-08)."
+        "description": "INVENTORY_ADJUSTMENT.POST (step 8 brief; Sensitive permission): Draft to Posted on the current version. In one\ntransaction the posting service writes the inventory entries, the balanced journal entry, the cache updates,\nthe audit events and INVENTORY_ADJUSTED, or nothing (R-LED-05, R-LED-07). The guards of the state machine run\nfirst (R-DOC-01, R-INV-05), the period check after the company row lock (R-LED-04, P6-1: Open posts, SoftClosed only\nwith FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are\nlocked (R-INV-03, R-LED-08)."
+      },
+      "PostingKeys": {
+        "type": "object",
+        "properties": {
+          "itemPostingGroup": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partyPostingGroup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyPostingGroup"
+              }
+            ]
+          },
+          "shipToScope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ShipToScope"
+              }
+            ]
+          },
+          "taxCodeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReasonCode"
+              }
+            ]
+          }
+        },
+        "description": "The values of a journal line's mapping keys, as the posting service hands them to the resolver: only the keys of\nthe role are read (R-PP-06); the rest stay empty."
+      },
+      "PostingProfileGap": {
+        "required": [
+          "companyId",
+          "companyCode",
+          "accountRole",
+          "keys",
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyCode": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "accountRole": {
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PostingKeys"
+          },
+          "from": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "to": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          }
+        },
+        "description": "A gap in a company's posting profile (D-71, RR-144): for the company, role and keys, no rule resolves to an Active account\nfrom BusinessDate PostingProfileGap.From to BusinessDate? PostingProfileGap.To (exclusive; null means open-ended)."
       },
       "PostingProfileRuleChange": {
         "required": [
@@ -5620,6 +7344,44 @@
         },
         "description": "A posting profile rule as the commands and queries return it (Specification, PostingProfileRule); valid_to is exclusive."
       },
+      "PostingProfileValidation": {
+        "required": [
+          "companyId",
+          "complete",
+          "gaps",
+          "information",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostingProfileGap"
+            }
+          },
+          "information": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnbuiltPostingEvent"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenRuleWarning"
+            }
+          }
+        },
+        "description": "What VALIDATE_POSTING_PROFILE returns (P6-3): the company, its gaps, the information on unbuilt events and the warnings; complete when there is no gap."
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -5668,6 +7430,21 @@
           "Other",
           null
         ]
+      },
+      "ReopenFiscalPeriod": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "FISCAL_PERIOD.REOPEN (step 6 brief, Build item 5; P6-10, P6-12): SoftClosed to Open on the current version, with a reason of at\nmost 500 characters (400, reason_required and reason_too_long) kept in the audit event's changes and in the event. No R-PP-05\ncheck: it only leaves SoftClosed, and Closed periods are final in v1 (R-PER-01). Locks as SOFT_CLOSE. Company scope and\nSensitive; its conflict pair with MANUAL_JOURNAL.POST takes effect when step 11 adds that permission (P6-12)."
       },
       "RoundingMode": {
         "enum": [
@@ -6014,6 +7791,10 @@
         },
         "description": "A site as the reader, SITE.CREATE, SITE.UPDATE and the site queries return it; the ETag is the version (R-API-02)."
       },
+      "SoftCloseFiscalPeriod": {
+        "type": "object",
+        "description": "FISCAL_PERIOD.SOFT_CLOSE (step 6 brief, Build item 5; P6-1, P6-13): Open to SoftClosed on the current version. Rejected under\nR-PP-05 (posting_profile_incomplete) when VALIDATE_POSTING_PROFILE reports a gap; no order guard, so any Open period may be\nsoft-closed (P6-10). A wrong state is 422 under R-DOC-01. Locks its period row by its versioned update (class 1: status and\nversion only, never a key column), then the company row FOR UPDATE (class 1b). Company scope and Sensitive."
+      },
       "StockStatus": {
         "enum": [
           "Available",
@@ -6040,6 +7821,36 @@
       "UnblockAccount": {
         "type": "object",
         "description": "ACCOUNT.UNBLOCK (step 4 brief, item 2): Blocked to Active on the current version; no guard."
+      },
+      "UnbuiltPostingEvent": {
+        "required": [
+          "eventId",
+          "description",
+          "documentType",
+          "roles"
+        ],
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "documentType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "A posting event whose document type is not built in this release: its roles are listed as information, not as gaps (D-67)."
       },
       "UnitCode": {
         "type": "string",
@@ -6184,6 +7995,61 @@
         },
         "description": "COMPANY.UPDATE (step 3 brief, item 4; D-65, R-MD-06): the whole set of changeable attributes on the current\nversion (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never\nchanges (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party\nfollows the legal name, organisation number, VAT number and country (D-64). Status changes come with step 7."
       },
+      "UpdateInstallationNumberSeries": {
+        "required": [
+          "prefix",
+          "padding"
+        ],
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "padding": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "prefixTemplate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "documentType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesScope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NumberSeriesScope"
+              }
+            ]
+          },
+          "gapless": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "nextNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        },
+        "description": "INSTALLATION_NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-6): the prefix and the padding of an installation-level\nseries, today the PARTY series, on its current version (R-API-02). The PARTY series is not gapless, so its format may change\nat any time. Locks only its own row by its versioned update. The fixed fields and the prefix limit are those of\nNUMBER_SERIES.UPDATE; a template is never accepted (prefix_template_not_allowed). Installation scope and Sensitive."
+      },
       "UpdateInventoryAdjustment": {
         "required": [
           "documentDate"
@@ -6251,6 +8117,64 @@
           }
         },
         "description": "ITEM_POSTING_GROUP.UPDATE (step 5 brief, item 2; P5-7): the name on the current version (R-API-02). The code is fixed\nfrom creation and the command takes none: a request carrying a code is invalid input (400,\nitem_posting_group_code_fixed). No R-PP-05 guard: renaming a group does not change which items use it (P5-4)."
+      },
+      "UpdateNumberSeries": {
+        "required": [
+          "prefix",
+          "padding"
+        ],
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "padding": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "prefixTemplate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "documentType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesScope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NumberSeriesScope"
+              }
+            ]
+          },
+          "gapless": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "nextNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        },
+        "description": "NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-2, P6-6, P6-13): the prefix and the padding of a company series on its\ncurrent version (R-API-02). The command carries the whole format, as COMPANY.UPDATE does (the owner's answer of 2026-12-18):\nan absent prefix means no prefix, and an absent padding is a 400 (padding_required). On a type's latest PerFiscalYear series it\nalso takes the prefix template, which the next FISCAL_YEAR.CREATE copies (null leaves it as it is; a template on any other series is a 400, prefix_template_not_allowed;\none without {fiscal_year} exactly once is a 400, prefix_template_invalid). A gapless series keeps its prefix and padding\nonce next_number is above 1 (422 under R-DOC-01, number_series_format_fixed); other series may change them at any time.\nThe document type, scope, gapless flag and next_number never change by command: a request carrying any of them is a 400\n(number_series_field_fixed). An expanded prefix over 40 characters is a 400 (prefix_too_long). Takes the company row FOR\nUPDATE (class 1b), then locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the\nseries' company; an installation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE)."
       },
       "UpdatePostingProfileRule": {
         "required": [

@@ -3,6 +3,7 @@ using Themis.FixtureModule.Contracts;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Settings;
+using Themis.Kernel.Documents;
 using Themis.Kernel.MasterData;
 using Themis.Kernel.Messaging;
 using Themis.Kernel.Organisation;
@@ -146,4 +147,63 @@ internal sealed class TestPostingProfileRuleSeam : IPostingProfileRuleSeam
 
     public Task AfterLocksAsync(string verb, Guid companyId, CancellationToken cancellationToken) =>
         AfterLocks?.Invoke(verb, companyId, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>
+/// The posting lock seam of the step 6 race tests (P6-1): runs whatever a test set after lock class 1 and before the company row
+/// FOR SHARE (<see cref="BeforeCompanyLock"/>), or after the company row lock and before the period read (<see cref="AfterCompanyLock"/>).
+/// Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestPostingLockSeam : IPostingLockSeam
+{
+    public Func<Guid, Guid, CancellationToken, Task>? BeforeCompanyLock { get; set; }
+
+    public Func<Guid, Guid, CancellationToken, Task>? AfterCompanyLock { get; set; }
+
+    public Task BeforeCompanyLockAsync(Guid documentId, Guid companyId, CancellationToken cancellationToken) =>
+        BeforeCompanyLock?.Invoke(documentId, companyId, cancellationToken) ?? Task.CompletedTask;
+
+    public Task AfterCompanyLockAsync(Guid documentId, Guid companyId, CancellationToken cancellationToken) =>
+        AfterCompanyLock?.Invoke(documentId, companyId, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>The number series command seam of the step 6 race tests (RR-45, P6-2): runs whatever a test set while a CREATE or UPDATE holds its locks.</summary>
+internal sealed class TestNumberSeriesCommandSeam : INumberSeriesCommandSeam
+{
+    public Func<string, Guid, CancellationToken, Task>? AfterLocks { get; set; }
+
+    public Task AfterLocksAsync(string verb, Guid companyId, CancellationToken cancellationToken) =>
+        AfterLocks?.Invoke(verb, companyId, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>The fiscal year seam of the step 6 race tests (P6-1, P6-5): runs whatever a test set while FISCAL_YEAR.CREATE holds the company row.</summary>
+internal sealed class TestFiscalYearSeam : IFiscalYearSeam
+{
+    public Func<Guid, CancellationToken, Task>? AfterCompanyLock { get; set; }
+
+    public Task AfterCompanyLockAsync(Guid companyId, CancellationToken cancellationToken) =>
+        AfterCompanyLock?.Invoke(companyId, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>The fiscal period seam of the step 6 race tests (P6-1): runs whatever a test set between class 1 and class 1b, or after both locks.</summary>
+internal sealed class TestFiscalPeriodSeam : IFiscalPeriodSeam
+{
+    public Func<string, Guid, CancellationToken, Task>? BetweenLocks { get; set; }
+
+    public Func<string, Guid, CancellationToken, Task>? AfterLocks { get; set; }
+
+    public Task BetweenLocksAsync(string verb, Guid periodId, CancellationToken cancellationToken) =>
+        BetweenLocks?.Invoke(verb, periodId, cancellationToken) ?? Task.CompletedTask;
+
+    public Task AfterLocksAsync(string verb, Guid periodId, CancellationToken cancellationToken) =>
+        AfterLocks?.Invoke(verb, periodId, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>The VALIDATE_POSTING_PROFILE seam of the P6-3 snapshot test: runs whatever a test set between the query's gap check and its rule read.</summary>
+internal sealed class TestPostingProfileValidationSeam : IPostingProfileValidationSeam
+{
+    public Func<Guid, CancellationToken, Task>? AfterGaps { get; set; }
+
+    public Task AfterGapsAsync(Guid companyId, CancellationToken cancellationToken) =>
+        AfterGaps?.Invoke(companyId, cancellationToken) ?? Task.CompletedTask;
 }

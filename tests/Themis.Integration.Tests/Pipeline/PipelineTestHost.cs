@@ -106,6 +106,17 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>Milestone 2 step 5: the posting profile rule seam of the race tests (RR-150, P5-16, P5-19).</summary>
     public TestPostingProfileRuleSeam PostingProfileRuleSeam => Services.GetRequiredService<TestPostingProfileRuleSeam>();
 
+    public TestPostingLockSeam PostingLockSeam => Services.GetRequiredService<TestPostingLockSeam>();
+
+    public TestNumberSeriesCommandSeam NumberSeriesCommandSeam => Services.GetRequiredService<TestNumberSeriesCommandSeam>();
+
+    public TestFiscalYearSeam FiscalYearSeam => Services.GetRequiredService<TestFiscalYearSeam>();
+
+    public TestFiscalPeriodSeam FiscalPeriodSeam => Services.GetRequiredService<TestFiscalPeriodSeam>();
+
+    /// <summary>Milestone 2 step 6: the VALIDATE_POSTING_PROFILE seam of the P6-3 snapshot test.</summary>
+    public TestPostingProfileValidationSeam PostingProfileValidationSeam => Services.GetRequiredService<TestPostingProfileValidationSeam>();
+
     /// <summary>Starts the host against the fixture's database, or against <paramref name="database"/> on the same server when named.</summary>
     public static async Task<PipelineTestHost> StartAsync(PostgresFixture db, string? database = null)
     {
@@ -145,6 +156,17 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IOrganisationCreateSeam>(provider => provider.GetRequiredService<TestOrganisationCreateSeam>());
         builder.Services.AddSingleton<TestPostingProfileRuleSeam>();
         builder.Services.AddSingleton<IPostingProfileRuleSeam>(provider => provider.GetRequiredService<TestPostingProfileRuleSeam>());
+        // Milestone 2 step 6: the posting lock, number series, fiscal year and fiscal period seams of the race tests.
+        builder.Services.AddSingleton<TestPostingLockSeam>();
+        builder.Services.AddSingleton<IPostingLockSeam>(provider => provider.GetRequiredService<TestPostingLockSeam>());
+        builder.Services.AddSingleton<TestNumberSeriesCommandSeam>();
+        builder.Services.AddSingleton<INumberSeriesCommandSeam>(provider => provider.GetRequiredService<TestNumberSeriesCommandSeam>());
+        builder.Services.AddSingleton<TestFiscalYearSeam>();
+        builder.Services.AddSingleton<IFiscalYearSeam>(provider => provider.GetRequiredService<TestFiscalYearSeam>());
+        builder.Services.AddSingleton<TestFiscalPeriodSeam>();
+        builder.Services.AddSingleton<IFiscalPeriodSeam>(provider => provider.GetRequiredService<TestFiscalPeriodSeam>());
+        builder.Services.AddSingleton<TestPostingProfileValidationSeam>();
+        builder.Services.AddSingleton<IPostingProfileValidationSeam>(provider => provider.GetRequiredService<TestPostingProfileValidationSeam>());
         builder.Services.AddSingleton<TestCompanyUpdateSeam>();
         builder.Services.AddSingleton<ICompanyUpdateSeam>(provider => provider.GetRequiredService<TestCompanyUpdateSeam>());
         // RR-62: the dispatcher's role probe (docs/development/test-seams.md).
@@ -189,6 +211,16 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapCommandRoutes(PostingProfileRuleRoutes.Commands);
         app.MapQuery<GetPostingProfileRule, PostingProfileRuleView>(PostingProfileRuleRoutes.Rule);
         app.MapQuery<ListPostingProfileRules, IReadOnlyList<PostingProfileRuleView>>(PostingProfileRuleRoutes.CompanyRules);
+        // Milestone 2 step 6: number series, fiscal years and periods, and VALIDATE_POSTING_PROFILE.
+        app.MapCommandRoutes(NumberSeriesRoutes.Commands);
+        app.MapQuery<GetNumberSeries, NumberSeriesView>(NumberSeriesRoutes.SeriesItem);
+        app.MapQuery<ListNumberSeries, IReadOnlyList<NumberSeriesView>>(NumberSeriesRoutes.CompanySeries);
+        app.MapQuery<GetInstallationNumberSeries, NumberSeriesView>(NumberSeriesRoutes.InstallationSeriesItem);
+        app.MapQuery<ListInstallationNumberSeries, IReadOnlyList<NumberSeriesView>>(NumberSeriesRoutes.InstallationSeries);
+        app.MapCommandRoutes(FiscalYearRoutes.Commands);
+        app.MapQuery<GetFiscalYear, FiscalYearView>(FiscalYearRoutes.Year);
+        app.MapQuery<ListFiscalYears, IReadOnlyList<FiscalYearView>>(FiscalYearRoutes.CompanyYears);
+        app.MapQuery<ValidatePostingProfile, PostingProfileValidation>(PostingProfileValidationRoutes.Validation);
         app.MapCommandRoutes(DocumentRoutes.Commands);
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
         app.MapCommandRoutes(SettingRoutes.Commands);
@@ -248,7 +280,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>
     /// The settings routes default to the settings administrator, the fixture user who holds SETTINGS_ADMINISTRATOR
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
-    /// site and warehouse routes, since step 4 the account routes and since step 5 the item posting group and posting profile rule routes, the
+    /// site and warehouse routes, since step 4 the account routes, since step 5 the item posting group and posting profile rule routes and since
+    /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, the
     /// company create and update, and the site, warehouse and posting profile rule reads under a company) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
@@ -268,7 +301,10 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         string route = path.Split('?')[0];
         if (route.StartsWith("/v1/kernel/charts-of-accounts", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/accounts", StringComparison.Ordinal)
             || route.StartsWith("/v1/kernel/sites", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/warehouses", StringComparison.Ordinal)
-            || route.StartsWith("/v1/kernel/item-posting-groups", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/posting-profile-rules", StringComparison.Ordinal))
+            || route.StartsWith("/v1/kernel/item-posting-groups", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/posting-profile-rules", StringComparison.Ordinal)
+            // Milestone 2 step 6: the fiscal year, fiscal period, number series and installation number series routes.
+            || route.StartsWith("/v1/kernel/fiscal-years", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/fiscal-periods", StringComparison.Ordinal)
+            || route.StartsWith("/v1/kernel/number-series", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/installation-number-series", StringComparison.Ordinal))
         {
             return true;
         }
@@ -276,7 +312,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         string[] segments = route.Trim('/').Split('/');
         // /v1/kernel/companies (create), /v1/kernel/companies/{id}/update, /v1/kernel/companies/{id}/sites[/{id}] and /warehouses[/{id}].
         return segments.Length >= 3 && segments[0] == "v1" && segments[1] == "kernel" && segments[2] == "companies"
-            && (segments.Length == 3 || (segments.Length >= 5 && segments[4] is "update" or "sites" or "warehouses" or "posting-profile-rules"));
+            && (segments.Length == 3 || (segments.Length >= 5 && segments[4] is "update" or "sites" or "warehouses" or "posting-profile-rules" or "fiscal-years" or "number-series" or "posting-profile"));
     }
 
     /// <summary>A request with no token at all.</summary>

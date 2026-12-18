@@ -2,6 +2,7 @@ using Npgsql;
 using Testcontainers.PostgreSql;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Documents;
 using Themis.Kernel.MasterData;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Posting;
@@ -78,7 +79,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// the organisation command tests create, restores SE01, its party, site, warehouse and chart to the fixture's values
     /// at version 1, and winds the PARTY series back to the number after the fixture's party, not to 1, since the fixture
     /// party took P-000001 from it (D-64). Since step 4 it also restores the fixture's accounts and posting profile rules
-    /// and removes every other one (RR-133).
+    /// and removes every other one (RR-133). Since step 6 it also restores the fixture's fiscal calendar and number series formats.
     /// </summary>
     public async Task TruncateAsync(CancellationToken cancellationToken) =>
         await CleanupAsync(
@@ -89,7 +90,32 @@ public sealed class PostgresFixture : IAsyncLifetime
             // the fixture's TRADE_GOODS is restored as seeded at version 1.
             $"DELETE FROM kernel.item_posting_group WHERE id <> '{Milestone1MasterDataFixture.TradeGoodsId}'; " +
             $"UPDATE kernel.item_posting_group SET name = 'Trade goods', version = 1 WHERE id = '{Milestone1MasterDataFixture.TradeGoodsId}'; " +
-            "UPDATE kernel.number_series SET next_number = CASE WHEN company_id IS NULL AND document_type = 'PARTY' THEN 2 ELSE 1 END, version = 1", cancellationToken);
+            "UPDATE kernel.number_series SET next_number = CASE WHEN company_id IS NULL AND document_type = 'PARTY' THEN 2 ELSE 1 END, version = 1; " +
+            FiscalCalendarCleanupSql, cancellationToken);
+
+    /// <summary>
+    /// Milestone 2 step 6: the fiscal years, periods and number series the step 6 command tests create in SE01 go, and the fixture's
+    /// own are restored as seeded at version 1: fiscal year 2026 Open with period 1 Closed and the rest Open, the IA and JE2026 series
+    /// with their format, and the PARTY series with its default format (the counters are wound back above). Journal entries are gone
+    /// by now, so no row references a removed period.
+    /// </summary>
+    private static string FiscalCalendarCleanupSql
+    {
+        get
+        {
+            Guid company = Milestone1OrganisationFixture.CompanyId;
+            Guid year = Milestone1OrganisationFixture.FiscalYearId;
+            return
+                $"DELETE FROM kernel.number_series WHERE company_id = '{company}' AND id NOT IN ('{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}', '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}'); " +
+                $"DELETE FROM kernel.fiscal_period WHERE company_id = '{company}' AND fiscal_year_id <> '{year}'; " +
+                $"DELETE FROM kernel.fiscal_year WHERE company_id = '{company}' AND id <> '{year}'; " +
+                $"UPDATE kernel.fiscal_year SET status = 'Open', version = 1 WHERE id = '{year}'; " +
+                $"UPDATE kernel.fiscal_period SET status = CASE WHEN period_number = 1 THEN 'Closed' ELSE 'Open' END, version = 1 WHERE fiscal_year_id = '{year}'; " +
+                $"UPDATE kernel.number_series SET prefix = '{Milestone1NumberSeriesFixture.InventoryAdjustmentPrefix}', padding = {Milestone1NumberSeriesFixture.Padding} WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'; " +
+                $"UPDATE kernel.number_series SET prefix = '{Milestone1NumberSeriesFixture.JournalEntryPrefix}', prefix_template = '{Milestone1NumberSeriesFixture.JournalEntryPrefixTemplate}', padding = {Milestone1NumberSeriesFixture.Padding} WHERE id = '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}'; " +
+                "UPDATE kernel.number_series SET prefix = 'P-', padding = 6 WHERE company_id IS NULL AND document_type = 'PARTY'; ";
+        }
+    }
 
     /// <summary>The organisation rows the step 3 tests create, removed, and the fixture's own rows restored (milestone 2 step 3).</summary>
     private static string OrganisationCleanupSql

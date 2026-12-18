@@ -86,7 +86,7 @@ internal sealed class OrganisationReader : IOrganisationReader
         // R-LED-04: a date outside every fiscal year has no period to post into.
         if (rows.Count == 0)
         {
-            return Error.Rule("R-LED-04", "fiscal_period_not_found", $"No fiscal period of the company covers {businessDate}.");
+            return Error.Rule("R-LED-04", FiscalPeriodCodes.NotFound, $"No fiscal period of the company covers {businessDate}.");
         }
 
         // RR-44: the exclusion constraint ex_fiscal_period_no_overlap keeps a company's periods disjoint, so exactly one row covers a date; more is a defect, never a guess.

@@ -18,4 +18,8 @@ internal sealed class UnitOfWorkFactory : IUnitOfWorkFactory
 
     public async Task<IKernelUnitOfWork> BeginReadOnlyAsync(CancellationToken cancellationToken) =>
         await NpgsqlUnitOfWork.BeginAsync(_dataSource, cancellationToken, readOnly: true);
+
+    // Milestone 2 step 6 (P6-3): one snapshot for every statement of the query.
+    public async Task<IKernelUnitOfWork> BeginReadOnlySnapshotAsync(CancellationToken cancellationToken) =>
+        await NpgsqlUnitOfWork.BeginAsync(_dataSource, cancellationToken, readOnly: true, snapshot: true);
 }

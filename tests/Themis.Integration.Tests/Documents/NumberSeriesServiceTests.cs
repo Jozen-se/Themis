@@ -53,7 +53,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_DOC_07_numbers_are_consecutive_from_the_locked_series_row_and_a_rolled_back_transaction_returns_them()
+    public async Task R_DOC_07_numbers_are_consecutive_from_the_locked_series_row_and_a_rolled_back_transaction_returns_them_and_P6_2_the_version_stays()
     {
         await using (NpgsqlUnitOfWork rolledBack = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct))
         {
@@ -84,7 +84,8 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
         }
 
         Assert.Equal(4L, await ScalarAsync($"SELECT next_number FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'"));
-        Assert.Equal(3L, await ScalarAsync($"SELECT version FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'"));
+        // P6-2 (milestone 2 step 6): next_number is a counter; taking a number leaves the series version at 1 (it was 3 here before).
+        Assert.Equal(1L, await ScalarAsync($"SELECT version FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'"));
         Assert.Equal(WellKnownUsers.System.Value, await ScalarAsync($"SELECT updated_by FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}'"));
     }
 

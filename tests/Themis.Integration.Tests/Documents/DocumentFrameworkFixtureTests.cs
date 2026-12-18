@@ -147,6 +147,11 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
         await AssertFailsAsync(migrator, ForeignKeyViolation, Series("JOURNAL_ENTRY", "PerFiscalYear", Guid.Parse(otherCompanyYear), gapless: true, typeRequiresGapless: true, prefix: "X-"));
         await AssertFailsAsync(migrator, CheckViolation, Series("INVENTORY_ADJUSTMENT", "Continuous", null, gapless: false, typeRequiresGapless: false, prefix: "X-", nextNumber: 0, company: Guid.NewGuid()));
         await AssertFailsAsync(migrator, CheckViolation, Series("INVENTORY_ADJUSTMENT", "Continuous", null, gapless: false, typeRequiresGapless: false, prefix: "X-", padding: 21, company: Guid.NewGuid()));
+        // Milestone 2 step 6 (Specification, NumberSeries): a PerFiscalYear series needs a template with {fiscal_year} exactly once; a Continuous series has none.
+        await AssertFailsAsync(migrator, CheckViolation, Series("INVENTORY_ADJUSTMENT", "PerFiscalYear", FiscalYear, gapless: true, typeRequiresGapless: false, prefix: "IA2026-", template: null));
+        await AssertFailsAsync(migrator, CheckViolation, Series("INVENTORY_ADJUSTMENT", "PerFiscalYear", FiscalYear, gapless: true, typeRequiresGapless: false, prefix: "IA2026-", template: "IA-"));
+        await AssertFailsAsync(migrator, CheckViolation, Series("INVENTORY_ADJUSTMENT", "PerFiscalYear", FiscalYear, gapless: true, typeRequiresGapless: false, prefix: "IA2026-", template: "IA{fiscal_year}{fiscal_year}-"));
+        await AssertFailsAsync(migrator, CheckViolation, Series("INVENTORY_ADJUSTMENT", "Continuous", null, gapless: false, typeRequiresGapless: false, prefix: "X-", company: Guid.NewGuid(), template: "X{fiscal_year}-"));
         // A gapless INVENTORY_ADJUSTMENT series per fiscal year is allowed: the type does not require gapless, a company may still choose it.
         await ExecuteAsync(migrator, Series("INVENTORY_ADJUSTMENT", "PerFiscalYear", FiscalYear, gapless: true, typeRequiresGapless: false, prefix: "IA2026-"));
         // Milestone 2 step 3 (D-64): a series without a company belongs to the installation and is Continuous only (ck_number_series_installation_continuous).
@@ -250,9 +255,16 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
         }
     }
 
-    private static string Series(string type, string scope, Guid? fiscalYear, bool gapless, bool typeRequiresGapless, string prefix, long nextNumber = 1, int padding = 6, Guid? company = null) =>
-        "INSERT INTO kernel.number_series (id, company_id, document_type, scope, fiscal_year_id, prefix, padding, next_number, gapless, type_requires_gapless, created_at, created_by, updated_at, updated_by) " +
-        $"VALUES (gen_random_uuid(), '{company ?? Company}', '{type}', '{scope}', {(fiscalYear is null ? "NULL" : $"'{fiscalYear}'")}, '{prefix}', {padding}, {nextNumber}, {gapless.ToString().ToLowerInvariant()}, {typeRequiresGapless.ToString().ToLowerInvariant()}, {Audit})";
+    // Milestone 2 step 6: a PerFiscalYear series carries a template with {fiscal_year} exactly once, a Continuous series none
+    // (ck_number_series_prefix_template); the default follows the scope, so the other checks are reached.
+    private static string Series(string type, string scope, Guid? fiscalYear, bool gapless, bool typeRequiresGapless, string prefix, long nextNumber = 1, int padding = 6, Guid? company = null, string? template = DefaultTemplate)
+    {
+        string? prefixTemplate = template == DefaultTemplate ? (scope == "PerFiscalYear" ? "X{fiscal_year}-" : null) : template;
+        return "INSERT INTO kernel.number_series (id, company_id, document_type, scope, fiscal_year_id, prefix, prefix_template, padding, next_number, gapless, type_requires_gapless, created_at, created_by, updated_at, updated_by) " +
+            $"VALUES (gen_random_uuid(), '{company ?? Company}', '{type}', '{scope}', {(fiscalYear is null ? "NULL" : $"'{fiscalYear}'")}, '{prefix}', {(prefixTemplate is null ? "NULL" : $"'{prefixTemplate}'")}, {padding}, {nextNumber}, {gapless.ToString().ToLowerInvariant()}, {typeRequiresGapless.ToString().ToLowerInvariant()}, {Audit})";
+    }
+
+    private const string DefaultTemplate = "(by scope)";
 
     private static async Task<(string? Prefix, int Padding, long NextNumber, bool Gapless, string Scope, Guid? FiscalYear, bool TypeRequiresGapless)> SeriesAsync(NpgsqlConnection connection, Guid id)
     {

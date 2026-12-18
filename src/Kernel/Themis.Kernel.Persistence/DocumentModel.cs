@@ -154,6 +154,7 @@ internal static class DocumentModel
             entity.Property(e => e.Scope).HasColumnName("scope").HasMaxLength(20);
             entity.Property(e => e.FiscalYearId).HasColumnName("fiscal_year_id");
             entity.Property(e => e.Prefix).HasColumnName("prefix").HasMaxLength(CodeLength);
+            entity.Property(e => e.PrefixTemplate).HasColumnName("prefix_template");
             entity.Property(e => e.Padding).HasColumnName("padding");
             entity.Property(e => e.NextNumber).HasColumnName("next_number");
             entity.Property(e => e.Gapless).HasColumnName("gapless");
@@ -177,6 +178,9 @@ internal static class DocumentModel
                 table.HasCheckConstraint("ck_number_series_journal_entry", "document_type <> 'JOURNAL_ENTRY' OR (gapless = true AND scope = 'PerFiscalYear')");
                 table.HasCheckConstraint("ck_number_series_padding", "padding BETWEEN 0 AND 20");
                 table.HasCheckConstraint("ck_number_series_next_number", "next_number >= 1");
+                // Milestone 2 step 6 (Specification, NumberSeries): a PerFiscalYear series has a template with {fiscal_year} exactly once, a Continuous series none.
+                table.HasCheckConstraint("ck_number_series_prefix_template",
+                    "CASE WHEN scope = 'PerFiscalYear' THEN prefix_template IS NOT NULL AND length(prefix_template) - length(replace(prefix_template, '{fiscal_year}', '')) = 13 ELSE prefix_template IS NULL END");
             });
         });
 

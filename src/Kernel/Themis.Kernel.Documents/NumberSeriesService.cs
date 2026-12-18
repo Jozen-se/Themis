@@ -96,10 +96,12 @@ internal sealed class NumberSeriesService : INumberSeriesService
             bySeries[request] = series with { NextNumber = sequence + 1 };
         }
 
+        // P6-2 (milestone 2 step 6): next_number is a counter, so taking a number leaves the series version alone and an If-Match
+        // read before a posting still holds; D-51 already treats the counter as traced through the command id, not audited.
         foreach (SeriesRow series in bySeries.Values)
         {
             await unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
-                "UPDATE kernel.number_series SET next_number = @next, updated_at = @now, updated_by = @by, version = version + 1 WHERE id = @id",
+                "UPDATE kernel.number_series SET next_number = @next, updated_at = @now, updated_by = @by WHERE id = @id",
                 new Dictionary<string, object?> { ["id"] = series.Id, ["next"] = series.NextNumber, ["now"] = now, ["by"] = takenBy.Value },
                 cancellationToken);
         }

@@ -34,6 +34,24 @@ public sealed record SiteInfo(Guid Id, Guid CompanyId, Code Code, string Name, s
 /// <summary>A warehouse with its site and company; the company is the site's company (Conventions, Company scope).</summary>
 public sealed record WarehouseInfo(Guid Id, Code Code, string Name, bool IsDefault, MasterDataStatus Status, SiteInfo Site, CompanyInfo Company);
 
+/// <summary>
+/// The fiscal period permission a posting handler checks inside its handler (milestone 2 step 6, P6-8; R-LED-04): not a
+/// command, listed in the permission catalogue as handler-checked. Company scope and Sensitive. A posting dated in a
+/// SoftClosed period posts only for a user who holds it in the document's company.
+/// </summary>
+public static class FiscalPeriodPermissions
+{
+    public const string PostSoftClosed = "FISCAL_PERIOD.POST_SOFT_CLOSED";
+}
+
+/// <summary>The R-LED-04 codes of a posting's period check (milestone 2 step 6, P6-1, P6-8): the posting service applies them after its company row lock.</summary>
+public static class FiscalPeriodCodes
+{
+    public const string NotFound = "fiscal_period_not_found";
+    public const string NotOpen = "fiscal_period_not_open";
+    public const string SoftClosed = "fiscal_period_soft_closed";
+}
+
 /// <summary>The period a business date falls in: steps 7 and 8 take the entry's period from it and check it is open (R-LED-04).</summary>
 public sealed record FiscalPeriodInfo(Guid Id, Guid FiscalYearId, int PeriodNumber, BusinessDate StartDate, BusinessDate EndDate, FiscalPeriodStatus Status);
 

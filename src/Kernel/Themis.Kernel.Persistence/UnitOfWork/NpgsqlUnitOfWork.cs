@@ -35,12 +35,13 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
     /// <summary>Persistence-internal, like <see cref="Connection"/>.</summary>
     public DbTransaction Transaction => _transaction;
 
-    public static async Task<NpgsqlUnitOfWork> BeginAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken, bool readOnly = false)
+    public static async Task<NpgsqlUnitOfWork> BeginAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken, bool readOnly = false, bool snapshot = false)
     {
         NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         try
         {
-            NpgsqlTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            // P6-3: a snapshot query reads at REPEATABLE READ, every other transaction at READ COMMITTED (D-41).
+            NpgsqlTransaction transaction = await connection.BeginTransactionAsync(snapshot ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted, cancellationToken);
             NpgsqlUnitOfWork unitOfWork = new(connection, transaction);
             if (readOnly)
             {

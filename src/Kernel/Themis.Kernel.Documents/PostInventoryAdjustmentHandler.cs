@@ -6,26 +6,27 @@ using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
+using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Documents;
 
 /// <summary>
-/// INVENTORY_ADJUSTMENT.POST (step 8 brief): the guards of the state machine before any lock, in this order, each
-/// with its rule and its own code: Draft and the listed transition (R-DOC-01); a posting date in an Open period
-/// (R-LED-04; SoftClosed is refused too, since FISCAL_PERIOD.POST_SOFT_CLOSED does not exist in milestone 1); at
-/// least one Open line, a reason code, every item Stocked and Active in the company and none lot-tracked (guards
-/// without a rule of their own, rejected under R-DOC-01 with a code naming the guard); no entered cost on an outbound
-/// line (R-INV-05). POST uses each line's stored warehouse and never re-defaults it from the header. Then lock class 1,
-/// the versioned update of the document row (R-LED-08, R-API-02), the posting service (R-LED-05, R-LED-07), and the
-/// document and line updates with one audit event each (R-AUD-01 as amended by D-51) and INVENTORY_ADJUSTED (D-44,
-/// D-50). Ledger rows, caches and series counters get no audit event of their own; they carry or are traced through
-/// the command id (D-51).
+/// INVENTORY_ADJUSTMENT.POST (step 8 brief; milestone 2 step 6): the guards of the state machine before any lock, in
+/// this order, each with its rule and its own code: Draft and the listed transition (R-DOC-01); a posting date
+/// (R-LED-04); at least one Open line, a reason code, every item Stocked and Active in the company and none lot-tracked
+/// (guards without a rule of their own, rejected under R-DOC-01 with a code naming the guard); no entered cost on an
+/// outbound line (R-INV-05). POST uses each line's stored warehouse and never re-defaults it from the header. The
+/// handler evaluates FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company and passes the flag (P6-8); it no longer
+/// reads the period, which the posting service resolves after its company row lock and checks there (R-LED-04, P6-1).
+/// Then lock class 1, the versioned update of the document row (R-LED-08, R-API-02), the posting service (R-LED-05,
+/// R-LED-07), and the document and line updates with one audit event each (R-AUD-01 as amended by D-51) and
+/// INVENTORY_ADJUSTED (D-44, D-50). Ledger rows, caches and series counters get no audit event of their own; they carry
+/// or are traced through the command id (D-51).
 /// </summary>
 internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInventoryAdjustment, InventoryAdjustmentView>
 {
     public const string PostingDateRequired = "posting_date_required";
-    public const string FiscalPeriodNotOpen = "fiscal_period_not_open";
     public const string NoOpenLines = "no_open_lines";
     public const string ReasonCodeRequired = "reason_code_required";
     public const string ItemNotStocked = "item_not_stocked";
@@ -34,13 +35,13 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
     public const string EnteredCostOnOutbound = "entered_unit_cost_on_outbound";
 
     private readonly IDocumentStateMachine _stateMachine;
-    private readonly IOrganisationReader _organisation;
+    private readonly IAccessControl _accessControl;
     private readonly IPostingService _posting;
 
-    public PostInventoryAdjustmentHandler(IDocumentStateMachine stateMachine, IOrganisationReader organisation, IPostingService posting)
+    public PostInventoryAdjustmentHandler(IDocumentStateMachine stateMachine, IAccessControl accessControl, IPostingService posting)
     {
         _stateMachine = stateMachine;
-        _organisation = organisation;
+        _accessControl = accessControl;
         _posting = posting;
     }
 
@@ -68,21 +69,10 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
             return stale;
         }
 
-        // R-LED-04: a posting date, in an Open period of the company.
+        // R-LED-04: a posting date; its period is the posting service's to read and check, after its company row lock (P6-1).
         if (before.PostingDate is not { } postingDate)
         {
             return Error.Rule("R-LED-04", PostingDateRequired, "Posting needs a posting date in an open period.");
-        }
-
-        Result<FiscalPeriodInfo> period = await _organisation.ResolveFiscalPeriodAsync(unitOfWork, before.CompanyId, new BusinessDate(postingDate), cancellationToken);
-        if (period.IsFailure)
-        {
-            return Result<InventoryAdjustmentView>.Failure(period.Errors);
-        }
-
-        if (period.Value.Status != FiscalPeriodStatus.Open)
-        {
-            return Error.Rule("R-LED-04", FiscalPeriodNotOpen, $"Fiscal period {period.Value.PeriodNumber} of the posting date {postingDate:yyyy-MM-dd} is {period.Value.Status}; posting needs an Open period.");
         }
 
         // The guards without a rule of their own, under R-DOC-01 with a code naming the guard (Specification, shared rules).
@@ -132,6 +122,10 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
         DateTimeOffset now = context.Now;
         UserId by = context.Principal.UserId;
 
+        // P6-8 (R-LED-04): FISCAL_PERIOD.POST_SOFT_CLOSED is evaluated in the document's company, never in another one the user
+        // holds it in; the posting service decides on its locked period read whether the flag is needed.
+        Result mayPostSoftClosed = await _accessControl.AuthorizeAsync(unitOfWork, context.Principal, FiscalPeriodPermissions.PostSoftClosed, RequestScope.ForCompany(before.CompanyId), now, cancellationToken);
+
         // R-LED-08, lock class 1: the document row by its versioned update, which increments the version once (R-API-02).
         if (await DocumentStore.LockForPostingAsync(unitOfWork, before.Id, command.ExpectedVersion, now, by, cancellationToken) != 1)
         {
@@ -140,7 +134,7 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
 
         // R-LED-05, R-LED-07: the posting service writes the ledgers and caches, or the whole command rolls back.
         // D-65: the currency's minor units and the rounding mode are the posting service's to read, under its lock of the company row.
-        InventoryAdjustmentPosting posting = new(before.Id, before.CompanyId, CurrencyCode.From(before.Currency), new BusinessDate(postingDate), new BusinessDate(before.DocumentDate), period.Value.Id, period.Value.FiscalYearId, reasonCode, postingLines);
+        InventoryAdjustmentPosting posting = new(before.Id, before.CompanyId, CurrencyCode.From(before.Currency), new BusinessDate(postingDate), new BusinessDate(before.DocumentDate), reasonCode, postingLines, mayPostSoftClosed.IsSuccess);
         Result<PostingOutcome> outcome = await _posting.PostInventoryAdjustmentAsync(posting, context, cancellationToken);
         if (outcome.IsFailure)
         {

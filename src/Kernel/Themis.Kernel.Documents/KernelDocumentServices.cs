@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Queries;
@@ -24,6 +25,10 @@ internal static class KernelDocumentServices
         services.AddSingleton<IScopeResolver<DiscardInventoryAdjustment>, InventoryAdjustmentScopeResolver>();
         services.AddSingleton<IScopeResolver<PostInventoryAdjustment>, InventoryAdjustmentScopeResolver>();
         services.AddScoped<IQueryHandler<GetInventoryAdjustment, InventoryAdjustmentView>, GetInventoryAdjustmentHandler>();
+        // Milestone 2 step 6: the number series command seam (docs/development/test-seams.md); the integration tests register theirs first.
+        services.TryAddSingleton<INumberSeriesCommandSeam, NoNumberSeriesCommandSeam>();
+        // Milestone 2 step 6 (P6-2, P6-6): the number series commands and reads.
+        services.AddNumberSeriesCommands();
         return services;
     }
 }

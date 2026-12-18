@@ -7,8 +7,9 @@ namespace Themis.Kernel.Identity;
 /// The command catalogue of this build as permissions (Phase 0 Specification, Security entities): one permission
 /// per command and one TYPE.READ per resource type with a query (D-47). Themis.Migrator seeds the catalogue on
 /// every run and never removes a permission. A unit test holds the catalogue and the command and query types to
-/// each other in both directions: every type names a permission here, and every permission here has its type, or
-/// is listed in <see cref="AwaitingCommands"/> with the milestone step that builds the command (Build Brief, step 4
+/// each other in both directions: every type names a permission here, and every permission here has its type, is
+/// checked inside a handler (<see cref="HandlerChecked"/>, milestone 2 step 6), or is listed in
+/// <see cref="AwaitingCommands"/> with the milestone step that builds the command (Build Brief, step 4
 /// named the INVENTORY_ADJUSTMENT verbs ahead of steps 7 and 8, which built them).
 /// </summary>
 internal static class PermissionCatalog
@@ -49,11 +50,23 @@ internal static class PermissionCatalog
     public const string PostingProfileRuleUpdate = "POSTING_PROFILE_RULE.UPDATE";
     public const string PostingProfileRuleEnd = "POSTING_PROFILE_RULE.END";
     public const string PostingProfileRuleRead = "POSTING_PROFILE_RULE.READ";
+    public const string FiscalYearCreate = "FISCAL_YEAR.CREATE";
+    public const string FiscalYearRead = "FISCAL_YEAR.READ";
+    public const string FiscalPeriodSoftClose = "FISCAL_PERIOD.SOFT_CLOSE";
+    public const string FiscalPeriodClose = "FISCAL_PERIOD.CLOSE";
+    public const string FiscalPeriodPostSoftClosed = "FISCAL_PERIOD.POST_SOFT_CLOSED";
+    public const string NumberSeriesCreate = "NUMBER_SERIES.CREATE";
+    public const string NumberSeriesUpdate = "NUMBER_SERIES.UPDATE";
+    public const string NumberSeriesRead = "NUMBER_SERIES.READ";
+    public const string InstallationNumberSeriesUpdate = "INSTALLATION_NUMBER_SERIES.UPDATE";
+    public const string InstallationNumberSeriesRead = "INSTALLATION_NUMBER_SERIES.READ";
 
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
     public const string SalesOrderApproveCredit = "SALES_ORDER.APPROVE_CREDIT";
     public const string ManualJournalPost = "MANUAL_JOURNAL.POST";
+
+    // Milestone 2 step 6 (P6-12): FISCAL_PERIOD.REOPEN is a real permission now; its pair with MANUAL_JOURNAL.POST stays name-only until step 11.
     public const string FiscalPeriodReopen = "FISCAL_PERIOD.REOPEN";
 
     public static PermissionCatalogDefinition Definition { get; } = new(
@@ -103,6 +116,20 @@ internal static class PermissionCatalog
             new(PostingProfileRuleUpdate, PermissionRiskLevel.Sensitive),
             new(PostingProfileRuleEnd, PermissionRiskLevel.Sensitive),
             new(PostingProfileRuleRead, PermissionRiskLevel.Normal),
+            // Step 6 brief (milestone 2; P6-6, P6-8, Build item 8): the fiscal year, period and company number series commands and
+            // FISCAL_PERIOD.POST_SOFT_CLOSED are company-scope and Sensitive; the installation number series update is installation-scope
+            // and Sensitive; the reads are Normal.
+            new(FiscalYearCreate, PermissionRiskLevel.Sensitive),
+            new(FiscalYearRead, PermissionRiskLevel.Normal),
+            new(FiscalPeriodSoftClose, PermissionRiskLevel.Sensitive),
+            new(FiscalPeriodReopen, PermissionRiskLevel.Sensitive),
+            new(FiscalPeriodClose, PermissionRiskLevel.Sensitive),
+            new(FiscalPeriodPostSoftClosed, PermissionRiskLevel.Sensitive),
+            new(NumberSeriesCreate, PermissionRiskLevel.Sensitive),
+            new(NumberSeriesUpdate, PermissionRiskLevel.Sensitive),
+            new(NumberSeriesRead, PermissionRiskLevel.Normal),
+            new(InstallationNumberSeriesUpdate, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(InstallationNumberSeriesRead, PermissionRiskLevel.Normal, InstallationScope: true),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.
@@ -122,6 +149,16 @@ internal static class PermissionCatalog
 
     /// <summary>Permissions seeded ahead of their commands, with the milestone step that builds the command. Empty since step 8 built INVENTORY_ADJUSTMENT.POST; later steps add their permissions here first.</summary>
     public static IReadOnlyDictionary<string, string> AwaitingCommands { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Permissions a command checks inside its handler, not commands of their own (Specification, Security entities, as amended in
+    /// milestone 2 step 6; P6-8), each with the command whose handler checks it. The catalogue test accepts them without a command.
+    /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> HandlerChecked { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [FiscalPeriodPostSoftClosed] = InventoryAdjustmentPost,
+    };
 
     /// <summary>A pair with its codes in ordinal order, so (a, b) and (b, a) are the same row.</summary>
     public static SodConflictDefinition Pair(string first, string second)
