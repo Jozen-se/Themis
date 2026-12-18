@@ -21,6 +21,8 @@ public sealed partial class MigrationDriftTests
 {
     private const string HardeningMigration = "20261018232940_HardeningBackstops";
     private const string MigrationBeforeHardening = "20261018212855_ReportingStockByWarehouse";
+    private const string PrefixTemplateMigration = "20261217224841_NumberSeriesPrefixTemplate";
+    private const string MigrationBeforePrefixTemplate = "20261217172316_PostingProfileRuleChart";
 
     private readonly PostgresFixture _db;
 
@@ -105,6 +107,52 @@ public sealed partial class MigrationDriftTests
             (int resolvedExitCode, _) = await RunMigratorAsync(database);
             Assert.Equal(0, resolvedExitCode);
             Assert.Equal(1L, await ScalarAsync(database, "SELECT count(*) FROM pg_constraint WHERE conname = 'ex_fiscal_period_no_overlap'"));
+        }
+        finally
+        {
+            await _db.DropDatabaseAsync(database, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task R_AUD_01_RR_39_the_prefix_template_migration_stops_on_a_PerFiscalYear_series_of_another_type_then_sets_JE_fiscal_year_on_every_JOURNAL_ENTRY_series_with_an_audit_event_each()
+    {
+        // Step 6 brief, Build item 1: a database at head with the milestone 1 fixture (SE01 and its JOURNAL_ENTRY 2026 series), rolled back
+        // to the migration before this one, so the data change and the guard run on rows that existed before the column did.
+        string database = await _db.CreateEmptyDatabaseAsync(Ct);
+        try
+        {
+            Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", Migrator(database), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
+            await KernelMigrations.ApplyUpToAsync(Migrator(database), MigrationBeforePrefixTemplate, Ct);
+            Assert.Equal(0L, await ScalarAsync(database, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kernel' AND table_name = 'number_series' AND column_name = 'prefix_template'"));
+            Guid series = Themis.Kernel.Documents.Milestone1NumberSeriesFixture.JournalEntrySeriesId;
+            Guid otherType = Guid.NewGuid();
+            string system = WellKnownUsers.System.Value.ToString();
+            await ExecuteAsync(Migrator(database), "UPDATE kernel.number_series SET updated_by = '00000000-0000-7000-8000-000000000999' WHERE id = '" + series + "'");
+            await ExecuteAsync(Migrator(database),
+                "INSERT INTO kernel.number_series (id, company_id, document_type, scope, fiscal_year_id, prefix, padding, next_number, gapless, type_requires_gapless, created_at, created_by, updated_at, updated_by) " +
+                $"VALUES ('{otherType}', '{Milestone1OrganisationFixture.CompanyId}', 'INVENTORY_ADJUSTMENT', 'PerFiscalYear', '{Milestone1OrganisationFixture.FiscalYearId}', 'IA2026-', 6, 1, false, false, now(), '{system}', now(), '{system}')");
+
+            // The guard: a PerFiscalYear series of another type stops the migration before any change (the only approved data change is JE's).
+            (int exitCode, string error) = await RunMigratorAsync(database);
+            Assert.Equal(8, exitCode);
+            Assert.Contains("PostgreSQL error P0001", error, StringComparison.Ordinal);
+            Assert.Contains("only the JOURNAL_ENTRY template is an approved data change", error, StringComparison.Ordinal);
+            Assert.Equal(0L, await ScalarAsync(database, $"SELECT count(*) FROM kernel.__ef_migrations_history WHERE \"MigrationId\" = '{PrefixTemplateMigration}'"));
+            Assert.Equal(0L, await ScalarAsync(database, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kernel' AND table_name = 'number_series' AND column_name = 'prefix_template'"));
+
+            // Resolved by the operator, the migration applies: the JOURNAL_ENTRY series gets its template, the row's audit fields and one
+            // SYSTEM.MIGRATE audit event (R-AUD-01); the Continuous series get none, and the check holds afterwards.
+            await ExecuteAsync(Migrator(database), $"DELETE FROM kernel.number_series WHERE id = '{otherType}'");
+            (int resolvedExitCode, string resolvedError) = await RunMigratorAsync(database);
+            Assert.True(resolvedExitCode == 0, resolvedError);
+            Assert.Equal("JE{fiscal_year}-", await ScalarAsync(database, $"SELECT prefix_template FROM kernel.number_series WHERE id = '{series}'"));
+            Assert.Equal(Guid.Parse(system), await ScalarAsync(database, $"SELECT updated_by FROM kernel.number_series WHERE id = '{series}'"));
+            Assert.Equal(0L, await ScalarAsync(database, "SELECT count(*) FROM kernel.number_series WHERE scope = 'Continuous' AND prefix_template IS NOT NULL"));
+            Assert.Equal(1L, await ScalarAsync(database,
+                "SELECT count(*) FROM kernel.audit_event WHERE command_name = 'SYSTEM.MIGRATE' AND entity_type = 'NumberSeries' AND entity_id = '" + series + "' " +
+                $"AND user_id = '{system}' AND changes->'prefixTemplate'->>'before' IS NULL AND changes->'prefixTemplate'->>'after' = 'JE{{fiscal_year}}-'"));
+            Assert.Equal(1L, await ScalarAsync(database, "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_number_series_prefix_template'"));
         }
         finally
         {

@@ -155,7 +155,7 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
         IReadOnlyList<LatestYearSeries> latestSeries = latest is null ? [] : await FiscalYearStore.LatestYearSeriesAsync(unitOfWork, companyId, cancellationToken);
 
         // 400s that depend on stored state, all together, stored as the key's result (Build Brief, Errors).
-        List<Error> invalid = latest is null ? FirstYearArguments(command) : LaterYearArguments(command);
+        List<Error> invalid = latest is null ? FirstYearArguments(command, code) : LaterYearArguments(command);
         if (invalid.Count == 0 && latest is not null)
         {
             // P6-5: a later year's series take their prefix from the copied template; an expanded prefix over 40 characters is a 400.
@@ -257,20 +257,49 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
         new(EntityId.New(), companyId, documentType, NumberSeriesScope.PerFiscalYear, yearId, NumberSeriesPrefix.Expand(template, code.Value), template, padding, NextNumber: 1, gapless, Version: 1);
 
     /// <summary>
-    /// P6-5: a first year needs its start date and its number of months; a missing one is answered like a wrong one, 400
-    /// fiscal_year_length_invalid, naming the field. The template and padding are R-DOC-08's 422 (D-52), checked with the rule errors.
+    /// P6-5: a first year's arguments, checked here rather than in the validator, because only after the lock is it known that the year
+    /// is a first year (a later year answers fiscal_year_argument_not_allowed for any of them, whatever its value). The start date is
+    /// the first day of a month and the number of months is 1 to 18; a missing one is answered like a wrong one, 400
+    /// fiscal_year_length_invalid, naming the field. A template given contains {fiscal_year} exactly once (prefix_template_invalid) and
+    /// expands with the code to at most 40 characters (prefix_too_long); a padding given is 0 to 20 (padding_out_of_range). A missing
+    /// template or padding is R-DOC-08's 422 (D-52), checked with the rule errors. All 400s together.
     /// </summary>
-    private static List<Error> FirstYearArguments(CreateFiscalYear command)
+    private static List<Error> FirstYearArguments(CreateFiscalYear command, Code code)
     {
         List<Error> errors = [];
-        if (command.StartDate is null)
+        if (command.StartDate is not { } start)
         {
             errors.Add(Error.Validation(FiscalYears.LengthInvalid, "A company's first fiscal year needs its start date, the first day of a month.", details: FiscalYears.Field("startDate")));
         }
+        else if (start.Value.Day != 1)
+        {
+            errors.Add(Error.Validation(FiscalYears.LengthInvalid, $"A fiscal year starts on the first day of a month, not {start}.", details: FiscalYears.Field("startDate")));
+        }
 
-        if (command.Months is null)
+        if (command.Months is not { } months)
         {
             errors.Add(Error.Validation(FiscalYears.LengthInvalid, $"A company's first fiscal year needs its number of months, {FiscalCalendar.MinMonths} to {FiscalCalendar.MaxMonths}.", details: FiscalYears.Field("months")));
+        }
+        else if (months < FiscalCalendar.MinMonths || months > FiscalCalendar.MaxMonths)
+        {
+            errors.Add(Error.Validation(FiscalYears.LengthInvalid, $"A first fiscal year runs {FiscalCalendar.MinMonths} to {FiscalCalendar.MaxMonths} months, not {months}.", details: FiscalYears.Field("months")));
+        }
+
+        if (command.JournalEntryPrefixTemplate is { } template)
+        {
+            if (!NumberSeriesPrefix.IsValidTemplate(template))
+            {
+                errors.Add(Error.Validation(FiscalYears.TemplateInvalid, $"A prefix template contains {NumberSeriesPrefix.FiscalYearToken} exactly once.", details: FiscalYears.Field("journalEntryPrefixTemplate")));
+            }
+            else if (NumberSeriesPrefix.Expand(template, code.Value).Length > NumberSeriesPrefix.MaxPrefixLength)
+            {
+                errors.Add(Error.Validation(FiscalYears.PrefixTooLong, $"The template expands to a prefix of more than {NumberSeriesPrefix.MaxPrefixLength} characters for year code {code}.", details: FiscalYears.Field("journalEntryPrefixTemplate")));
+            }
+        }
+
+        if (command.JournalEntryPadding is { } padding && (padding < 0 || padding > NumberFormat.MaxPadding))
+        {
+            errors.Add(Error.Validation(FiscalYears.PaddingOutOfRange, $"The padding is 0 to {NumberFormat.MaxPadding}.", details: FiscalYears.Field("journalEntryPadding")));
         }
 
         return errors;
@@ -299,10 +328,9 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
 }
 
 /// <summary>
-/// Shape checks of FISCAL_YEAR.CREATE before the transaction (RR-51): never stored. A company and a code; a start date given is the
-/// first day of a month and a number of months given is 1 to 18 (fiscal_year_length_invalid); a template given contains
-/// {fiscal_year} exactly once (prefix_template_invalid) and expands with the code to at most 40 characters (prefix_too_long); a
-/// padding given is 0 to 20 (padding_out_of_range). Whether they may be given at all depends on the company's years: the handler.
+/// Shape checks of FISCAL_YEAR.CREATE before the transaction (RR-51): never stored. A company and a code. The four first-year
+/// arguments are checked in the handler, once it knows whether the year is a first year: given for a later year, any of them is
+/// fiscal_year_argument_not_allowed whatever its value (Specification, Fiscal year and period commands; P6-5).
 /// </summary>
 internal sealed class CreateFiscalYearValidator : ICommandValidator<CreateFiscalYear>
 {
@@ -317,33 +345,6 @@ internal sealed class CreateFiscalYearValidator : ICommandValidator<CreateFiscal
         if (command.Code is not { Value: not null })
         {
             yield return Error.Validation(FiscalYears.CodeRequired, "A fiscal year has a code.", details: FiscalYears.Field("code"));
-        }
-
-        if (command.StartDate is { } start && start.Value.Day != 1)
-        {
-            yield return Error.Validation(FiscalYears.LengthInvalid, $"A fiscal year starts on the first day of a month, not {start}.", details: FiscalYears.Field("startDate"));
-        }
-
-        if (command.Months is { } months && (months < FiscalCalendar.MinMonths || months > FiscalCalendar.MaxMonths))
-        {
-            yield return Error.Validation(FiscalYears.LengthInvalid, $"A first fiscal year runs {FiscalCalendar.MinMonths} to {FiscalCalendar.MaxMonths} months, not {months}.", details: FiscalYears.Field("months"));
-        }
-
-        if (command.JournalEntryPrefixTemplate is { } template)
-        {
-            if (!NumberSeriesPrefix.IsValidTemplate(template))
-            {
-                yield return Error.Validation(FiscalYears.TemplateInvalid, $"A prefix template contains {NumberSeriesPrefix.FiscalYearToken} exactly once.", details: FiscalYears.Field("journalEntryPrefixTemplate"));
-            }
-            else if (command.Code is { Value: { } code } && NumberSeriesPrefix.Expand(template, code).Length > NumberSeriesPrefix.MaxPrefixLength)
-            {
-                yield return Error.Validation(FiscalYears.PrefixTooLong, $"The template expands to a prefix of more than {NumberSeriesPrefix.MaxPrefixLength} characters for year code {code}.", details: FiscalYears.Field("journalEntryPrefixTemplate"));
-            }
-        }
-
-        if (command.JournalEntryPadding is { } padding && (padding < 0 || padding > NumberFormat.MaxPadding))
-        {
-            yield return Error.Validation(FiscalYears.PaddingOutOfRange, $"The padding is 0 to {NumberFormat.MaxPadding}.", details: FiscalYears.Field("journalEntryPadding"));
         }
     }
 }

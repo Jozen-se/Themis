@@ -8,9 +8,11 @@ namespace Themis.Kernel.Posting;
 /// a pure function over a company's rules: for each pair of rules with the same role and overlapping validity, where neither
 /// rule's keys specialise the other's and both match some key combination, one warning naming both rules, the shared key
 /// pattern (the most specific pattern both match: the union of their keys), the overlap dates and the winner. The winner is
-/// the rule that ranks first in the resolver's own key order (<see cref="AccountResolver.WouldBeat"/>, R-PP-01, D-19), so the
-/// warning and resolution never disagree. The Specification's example: (TRADE_GOODS, any) hides (any, EU) for the combination
-/// (TRADE_GOODS, EU). A warning never blocks a command (P6-4).
+/// the rule of the two that ranks first in the resolver's own key order (<see cref="AccountResolver.WouldBeat"/>, R-PP-01, D-19).
+/// The pair is judged on its own, as P6-4 defines the warning: a third rule that matches the shared pattern more specifically, and
+/// so wins there in resolution, does not suppress the warning. The
+/// Specification's example: (TRADE_GOODS, any) hides (any, EU) for the combination (TRADE_GOODS, EU). A warning never blocks a
+/// command (P6-4).
 /// </summary>
 internal static class PostingProfileWarnings
 {

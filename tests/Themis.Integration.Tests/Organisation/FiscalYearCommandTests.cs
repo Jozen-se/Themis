@@ -117,7 +117,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_API_03_P6_5_a_later_year_runs_12_months_from_the_day_after_the_latest_year_and_given_a_start_date_months_template_or_padding_is_400_fiscal_year_argument_not_allowed()
+    public async Task R_API_03_P6_5_a_later_year_runs_12_months_from_the_day_after_the_latest_year_and_given_a_start_date_months_template_or_padding_well_formed_or_not_is_400_fiscal_year_argument_not_allowed()
     {
         CommandReply startDate = await CreateAsync(new { companyId = Se01, code = "2027", startDate = "2027-01-01" }, "fy-later-start");
         CommandReply months = await CreateAsync(new { companyId = Se01, code = "2027", months = 12 }, "fy-later-months");
@@ -127,6 +127,14 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         FiscalYearTestData.AssertInvalid(months, "fiscal_year_argument_not_allowed", "months");
         FiscalYearTestData.AssertInvalid(template, "fiscal_year_argument_not_allowed", "journalEntryPrefixTemplate");
         FiscalYearTestData.AssertInvalid(padding, "fiscal_year_argument_not_allowed", "journalEntryPadding");
+
+        // Specification, Fiscal year and period commands: for a later year any of the four is fiscal_year_argument_not_allowed, whatever its
+        // value; malformed values do not answer their shape code instead.
+        CommandReply malformed = await CreateAsync(new { companyId = Se01, code = "2027", startDate = "2027-01-15", months = 19, journalEntryPrefixTemplate = "JE-", journalEntryPadding = 21 }, "fy-later-malformed");
+        FiscalYearTestData.AssertInvalid(malformed, "fiscal_year_argument_not_allowed", "startDate,months,journalEntryPrefixTemplate,journalEntryPadding");
+        Assert.DoesNotContain("fiscal_year_length_invalid", malformed.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("prefix_template_invalid", malformed.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("padding_out_of_range", malformed.Body, StringComparison.Ordinal);
 
         CommandReply y2027 = await CreateAsync(new { companyId = Se01, code = "2027" }, "fy-later-2027");
         CommandReply y2028 = await CreateAsync(new { companyId = Se01, code = "2028" }, "fy-later-2028");
