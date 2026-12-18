@@ -238,7 +238,10 @@ public sealed class LifecycleCommandTests : IAsyncLifetime
         await _data.StockAsync(item, stocked, "wh-stock");
         CommandReply header = await _host.PostAsync(Adjustments, new { companyId = Se01, documentDate = June, reasonCode = "CountDifference", warehouseId = onHeader, lines = Array.Empty<object>() }, "draft-wh-header", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(header.Status == 200, header.Body);
-        await _data.DraftAsync(item, onLine, "wh-line");
+        // The warehouse on a line only, under another header warehouse, so the line branch of the guard decides alone.
+        CommandReply line = await _host.PostAsync(Adjustments, new { companyId = Se01, documentDate = June, reasonCode = "CountDifference", warehouseId = DefaultWarehouse, lines = new[] { new { lineNumber = 1, itemId = item, quantity = "1", warehouseId = onLine, stockStatus = "Available", enteredUnitCost = "1.00" } } }, "draft-wh-line", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+        Assert.True(line.Status == 200, line.Body);
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.document WHERE warehouse_id = @id", Ct, ("id", onLine)));
 
         CommandReply[] refused =
         [

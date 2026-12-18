@@ -323,10 +323,16 @@ public sealed class LifecycleRaceTests : IAsyncLifetime
         Task<CommandReply> makeDefault = _host.PostAsync(OrganisationBodies.WarehouseUpdate(low), new { name = "Warehouse low", isDefault = true }, "race-p713-default", ifMatch: "\"1\"", cancellationToken: Ct);
         await WaitForLockWaitersAsync(2);
         // An item insert whose default warehouse is the lower-id one: its foreign-key KEY SHARE passes the default change's FOR NO KEY UPDATE.
-        Task<CommandReply> created = _data.CreateItemAsync("RACE-P713-ITEM", defaultWarehouse: low);
+        // It finishes while the other three are still held: its company row FOR SHARE is granted beside the posting's, and its
+        // KEY SHARE on the lower-id warehouse passes the default change's FOR NO KEY UPDATE (with FOR UPDATE it would close a cycle).
+        CommandReply created = await _data.CreateItemAsync("RACE-P713-ITEM", defaultWarehouse: low).WaitAsync(Wait, Ct);
+        Assert.True(created.Status == 200, created.Body);
+        Assert.False(posting.IsCompleted);
+        Assert.False(block.IsCompleted);
+        Assert.False(makeDefault.IsCompleted);
 
         gate.Release();
-        CommandReply[] replies = await Task.WhenAll(posting, block, makeDefault, created).WaitAsync(Wait, Ct);
+        CommandReply[] replies = await Task.WhenAll(posting, block, makeDefault).WaitAsync(Wait, Ct);
 
         Assert.All(replies, reply => Assert.True(reply.Status == 200, reply.Body));
         Assert.Equal("Blocked", await _data.StatusAsync("warehouse", high));
