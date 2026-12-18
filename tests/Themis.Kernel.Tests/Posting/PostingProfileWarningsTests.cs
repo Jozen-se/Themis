@@ -53,7 +53,7 @@ public sealed class PostingProfileWarningsTests
     }
 
     [Fact]
-    public void P6_4_the_dates_are_the_overlap_of_the_two_validities()
+    public void R_PP_01_P6_4_the_dates_are_the_overlap_of_the_two_validities()
     {
         PostingRuleCandidate groupOnly = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ItemPostingGroup: TradeGoods), "2026-01-01", "2026-09-01");
         PostingRuleCandidate reasonOnly = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ReasonCode: ReasonCode.Scrap), "2026-03-01", "2026-12-01");
@@ -66,7 +66,7 @@ public sealed class PostingProfileWarningsTests
     }
 
     [Fact]
-    public void P6_4_an_open_ended_rule_overlaps_up_to_the_other_rules_end()
+    public void R_PP_01_P6_4_an_open_ended_rule_overlaps_up_to_the_other_rules_end()
     {
         PostingRuleCandidate groupOnly = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ItemPostingGroup: TradeGoods), "2026-05-01");
         PostingRuleCandidate reasonOnly = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ReasonCode: ReasonCode.Scrap), "2026-01-01", "2026-08-01");
@@ -98,7 +98,7 @@ public sealed class PostingProfileWarningsTests
     [InlineData("2026-01-01", "2026-06-01", "2026-06-01", null)]
     [InlineData("2026-06-01", null, "2026-01-01", "2026-06-01")]
     [InlineData("2026-01-01", "2026-03-01", "2026-07-01", "2026-09-01")]
-    public void P6_4_no_warning_when_the_validities_do_not_overlap(string leftFrom, string? leftTo, string rightFrom, string? rightTo)
+    public void R_PP_01_P6_4_no_warning_when_the_validities_do_not_overlap(string leftFrom, string? leftTo, string rightFrom, string? rightTo)
     {
         PostingRuleCandidate groupOnly = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ItemPostingGroup: TradeGoods), leftFrom, leftTo);
         PostingRuleCandidate reasonOnly = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ReasonCode: ReasonCode.Scrap), rightFrom, rightTo);
@@ -107,7 +107,7 @@ public sealed class PostingProfileWarningsTests
     }
 
     [Fact]
-    public void P6_4_no_warning_when_no_combination_matches_both_rules()
+    public void R_PP_01_P6_4_no_warning_when_no_combination_matches_both_rules()
     {
         // Both set the item posting group, with different values: no line carries both, so neither hides the other.
         PostingRuleCandidate tradeGoods = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ItemPostingGroup: TradeGoods));
@@ -120,7 +120,7 @@ public sealed class PostingProfileWarningsTests
     }
 
     [Fact]
-    public void P6_4_rules_of_different_roles_are_never_paired()
+    public void R_PP_01_P6_4_rules_of_different_roles_are_never_paired()
     {
         PostingRuleCandidate cogs = Rule(AccountRoles.CostOfGoodsSold, new PostingKeys(ItemPostingGroup: TradeGoods));
         PostingRuleCandidate revenue = Rule(AccountRoles.Revenue, new PostingKeys(ShipToScope: ShipToScope.EU));

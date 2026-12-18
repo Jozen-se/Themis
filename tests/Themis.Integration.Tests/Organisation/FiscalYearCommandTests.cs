@@ -90,7 +90,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P6_5_a_start_not_on_the_first_of_a_month_months_outside_1_to_18_or_missing_are_400_fiscal_year_length_invalid_and_an_expanded_prefix_over_40_characters_is_400_prefix_too_long()
+    public async Task R_API_03_P6_5_a_start_not_on_the_first_of_a_month_months_outside_1_to_18_or_missing_are_400_fiscal_year_length_invalid_and_an_expanded_prefix_over_40_characters_is_400_prefix_too_long()
     {
         Guid company = await FiscalYearTestData.CreateCompanyAsync(_host, "FYLEN", "556100-0201", Ct);
 
@@ -117,7 +117,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P6_5_a_later_year_runs_12_months_from_the_day_after_the_latest_year_and_given_a_start_date_months_template_or_padding_is_400_fiscal_year_argument_not_allowed()
+    public async Task R_API_03_P6_5_a_later_year_runs_12_months_from_the_day_after_the_latest_year_and_given_a_start_date_months_template_or_padding_is_400_fiscal_year_argument_not_allowed()
     {
         CommandReply startDate = await CreateAsync(new { companyId = Se01, code = "2027", startDate = "2027-01-01" }, "fy-later-start");
         CommandReply months = await CreateAsync(new { companyId = Se01, code = "2027", months = 12 }, "fy-later-months");
@@ -290,7 +290,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     // ---- FISCAL_YEAR.READ -------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task P6_5_FISCAL_YEAR_READ_GET_by_id_returns_the_year_with_its_periods_the_company_list_is_ordered_by_start_date_and_a_missing_year_is_404()
+    public async Task R_SEC_01_P6_5_FISCAL_YEAR_READ_GET_by_id_returns_the_year_with_its_periods_the_company_list_is_ordered_by_start_date_and_a_missing_year_is_404()
     {
         CommandReply y2027 = await CreateAsync(new { companyId = Se01, code = "2027" }, "fy-read-2027");
         Guid id = y2027.Json!["id"]!.GetValue<Guid>();

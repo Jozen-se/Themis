@@ -223,11 +223,19 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
         int withDifference = 0;
         int agreeingEmpty = 0;
 
-        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
+        // The test server's superuser with the cleanup seam's replica mode (docs/development/test-seams.md), only so that ledger rows of a
+        // second company can be planted without its master data: the company bound of the guard is then exercised, not a no-op. Everything
+        // is rolled back.
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_host.SuperuserConnectionString, Ct);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        await ExecuteAsync(connection, "SET LOCAL session_replication_role = replica");
+        int otherCompanyRows = 0;
         await Check.SampleAsync(plant.List[0, 6], async planted =>
         {
             await ExecuteAsync(connection, "SAVEPOINT sample");
+            // Another company's I-06 difference on a date the sample picks from its own plants (or 2026-06-14): never part of SE01's result.
+            string otherDate = planted.Count > 0 ? new DateOnly(2026, planted[0].Month, planted[0].Day).ToString("yyyy-MM-dd") : "2026-06-14";
+            await PlantOtherCompanyDifferenceAsync(connection, otherDate, "5.00");
             foreach ((int month, int day, bool ledger, int cents) in planted)
             {
                 string date = new DateOnly(2026, month, day).ToString("yyyy-MM-dd");
@@ -248,14 +256,19 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
                 }
             }
 
-            List<I06Row> all = await I06RowsAsync(connection, InvariantQueries.Sql("I-06"), null);
+            List<I06Row> all = await I06RowsAsync(connection, InvariantQueries.Sql("I-06"), null, null);
+            otherCompanyRows += all.Count(row => row.CompanyId == OtherCompany);
             foreach (string end in ends)
             {
                 DateOnly limit = DateOnly.Parse(end, System.Globalization.CultureInfo.InvariantCulture);
-                List<I06Row> expected = [.. all.Where(row => row.CompanyId == Se01 && row.PostingDate <= limit)];
-                List<I06Row> bounded = await I06RowsAsync(connection, FiscalPeriodReconciliation.BoundedI06Sql, limit);
-                Assert.Equal(expected, bounded);
-                agreeingEmpty += expected.Count == 0 ? 1 : 0;
+                // P6-9: per company, the bounded guard returns exactly the rows of I-06.sql for that company up to the end date.
+                foreach (Guid company in new[] { Se01, OtherCompany })
+                {
+                    List<I06Row> expected = [.. all.Where(row => row.CompanyId == company && row.PostingDate <= limit)];
+                    List<I06Row> bounded = await I06RowsAsync(connection, FiscalPeriodReconciliation.BoundedI06Sql, company, limit);
+                    Assert.Equal(expected, bounded);
+                    agreeingEmpty += company == Se01 && expected.Count == 0 ? 1 : 0;
+                }
             }
 
             samples++;
@@ -268,6 +281,30 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
         Assert.True(samples >= 60, $"Only {samples} samples ran.");
         Assert.True(withDifference > 0, "No sample planted an I-06 difference.");
         Assert.True(agreeingEmpty > 0, "No end date without a difference was compared.");
+        Assert.True(otherCompanyRows > 0, "No other company's I-06 difference was planted, so the company bound was not exercised.");
+    }
+
+    [Fact]
+    public async Task I_06_R_DOC_01_P6_9_CLOSE_is_bounded_by_company_another_companys_I_06_difference_does_not_stop_it()
+    {
+        Guid item = await CreateStockedItemAsync();
+        CommandReply posted = await PostAdjustmentAsync("i06-other-post", item, "2026-02-05");
+        Assert.True(posted.Status == 200, posted.Body);
+        Assert.Equal(200, (await SoftCloseAsync(Period(2), "i06-other-sc", "\"1\"")).Status);
+
+        // Another company's ledger fails I-06 in February; SE01's reconciles. Planted committed through the cleanup seam and removed after.
+        await _db.CleanupAsync(OtherCompanyDifferenceSql("2026-02-10", "9.00"), Ct);
+        try
+        {
+            CommandReply reply = await CloseAsync(Period(2), "i06-other-close", "\"2\"");
+
+            Assert.True(reply.Status == 200, reply.Body);
+            Assert.Equal(("Closed", 3L), await StatusAsync(Period(2)));
+        }
+        finally
+        {
+            await _db.CleanupAsync($"DELETE FROM kernel.journal_line WHERE company_id = '{OtherCompany}'; DELETE FROM kernel.journal_entry WHERE company_id = '{OtherCompany}';", Ct);
+        }
     }
 
     // ---- R-PER-01 and wrong states (R-DOC-01) -----------------------------------------------------------------------
@@ -533,6 +570,24 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
         await transaction.CommitAsync(Ct);
     }
 
+    /// <summary>A company id with no rows of its own: its planted ledger rows exist only with foreign key triggers off (replica mode).</summary>
+    private static readonly Guid OtherCompany = Guid.Parse("00000000-0000-7000-8000-00000000e606");
+
+    /// <summary>A balanced journal entry of <see cref="OtherCompany"/> with an INVENTORY line of <paramref name="amount"/> and no entry cost behind it.</summary>
+    private static string OtherCompanyDifferenceSql(string date, string amount)
+    {
+        Guid entry = Guid.NewGuid();
+        return
+            "INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, recorded_at, recorded_by) " +
+            $"VALUES ('{entry}', '{OtherCompany}', 'OTHER-{entry.ToString("N")[..12]}', gen_random_uuid(), '{date}', '{date}', gen_random_uuid(), gen_random_uuid(), 'Planted entry of another company', now(), '{SystemUser}'); " +
+            "INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, amount, txn_currency, txn_amount) " +
+            $"VALUES (gen_random_uuid(), '{entry}', '{OtherCompany}', 1, '{Inventory}', 'INVENTORY', {amount}, 'SEK', {amount}), " +
+            $"(gen_random_uuid(), '{entry}', '{OtherCompany}', 2, '{Adjustment}', 'INVENTORY_ADJUSTMENT', -{amount}, 'SEK', -{amount});";
+    }
+
+    private static Task PlantOtherCompanyDifferenceAsync(NpgsqlConnection connection, string date, string amount) =>
+        ExecuteAsync(connection, OtherCompanyDifferenceSql(date, amount));
+
     private static string JournalEntrySql(Guid id, Guid document, string date, Guid period) =>
         "INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, recorded_at, recorded_by) " +
         $"VALUES ('{id}', '{Se01}', 'PLANT-{id.ToString("N")[..12]}', '{period}', '{date}', '{date}', '{document}', gen_random_uuid(), 'Planted entry', now(), '{SystemUser}')";
@@ -553,13 +608,13 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync(Ct);
     }
 
-    /// <summary>Runs I-06.sql (no parameters) or its bounded form (company SE01 and the end date) and reads the violating rows.</summary>
-    private static async Task<List<I06Row>> I06RowsAsync(NpgsqlConnection connection, string sql, DateOnly? end)
+    /// <summary>Runs I-06.sql (no parameters) or its bounded form (a company and the end date) and reads the violating rows.</summary>
+    private static async Task<List<I06Row>> I06RowsAsync(NpgsqlConnection connection, string sql, Guid? company, DateOnly? end)
     {
         await using NpgsqlCommand command = new(sql, connection);
         if (end is { } limit)
         {
-            command.Parameters.AddWithValue("company", Se01);
+            command.Parameters.AddWithValue("company", company!.Value);
             command.Parameters.AddWithValue("end", limit);
         }
 

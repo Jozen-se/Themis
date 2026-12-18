@@ -136,7 +136,7 @@ public sealed class ValidatePostingProfileTests : IAsyncLifetime
     // ---- P6-3: no audit, no outbox, no row lock -----------------------------------------------------------------------
 
     [Fact]
-    public async Task P6_3_it_writes_no_audit_or_outbox_row_and_completes_while_another_connection_holds_the_company_row_FOR_UPDATE()
+    public async Task R_LED_08_P6_3_it_writes_no_audit_or_outbox_row_and_completes_while_another_connection_holds_the_company_row_FOR_UPDATE()
     {
         await CreateItemAsync("VPP-NOLOCK");
         long audits = await _host.CountAsync("kernel.audit_event", Ct);
@@ -162,7 +162,7 @@ public sealed class ValidatePostingProfileTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P6_3_P6_4_a_rule_END_committed_between_two_of_its_statements_does_not_change_its_result_one_snapshot()
+    public async Task D_71_P6_3_P6_4_a_rule_END_committed_between_two_of_its_statements_does_not_change_its_result_one_snapshot()
     {
         await CreateItemAsync("VPP-SNAPSHOT");
         Guid groupRule = await CreateRuleAsync("vpp-snap-group", TradeGoods, reason: null, "2026-01-01");

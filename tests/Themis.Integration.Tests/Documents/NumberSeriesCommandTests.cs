@@ -124,7 +124,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P6_6_CREATE_refuses_JOURNAL_ENTRY_a_PerFiscalYear_series_of_another_type_an_unknown_type_a_start_number_below_1_a_long_prefix_and_a_wide_padding_with_400_all_together()
+    public async Task R_API_03_P6_6_CREATE_refuses_JOURNAL_ENTRY_a_PerFiscalYear_series_of_another_type_an_unknown_type_a_start_number_below_1_a_long_prefix_and_a_wide_padding_with_400_all_together()
     {
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
 
@@ -309,7 +309,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     // ---- READ and scope ----------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task P6_6_NUMBER_SERIES_READ_lists_the_company_series_by_type_and_fiscal_year_and_reads_one_with_its_version_as_ETag()
+    public async Task R_API_02_P6_6_NUMBER_SERIES_READ_lists_the_company_series_by_type_and_fiscal_year_and_reads_one_with_its_version_as_ETag()
     {
         Guid series2027 = await NumberSeriesTestData.AddJournalEntryYearAsync(_db, "2027", Ct);
 
