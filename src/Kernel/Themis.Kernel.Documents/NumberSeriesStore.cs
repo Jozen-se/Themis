@@ -76,6 +76,16 @@ internal static class NumberSeriesStore
             new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType },
             cancellationToken) is Guid id ? id : null;
 
+    /// <summary>E1: whether another series of the company and type, other than <paramref name="except"/>, already has the prefix.</summary>
+    public static async Task<bool> PrefixTakenAsync(IUnitOfWork unitOfWork, Guid companyId, string documentType, string? prefix, Guid except, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
+            """
+            SELECT EXISTS (SELECT 1 FROM kernel.number_series
+                           WHERE company_id = @company AND document_type = @type AND prefix = @prefix AND id <> @except)
+            """,
+            new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType, ["prefix"] = prefix, ["except"] = except },
+            cancellationToken) is true;
+
     /// <summary>The insert of a new company series (P6-6): Continuous, with the gapless flag and type_requires_gapless from the registry.</summary>
     public static Task InsertAsync(IUnitOfWork unitOfWork, NumberSeriesView series, bool typeRequiresGapless, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,

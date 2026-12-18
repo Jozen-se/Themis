@@ -93,7 +93,8 @@ internal sealed class NumberSeriesService : INumberSeriesService
             SeriesRow series = bySeries[request];
             long sequence = series.NextNumber;
             taken.Add(new NumberTaken(request, series.Id, NumberFormat.Format(series.Prefix, series.Padding, sequence), sequence));
-            bySeries[request] = series with { NextNumber = sequence + 1 };
+            // D2 (owner 2026-12-18): checked, so an overflow fails loudly; a start number below 10^18 keeps it unreachable.
+            bySeries[request] = series with { NextNumber = checked(sequence + 1) };
         }
 
         // P6-2 (milestone 2 step 6): next_number is a counter, so taking a number leaves the series version alone and an If-Match

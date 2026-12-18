@@ -24,10 +24,13 @@ public sealed record ValidatePostingProfile(Guid CompanyId) : IQuery<PostingProf
 public sealed record UnbuiltPostingEvent(string EventId, string Description, string? DocumentType, IReadOnlyList<string> Roles);
 
 /// <summary>
-/// The hidden-rule warning (P6-4): two of the company's rules with the same role and overlapping validity, where neither rule's
-/// keys specialise the other's and both match some key combination (<see cref="SharedKeys"/>, the most specific pattern both
-/// match). From <see cref="From"/> to <see cref="To"/> (exclusive; null means open-ended) the key order makes
-/// <see cref="WinnerRuleId"/> resolve that combination and hides <see cref="HiddenRuleId"/> there.
+/// The hidden-rule warning (P6-4, D4 and E2, owner 2026-12-18): a pair of the company's rules with the same role and overlapping
+/// validity, where neither rule's keys specialise the other's and both match some key combination (<see cref="SharedKeys"/>, the
+/// most specific pattern both match). <see cref="HiddenRuleId"/> is the pair's rule that the key order ranks lower.
+/// <see cref="WinnerRuleId"/> is the rule that resolution picks for <see cref="SharedKeys"/> on <see cref="From"/>, the first day
+/// of the overlap, among all the company's rules of the role: the pair's higher-ranking rule, or a third, more specific rule that
+/// matches the pattern on that day, which then replaces the pair's winner in the warning. The warning spans <see cref="From"/> to
+/// <see cref="To"/> (exclusive; null means open-ended), the pair's overlap; the winner is not resolved again later in it.
 /// </summary>
 public sealed record HiddenRuleWarning(string AccountRole, Guid WinnerRuleId, Guid HiddenRuleId, PostingKeys SharedKeys, BusinessDate From, BusinessDate? To);
 
