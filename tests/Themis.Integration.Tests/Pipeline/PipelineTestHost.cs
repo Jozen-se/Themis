@@ -108,6 +108,12 @@ internal sealed class PipelineTestHost : IAsyncDisposable
 
     public TestPostingLockSeam PostingLockSeam => Services.GetRequiredService<TestPostingLockSeam>();
 
+    /// <summary>Milestone 2 step 7a: the warehouse and company lifecycle seam (docs/development/test-seams.md).</summary>
+    public TestOrganisationLifecycleSeam OrganisationLifecycleSeam => Services.GetRequiredService<TestOrganisationLifecycleSeam>();
+
+    /// <summary>Milestone 2 step 7a: the ITEM_COMPANY lifecycle seam (docs/development/test-seams.md).</summary>
+    public TestItemCompanyLifecycleSeam ItemCompanyLifecycleSeam => Services.GetRequiredService<TestItemCompanyLifecycleSeam>();
+
     public TestNumberSeriesCommandSeam NumberSeriesCommandSeam => Services.GetRequiredService<TestNumberSeriesCommandSeam>();
 
     public TestFiscalYearSeam FiscalYearSeam => Services.GetRequiredService<TestFiscalYearSeam>();
@@ -159,6 +165,10 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         // Milestone 2 step 6: the posting lock, number series, fiscal year and fiscal period seams of the race tests.
         builder.Services.AddSingleton<TestPostingLockSeam>();
         builder.Services.AddSingleton<IPostingLockSeam>(provider => provider.GetRequiredService<TestPostingLockSeam>());
+        builder.Services.AddSingleton<TestOrganisationLifecycleSeam>();
+        builder.Services.AddSingleton<IOrganisationLifecycleSeam>(provider => provider.GetRequiredService<TestOrganisationLifecycleSeam>());
+        builder.Services.AddSingleton<TestItemCompanyLifecycleSeam>();
+        builder.Services.AddSingleton<IItemCompanyLifecycleSeam>(provider => provider.GetRequiredService<TestItemCompanyLifecycleSeam>());
         builder.Services.AddSingleton<TestNumberSeriesCommandSeam>();
         builder.Services.AddSingleton<INumberSeriesCommandSeam>(provider => provider.GetRequiredService<TestNumberSeriesCommandSeam>());
         builder.Services.AddSingleton<TestFiscalYearSeam>();
@@ -205,6 +215,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
         // Milestone 2 step 5 (D-71): the item posting group and posting profile rule commands and reads.
+        // Milestone 2 step 7a: the ITEM_COMPANY lifecycle commands and ITEM_COMPANY.READ, as the host maps them.
+        app.MapCommandRoutes(ItemCompanyRoutes.Commands);
+        app.MapQuery<GetItemCompany, ItemCompanyRow>(ItemCompanyRoutes.ItemCompany);
         app.MapCommandRoutes(ItemPostingGroupRoutes.Commands);
         app.MapQuery<GetItemPostingGroup, ItemPostingGroupView>(ItemPostingGroupRoutes.Group);
         app.MapQuery<ListItemPostingGroups, IReadOnlyList<ItemPostingGroupView>>(ItemPostingGroupRoutes.Groups);
@@ -281,8 +294,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// The settings routes default to the settings administrator, the fixture user who holds SETTINGS_ADMINISTRATOR
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
     /// site and warehouse routes, since step 4 the account routes, since step 5 the item posting group and posting profile rule routes and since
-    /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, the
-    /// company create and update, and the site, warehouse and posting profile rule reads under a company) to
+    /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, since
+    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, the company create and update, and the site, warehouse and posting profile rule reads under a company) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
     /// </summary>
@@ -304,7 +317,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
             || route.StartsWith("/v1/kernel/item-posting-groups", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/posting-profile-rules", StringComparison.Ordinal)
             // Milestone 2 step 6: the fiscal year, fiscal period, number series and installation number series routes.
             || route.StartsWith("/v1/kernel/fiscal-years", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/fiscal-periods", StringComparison.Ordinal)
-            || route.StartsWith("/v1/kernel/number-series", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/installation-number-series", StringComparison.Ordinal))
+            || route.StartsWith("/v1/kernel/number-series", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/installation-number-series", StringComparison.Ordinal)
+            // Milestone 2 step 7a: the ITEM_COMPANY lifecycle commands.
+            || route.StartsWith("/v1/kernel/item-companies", StringComparison.Ordinal))
         {
             return true;
         }
@@ -312,7 +327,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         string[] segments = route.Trim('/').Split('/');
         // /v1/kernel/companies (create), /v1/kernel/companies/{id}/update, /v1/kernel/companies/{id}/sites[/{id}] and /warehouses[/{id}].
         return segments.Length >= 3 && segments[0] == "v1" && segments[1] == "kernel" && segments[2] == "companies"
-            && (segments.Length == 3 || (segments.Length >= 5 && segments[4] is "update" or "sites" or "warehouses" or "posting-profile-rules" or "fiscal-years" or "number-series" or "posting-profile"));
+            && (segments.Length == 3 || (segments.Length >= 5 && segments[4] is "update" or "sites" or "warehouses" or "posting-profile-rules" or "fiscal-years" or "number-series" or "posting-profile" or "deactivate" or "reactivate" or "item-companies"));
     }
 
     /// <summary>A request with no token at all.</summary>

@@ -76,6 +76,8 @@ public sealed class PermissionCatalogTests
             // Milestone 2 step 6 (Build item 8): the fiscal year, period and number series change commands and FISCAL_PERIOD.POST_SOFT_CLOSED.
             "FISCAL_YEAR.CREATE", "FISCAL_PERIOD.SOFT_CLOSE", "FISCAL_PERIOD.REOPEN", "FISCAL_PERIOD.CLOSE", "FISCAL_PERIOD.POST_SOFT_CLOSED",
             "NUMBER_SERIES.CREATE", "NUMBER_SERIES.UPDATE", "INSTALLATION_NUMBER_SERIES.UPDATE",
+            // Milestone 2 step 7a (P7-10): COMPANY.DEACTIVATE and COMPANY.REACTIVATE; the other lifecycle commands are Normal.
+            "COMPANY.DEACTIVATE", "COMPANY.REACTIVATE",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 

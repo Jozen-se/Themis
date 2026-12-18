@@ -148,6 +148,18 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.NumberSeriesRead,
                 PermissionCatalog.InstallationNumberSeriesUpdate,
                 PermissionCatalog.InstallationNumberSeriesRead,
+                // Milestone 2 step 7a (P7-10): the warehouse, company and ITEM_COMPANY lifecycle commands and ITEM_COMPANY.READ.
+                PermissionCatalog.WarehouseBlock,
+                PermissionCatalog.WarehouseUnblock,
+                PermissionCatalog.WarehouseDeactivate,
+                PermissionCatalog.WarehouseReactivate,
+                PermissionCatalog.CompanyDeactivate,
+                PermissionCatalog.CompanyReactivate,
+                PermissionCatalog.ItemCompanyBlock,
+                PermissionCatalog.ItemCompanyUnblock,
+                PermissionCatalog.ItemCompanyDeactivate,
+                PermissionCatalog.ItemCompanyReactivate,
+                PermissionCatalog.ItemCompanyRead,
             ]),
         ],
         [

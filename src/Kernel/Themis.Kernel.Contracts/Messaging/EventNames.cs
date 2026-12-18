@@ -56,6 +56,17 @@ public static partial class EventNames
             Generated("FISCAL_PERIOD", "CLOSE"),
             Generated("NUMBER_SERIES", "CREATE"),
             Generated("NUMBER_SERIES", "UPDATE"),
+            // Milestone 2 step 7a (D-44, P7-9): one event per changed row.
+            Generated("ITEM_COMPANY", "BLOCK"),
+            Generated("ITEM_COMPANY", "UNBLOCK"),
+            Generated("ITEM_COMPANY", "DEACTIVATE"),
+            Generated("ITEM_COMPANY", "REACTIVATE"),
+            Generated("WAREHOUSE", "BLOCK"),
+            Generated("WAREHOUSE", "UNBLOCK"),
+            Generated("WAREHOUSE", "DEACTIVATE"),
+            Generated("WAREHOUSE", "REACTIVATE"),
+            Generated("COMPANY", "DEACTIVATE"),
+            Generated("COMPANY", "REACTIVATE"),
         }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
         StringComparer.Ordinal));
 

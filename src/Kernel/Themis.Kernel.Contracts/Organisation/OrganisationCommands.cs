@@ -69,7 +69,8 @@ public sealed record CreateCompany(
 /// COMPANY.UPDATE (step 3 brief, item 4; D-65, R-MD-06): the whole set of changeable attributes on the current
 /// version (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never
 /// changes (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party
-/// follows the legal name, organisation number, VAT number and country (D-64). Status changes come with step 7.
+/// follows the legal name, organisation number, VAT number and country (D-64). The status changes only through
+/// COMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a).
 /// </summary>
 [CommandRules("D-64", "D-65", "R-API-02", "R-MD-05", "R-MD-06", "RR-130")]
 [CommandAudits("Company", "Party")]
@@ -136,8 +137,8 @@ public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, str
 /// <summary>
 /// WAREHOUSE.UPDATE (step 3 brief, item 7): name and default flag on the current version; the site and the code
 /// never change (R-MD-06). Setting the default moves it from the site's previous default, which gets its own version,
-/// audit event and WAREHOUSE_UPDATED event; clearing it leaves the site without one. BLOCK and the rest of the
-/// lifecycle come with step 7.
+/// audit event and WAREHOUSE_UPDATED event; clearing it leaves the site without one. The status changes only through
+/// WAREHOUSE.BLOCK, UNBLOCK, DEACTIVATE and REACTIVATE (milestone 2 step 7a).
 /// </summary>
 [CommandRules("R-API-02", "R-MD-06", "R-DOC-01")]
 [CommandAudits("Warehouse")]
@@ -146,6 +147,83 @@ public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, str
 [Command("WAREHOUSE.UPDATE")]
 [ScopeKinds(ScopeKind.Site)]
 public sealed record UpdateWarehouse(Guid Id, string Name, bool IsDefault, long ExpectedVersion, Code? Code = null) : ICommand<WarehouseView>, IVersionedCommand;
+
+/// <summary>
+/// WAREHOUSE.BLOCK (milestone 2 step 7a; P7-6, P7-8): Active to Blocked on the current version, with a reason of at most
+/// 500 characters kept in the audit event's changes and the WAREHOUSE_BLOCKED payload (D-69). The versioned update of the
+/// warehouse row comes first, then the company row FOR UPDATE, so a posting in flight finishes first and a later one sees
+/// the block (RR-67). A site's default warehouse is refused (R-DOC-01, warehouse_is_default): the default is cleared or
+/// moved first. Item default warehouses are advisory and stay as they are. Scoped to the company and the warehouse's site.
+/// </summary>
+[CommandRules("R-API-02", "R-DOC-01", "D-69", "RR-67", "R-SEC-01")]
+[CommandAudits("Warehouse")]
+[CommandEvents("WAREHOUSE_BLOCKED")]
+[CommandErrors("reason_required", "reason_too_long", "warehouse_not_found", "version_stale", "transition_not_allowed", "warehouse_is_default")]
+[Command("WAREHOUSE.BLOCK")]
+[ScopeKinds(ScopeKind.Site)]
+public sealed record BlockWarehouse(Guid Id, string? Reason, long ExpectedVersion) : ICommand<WarehouseView>, IVersionedCommand;
+
+/// <summary>WAREHOUSE.UNBLOCK (milestone 2 step 7a, P7-6): Blocked to Active on the current version; no guard and no company row lock.</summary>
+[CommandRules("R-API-02", "R-DOC-01", "R-SEC-01")]
+[CommandAudits("Warehouse")]
+[CommandEvents("WAREHOUSE_UNBLOCKED")]
+[CommandErrors("warehouse_not_found", "version_stale", "transition_not_allowed")]
+[Command("WAREHOUSE.UNBLOCK")]
+[ScopeKinds(ScopeKind.Site)]
+public sealed record UnblockWarehouse(Guid Id, long ExpectedVersion) : ICommand<WarehouseView>, IVersionedCommand;
+
+/// <summary>
+/// WAREHOUSE.DEACTIVATE (milestone 2 step 7a; P7-5, P7-6): Active or Blocked to Inactive on the current version. The
+/// versioned update first, then the company row FOR UPDATE, then the guards, each under R-DOC-01 and read after the lock:
+/// not the site's default (warehouse_is_default), no stock on hand or reserved in the warehouse in any status and lot
+/// (stock_on_hand), and no Draft inventory adjustment with the warehouse on its header or a line (open_documents); each
+/// names at most 10 rows. Every failing guard is reported.
+/// </summary>
+[CommandRules("R-API-02", "R-DOC-01", "RR-67", "R-SEC-01")]
+[CommandAudits("Warehouse")]
+[CommandEvents("WAREHOUSE_DEACTIVATED")]
+[CommandErrors("warehouse_not_found", "version_stale", "transition_not_allowed", "warehouse_is_default", "stock_on_hand", "open_documents")]
+[Command("WAREHOUSE.DEACTIVATE")]
+[ScopeKinds(ScopeKind.Site)]
+public sealed record DeactivateWarehouse(Guid Id, long ExpectedVersion) : ICommand<WarehouseView>, IVersionedCommand;
+
+/// <summary>WAREHOUSE.REACTIVATE (milestone 2 step 7a, P7-6): Inactive to Active on the current version; no guard and no company row lock.</summary>
+[CommandRules("R-API-02", "R-DOC-01", "R-SEC-01")]
+[CommandAudits("Warehouse")]
+[CommandEvents("WAREHOUSE_REACTIVATED")]
+[CommandErrors("warehouse_not_found", "version_stale", "transition_not_allowed")]
+[Command("WAREHOUSE.REACTIVATE")]
+[ScopeKinds(ScopeKind.Site)]
+public sealed record ReactivateWarehouse(Guid Id, long ExpectedVersion) : ICommand<WarehouseView>, IVersionedCommand;
+
+/// <summary>
+/// COMPANY.DEACTIVATE (milestone 2 step 7a; P7-5, P7-7): Active to Inactive on the current version. The versioned update of
+/// the company row waits behind a posting's FOR SHARE, then the guards run, each under R-DOC-01 and read after it: no stock
+/// on hand or reserved in the company in any status and lot (stock_on_hand), and no Draft document of any type in the
+/// company (open_documents); each names at most 10 rows. The only effect is the status: the company's posting profile
+/// rules, fiscal years, periods, number series, items, warehouses and role assignments stay as they are (R-MD-03). While
+/// the company is Inactive, postings and document creation are refused (company_not_active); configuration commands stay
+/// allowed, and every posting profile change still runs the R-PP-05 check.
+/// </summary>
+[CommandRules("R-API-02", "R-DOC-01", "R-MD-03", "R-SEC-01")]
+[CommandAudits("Company")]
+[CommandEvents("COMPANY_DEACTIVATED")]
+[CommandErrors("company_not_found", "version_stale", "transition_not_allowed", "stock_on_hand", "open_documents")]
+[Command("COMPANY.DEACTIVATE")]
+[ScopeKinds(ScopeKind.Company)]
+public sealed record DeactivateCompany(Guid Id, long ExpectedVersion) : ICommand<CompanyInfo>, IVersionedCommand;
+
+/// <summary>
+/// COMPANY.REACTIVATE (milestone 2 step 7a, P7-7): Inactive to Active on the current version, with no guard: nothing ended
+/// when the company was deactivated, so reactivation restores it exactly.
+/// </summary>
+[CommandRules("R-API-02", "R-DOC-01", "R-SEC-01")]
+[CommandAudits("Company")]
+[CommandEvents("COMPANY_REACTIVATED")]
+[CommandErrors("company_not_found", "version_stale", "transition_not_allowed")]
+[Command("COMPANY.REACTIVATE")]
+[ScopeKinds(ScopeKind.Company)]
+public sealed record ReactivateCompany(Guid Id, long ExpectedVersion) : ICommand<CompanyInfo>, IVersionedCommand;
 
 /// <summary>A warehouse as the commands and queries return it: its site and company, code, name, default flag, status and version (R-API-02).</summary>
 public sealed record WarehouseView(Guid Id, Guid SiteId, Guid CompanyId, Code Code, string Name, bool IsDefault, MasterDataStatus Status, long Version) : IVersionedResult;

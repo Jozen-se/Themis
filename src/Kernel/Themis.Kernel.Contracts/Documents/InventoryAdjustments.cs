@@ -54,7 +54,7 @@ public sealed record InventoryAdjustmentLineInput(
 [CommandRules("R-DOC-01", "R-INV-02", "D-40")]
 [CommandAudits("Document", "DocumentLine", "InventoryAdjustment")]
 [CommandEvents("INVENTORY_ADJUSTMENT_CREATED")]
-[CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision")]
+[CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision", "company_not_active", "warehouse_not_active", "item_not_active")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Draft")]
 [Command("INVENTORY_ADJUSTMENT.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
@@ -76,10 +76,10 @@ public sealed record CreateInventoryAdjustment(
 /// a cancelled number given again reopens the line with the new values; nothing is deleted. Id from the route; the
 /// scope from the record.
 /// </summary>
-[CommandRules("R-DOC-02", "R-API-02", "R-INV-02")]
+[CommandRules("R-DOC-02", "R-API-02", "R-INV-02", "R-DOC-01")]
 [CommandAudits("Document", "DocumentLine", "InventoryAdjustment")]
 [CommandEvents("INVENTORY_ADJUSTMENT_UPDATED")]
-[CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "inventory_adjustment_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision")]
+[CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "inventory_adjustment_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision", "warehouse_not_active", "item_not_active")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Draft")]
 [Command("INVENTORY_ADJUSTMENT.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
@@ -111,10 +111,10 @@ public sealed record DiscardInventoryAdjustment(Guid Id, long ExpectedVersion) :
 /// with FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are
 /// locked (R-INV-03, R-LED-08).
 /// </summary>
-[CommandRules("R-LED-05", "R-LED-08", "R-INV-03", "R-INV-05", "R-PP-02", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-69")]
+[CommandRules("R-LED-05", "R-LED-08", "R-INV-03", "R-INV-05", "R-PP-02", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-69", "RR-67")]
 [CommandAudits("Document", "DocumentLine")]
 [CommandEvents("INVENTORY_ADJUSTED")]
-[CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "entered_unit_cost_on_outbound", "entered_unit_cost_required", "document_currency_not_base_currency", "stock_insufficient", "posting_rule_missing", "posting_rule_account_not_active", "amount_out_of_range", "number_series_missing")]
+[CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "entered_unit_cost_on_outbound", "entered_unit_cost_required", "document_currency_not_base_currency", "stock_insufficient", "posting_rule_missing", "posting_rule_account_not_active", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Posted")]
 [Command("INVENTORY_ADJUSTMENT.POST")]
 [ScopeKinds(ScopeKind.Company)]

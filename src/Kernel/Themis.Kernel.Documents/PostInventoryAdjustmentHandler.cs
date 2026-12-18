@@ -29,9 +29,9 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
     public const string PostingDateRequired = "posting_date_required";
     public const string NoOpenLines = "no_open_lines";
     public const string ReasonCodeRequired = "reason_code_required";
-    public const string ItemNotStocked = "item_not_stocked";
-    public const string ItemNotActive = "item_not_active";
-    public const string LotRequired = "lot_required";
+    public const string ItemNotStocked = PostingGuardCodes.ItemNotStocked;
+    public const string ItemNotActive = PostingGuardCodes.ItemNotActive;
+    public const string LotRequired = PostingGuardCodes.LotRequired;
     public const string EnteredCostOnOutbound = "entered_unit_cost_on_outbound";
 
     private readonly IDocumentStateMachine _stateMachine;
@@ -115,8 +115,10 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
                 return Error.Rule("R-INV-05", EnteredCostOnOutbound, $"Line {line.LineNumber}: an outbound line takes its cost from the moving average, not from an entered unit cost.", details);
             }
 
-            // The line's stored warehouse and stock status, never re-defaulted from the header (Specification, DocumentLine.warehouse_id).
-            postingLines.Add(new PostingLine(line.Id, line.LineNumber, line.ItemId, item.ItemPostingGroup, line.WarehouseId, line.StockStatus, line.QuantityBase, line.EnteredUnitCost));
+            // The line's stored warehouse, stock status and unit, never re-defaulted from the header (Specification, DocumentLine.warehouse_id).
+            // P7-1 (RR-67): these checks are early ones on a read before any lock; the posting service decides on its read after the
+            // company row lock, where it also checks the unit against the base unit and the warehouse status, and takes the group.
+            postingLines.Add(new PostingLine(line.Id, line.LineNumber, line.ItemId, line.WarehouseId, line.StockStatus, UnitCode.From(line.UnitCode), line.QuantityBase, line.EnteredUnitCost));
         }
 
         DateTimeOffset now = context.Now;

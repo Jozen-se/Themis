@@ -1,0 +1,127 @@
+using Npgsql;
+using Themis.Integration.Tests.Organisation;
+using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Organisation;
+
+namespace Themis.Integration.Tests.MasterData;
+
+/// <summary>
+/// What the milestone 2 step 7a tests share (P7-1 to P7-13): items in SE01 with their ItemCompany row, warehouses of the
+/// fixture site, drafts and postings of inventory adjustments, and the lifecycle commands of ITEM_COMPANY, WAREHOUSE and
+/// COMPANY. Every helper goes through the commands, as a client does.
+/// </summary>
+internal sealed class LifecycleTestData
+{
+    public const string June = "2026-06-15";
+    public const string Adjustments = "/v1/kernel/inventory-adjustments";
+
+    public static readonly Guid Se01 = Milestone1OrganisationFixture.CompanyId;
+    public static readonly Guid Site = Milestone1OrganisationFixture.SiteId;
+    public static readonly Guid DefaultWarehouse = Milestone1OrganisationFixture.WarehouseId;
+
+    private readonly PipelineTestHost _host;
+    private readonly CancellationToken _ct;
+
+    public LifecycleTestData(PipelineTestHost host, CancellationToken cancellationToken)
+    {
+        _host = host;
+        _ct = cancellationToken;
+    }
+
+    public static string ItemCompanyCommand(Guid id, string verb) => $"/v1/kernel/item-companies/{id}/{verb}";
+
+    public static string ItemCompanyRead(Guid company, Guid id) => $"/v1/kernel/companies/{company}/item-companies/{id}";
+
+    public static string WarehouseCommand(Guid id, string verb) => $"/v1/kernel/warehouses/{id}/{verb}";
+
+    public static string CompanyCommand(Guid id, string verb) => $"/v1/kernel/companies/{id}/{verb}";
+
+    /// <summary>A Stocked item in SE01 through ITEM.CREATE; returns the item and its ItemCompany row.</summary>
+    public async Task<(Guid Item, Guid Row)> ItemAsync(string number, string group = "TRADE_GOODS", Guid? defaultWarehouse = null)
+    {
+        CommandReply reply = await CreateItemAsync(number, group, defaultWarehouse);
+        Assert.True(reply.Status == 200, reply.Body);
+        return (reply.Json!["id"]!.GetValue<Guid>(), reply.Json!["company"]!["id"]!.GetValue<Guid>());
+    }
+
+    public Task<CommandReply> CreateItemAsync(string number, string group = "TRADE_GOODS", Guid? defaultWarehouse = null) =>
+        _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = number, description = "Lifecycle test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", defaultWarehouseId = defaultWarehouse },
+            "item-" + number, subject: TestUsers.ClerkSubject, cancellationToken: _ct);
+
+    /// <summary>A warehouse of the fixture site through WAREHOUSE.CREATE, not the default.</summary>
+    public async Task<Guid> WarehouseAsync(string code)
+    {
+        CommandReply reply = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = Se01, siteId = Site, code, name = "Warehouse " + code }, "warehouse-" + code, cancellationToken: _ct);
+        Assert.True(reply.Status == 200, reply.Body);
+        return reply.Json!["id"]!.GetValue<Guid>();
+    }
+
+    public Task<CommandReply> CreateDraftAsync(Guid item, Guid warehouse, string key, string quantity = "10", string? cost = "1.00") =>
+        _host.PostAsync(Adjustments, new { companyId = Se01, documentDate = June, reasonCode = "CountDifference", warehouseId = warehouse, postingDate = June, lines = new[] { new { lineNumber = 1, itemId = item, quantity, warehouseId = warehouse, stockStatus = "Available", enteredUnitCost = cost } } },
+            "draft-" + key, subject: TestUsers.ClerkSubject, cancellationToken: _ct);
+
+    public async Task<Guid> DraftAsync(Guid item, Guid warehouse, string key, string quantity = "10", string? cost = "1.00")
+    {
+        CommandReply reply = await CreateDraftAsync(item, warehouse, key, quantity, cost);
+        Assert.True(reply.Status == 200, reply.Body);
+        return reply.Json!["id"]!.GetValue<Guid>();
+    }
+
+    public Task<CommandReply> PostAsync(Guid draft, string key) =>
+        _host.PostAsync($"{Adjustments}/{draft}/post", null, key, ifMatch: "\"1\"", subject: TestUsers.ClerkSubject, cancellationToken: _ct);
+
+    /// <summary>Stock on hand: a draft of 10 at 1.00 posted.</summary>
+    public async Task StockAsync(Guid item, Guid warehouse, string key)
+    {
+        CommandReply posted = await PostAsync(await DraftAsync(item, warehouse, key), key + "-post");
+        Assert.True(posted.Status == 200, posted.Body);
+    }
+
+    public Task<CommandReply> ItemCompanyAsync(Guid row, string verb, long version, string key, string? reason = null) =>
+        _host.PostAsync(ItemCompanyCommand(row, verb), verb == "block" ? new { reason } : null, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
+
+    public Task<CommandReply> WarehouseCommandAsync(Guid warehouse, string verb, long version, string key, string? reason = null) =>
+        _host.PostAsync(WarehouseCommand(warehouse, verb), verb == "block" ? new { reason } : null, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
+
+    public Task<CommandReply> CompanyCommandAsync(Guid company, string verb, long version, string key) =>
+        _host.PostAsync(CompanyCommand(company, verb), null, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
+
+    public async Task<string> StatusAsync(string table, Guid id) =>
+        (string)(await _host.ScalarAsync($"SELECT status FROM kernel.{table} WHERE id = @id", _ct, ("id", id)))!;
+
+    public async Task<long> VersionAsync(string table, Guid id) =>
+        (long)(await _host.ScalarAsync($"SELECT version FROM kernel.{table} WHERE id = @id", _ct, ("id", id)))!;
+
+    public async Task AssertNothingPostedAsync(Guid draft)
+    {
+        Assert.Equal("Draft", await _host.ScalarAsync("SELECT status FROM kernel.document WHERE id = @id", _ct, ("id", draft)));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.inventory_entry e JOIN kernel.document_line l ON l.id = e.source_line_id WHERE l.document_id = @id", _ct, ("id", draft)));
+    }
+
+    /// <summary>A pause point for a seam: the command signals <see cref="Paused"/> and waits for <see cref="Release"/>.</summary>
+    internal sealed class Gate
+    {
+        private readonly TaskCompletionSource _paused = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Paused => _paused.Task;
+
+        public async Task HoldAsync(CancellationToken cancellationToken)
+        {
+            _paused.TrySetResult();
+            await _release.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+
+        public void Release() => _release.TrySetResult();
+    }
+
+    /// <summary>A raw update of a row held open in its own transaction as the migrator, as the account status seam holds a status change.</summary>
+    public static async Task<HeldStatus> HoldAsync(PostgresFixture db, string sql, CancellationToken cancellationToken)
+    {
+        NpgsqlConnection connection = await PostgresFixture.OpenAsync(db.ConnectionStringFor("themis_migrator"), cancellationToken);
+        NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using NpgsqlCommand command = new(sql, connection, transaction);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return new HeldStatus(connection, transaction);
+    }
+}

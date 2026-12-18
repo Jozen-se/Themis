@@ -207,3 +207,28 @@ internal sealed class TestPostingProfileValidationSeam : IPostingProfileValidati
     public Task AfterGapsAsync(Guid companyId, CancellationToken cancellationToken) =>
         AfterGaps?.Invoke(companyId, cancellationToken) ?? Task.CompletedTask;
 }
+
+/// <summary>
+/// Milestone 2 step 7a: the organisation lifecycle seam of the race tests (P7-1, P7-13): runs whatever a test set while a warehouse or
+/// company lifecycle command holds its locks, after its versioned update and, for a warehouse BLOCK or DEACTIVATE, the company row
+/// FOR UPDATE. Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestOrganisationLifecycleSeam : IOrganisationLifecycleSeam
+{
+    public Func<string, string, Guid, CancellationToken, Task>? AfterLocks { get; set; }
+
+    public Task AfterLocksAsync(string typeCode, string verb, Guid id, CancellationToken cancellationToken) =>
+        AfterLocks?.Invoke(typeCode, verb, id, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>
+/// Milestone 2 step 7a: the ItemCompany lifecycle seam of the race tests (P7-1, P7-2): runs whatever a test set while an ITEM_COMPANY
+/// lifecycle command holds its versioned update and its company row lock. Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestItemCompanyLifecycleSeam : IItemCompanyLifecycleSeam
+{
+    public Func<string, Guid, CancellationToken, Task>? AfterLocks { get; set; }
+
+    public Task AfterLocksAsync(string verb, Guid itemCompanyId, CancellationToken cancellationToken) =>
+        AfterLocks?.Invoke(verb, itemCompanyId, cancellationToken) ?? Task.CompletedTask;
+}

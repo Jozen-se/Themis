@@ -36,6 +36,17 @@ internal static class PermissionCatalog
     public const string WarehouseCreate = "WAREHOUSE.CREATE";
     public const string WarehouseUpdate = "WAREHOUSE.UPDATE";
     public const string WarehouseRead = "WAREHOUSE.READ";
+    public const string WarehouseBlock = "WAREHOUSE.BLOCK";
+    public const string WarehouseUnblock = "WAREHOUSE.UNBLOCK";
+    public const string WarehouseDeactivate = "WAREHOUSE.DEACTIVATE";
+    public const string WarehouseReactivate = "WAREHOUSE.REACTIVATE";
+    public const string CompanyDeactivate = "COMPANY.DEACTIVATE";
+    public const string CompanyReactivate = "COMPANY.REACTIVATE";
+    public const string ItemCompanyBlock = "ITEM_COMPANY.BLOCK";
+    public const string ItemCompanyUnblock = "ITEM_COMPANY.UNBLOCK";
+    public const string ItemCompanyDeactivate = "ITEM_COMPANY.DEACTIVATE";
+    public const string ItemCompanyReactivate = "ITEM_COMPANY.REACTIVATE";
+    public const string ItemCompanyRead = "ITEM_COMPANY.READ";
     public const string AccountCreate = "ACCOUNT.CREATE";
     public const string AccountUpdate = "ACCOUNT.UPDATE";
     public const string AccountBlock = "ACCOUNT.BLOCK";
@@ -116,6 +127,19 @@ internal static class PermissionCatalog
             new(PostingProfileRuleUpdate, PermissionRiskLevel.Sensitive),
             new(PostingProfileRuleEnd, PermissionRiskLevel.Sensitive),
             new(PostingProfileRuleRead, PermissionRiskLevel.Normal),
+            // Milestone 2 step 7a (P7-10): the lifecycle commands are company-scope and Normal, except COMPANY.DEACTIVATE and
+            // COMPANY.REACTIVATE (Sensitive); no new conflict pair.
+            new(WarehouseBlock, PermissionRiskLevel.Normal),
+            new(WarehouseUnblock, PermissionRiskLevel.Normal),
+            new(WarehouseDeactivate, PermissionRiskLevel.Normal),
+            new(WarehouseReactivate, PermissionRiskLevel.Normal),
+            new(CompanyDeactivate, PermissionRiskLevel.Sensitive),
+            new(CompanyReactivate, PermissionRiskLevel.Sensitive),
+            new(ItemCompanyBlock, PermissionRiskLevel.Normal),
+            new(ItemCompanyUnblock, PermissionRiskLevel.Normal),
+            new(ItemCompanyDeactivate, PermissionRiskLevel.Normal),
+            new(ItemCompanyReactivate, PermissionRiskLevel.Normal),
+            new(ItemCompanyRead, PermissionRiskLevel.Normal),
             // Step 6 brief (milestone 2; P6-6, P6-8, Build item 8): the fiscal year, period and company number series commands and
             // FISCAL_PERIOD.POST_SOFT_CLOSED are company-scope and Sensitive; the installation number series update is installation-scope
             // and Sensitive; the reads are Normal.

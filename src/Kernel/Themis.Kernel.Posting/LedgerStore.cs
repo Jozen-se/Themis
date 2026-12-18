@@ -1,4 +1,5 @@
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
@@ -10,7 +11,10 @@ namespace Themis.Kernel.Posting;
 /// The company attributes a posting uses, read under the FOR SHARE of lock class 1b (D-65): the base currency, its
 /// minor units (R-MON-02) and the rounding mode (RR-74). Nothing else may change them while the share lock is held.
 /// </summary>
-internal sealed record CompanyTerms(string BaseCurrency, int MinorUnits, RoundingMode RoundingMode);
+internal sealed record CompanyTerms(string BaseCurrency, int MinorUnits, RoundingMode RoundingMode, CompanyStatus Status);
+
+/// <summary>What the posting reads of a line's master data after the company row lock (P7-1); null where the row is missing.</summary>
+internal sealed record LineMasterData(ItemType? ItemType, LotTracking? LotTracking, UnitCode? BaseUnit, MasterDataStatus? ItemStatus, Code? ItemPostingGroup, MasterDataStatus? WarehouseStatus);
 
 /// <summary>A locked ItemCostState row (lock class 2).</summary>
 internal sealed record CostStateRow(Guid Id, Guid ItemId, CostState State, long Version);
@@ -46,20 +50,55 @@ internal static class LedgerStore
     /// </summary>
     public static async Task<CompanyTerms> LockCompanyTermsAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken)
     {
-        IReadOnlyList<(string Currency, RoundingMode Mode)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            "SELECT base_currency, rounding_mode FROM kernel.company WHERE id = @company FOR SHARE",
+        // Milestone 2 step 7 (P7-7, R-DOC-01): the same locked statement returns the company status, so COMPANY.DEACTIVATE, whose
+        // versioned update waits behind this FOR SHARE, cannot cross the posting.
+        IReadOnlyList<(string Currency, RoundingMode Mode, CompanyStatus Status)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT base_currency, rounding_mode, status FROM kernel.company WHERE id = @company FOR SHARE",
             new Dictionary<string, object?> { ["company"] = companyId },
-            reader => (reader.GetString(0), Enum.Parse<RoundingMode>(reader.GetString(1))),
+            reader => (reader.GetString(0), Enum.Parse<RoundingMode>(reader.GetString(1)), Enum.Parse<CompanyStatus>(reader.GetString(2))),
             cancellationToken);
         if (rows.Count != 1)
         {
             throw new InvalidOperationException($"Company {companyId} has no row to lock for posting (D-65).");
         }
 
-        (string currency, RoundingMode mode) = rows[0];
+        (string currency, RoundingMode mode, CompanyStatus status) = rows[0];
         object? minorUnits = await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT minor_units FROM kernel.currency WHERE code = @code", new Dictionary<string, object?> { ["code"] = currency }, cancellationToken);
-        return minorUnits is int units ? new CompanyTerms(currency, units, mode) : throw new InvalidOperationException($"Currency {currency} of company {companyId} has no row (fk_company_base_currency).");
+        return minorUnits is int units ? new CompanyTerms(currency, units, mode, status) : throw new InvalidOperationException($"Currency {currency} of company {companyId} has no row (fk_company_base_currency).");
     }
+
+    /// <summary>
+    /// Milestone 2 step 7 (P7-1, RR-67, item part): in one statement after the class 1b company row lock, for each line in line
+    /// order, what the posting relies on that a master data command can change: the ItemCompany status and item posting group,
+    /// the item's type, lot tracking and base unit, and the warehouse status. Every command that blocks or deactivates one of
+    /// these rows takes the company row FOR UPDATE after its own update, so this read is final for the posting; no row here is
+    /// locked beyond the foreign keys' KEY SHARE of the writes that follow. A line whose item has no row in the company, or whose
+    /// warehouse is not in it, reads nulls.
+    /// </summary>
+    public static Task<IReadOnlyList<LineMasterData>> ReadLineMasterDataAsync(IUnitOfWork unitOfWork, Guid companyId, IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT l.ord, i.item_type, i.lot_tracking, i.base_unit, c.status, c.item_posting_group, w.status
+            FROM unnest(@items::uuid[], @warehouses::uuid[]) WITH ORDINALITY AS l(item_id, warehouse_id, ord)
+            LEFT JOIN kernel.item_company c ON c.item_id = l.item_id AND c.company_id = @company
+            LEFT JOIN kernel.item i ON i.id = c.item_id
+            LEFT JOIN kernel.warehouse w ON w.id = l.warehouse_id AND w.company_id = @company
+            ORDER BY l.ord
+            """,
+            new Dictionary<string, object?>
+            {
+                ["company"] = companyId,
+                ["items"] = lines.Select(line => line.ItemId).ToArray(),
+                ["warehouses"] = lines.Select(line => line.WarehouseId).ToArray(),
+            },
+            reader => new LineMasterData(
+                reader.IsDBNull(1) ? null : Enum.Parse<ItemType>(reader.GetString(1)),
+                reader.IsDBNull(2) ? null : Enum.Parse<LotTracking>(reader.GetString(2)),
+                reader.IsDBNull(3) ? null : UnitCode.From(reader.GetString(3)),
+                reader.IsDBNull(4) ? null : Enum.Parse<MasterDataStatus>(reader.GetString(4)),
+                reader.IsDBNull(5) ? null : Code.From(reader.GetString(5)),
+                reader.IsDBNull(6) ? null : Enum.Parse<MasterDataStatus>(reader.GetString(6))),
+            cancellationToken);
 
     /// <summary>
     /// The account lock class (D-69, R-LED-08): after resolution and just before the number series, the accounts the

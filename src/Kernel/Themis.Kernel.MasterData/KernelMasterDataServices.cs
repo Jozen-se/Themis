@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Queries;
+using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.MasterData;
 
@@ -28,6 +29,20 @@ internal static class KernelMasterDataServices
         services.AddSingleton(new UniqueConstraintRule(ItemPostingGroups.CodeIndex, "R-MD-05", ItemPostingGroups.Duplicate, "The item posting group code already exists."));
         services.AddScoped<IQueryHandler<GetItemPostingGroup, ItemPostingGroupView>, GetItemPostingGroupHandler>();
         services.AddScoped<IQueryHandler<ListItemPostingGroups, IReadOnlyList<ItemPostingGroupView>>, ListItemPostingGroupsHandler>();
+
+        // Milestone 2 step 7a (P7-1, P7-2, P7-4, P7-12): the ITEM_COMPANY lifecycle commands, their read and their test seam.
+        services.TryAddSingleton<IItemCompanyLifecycleSeam, NoItemCompanyLifecycleSeam>();
+        services.AddScoped<ICommandHandler<BlockItemCompany, ItemCompanyRow>, BlockItemCompanyHandler>();
+        services.AddScoped<ICommandHandler<UnblockItemCompany, ItemCompanyRow>, UnblockItemCompanyHandler>();
+        services.AddScoped<ICommandHandler<DeactivateItemCompany, ItemCompanyRow>, DeactivateItemCompanyHandler>();
+        services.AddScoped<ICommandHandler<ReactivateItemCompany, ItemCompanyRow>, ReactivateItemCompanyHandler>();
+        services.AddSingleton<ICommandValidator<BlockItemCompany>, BlockItemCompanyValidator>();
+        services.AddSingleton<ItemCompanyScopeResolver>();
+        services.AddSingleton<IScopeResolver<BlockItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
+        services.AddSingleton<IScopeResolver<UnblockItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
+        services.AddSingleton<IScopeResolver<DeactivateItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
+        services.AddSingleton<IScopeResolver<ReactivateItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
+        services.AddScoped<IQueryHandler<GetItemCompany, ItemCompanyRow>, GetItemCompanyHandler>();
         return services;
     }
 }

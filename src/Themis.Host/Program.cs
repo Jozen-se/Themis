@@ -89,6 +89,9 @@ public sealed class Program
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
+        // Milestone 2 step 7a: the ITEM_COMPANY lifecycle commands and ITEM_COMPANY.READ (P7-4).
+        app.MapCommandRoutes(ItemCompanyRoutes.Commands);
+        app.MapQuery<GetItemCompany, ItemCompanyRow>(ItemCompanyRoutes.ItemCompany);
         // Milestone 2 step 5 (D-71): the item posting group and posting profile rule commands and reads.
         app.MapCommandRoutes(ItemPostingGroupRoutes.Commands);
         app.MapQuery<GetItemPostingGroup, ItemPostingGroupView>(ItemPostingGroupRoutes.Group);
