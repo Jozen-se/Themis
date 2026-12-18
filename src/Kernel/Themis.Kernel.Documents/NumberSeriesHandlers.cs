@@ -291,7 +291,7 @@ internal sealed class UpdateNumberSeriesHandler : ICommandHandler<UpdateNumberSe
             return await UpdatePerFiscalYearAsync(command, locked, before, padding, companyId, context, cancellationToken);
         }
 
-        // A Continuous series (D5): its prefix and padding as given; a template is refused (P6-6).
+        // A Continuous series (the owner's answer (b), P6-6): its prefix and padding as given; a template is refused (P6-6).
         string? prefix = NumberSeriesRules.Normalise(command.Prefix);
         if (command.PrefixTemplate is not null)
         {
@@ -317,7 +317,8 @@ internal sealed class UpdateNumberSeriesHandler : ICommandHandler<UpdateNumberSe
     private static async Task<Result<NumberSeriesView>> UpdatePerFiscalYearAsync(UpdateNumberSeries command, StoredNumberSeries locked, NumberSeriesView before, int padding, Guid companyId, ICommandContext context, CancellationToken cancellationToken)
     {
         List<Error> invalid = [];
-        if (command.Prefix is not null)
+        // An empty prefix is no prefix on every path (Normalise), so only a non-empty one is refused here.
+        if (NumberSeriesRules.Normalise(command.Prefix) is not null)
         {
             invalid.Add(Error.Validation(NumberSeriesRules.FieldFixed, $"Number series {before.Id} is PerFiscalYear; its prefix comes only from its template (D3).", details: NumberSeriesRules.Field("prefix")));
         }
