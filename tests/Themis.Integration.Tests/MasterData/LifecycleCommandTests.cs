@@ -1,3 +1,4 @@
+using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Posting;
 using static Themis.Integration.Tests.MasterData.LifecycleTestData;
@@ -324,6 +325,27 @@ public sealed class LifecycleCommandTests : IAsyncLifetime
         // R-SEC-01: the preparer holds none of the lifecycle permissions.
         CommandReply preparer = await _host.PostAsync(WarehouseCommand(warehouse, "block"), new { reason = "Stocktake" }, "wl-preparer", ifMatch: "\"5\"", subject: TestUsers.PreparerSubject, cancellationToken: Ct);
         Assert.Equal(403, preparer.Status);
+    }
+
+    [Fact]
+    public async Task R_DOC_01_P7_14_WAREHOUSE_UPDATE_and_COMPANY_UPDATE_refuse_an_Inactive_row_with_transition_not_allowed_and_accept_it_again_after_REACTIVATE()
+    {
+        Guid warehouse = await _data.WarehouseAsync("W2");
+        Assert.Equal(200, (await _data.WarehouseCommandAsync(warehouse, "deactivate", 1, "upd-wdeactivate")).Status);
+        Assert.Equal(200, (await _data.CompanyCommandAsync(Se01, "deactivate", 1, "upd-cdeactivate")).Status);
+
+        CommandReply warehouseUpdate = await _host.PostAsync(OrganisationBodies.WarehouseUpdate(warehouse), new { name = "Renamed", isDefault = false }, "upd-warehouse", ifMatch: "\"2\"", cancellationToken: Ct);
+        CommandReply companyUpdate = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: "Renamed while Inactive AB"), "upd-company", ifMatch: "\"2\"", cancellationToken: Ct);
+
+        Assert.All([warehouseUpdate, companyUpdate], reply => Assert.Equal((422, "R-DOC-01", "transition_not_allowed"), (reply.Status, reply.RuleId, reply.Code)));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE event_type IN ('WAREHOUSE_UPDATED', 'COMPANY_UPDATED')", Ct));
+
+        Assert.Equal(200, (await _data.WarehouseCommandAsync(warehouse, "reactivate", 2, "upd-wreactivate")).Status);
+        Assert.Equal(200, (await _data.CompanyCommandAsync(Se01, "reactivate", 2, "upd-creactivate")).Status);
+        CommandReply renamed = await _host.PostAsync(OrganisationBodies.WarehouseUpdate(warehouse), new { name = "Renamed", isDefault = false }, "upd-warehouse-2", ifMatch: "\"3\"", cancellationToken: Ct);
+        CommandReply company = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: "Renamed when Active AB"), "upd-company-2", ifMatch: "\"3\"", cancellationToken: Ct);
+        Assert.True(renamed.Status == 200, renamed.Body);
+        Assert.True(company.Status == 200, company.Body);
     }
 
     /// <summary>SE01's posting profile rules, fiscal years and periods, and number series, as text.</summary>
