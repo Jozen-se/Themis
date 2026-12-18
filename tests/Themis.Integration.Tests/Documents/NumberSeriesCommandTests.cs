@@ -124,18 +124,21 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_API_03_P6_6_CREATE_refuses_JOURNAL_ENTRY_a_PerFiscalYear_series_of_another_type_an_unknown_type_a_start_number_below_1_a_long_prefix_and_a_wide_padding_with_400_all_together()
+    public async Task R_API_03_P6_6_CREATE_refuses_the_numbering_only_types_JOURNAL_ENTRY_and_PARTY_a_PerFiscalYear_series_of_another_type_an_unknown_type_a_start_number_below_1_a_long_prefix_and_a_wide_padding_with_400_all_together()
     {
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
 
         CommandReply journal = await _host.PostAsync(Series, new { companyId = Se01, documentType = "JOURNAL_ENTRY", prefix = "JE-", padding = 6 }, "ns-bad-je", cancellationToken: Ct);
         CommandReply perYear = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, seriesScope = "PerFiscalYear" }, "ns-bad-scope", cancellationToken: Ct);
         CommandReply unknown = await _host.PostAsync(Series, new { companyId = Se01, documentType = "NO_SUCH_TYPE", prefix = "X-", padding = 6 }, "ns-bad-type", cancellationToken: Ct);
+        // The owner's answer of 2026-12-18 (a): every numbering-only type is refused, PARTY as well as JOURNAL_ENTRY.
+        CommandReply party = await _host.PostAsync(Series, new { companyId = Se01, documentType = "PARTY", prefix = "CP-", padding = 6 }, "ns-bad-party", cancellationToken: Ct);
         CommandReply start = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, startNumber = 0 }, "ns-bad-start", cancellationToken: Ct);
         CommandReply all = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 41), padding = 21, startNumber = -5 }, "ns-bad-all", cancellationToken: Ct);
         CommandReply edge = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 40), padding = 20, startNumber = 1 }, "ns-edge", cancellationToken: Ct);
 
         AssertInvalid(journal, "number_series_type_not_allowed");
+        AssertInvalid(party, "number_series_type_not_allowed");
         AssertInvalid(perYear, "number_series_scope_not_allowed");
         AssertInvalid(unknown, "document_type_unknown");
         AssertInvalid(start, "start_number_out_of_range");
@@ -149,6 +152,20 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     // ---- UPDATE ------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task R_API_02_R_API_03_P6_6_UPDATE_carries_the_whole_format_an_absent_padding_is_400_padding_required_and_an_absent_prefix_means_no_prefix()
+    {
+        // The owner's answer of 2026-12-18 (b): as COMPANY.UPDATE, the command restates the whole format.
+        CommandReply noPadding = await _host.PostAsync(UpdateRoute(IaSeries), new { prefix = "ADJ-" }, "ns-no-padding", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply noPrefix = await _host.PostAsync(UpdateRoute(IaSeries), new { padding = 8 }, "ns-no-prefix", ifMatch: "\"1\"", cancellationToken: Ct);
+
+        AssertInvalid(noPadding, "padding_required");
+        Assert.True(noPrefix.Status == 200, noPrefix.Body);
+        Assert.Null(noPrefix.Json!["prefix"]?.GetValue<string>());
+        Assert.Equal((8, 2L), (noPrefix.Json["padding"]!.GetValue<int>(), noPrefix.Json["version"]!.GetValue<long>()));
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE id = @id AND prefix IS NULL AND padding = 8", Ct, ("id", IaSeries)));
+    }
 
     [Fact]
     public async Task P6_2_R_API_02_UPDATE_with_a_version_read_before_a_posting_took_a_number_succeeds_because_taking_a_number_leaves_the_version_alone()
@@ -336,7 +353,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
             CommandReply otherRead = await _host.GetAsync($"{Series}/{otherSeries}", cancellationToken: Ct);
             CommandReply otherUpdate = await _host.PostAsync(UpdateRoute(otherSeries), new { prefix = "X-", padding = 6 }, "ns-sec-other-update", ifMatch: "\"1\"", cancellationToken: Ct);
             CommandReply otherList = await _host.GetAsync($"/v1/kernel/companies/{data.OtherCompany}/number-series", cancellationToken: Ct);
-            CommandReply otherCreate = await _host.PostAsync(Series, new { companyId = data.OtherCompany, documentType = "PARTY", prefix = "X-", padding = 6 }, "ns-sec-other-create", cancellationToken: Ct);
+            CommandReply otherCreate = await _host.PostAsync(Series, new { companyId = data.OtherCompany, documentType = "INVENTORY_ADJUSTMENT", prefix = "X-", padding = 6 }, "ns-sec-other-create", cancellationToken: Ct);
             // The clerk holds none of the number series permissions anywhere.
             CommandReply clerkRead = await _host.GetAsync($"{Series}/{IaSeries}", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
             CommandReply clerkUpdate = await _host.PostAsync(UpdateRoute(IaSeries), new { prefix = "X-", padding = 6 }, "ns-sec-clerk-update", ifMatch: "\"1\"", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
@@ -350,7 +367,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
             Assert.Equal(200, ownInstallation.Status);
             Assert.Equal(200, ownCompany.Status);
             Assert.Equal("SE02-", await _host.ScalarAsync("SELECT prefix FROM kernel.number_series WHERE id = @id", Ct, ("id", otherSeries)));
-            Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @company AND document_type = 'PARTY'", Ct, ("company", data.OtherCompany)));
+            Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @company AND prefix = 'X-'", Ct, ("company", data.OtherCompany)));
         }
         finally
         {

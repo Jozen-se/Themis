@@ -5,8 +5,9 @@ using Themis.Kernel.Contracts.Security;
 namespace Themis.Kernel.Contracts.Documents;
 
 /// <summary>
-/// NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type other
-/// than JOURNAL_ENTRY, whose series come only from FISCAL_YEAR.CREATE. Until Gate D2 settles the MANUAL_JOURNAL series
+/// NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not
+/// numbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from
+/// FISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series
 /// scope the series is Continuous (a PerFiscalYear <see cref="SeriesScope"/> is invalid input), one per company and
 /// document type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of
 /// at most 40 characters, a padding of 0 to 20 and a start number of at least 1 (400 otherwise). The gapless flag is copied
@@ -31,8 +32,9 @@ public sealed record CreateNumberSeries(
 
 /// <summary>
 /// NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-2, P6-6, P6-13): the prefix and the padding of a company series on its
-/// current version (R-API-02), and on a type's latest PerFiscalYear series the prefix template, which the next
-/// FISCAL_YEAR.CREATE copies (null leaves it as it is; a template on any other series is a 400, prefix_template_not_allowed;
+/// current version (R-API-02). The command carries the whole format, as COMPANY.UPDATE does (the owner's answer of 2026-12-18):
+/// an absent prefix means no prefix, and an absent padding is a 400 (padding_required). On a type's latest PerFiscalYear series it
+/// also takes the prefix template, which the next FISCAL_YEAR.CREATE copies (null leaves it as it is; a template on any other series is a 400, prefix_template_not_allowed;
 /// one without {fiscal_year} exactly once is a 400, prefix_template_invalid). A gapless series keeps its prefix and padding
 /// once next_number is above 1 (422 under R-DOC-01, number_series_format_fixed); other series may change them at any time.
 /// The document type, scope, gapless flag and next_number never change by command: a request carrying any of them is a 400
@@ -43,14 +45,14 @@ public sealed record CreateNumberSeries(
 [CommandRules("R-API-02", "R-DOC-01", "R-DOC-07", "R-LED-08")]
 [CommandAudits("NumberSeries")]
 [CommandEvents("NUMBER_SERIES_UPDATED")]
-[CommandErrors("number_series_field_fixed", "prefix_too_long", "padding_out_of_range", "prefix_template_invalid", "number_series_not_found", "version_stale", "prefix_template_not_allowed", "number_series_format_fixed")]
+[CommandErrors("number_series_field_fixed", "padding_required", "prefix_too_long", "padding_out_of_range", "prefix_template_invalid", "number_series_not_found", "version_stale", "prefix_template_not_allowed", "number_series_format_fixed")]
 [Command("NUMBER_SERIES.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateNumberSeries(
     Guid Id,
     long ExpectedVersion,
     string? Prefix,
-    int Padding,
+    int? Padding,
     string? PrefixTemplate = null,
     string? DocumentType = null,
     NumberSeriesScope? SeriesScope = null,

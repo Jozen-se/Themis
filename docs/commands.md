@@ -296,7 +296,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-API-02, R-DOC-01, R-DOC-07, R-LED-08 |
 | Audits | NumberSeries |
 | Events | `NUMBER_SERIES_UPDATED` |
-| Errors | `number_series_field_fixed`, `prefix_too_long`, `padding_out_of_range`, `prefix_template_invalid`, `number_series_not_found`, `version_stale`, `prefix_template_not_allowed`, `number_series_format_fixed` |
+| Errors | `number_series_field_fixed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `prefix_template_invalid`, `number_series_not_found`, `version_stale`, `prefix_template_not_allowed`, `number_series_format_fixed` |
 
 ## POSTING_PROFILE_RULE.CREATE
 

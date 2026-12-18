@@ -6216,7 +6216,7 @@
             "$ref": "#/components/schemas/NumberSeriesScope"
           }
         },
-        "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type other\nthan JOURNAL_ENTRY, whose series come only from FISCAL_YEAR.CREATE. Until Gate D2 settles the MANUAL_JOURNAL series\nscope the series is Continuous (a PerFiscalYear NumberSeriesScope CreateNumberSeries.SeriesScope is invalid input), one per company and\ndocument type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 20 and a start number of at least 1 (400 otherwise). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
+        "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not\nnumbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from\nFISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series\nscope the series is Continuous (a PerFiscalYear NumberSeriesScope CreateNumberSeries.SeriesScope is invalid input), one per company and\ndocument type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 20 and a start number of at least 1 (400 otherwise). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
       },
       "CreatePostingProfileRule": {
         "required": [
@@ -8132,7 +8132,10 @@
             ]
           },
           "padding": {
-            "type": "integer",
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int32"
           },
           "prefixTemplate": {
@@ -8171,7 +8174,7 @@
             "format": "int64"
           }
         },
-        "description": "NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-2, P6-6, P6-13): the prefix and the padding of a company series on its\ncurrent version (R-API-02), and on a type's latest PerFiscalYear series the prefix template, which the next\nFISCAL_YEAR.CREATE copies (null leaves it as it is; a template on any other series is a 400, prefix_template_not_allowed;\none without {fiscal_year} exactly once is a 400, prefix_template_invalid). A gapless series keeps its prefix and padding\nonce next_number is above 1 (422 under R-DOC-01, number_series_format_fixed); other series may change them at any time.\nThe document type, scope, gapless flag and next_number never change by command: a request carrying any of them is a 400\n(number_series_field_fixed). An expanded prefix over 40 characters is a 400 (prefix_too_long). Takes the company row FOR\nUPDATE (class 1b), then locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the\nseries' company; an installation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE)."
+        "description": "NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-2, P6-6, P6-13): the prefix and the padding of a company series on its\ncurrent version (R-API-02). The command carries the whole format, as COMPANY.UPDATE does (the owner's answer of 2026-12-18):\nan absent prefix means no prefix, and an absent padding is a 400 (padding_required). On a type's latest PerFiscalYear series it\nalso takes the prefix template, which the next FISCAL_YEAR.CREATE copies (null leaves it as it is; a template on any other series is a 400, prefix_template_not_allowed;\none without {fiscal_year} exactly once is a 400, prefix_template_invalid). A gapless series keeps its prefix and padding\nonce next_number is above 1 (422 under R-DOC-01, number_series_format_fixed); other series may change them at any time.\nThe document type, scope, gapless flag and next_number never change by command: a request carrying any of them is a 400\n(number_series_field_fixed). An expanded prefix over 40 characters is a 400 (prefix_too_long). Takes the company row FOR\nUPDATE (class 1b), then locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the\nseries' company; an installation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE)."
       },
       "UpdatePostingProfileRule": {
         "required": [

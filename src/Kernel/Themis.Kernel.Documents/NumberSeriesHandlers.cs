@@ -48,6 +48,7 @@ internal static class NumberSeriesRules
     public const string FormatFixed = "number_series_format_fixed";
     public const string PrefixTooLong = "prefix_too_long";
     public const string PaddingOutOfRange = "padding_out_of_range";
+    public const string PaddingRequired = "padding_required";
     public const string TemplateInvalid = "prefix_template_invalid";
     public const string TemplateNotAllowed = "prefix_template_not_allowed";
     public const string UniqueIndex = "ux_number_series_company_type_year";
@@ -292,12 +293,12 @@ internal sealed class UpdateNumberSeriesHandler : ICommandHandler<UpdateNumberSe
         }
 
         // R-DOC-01 (P6-6): a gapless series' format is fixed once next_number is above 1.
-        if (NumberSeriesRules.FormatFrozen(before, prefix, command.Padding) is { } frozen)
+        if (NumberSeriesRules.FormatFrozen(before, prefix, command.Padding!.Value) is { } frozen)
         {
             return frozen;
         }
 
-        return await NumberSeriesRules.ApplyAsync(before, prefix, command.Padding, template, context, cancellationToken);
+        return await NumberSeriesRules.ApplyAsync(before, prefix, command.Padding!.Value, template, context, cancellationToken);
     }
 }
 
@@ -363,10 +364,11 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
         {
             yield return Error.Validation("document_type_unknown", $"{command.DocumentType} is not a document type.", details: NumberSeriesRules.Field("documentType"));
         }
-        else if (string.Equals(command.DocumentType, DocumentTypes.JournalEntry, StringComparison.Ordinal))
+        else if (DocumentTypes.Get(command.DocumentType).IsNumberingOnly)
         {
-            // P6-6: JOURNAL_ENTRY series come only from FISCAL_YEAR.CREATE.
-            yield return Error.Validation("number_series_type_not_allowed", "JOURNAL_ENTRY series are created by FISCAL_YEAR.CREATE, never by NUMBER_SERIES.CREATE (P6-6).", details: NumberSeriesRules.Field("documentType"));
+            // P6-6 and the owner's answer of 2026-12-18 (a): a numbering-only type takes no company series here. JOURNAL_ENTRY series come only
+            // from FISCAL_YEAR.CREATE; the PARTY series is installation-level (INSTALLATION_NUMBER_SERIES.UPDATE).
+            yield return Error.Validation("number_series_type_not_allowed", $"{command.DocumentType} is a numbering-only type: JOURNAL_ENTRY series are created by FISCAL_YEAR.CREATE and the PARTY series is installation-level, so NUMBER_SERIES.CREATE takes neither (P6-6).", details: NumberSeriesRules.Field("documentType"));
         }
 
         if (command.SeriesScope != NumberSeriesScope.Continuous)
@@ -398,9 +400,18 @@ internal sealed class UpdateNumberSeriesValidator : ICommandValidator<UpdateNumb
             yield return fixedError;
         }
 
-        foreach (Error error in NumberSeriesRules.FormatShape(command.Prefix, command.Padding))
+        // The owner's answer of 2026-12-18 (b): the command carries the whole format, as COMPANY.UPDATE does; an absent prefix means no
+        // prefix, and an absent padding is invalid input.
+        if (command.Padding is not { } padding)
         {
-            yield return error;
+            yield return Error.Validation(NumberSeriesRules.PaddingRequired, "NUMBER_SERIES.UPDATE carries the whole format; the padding is required.", details: NumberSeriesRules.Field("padding"));
+        }
+        else
+        {
+            foreach (Error error in NumberSeriesRules.FormatShape(command.Prefix, padding))
+            {
+                yield return error;
+            }
         }
 
         if (command.PrefixTemplate is not null && !NumberSeriesPrefix.IsValidTemplate(command.PrefixTemplate))
