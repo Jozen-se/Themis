@@ -54,6 +54,7 @@ internal static class NumberSeriesRules
     public const string TemplateRequired = "prefix_template_required";
     public const string FormatTooLong = "number_format_too_long";
     public const string StartNumberOutOfRange = "start_number_out_of_range";
+    public const string PrefixTaken = "number_series_prefix_taken";
     public const string UniqueIndex = "ux_number_series_company_type_year";
 
     public static Dictionary<string, string> Field(string name) => new(StringComparer.Ordinal) { ["field"] = name };
@@ -85,7 +86,7 @@ internal static class NumberSeriesRules
         }
     }
 
-    /// <summary>The prefix and padding shape checks shared by every number series command (Specification, NumberSeries): at most 40 characters, padding 0 to 20.</summary>
+    /// <summary>The prefix and padding shape checks shared by every number series command (Specification, NumberSeries): at most 40 characters, padding 0 to 18 (E3).</summary>
     public static IEnumerable<Error> FormatShape(string? prefix, int padding)
     {
         if (prefix is { Length: > NumberSeriesPrefix.MaxPrefixLength })
@@ -355,6 +356,15 @@ internal sealed class UpdateNumberSeriesHandler : ICommandHandler<UpdateNumberSe
             return Error.Rule("R-DOC-01", NumberSeriesRules.FormatFixed, $"Number series {before.Id} has given numbers up to {before.NextNumber - 1}; its prefix and padding are fixed and a new template applies to later years only (D3).");
         }
 
+        // E1 (owner 2026-12-18): a re-expanded prefix equal to another JOURNAL_ENTRY series' prefix of the company would let two years
+        // give the same number (ux_journal_entry_company_number). Every prefix ends with a non-digit, so equal prefixes are the only way.
+        // Read under the company row lock that FISCAL_YEAR.CREATE also takes, so no new prefix can appear meanwhile.
+        if (!string.Equals(prefix, before.Prefix, StringComparison.Ordinal)
+            && await NumberSeriesStore.PrefixTakenAsync(context.UnitOfWork, companyId, before.DocumentType, prefix, before.Id, cancellationToken))
+        {
+            return Error.Rule("R-DOC-01", NumberSeriesRules.PrefixTaken, $"Prefix {prefix} is already the prefix of another {before.DocumentType} series of company {companyId}; two fiscal years would give the same numbers (E1).", NumberSeriesRules.Field("prefixTemplate"));
+        }
+
         return await NumberSeriesRules.ApplyAsync(before, prefix, padding, template, context, cancellationToken);
     }
 }
@@ -401,7 +411,7 @@ internal sealed class UpdateInstallationNumberSeriesHandler : ICommandHandler<Up
 /// <summary>
 /// Shape checks of NUMBER_SERIES.CREATE before the transaction (RR-51), all together: a company; a known document type other than
 /// JOURNAL_ENTRY, whose series come only from FISCAL_YEAR.CREATE; a Continuous scope until Gate D2 (P6-6); a prefix of at most 40
-/// characters, a padding (required) of 0 to 20 and a start number of at least 1.
+/// characters, a padding (required) of 0 to 18 and a start number of at least 1.
 /// </summary>
 internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumberSeries>
 {

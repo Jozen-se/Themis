@@ -10,7 +10,7 @@ namespace Themis.Kernel.Contracts.Documents;
 /// FISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series
 /// scope the series is Continuous (a PerFiscalYear <see cref="SeriesScope"/> is invalid input), one per company and
 /// document type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of
-/// at most 40 characters, a padding of 0 to 20 that the request always carries (400 padding_required when absent, the owner's
+/// at most 40 characters, a padding of 0 to 18 (E3) that the request always carries (400 padding_required when absent, the owner's
 /// answer (b) extended to CREATE, 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters
 /// (number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied
 /// from the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b).
@@ -42,11 +42,12 @@ public sealed record CreateNumberSeries(
 /// A PerFiscalYear series (D3, owner 2026-12-18) takes its prefix only from its template: the request carries the template (400
 /// prefix_template_required when absent) and no prefix (400 number_series_field_fixed). While next_number is 1 its prefix is the
 /// template expanded with its own fiscal year code; once a number is taken its prefix and padding stay (422 under R-DOC-01,
-/// number_series_format_fixed) and the template applies to later years only. A new template is accepted only on the type's latest
+/// number_series_format_fixed) and the template applies to later years only. A re-expanded prefix equal to another JOURNAL_ENTRY
+/// series' prefix of the company is a 422 under R-DOC-01 (number_series_prefix_taken, E1, owner 2026-12-18). A new template is accepted only on the type's latest
 /// PerFiscalYear series, which the next FISCAL_YEAR.CREATE copies (400 prefix_template_not_allowed otherwise). A template contains
 /// {fiscal_year} exactly once and ends with a character that is not a digit (400 prefix_template_invalid).
 /// Every format fits the number columns: the expanded prefix plus the wider of the padding and 19 digits is at most 40 characters
-/// (400 number_format_too_long, D1); a prefix over 40 characters is a 400 (prefix_too_long). The document type, scope, gapless
+/// (400 number_format_too_long, D1); a padding is 0 to 18 (400 padding_out_of_range, E3); a prefix over 40 characters is a 400 (prefix_too_long). The document type, scope, gapless
 /// flag and next_number never change by command (400, number_series_field_fixed). Takes the company row FOR UPDATE (class 1b),
 /// then locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the series' company; an
 /// installation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE).
@@ -54,7 +55,7 @@ public sealed record CreateNumberSeries(
 [CommandRules("R-API-02", "R-DOC-01", "R-DOC-07", "R-LED-08")]
 [CommandAudits("NumberSeries")]
 [CommandEvents("NUMBER_SERIES_UPDATED")]
-[CommandErrors("number_series_field_fixed", "padding_required", "prefix_too_long", "padding_out_of_range", "number_format_too_long", "prefix_template_invalid", "number_series_not_found", "version_stale", "prefix_template_required", "prefix_template_not_allowed", "number_series_format_fixed")]
+[CommandErrors("number_series_field_fixed", "padding_required", "prefix_too_long", "padding_out_of_range", "number_format_too_long", "prefix_template_invalid", "number_series_not_found", "version_stale", "prefix_template_required", "prefix_template_not_allowed", "number_series_format_fixed", "number_series_prefix_taken")]
 [Command("NUMBER_SERIES.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateNumberSeries(

@@ -172,7 +172,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-01, R-DOC-08, R-MD-05, R-MD-06, R-PP-05, R-LED-08, D-52, D-71 |
 | Audits | FiscalYear, FiscalPeriod, NumberSeries |
 | Events | `FISCAL_YEAR_CREATED`, `FISCAL_PERIOD_CREATED`, `NUMBER_SERIES_CREATED` |
-| Errors | `company_required`, `code_required`, `fiscal_year_length_invalid`, `prefix_template_invalid`, `padding_out_of_range`, `prefix_too_long`, `number_format_too_long`, `fiscal_year_argument_not_allowed`, `company_unknown`, `fiscal_year_code_exists`, `fiscal_year_end_not_aligned`, `number_series_missing`, `posting_profile_incomplete` |
+| Errors | `company_required`, `code_required`, `fiscal_year_length_invalid`, `prefix_template_invalid`, `padding_out_of_range`, `prefix_too_long`, `number_format_too_long`, `fiscal_year_argument_not_allowed`, `company_unknown`, `fiscal_year_code_exists`, `fiscal_year_end_not_aligned`, `number_series_missing`, `number_series_prefix_taken`, `posting_profile_incomplete` |
 
 ## INSTALLATION_NUMBER_SERIES.UPDATE
 
@@ -296,7 +296,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-API-02, R-DOC-01, R-DOC-07, R-LED-08 |
 | Audits | NumberSeries |
 | Events | `NUMBER_SERIES_UPDATED` |
-| Errors | `number_series_field_fixed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `prefix_template_invalid`, `number_series_not_found`, `version_stale`, `prefix_template_required`, `prefix_template_not_allowed`, `number_series_format_fixed` |
+| Errors | `number_series_field_fixed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `prefix_template_invalid`, `number_series_not_found`, `version_stale`, `prefix_template_required`, `prefix_template_not_allowed`, `number_series_format_fixed`, `number_series_prefix_taken` |
 
 ## POSTING_PROFILE_RULE.CREATE
 

@@ -113,12 +113,19 @@ public static class NumberSeriesPrefix
 /// <summary>The one way a number is written (Specification, NumberSeries): the prefix, then the sequence padded to at least the padding width.</summary>
 public static class NumberFormat
 {
-    public const int MaxPadding = 20;
+    /// <summary>
+    /// E3 (owner 2026-12-18): every command that sets a padding takes 0 to 18, so every number has at most 18 digits after its prefix
+    /// once the counter stays below 10^18 (D2), and the I-09 check parses every number.
+    /// </summary>
+    public const int MaxPadding = 18;
+
+    /// <summary>The widest padding the column allows (ck_number_series_padding, 0 to 20); a row stored before E3 still formats.</summary>
+    public const int MaxStoredPadding = 20;
 
     public static string Format(string? prefix, int padding, long sequence)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(padding);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(padding, MaxPadding);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(padding, MaxStoredPadding);
         ArgumentOutOfRangeException.ThrowIfLessThan(sequence, 1);
         return prefix + sequence.ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(padding, '0');
     }

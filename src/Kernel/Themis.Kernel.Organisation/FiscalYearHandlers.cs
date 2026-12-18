@@ -57,6 +57,7 @@ internal static class FiscalYears
     public const string CodeExists = "fiscal_year_code_exists";
     public const string EndNotAligned = "fiscal_year_end_not_aligned";
     public const string SeriesMissing = "number_series_missing";
+    public const string PrefixTaken = "number_series_prefix_taken";
 
     // 404.
     public const string NotFound = "fiscal_year_not_found";
@@ -205,6 +206,23 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["documentType"] = DocumentTypes.JournalEntry }));
         }
 
+        // E1 (owner 2026-12-18): the new year's JOURNAL_ENTRY prefix differs from every existing JOURNAL_ENTRY series' prefix of the
+        // company, or two years would give the same numbers (ux_journal_entry_company_number). Every prefix ends with a non-digit, so
+        // equal prefixes are the only way two years' numbers meet. Read under the company row lock (class 1b).
+        string? journalEntryTemplate = latest is null
+            ? command.JournalEntryPrefixTemplate
+            : latestSeries.FirstOrDefault(series => string.Equals(series.DocumentType, DocumentTypes.JournalEntry, StringComparison.Ordinal))?.PrefixTemplate;
+        if (journalEntryTemplate is not null)
+        {
+            string journalEntryPrefix = NumberSeriesPrefix.Expand(journalEntryTemplate, code.Value);
+            if (await FiscalYearStore.JournalEntryPrefixTakenAsync(unitOfWork, companyId, journalEntryPrefix, cancellationToken))
+            {
+                errors.Add(Error.Rule(FiscalYears.RuleGuard, FiscalYears.PrefixTaken,
+                    $"The {DocumentTypes.JournalEntry} template {journalEntryTemplate} with year code {code} gives prefix {journalEntryPrefix}, which another {DocumentTypes.JournalEntry} series of company {companyId} already has; two fiscal years would give the same numbers (E1).",
+                    FiscalYears.Field("code")));
+            }
+        }
+
         if (errors.Count > 0)
         {
             return Result<FiscalYearView>.Failure(errors);
@@ -273,7 +291,7 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
     /// is a first year (a later year answers fiscal_year_argument_not_allowed for any of them, whatever its value). The start date is
     /// the first day of a month and the number of months is 1 to 18; a missing one is answered like a wrong one, 400
     /// fiscal_year_length_invalid, naming the field. A template given contains {fiscal_year} exactly once (prefix_template_invalid) and
-    /// expands with the code to at most 40 characters (prefix_too_long); a padding given is 0 to 20 (padding_out_of_range). A missing
+    /// expands with the code to at most 40 characters (prefix_too_long); a padding given is 0 to 18 (padding_out_of_range, E3). A missing
     /// template or padding is R-DOC-08's 422 (D-52), checked with the rule errors. All 400s together.
     /// </summary>
     private static List<Error> FirstYearArguments(CreateFiscalYear command, Code code)

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Themis.Integration.Tests.Documents;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Posting;
@@ -117,21 +118,21 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_API_03_D1_D3_a_first_year_template_and_every_copied_series_must_fit_the_number_column_at_the_boundary_and_a_template_ends_with_a_non_digit()
+    public async Task R_API_03_D1_D3_E3_a_first_year_template_and_every_copied_series_must_fit_the_number_column_at_the_boundary_and_a_template_ends_with_a_non_digit()
     {
         Guid company = await FiscalYearTestData.CreateCompanyAsync(_host, "FYFIT", "556100-0202", Ct);
 
         // D1 (owner 2026-12-18): the expanded prefix plus max(padding, 19) holds at most 40 characters. With code 2027, 16 Js and
-        // "2027-" make 21 characters (fits); 17 Js make 22 (one over); a padding of 20 with the 21-character prefix is one over too.
+        // "2027-" make 21 characters (fits); 17 Js make 22 (one over). E3: a padding is 0 to 18, so 19 is refused.
         CommandReply over = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 17) + "{fiscal_year}-", 6, "fy-fit-over");
-        CommandReply paddingOver = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 20, "fy-fit-padding");
+        CommandReply paddingOver = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 19, "fy-fit-padding");
         // D3: a template ends with a literal character that is not a digit.
         CommandReply digitEnd = await FirstYearAsync(company, "2027", "2027-01-01", 12, "JE{fiscal_year}-1", 6, "fy-fit-digit");
         CommandReply tokenEnd = await FirstYearAsync(company, "2027", "2027-01-01", 12, "JE{fiscal_year}", 6, "fy-fit-token");
-        CommandReply fits = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 19, "fy-fit-exact");
+        CommandReply fits = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 18, "fy-fit-exact");
 
         FiscalYearTestData.AssertInvalid(over, "number_format_too_long", "journalEntryPrefixTemplate");
-        FiscalYearTestData.AssertInvalid(paddingOver, "number_format_too_long", "journalEntryPrefixTemplate");
+        FiscalYearTestData.AssertInvalid(paddingOver, "padding_out_of_range", "journalEntryPadding");
         FiscalYearTestData.AssertInvalid(digitEnd, "prefix_template_invalid", "journalEntryPrefixTemplate");
         FiscalYearTestData.AssertInvalid(tokenEnd, "prefix_template_invalid", "journalEntryPrefixTemplate");
         Assert.True(fits.Status == 200, fits.Body);
@@ -146,6 +147,47 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         FiscalYearTestData.AssertInvalid(longerCode, "number_format_too_long", "code");
         Assert.True(sameLength.Status == 200, sameLength.Body);
         Assert.Equal(new string('J', 16) + "2027-", await _host.ScalarAsync("SELECT prefix FROM kernel.number_series WHERE company_id = @company AND document_type = 'JOURNAL_ENTRY' AND fiscal_year_id = @year", Ct, ("company", Se01), ("year", sameLength.Json!["id"]!.GetValue<Guid>())));
+    }
+
+    [Fact]
+    public async Task R_DOC_01_E1_a_new_year_whose_JOURNAL_ENTRY_prefix_equals_an_existing_one_after_a_template_change_is_422_number_series_prefix_taken_and_a_different_prefix_is_accepted()
+    {
+        // E1 (owner 2026-12-18), the reviewer's first case: year codes that are prefixes of one another. SE01's 2026 series takes the
+        // template JE{fiscal_year}1- (prefix JE20261-) and gives a number; then its template becomes JE{fiscal_year}- for later years.
+        Guid series2026 = Milestone1NumberSeriesFixture.JournalEntrySeriesId;
+        CommandReply nested = await _host.PostAsync($"/v1/kernel/number-series/{series2026}/update", new { prefixTemplate = "JE{fiscal_year}1-", padding = 6 }, "fy-e1-nested", ifMatch: "\"1\"", cancellationToken: Ct);
+        Assert.True(nested.Status == 200, nested.Body);
+        CommandReply posted = await NumberSeriesTestData.PostAdjustmentAsync(_host, "E1-ITEM", "fy-e1-post", Ct);
+        Assert.True(posted.Status == 200, posted.Body);
+        CommandReply plain = await _host.PostAsync($"/v1/kernel/number-series/{series2026}/update", new { prefixTemplate = "JE{fiscal_year}-", padding = 6 }, "fy-e1-plain", ifMatch: "\"2\"", cancellationToken: Ct);
+        Assert.True(plain.Status == 200, plain.Body);
+
+        CommandReply collides = await CreateAsync(new { companyId = Se01, code = "20261" }, "fy-e1-20261");
+        CommandReply differs = await CreateAsync(new { companyId = Se01, code = "2027" }, "fy-e1-2027");
+
+        FiscalYearTestData.AssertRejected(collides, "R-DOC-01", "number_series_prefix_taken");
+        Assert.True(differs.Status == 200, differs.Body);
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id AND prefix = 'JE20261-'", Ct, ("id", Se01)));
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id AND prefix = 'JE2027-'", Ct, ("id", Se01)));
+
+        // The reviewer's second case, with no nesting: year FY26 with JE{fiscal_year}- gives JEFY26-; after a number is taken the
+        // template becomes JEFY{fiscal_year}-, and a year coded 26 would give JEFY26- again.
+        Guid company = await FiscalYearTestData.CreateCompanyAsync(_host, "FYE1", "556100-0301", Ct);
+        CommandReply first = await FirstYearAsync(company, "FY26", "2026-01-01", 12, "JE{fiscal_year}-", 6, "fy-e1-fy26");
+        Assert.True(first.Status == 200, first.Body);
+        object? seriesId = await _host.ScalarAsync("SELECT id FROM kernel.number_series WHERE company_id = @id AND document_type = 'JOURNAL_ENTRY'", Ct, ("id", company));
+        // A number taken in FY26 (the counter as a posting leaves it; taking a number does not change the version, P6-2).
+        await _db.CleanupAsync($"UPDATE kernel.number_series SET next_number = 2 WHERE id = '{seriesId}'", Ct);
+        CommandReply changed = await _host.PostAsync($"/v1/kernel/number-series/{seriesId}/update", new { prefixTemplate = "JEFY{fiscal_year}-", padding = 6 }, "fy-e1-jefy", ifMatch: "\"1\"", cancellationToken: Ct);
+        Assert.True(changed.Status == 200, changed.Body);
+        Assert.Equal("JEFY26-", changed.Json!["prefix"]!.GetValue<string>());
+
+        CommandReply collides26 = await CreateAsync(new { companyId = company, code = "26" }, "fy-e1-26");
+        CommandReply differs27 = await CreateAsync(new { companyId = company, code = "27" }, "fy-e1-27");
+
+        FiscalYearTestData.AssertRejected(collides26, "R-DOC-01", "number_series_prefix_taken");
+        Assert.True(differs27.Status == 200, differs27.Body);
+        Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_year WHERE company_id = @id", Ct, ("id", company)));
     }
 
     [Fact]
