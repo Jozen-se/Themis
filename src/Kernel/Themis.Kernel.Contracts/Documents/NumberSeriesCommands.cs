@@ -10,21 +10,22 @@ namespace Themis.Kernel.Contracts.Documents;
 /// FISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series
 /// scope the series is Continuous (a PerFiscalYear <see cref="SeriesScope"/> is invalid input), one per company and
 /// document type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of
-/// at most 40 characters, a padding of 0 to 20, a prefix plus the wider of the padding and 19 digits of at most 40 characters
+/// at most 40 characters, a padding of 0 to 20 that the request always carries (400 padding_required when absent, the owner's
+/// answer (b) extended to CREATE, 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters
 /// (number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied
 /// from the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b).
 /// </summary>
 [CommandRules("R-MD-05", "R-DOC-07", "R-LED-08", "RR-45")]
 [CommandAudits("NumberSeries")]
 [CommandEvents("NUMBER_SERIES_CREATED")]
-[CommandErrors("company_required", "document_type_required", "document_type_unknown", "number_series_type_not_allowed", "number_series_scope_not_allowed", "prefix_too_long", "padding_out_of_range", "number_format_too_long", "start_number_out_of_range", "company_unknown", "number_series_exists")]
+[CommandErrors("company_required", "document_type_required", "document_type_unknown", "number_series_type_not_allowed", "number_series_scope_not_allowed", "padding_required", "prefix_too_long", "padding_out_of_range", "number_format_too_long", "start_number_out_of_range", "company_unknown", "number_series_exists")]
 [Command("NUMBER_SERIES.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateNumberSeries(
     Guid CompanyId,
     string DocumentType,
     string? Prefix,
-    int Padding,
+    int? Padding,
     long StartNumber = 1,
     NumberSeriesScope SeriesScope = NumberSeriesScope.Continuous) : ICommand<NumberSeriesView>, IScopedRequest
 {

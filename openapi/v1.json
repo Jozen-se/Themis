@@ -6204,7 +6204,10 @@
             ]
           },
           "padding": {
-            "type": "integer",
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int32"
           },
           "startNumber": {
@@ -6216,7 +6219,7 @@
             "$ref": "#/components/schemas/NumberSeriesScope"
           }
         },
-        "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not\nnumbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from\nFISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series\nscope the series is Continuous (a PerFiscalYear NumberSeriesScope CreateNumberSeries.SeriesScope is invalid input), one per company and\ndocument type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 20, a prefix plus the wider of the padding and 19 digits of at most 40 characters\n(number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
+        "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not\nnumbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from\nFISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series\nscope the series is Continuous (a PerFiscalYear NumberSeriesScope CreateNumberSeries.SeriesScope is invalid input), one per company and\ndocument type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 20 that the request always carries (400 padding_required when absent, the owner's\nanswer (b) extended to CREATE, 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters\n(number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
       },
       "CreatePostingProfileRule": {
         "required": [

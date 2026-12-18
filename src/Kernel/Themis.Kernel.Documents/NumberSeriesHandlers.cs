@@ -228,7 +228,7 @@ internal sealed class CreateNumberSeriesHandler : ICommandHandler<CreateNumberSe
 
         // R-DOC-07 (P6-6): the gapless flag is copied from the document type, never chosen by the caller.
         NumberSeriesView created = new(EntityId.New(), command.CompanyId, type.Code, NumberSeriesScope.Continuous, FiscalYearId: null, NumberSeriesRules.Normalise(command.Prefix),
-            PrefixTemplate: null, command.Padding, command.StartNumber, type.Gapless, Version: 1);
+            PrefixTemplate: null, command.Padding!.Value, command.StartNumber, type.Gapless, Version: 1);
         await NumberSeriesStore.InsertAsync(unitOfWork, created, type.Gapless, context.Now, context.Principal.UserId, cancellationToken);
         context.Audit.Record(NumberSeriesRules.Entity, created.Id, NumberSeriesRules.Changes(null, created));
         context.Outbox.Publish(EventNames.Generated(NumberSeriesRules.AggregateType, "CREATE"), EventNames.DefaultSchemaVersion, NumberSeriesRules.AggregateType, created.Id, created.CompanyId, created);
@@ -400,7 +400,7 @@ internal sealed class UpdateInstallationNumberSeriesHandler : ICommandHandler<Up
 /// <summary>
 /// Shape checks of NUMBER_SERIES.CREATE before the transaction (RR-51), all together: a company; a known document type other than
 /// JOURNAL_ENTRY, whose series come only from FISCAL_YEAR.CREATE; a Continuous scope until Gate D2 (P6-6); a prefix of at most 40
-/// characters, a padding of 0 to 20 and a start number of at least 1.
+/// characters, a padding (required) of 0 to 20 and a start number of at least 1.
 /// </summary>
 internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumberSeries>
 {
@@ -433,15 +433,24 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
             yield return Error.Validation("number_series_scope_not_allowed", $"A {command.SeriesScope} series of a type other than JOURNAL_ENTRY is not allowed until Gate D2 (P6-6).", details: NumberSeriesRules.Field("seriesScope"));
         }
 
-        List<Error> shape = [.. NumberSeriesRules.FormatShape(command.Prefix, command.Padding)];
-        foreach (Error error in shape)
+        // The owner's answer (b) extended to CREATE (2026-12-18): the request carries the padding; an absent padding is invalid input,
+        // as for NUMBER_SERIES.UPDATE, never a default.
+        if (command.Padding is not { } padding)
         {
-            yield return error;
+            yield return Error.Validation(NumberSeriesRules.PaddingRequired, "NUMBER_SERIES.CREATE carries the whole format; the padding is required.", details: NumberSeriesRules.Field("padding"));
         }
-
-        if (shape.Count == 0 && NumberSeriesRules.FormatLength(NumberSeriesRules.Normalise(command.Prefix), command.Padding, "prefix") is { } tooLong)
+        else
         {
-            yield return tooLong;
+            List<Error> shape = [.. NumberSeriesRules.FormatShape(command.Prefix, padding)];
+            foreach (Error error in shape)
+            {
+                yield return error;
+            }
+
+            if (shape.Count == 0 && NumberSeriesRules.FormatLength(NumberSeriesRules.Normalise(command.Prefix), padding, "prefix") is { } tooLong)
+            {
+                yield return tooLong;
+            }
         }
 
         // D2 (owner 2026-12-18): a start number is at least 1 and below 10^18, so the counter never overflows its bigint.

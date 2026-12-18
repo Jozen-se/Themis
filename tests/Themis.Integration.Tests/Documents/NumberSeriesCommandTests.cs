@@ -160,6 +160,26 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @company AND document_type = 'INVENTORY_ADJUSTMENT'", Ct, ("company", Se01)));
     }
 
+    [Fact]
+    public async Task R_API_03_P6_6_CREATE_carries_the_whole_format_an_absent_padding_is_400_padding_required_and_nothing_is_stored()
+    {
+        // The owner's answer (b) extended to CREATE (2026-12-18): as NUMBER_SERIES.UPDATE, an absent padding is invalid input, never a default.
+        await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
+
+        CommandReply noPadding = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-" }, "ns-bad-no-padding", cancellationToken: Ct);
+        CommandReply nullPadding = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = (int?)null }, "ns-bad-null-padding", cancellationToken: Ct);
+        CommandReply noPrefix = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", padding = 0 }, "ns-no-prefix-create", cancellationToken: Ct);
+
+        AssertInvalid(noPadding, "padding_required");
+        AssertInvalid(nullPadding, "padding_required");
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.idempotency_record WHERE key LIKE 'ns-bad-%'", Ct));
+        // An absent prefix still means none, and a padding of 0 is a padding given.
+        Assert.True(noPrefix.Status == 200, noPrefix.Body);
+        Assert.Null(noPrefix.Json!["prefix"]?.GetValue<string>());
+        Assert.Equal(0, noPrefix.Json["padding"]!.GetValue<int>());
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @company AND document_type = 'INVENTORY_ADJUSTMENT'", Ct, ("company", Se01)));
+    }
+
     // ---- UPDATE ------------------------------------------------------------------------------------------------------
 
     [Fact]

@@ -284,7 +284,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-MD-05, R-DOC-07, R-LED-08, RR-45 |
 | Audits | NumberSeries |
 | Events | `NUMBER_SERIES_CREATED` |
-| Errors | `company_required`, `document_type_required`, `document_type_unknown`, `number_series_type_not_allowed`, `number_series_scope_not_allowed`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `start_number_out_of_range`, `company_unknown`, `number_series_exists` |
+| Errors | `company_required`, `document_type_required`, `document_type_unknown`, `number_series_type_not_allowed`, `number_series_scope_not_allowed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `start_number_out_of_range`, `company_unknown`, `number_series_exists` |
 
 ## NUMBER_SERIES.UPDATE
 
