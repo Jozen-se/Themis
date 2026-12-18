@@ -117,6 +117,38 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R_API_03_D1_D3_a_first_year_template_and_every_copied_series_must_fit_the_number_column_at_the_boundary_and_a_template_ends_with_a_non_digit()
+    {
+        Guid company = await FiscalYearTestData.CreateCompanyAsync(_host, "FYFIT", "556100-0202", Ct);
+
+        // D1 (owner 2026-12-18): the expanded prefix plus max(padding, 19) holds at most 40 characters. With code 2027, 16 Js and
+        // "2027-" make 21 characters (fits); 17 Js make 22 (one over); a padding of 20 with the 21-character prefix is one over too.
+        CommandReply over = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 17) + "{fiscal_year}-", 6, "fy-fit-over");
+        CommandReply paddingOver = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 20, "fy-fit-padding");
+        // D3: a template ends with a literal character that is not a digit.
+        CommandReply digitEnd = await FirstYearAsync(company, "2027", "2027-01-01", 12, "JE{fiscal_year}-1", 6, "fy-fit-digit");
+        CommandReply tokenEnd = await FirstYearAsync(company, "2027", "2027-01-01", 12, "JE{fiscal_year}", 6, "fy-fit-token");
+        CommandReply fits = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 19, "fy-fit-exact");
+
+        FiscalYearTestData.AssertInvalid(over, "number_format_too_long", "journalEntryPrefixTemplate");
+        FiscalYearTestData.AssertInvalid(paddingOver, "number_format_too_long", "journalEntryPrefixTemplate");
+        FiscalYearTestData.AssertInvalid(digitEnd, "prefix_template_invalid", "journalEntryPrefixTemplate");
+        FiscalYearTestData.AssertInvalid(tokenEnd, "prefix_template_invalid", "journalEntryPrefixTemplate");
+        Assert.True(fits.Status == 200, fits.Body);
+
+        // A copied series whose template expands with a longer year code: SE01's JOURNAL_ENTRY template fits with code 2026 (21 characters)
+        // and 2027, but not with the five-character code 20271 (22 characters).
+        CommandReply template = await _host.PostAsync($"/v1/kernel/number-series/{Milestone1NumberSeriesFixture.JournalEntrySeriesId}/update", new { padding = 6, prefixTemplate = new string('J', 16) + "{fiscal_year}-" }, "fy-fit-template", ifMatch: "\"1\"", cancellationToken: Ct);
+        Assert.True(template.Status == 200, template.Body);
+        CommandReply longerCode = await CreateAsync(new { companyId = Se01, code = "20271" }, "fy-fit-copy-over");
+        CommandReply sameLength = await CreateAsync(new { companyId = Se01, code = "2027" }, "fy-fit-copy-exact");
+
+        FiscalYearTestData.AssertInvalid(longerCode, "number_format_too_long", "code");
+        Assert.True(sameLength.Status == 200, sameLength.Body);
+        Assert.Equal(new string('J', 16) + "2027-", await _host.ScalarAsync("SELECT prefix FROM kernel.number_series WHERE company_id = @company AND document_type = 'JOURNAL_ENTRY' AND fiscal_year_id = @year", Ct, ("company", Se01), ("year", sameLength.Json!["id"]!.GetValue<Guid>())));
+    }
+
+    [Fact]
     public async Task R_API_03_P6_5_a_later_year_runs_12_months_from_the_day_after_the_latest_year_and_given_a_start_date_months_template_or_padding_well_formed_or_not_is_400_fiscal_year_argument_not_allowed()
     {
         CommandReply startDate = await CreateAsync(new { companyId = Se01, code = "2027", startDate = "2027-01-01" }, "fy-later-start");

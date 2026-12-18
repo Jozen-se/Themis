@@ -51,6 +51,9 @@ internal static class NumberSeriesRules
     public const string PaddingRequired = "padding_required";
     public const string TemplateInvalid = "prefix_template_invalid";
     public const string TemplateNotAllowed = "prefix_template_not_allowed";
+    public const string TemplateRequired = "prefix_template_required";
+    public const string FormatTooLong = "number_format_too_long";
+    public const string StartNumberOutOfRange = "start_number_out_of_range";
     public const string UniqueIndex = "ux_number_series_company_type_year";
 
     public static Dictionary<string, string> Field(string name) => new(StringComparer.Ordinal) { ["field"] = name };
@@ -95,6 +98,19 @@ internal static class NumberSeriesRules
             yield return Error.Validation(PaddingOutOfRange, $"The padding is 0 to {NumberFormat.MaxPadding}; {padding} is outside it.", details: Field("padding"));
         }
     }
+
+    /// <summary>
+    /// D1 (owner 2026-12-18): the expanded prefix plus the wider of the padding and the counter's 19 digits holds at most 40 characters,
+    /// the width of every number column, so no number the format gives can exceed it; otherwise 400 number_format_too_long.
+    /// </summary>
+    public static Error? FormatLength(string? expandedPrefix, int padding, string field) =>
+        NumberSeriesPrefix.Fits(expandedPrefix, padding)
+            ? null
+            : Error.Validation(FormatTooLong, $"A number is the prefix ({expandedPrefix?.Length ?? 0} characters) and a counter of up to {NumberSeriesPrefix.MaxCounterDigits} digits padded to {padding}; together they exceed the {NumberSeriesPrefix.MaxNumberLength} characters a number column holds (D1).", details: Field(field));
+
+    /// <summary>The template shape (Specification, NumberSeries; D3): {fiscal_year} exactly once, and a last character that is a literal non-digit.</summary>
+    public static Error TemplateInvalidError(string field) =>
+        Error.Validation(TemplateInvalid, $"A prefix template contains {NumberSeriesPrefix.FiscalYearToken} exactly once and ends with a character that is not a digit (D3).", details: Field(field));
 
     /// <summary>P6-6: scope, document type, the gapless flag and next_number never change by command; a request carrying any of them is invalid input, naming them.</summary>
     public static Error? FixedFields(string? documentType, NumberSeriesScope? scope, bool? gapless, long? nextNumber)
@@ -269,36 +285,76 @@ internal sealed class UpdateNumberSeriesHandler : ICommandHandler<UpdateNumberSe
         StoredNumberSeries locked = await NumberSeriesStore.FindAsync(unitOfWork, series.View.Id, cancellationToken)
             ?? throw new InvalidOperationException($"Number series {series.View.Id} disappeared under its own row lock.");
         NumberSeriesView before = locked.View with { Version = locked.View.Version - 1 };
-        string? prefix = NumberSeriesRules.Normalise(command.Prefix);
-        string? template = before.PrefixTemplate;
-        if (command.PrefixTemplate is { } newTemplate)
+        int padding = command.Padding!.Value;
+        if (before.SeriesScope == NumberSeriesScope.PerFiscalYear)
         {
-            // P6-6: a template only on the type's latest PerFiscalYear series, the one the next FISCAL_YEAR.CREATE copies.
-            Guid? latest = before.SeriesScope == NumberSeriesScope.PerFiscalYear
-                ? await NumberSeriesStore.LatestPerFiscalYearAsync(unitOfWork, companyId, before.DocumentType, cancellationToken)
-                : null;
-            if (latest != before.Id)
-            {
-                return Error.Validation(NumberSeriesRules.TemplateNotAllowed, $"Number series {before.Id} is not the latest PerFiscalYear {before.DocumentType} series of its company; only that series takes a prefix template (P6-6).", details: NumberSeriesRules.Field("prefixTemplate"));
-            }
+            return await UpdatePerFiscalYearAsync(command, locked, before, padding, companyId, context, cancellationToken);
+        }
 
-            // Specification, NumberSeries: an expanded prefix is at most 40 characters, here expanded with the series' own fiscal year code.
-            string expanded = NumberSeriesPrefix.Expand(newTemplate, locked.FiscalYearCode!);
-            if (expanded.Length > NumberSeriesPrefix.MaxPrefixLength)
-            {
-                return Error.Validation(NumberSeriesRules.PrefixTooLong, $"The template expands to {expanded}, {expanded.Length} characters; an expanded prefix holds at most {NumberSeriesPrefix.MaxPrefixLength}.", details: NumberSeriesRules.Field("prefixTemplate"));
-            }
-
-            template = newTemplate;
+        // A Continuous series (D5): its prefix and padding as given; a template is refused (P6-6).
+        string? prefix = NumberSeriesRules.Normalise(command.Prefix);
+        if (command.PrefixTemplate is not null)
+        {
+            return Error.Validation(NumberSeriesRules.TemplateNotAllowed, $"Number series {before.Id} is Continuous; only a PerFiscalYear series takes a prefix template (P6-6).", details: NumberSeriesRules.Field("prefixTemplate"));
         }
 
         // R-DOC-01 (P6-6): a gapless series' format is fixed once next_number is above 1.
-        if (NumberSeriesRules.FormatFrozen(before, prefix, command.Padding!.Value) is { } frozen)
+        if (NumberSeriesRules.FormatFrozen(before, prefix, padding) is { } frozen)
         {
             return frozen;
         }
 
-        return await NumberSeriesRules.ApplyAsync(before, prefix, command.Padding!.Value, template, context, cancellationToken);
+        return await NumberSeriesRules.ApplyAsync(before, prefix, padding, before.PrefixTemplate, context, cancellationToken);
+    }
+
+    /// <summary>
+    /// D3 (owner 2026-12-18): a PerFiscalYear series (in Phase 0 a JOURNAL_ENTRY series) takes its prefix only from its template. The
+    /// request carries the template and the padding (400 when absent) and no prefix (400 number_series_field_fixed). While next_number is
+    /// 1 the series' own prefix is the new template expanded with its own fiscal year code; once a number is taken its prefix and padding
+    /// stay (422 R-DOC-01 number_series_format_fixed) and the template applies to later years only. A template on a series that is not
+    /// its type's latest is refused unless it is the current one (P6-6). The expanded prefix and the padding fit the number columns (D1).
+    /// </summary>
+    private static async Task<Result<NumberSeriesView>> UpdatePerFiscalYearAsync(UpdateNumberSeries command, StoredNumberSeries locked, NumberSeriesView before, int padding, Guid companyId, ICommandContext context, CancellationToken cancellationToken)
+    {
+        List<Error> invalid = [];
+        if (command.Prefix is not null)
+        {
+            invalid.Add(Error.Validation(NumberSeriesRules.FieldFixed, $"Number series {before.Id} is PerFiscalYear; its prefix comes only from its template (D3).", details: NumberSeriesRules.Field("prefix")));
+        }
+
+        if (command.PrefixTemplate is not { } template)
+        {
+            invalid.Add(Error.Validation(NumberSeriesRules.TemplateRequired, $"Number series {before.Id} is PerFiscalYear; the request carries its prefix template (D3).", details: NumberSeriesRules.Field("prefixTemplate")));
+            return Result<NumberSeriesView>.Failure(invalid);
+        }
+
+        // P6-6: a new template only on the type's latest PerFiscalYear series, the one the next FISCAL_YEAR.CREATE copies.
+        if (!string.Equals(template, before.PrefixTemplate, StringComparison.Ordinal)
+            && await NumberSeriesStore.LatestPerFiscalYearAsync(context.UnitOfWork, companyId, before.DocumentType, cancellationToken) != before.Id)
+        {
+            invalid.Add(Error.Validation(NumberSeriesRules.TemplateNotAllowed, $"Number series {before.Id} is not the latest PerFiscalYear {before.DocumentType} series of its company; only that series takes a new prefix template (P6-6).", details: NumberSeriesRules.Field("prefixTemplate")));
+        }
+
+        // D1: the template expanded with the series' own fiscal year code, and the padding, fit the number columns.
+        string expanded = NumberSeriesPrefix.Expand(template, locked.FiscalYearCode!);
+        if (NumberSeriesRules.FormatLength(expanded, padding, "prefixTemplate") is { } tooLong)
+        {
+            invalid.Add(tooLong);
+        }
+
+        if (invalid.Count > 0)
+        {
+            return Result<NumberSeriesView>.Failure(invalid);
+        }
+
+        // D3: once a number is taken the series keeps its prefix and padding; the new template is for later years.
+        string? prefix = before.NextNumber > 1 ? before.Prefix : expanded;
+        if (before.NextNumber > 1 && padding != before.Padding)
+        {
+            return Error.Rule("R-DOC-01", NumberSeriesRules.FormatFixed, $"Number series {before.Id} has given numbers up to {before.NextNumber - 1}; its prefix and padding are fixed and a new template applies to later years only (D3).");
+        }
+
+        return await NumberSeriesRules.ApplyAsync(before, prefix, padding, template, context, cancellationToken);
     }
 }
 
@@ -332,12 +388,12 @@ internal sealed class UpdateInstallationNumberSeriesHandler : ICommandHandler<Up
             ?? throw new InvalidOperationException($"Number series {command.Id} disappeared under its own row lock.");
         NumberSeriesView before = locked.View with { Version = locked.View.Version - 1 };
         string? prefix = NumberSeriesRules.Normalise(command.Prefix);
-        if (NumberSeriesRules.FormatFrozen(before, prefix, command.Padding) is { } frozen)
+        if (NumberSeriesRules.FormatFrozen(before, prefix, command.Padding!.Value) is { } frozen)
         {
             return frozen;
         }
 
-        return await NumberSeriesRules.ApplyAsync(before, prefix, command.Padding, before.PrefixTemplate, context, cancellationToken);
+        return await NumberSeriesRules.ApplyAsync(before, prefix, command.Padding!.Value, before.PrefixTemplate, context, cancellationToken);
     }
 }
 
@@ -377,14 +433,21 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
             yield return Error.Validation("number_series_scope_not_allowed", $"A {command.SeriesScope} series of a type other than JOURNAL_ENTRY is not allowed until Gate D2 (P6-6).", details: NumberSeriesRules.Field("seriesScope"));
         }
 
-        foreach (Error error in NumberSeriesRules.FormatShape(command.Prefix, command.Padding))
+        List<Error> shape = [.. NumberSeriesRules.FormatShape(command.Prefix, command.Padding)];
+        foreach (Error error in shape)
         {
             yield return error;
         }
 
-        if (command.StartNumber < 1)
+        if (shape.Count == 0 && NumberSeriesRules.FormatLength(NumberSeriesRules.Normalise(command.Prefix), command.Padding, "prefix") is { } tooLong)
         {
-            yield return Error.Validation("start_number_out_of_range", $"The start number is at least 1; {command.StartNumber} is not.", details: NumberSeriesRules.Field("startNumber"));
+            yield return tooLong;
+        }
+
+        // D2 (owner 2026-12-18): a start number is at least 1 and below 10^18, so the counter never overflows its bigint.
+        if (command.StartNumber < 1 || command.StartNumber >= NumberSeriesPrefix.StartNumberLimit)
+        {
+            yield return Error.Validation(NumberSeriesRules.StartNumberOutOfRange, $"The start number is at least 1 and below 10^18; {command.StartNumber} is not.", details: NumberSeriesRules.Field("startNumber"));
         }
     }
 }
@@ -408,15 +471,21 @@ internal sealed class UpdateNumberSeriesValidator : ICommandValidator<UpdateNumb
         }
         else
         {
-            foreach (Error error in NumberSeriesRules.FormatShape(command.Prefix, padding))
+            List<Error> shape = [.. NumberSeriesRules.FormatShape(command.Prefix, padding)];
+            foreach (Error error in shape)
             {
                 yield return error;
+            }
+
+            if (shape.Count == 0 && NumberSeriesRules.FormatLength(NumberSeriesRules.Normalise(command.Prefix), padding, "prefix") is { } tooLong)
+            {
+                yield return tooLong;
             }
         }
 
         if (command.PrefixTemplate is not null && !NumberSeriesPrefix.IsValidTemplate(command.PrefixTemplate))
         {
-            yield return Error.Validation(NumberSeriesRules.TemplateInvalid, $"A prefix template contains {NumberSeriesPrefix.FiscalYearToken} exactly once.", details: NumberSeriesRules.Field("prefixTemplate"));
+            yield return NumberSeriesRules.TemplateInvalidError("prefixTemplate");
         }
     }
 }
@@ -432,9 +501,24 @@ internal sealed class UpdateInstallationNumberSeriesValidator : ICommandValidato
             yield return fixedError;
         }
 
-        foreach (Error error in NumberSeriesRules.FormatShape(command.Prefix, command.Padding))
+        // D5 (owner 2026-12-18): as NUMBER_SERIES.UPDATE (answer b), the command carries the whole format; an absent prefix means no
+        // prefix, and an absent padding is invalid input.
+        if (command.Padding is not { } padding)
         {
-            yield return error;
+            yield return Error.Validation(NumberSeriesRules.PaddingRequired, "INSTALLATION_NUMBER_SERIES.UPDATE carries the whole format; the padding is required.", details: NumberSeriesRules.Field("padding"));
+        }
+        else
+        {
+            List<Error> shape = [.. NumberSeriesRules.FormatShape(command.Prefix, padding)];
+            foreach (Error error in shape)
+            {
+                yield return error;
+            }
+
+            if (shape.Count == 0 && NumberSeriesRules.FormatLength(NumberSeriesRules.Normalise(command.Prefix), padding, "prefix") is { } tooLong)
+            {
+                yield return tooLong;
+            }
         }
 
         if (command.PrefixTemplate is not null)

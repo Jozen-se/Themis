@@ -67,7 +67,20 @@ public static class NumberSeriesPrefix
     public const string FiscalYearToken = "{fiscal_year}";
     public const int MaxPrefixLength = 40;
 
-    /// <summary>True when the template contains the token exactly once, as the check ck_number_series_prefix_template requires.</summary>
+    /// <summary>The length of every number column (document_number, entry_number, party_number: varchar(40)).</summary>
+    public const int MaxNumberLength = 40;
+
+    /// <summary>The most digits a counter can have: next_number is a bigint, and a start number is below 10^18 (D2, owner 2026-12-18).</summary>
+    public const int MaxCounterDigits = 19;
+
+    /// <summary>A start number is at least 1 and below this (D2, owner 2026-12-18).</summary>
+    public const long StartNumberLimit = 1_000_000_000_000_000_000;
+
+    /// <summary>
+    /// True when the template contains the token exactly once, as the check ck_number_series_prefix_template requires, and ends with a
+    /// literal character that is not a digit (D3, owner 2026-12-18), so the year code is never followed directly by the counter and two
+    /// years' numbers cannot run together.
+    /// </summary>
     public static bool IsValidTemplate(string? template)
     {
         if (string.IsNullOrEmpty(template))
@@ -76,8 +89,18 @@ public static class NumberSeriesPrefix
         }
 
         int first = template.IndexOf(FiscalYearToken, StringComparison.Ordinal);
-        return first >= 0 && template.IndexOf(FiscalYearToken, first + FiscalYearToken.Length, StringComparison.Ordinal) < 0;
+        return first >= 0
+            && template.IndexOf(FiscalYearToken, first + FiscalYearToken.Length, StringComparison.Ordinal) < 0
+            && !template.EndsWith(FiscalYearToken, StringComparison.Ordinal)
+            && !char.IsAsciiDigit(template[^1]);
     }
+
+    /// <summary>
+    /// D1 (owner 2026-12-18): a format fits the number columns when its expanded prefix plus the wider of the padding and the counter's
+    /// 19 digits holds at most 40 characters, so no number it gives can exceed its column.
+    /// </summary>
+    public static bool Fits(string? expandedPrefix, int padding) =>
+        (expandedPrefix?.Length ?? 0) + Math.Max(padding, MaxCounterDigits) <= MaxNumberLength;
 
     /// <summary>The prefix of the fiscal year with code <paramref name="fiscalYearCode"/>.</summary>
     public static string Expand(string template, string fiscalYearCode)

@@ -77,7 +77,7 @@ public sealed class PostingProfileWarningsTests
     }
 
     [Fact]
-    public void P6_4_R_PP_01_no_warning_when_one_rule_specialises_the_other()
+    public void P6_4_R_PP_01_no_warning_when_one_rule_specialises_the_other_and_D4_a_more_specific_third_rule_is_named_the_winner()
     {
         PostingRuleCandidate general = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ItemPostingGroup: TradeGoods));
         PostingRuleCandidate specific = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(TradeGoods, ReasonCode: ReasonCode.Scrap));
@@ -89,9 +89,29 @@ public sealed class PostingProfileWarningsTests
         IReadOnlyList<HiddenRuleWarning> warnings = PostingProfileWarnings.Find([general, specific, reasonOnly, catchAll]);
 
         HiddenRuleWarning warning = Assert.Single(warnings);
-        Assert.Equal((general.Id, reasonOnly.Id), (warning.WinnerRuleId, warning.HiddenRuleId));
+        // D4 (owner 2026-12-18): the winner is the rule resolution picks for the shared pattern (TRADE_GOODS, Scrap), here the more
+        // specific third rule, not the pair's own winner; reasonOnly is the pair's rule that ranks lower.
+        Assert.Equal((specific.Id, reasonOnly.Id), (warning.WinnerRuleId, warning.HiddenRuleId));
         Assert.Null(PostingProfileWarnings.Warn(AccountRoles.Get(AccountRoles.InventoryAdjustment), general, specific));
         Assert.Null(PostingProfileWarnings.Warn(AccountRoles.Get(AccountRoles.InventoryAdjustment), catchAll, reasonOnly));
+    }
+
+    [Fact]
+    public void R_PP_01_P6_4_D4_the_reviewers_case_names_the_third_rule_that_resolution_picks_and_the_pair_alone_names_the_pair_winner()
+    {
+        // A = (TRADE_GOODS, any), B = (any, Scrap), C = (TRADE_GOODS, Scrap), one role, all open-ended.
+        PostingRuleCandidate a = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ItemPostingGroup: TradeGoods));
+        PostingRuleCandidate b = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(ReasonCode: ReasonCode.Scrap));
+        PostingRuleCandidate c = Rule(AccountRoles.InventoryAdjustment, new PostingKeys(TradeGoods, ReasonCode: ReasonCode.Scrap));
+        AccountRoleDefinition role = AccountRoles.Get(AccountRoles.InventoryAdjustment);
+
+        HiddenRuleWarning withC = Assert.Single(PostingProfileWarnings.Find([a, b, c]));
+        HiddenRuleWarning withoutC = Assert.Single(PostingProfileWarnings.Find([a, b]));
+
+        // With C, resolution of (TRADE_GOODS, Scrap) picks C, and the warning names it; without C it picks A.
+        Assert.Equal((c.Id, b.Id), (withC.WinnerRuleId, withC.HiddenRuleId));
+        Assert.Equal((a.Id, b.Id), (withoutC.WinnerRuleId, withoutC.HiddenRuleId));
+        Assert.Equal(c.Id, AccountResolver.Winner(role, withC.From, withC.SharedKeys, [a, b, c])!.Id);
     }
 
     [Theory]

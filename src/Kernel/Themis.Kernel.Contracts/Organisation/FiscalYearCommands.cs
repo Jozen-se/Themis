@@ -14,13 +14,15 @@ namespace Themis.Kernel.Contracts.Organisation;
 /// fiscal_year_code_exists). Creates the periods, all Open, and for each document type with a PerFiscalYear series in the
 /// company a series for the new year copied from that type's latest series (prefix from the template, same template,
 /// padding and gapless flag, next_number 1). When the company had no period that is not Closed, the D-71 completeness check
-/// runs after the inserts (R-PP-05). Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b) first, and
-/// reads fiscal_year_start_month and the latest year in statements after it.
+/// runs after the inserts (R-PP-05). Every series format, the first year's and each copied one, fits the number columns: the
+/// expanded prefix plus the wider of the padding and 19 digits is at most 40 characters (400 number_format_too_long, D1).
+/// Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b) first, and reads fiscal_year_start_month and the
+/// latest year in statements after it.
 /// </summary>
 [CommandRules("R-DOC-01", "R-DOC-08", "R-MD-05", "R-MD-06", "R-PP-05", "R-LED-08", "D-52", "D-71")]
 [CommandAudits("FiscalYear", "FiscalPeriod", "NumberSeries")]
 [CommandEvents("FISCAL_YEAR_CREATED", "FISCAL_PERIOD_CREATED", "NUMBER_SERIES_CREATED")]
-[CommandErrors("company_required", "code_required", "fiscal_year_length_invalid", "prefix_template_invalid", "padding_out_of_range", "prefix_too_long", "fiscal_year_argument_not_allowed", "company_unknown", "fiscal_year_code_exists", "fiscal_year_end_not_aligned", "number_series_missing", "posting_profile_incomplete")]
+[CommandErrors("company_required", "code_required", "fiscal_year_length_invalid", "prefix_template_invalid", "padding_out_of_range", "prefix_too_long", "number_format_too_long", "fiscal_year_argument_not_allowed", "company_unknown", "fiscal_year_code_exists", "fiscal_year_end_not_aligned", "number_series_missing", "posting_profile_incomplete")]
 [Command("FISCAL_YEAR.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateFiscalYear(

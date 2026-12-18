@@ -62,9 +62,9 @@ public sealed class JournalEntryNumberingAcrossYearsTests : IAsyncLifetime
         // A posting in 2026 after the new year exists still takes the 2026 series.
         Assert.Equal("JE2026-000002", await PostAsync(item, "2026-11-20", "i09-b"));
 
-        // NUMBER_SERIES.UPDATE of the 2027 series before its first number: a new prefix and a new prefix_template (P6-6, the type's latest
-        // PerFiscalYear series); the 2026 series, which already gave numbers, keeps its own.
-        CommandReply update = await _host.PostAsync($"{Series}/{jeSeries2027}/update", new { prefix = "J2027/", padding = 6, prefixTemplate = "J{fiscal_year}/" }, "i09-update", ifMatch: "\"1\"", cancellationToken: Ct);
+        // NUMBER_SERIES.UPDATE of the 2027 series before its first number: a new prefix_template (P6-6, the type's latest PerFiscalYear
+        // series), from which its own prefix is re-expanded (D3, owner 2026-12-18); the 2026 series, which already gave numbers, keeps its own.
+        CommandReply update = await _host.PostAsync($"{Series}/{jeSeries2027}/update", new { padding = 6, prefixTemplate = "J{fiscal_year}/" }, "i09-update", ifMatch: "\"1\"", cancellationToken: Ct);
         Assert.True(update.Status == 200, update.Body);
         Assert.Equal(("J2027/", "J{fiscal_year}/", 2L), await FormatAsync(jeSeries2027));
         Assert.Equal(("JE2026-", "JE{fiscal_year}-", 1L), await FormatAsync(JeSeries2026));
