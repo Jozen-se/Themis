@@ -226,6 +226,8 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         CommandReply otherCompany = await FirstYearAsync(other, "2026", "2026-01-01", 12, "JE{fiscal_year}-", 6, "fy-dup-other");
 
         FiscalYearTestData.AssertRejected(duplicate, "R-MD-05", "fiscal_year_code_exists");
+        // The duplicate code is the one cause: E1's prefix check does not restate it (its prefix is the existing year's own).
+        Assert.Single(duplicate.Json!["errors"]!.AsArray());
         Assert.True(otherCompany.Status == 200, otherCompany.Body);
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_year WHERE company_id = @id", Ct, ("id", Se01)));
     }

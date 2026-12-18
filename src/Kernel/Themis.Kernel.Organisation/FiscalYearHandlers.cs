@@ -183,7 +183,8 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
 
         // 422s, all together.
         List<Error> errors = [];
-        if (await FiscalYearStore.CodeExistsAsync(unitOfWork, companyId, code, cancellationToken))
+        bool codeExists = await FiscalYearStore.CodeExistsAsync(unitOfWork, companyId, code, cancellationToken);
+        if (codeExists)
         {
             // R-MD-05: the code is unique per company (ux_fiscal_year_company_code catches what passes this read).
             errors.Add(Error.Rule(FiscalYears.RuleUnique, FiscalYears.CodeExists, $"Company {companyId} already has fiscal year {code}.", FiscalYears.Field("code")));
@@ -208,8 +209,9 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
 
         // E1 (owner 2026-12-18): the new year's JOURNAL_ENTRY prefix differs from every existing JOURNAL_ENTRY series' prefix of the
         // company, or two years would give the same numbers (ux_journal_entry_company_number). Every prefix ends with a non-digit, so
-        // equal prefixes are the only way two years' numbers meet. Read under the company row lock (class 1b).
-        string? journalEntryTemplate = latest is null
+        // equal prefixes are the only way two years' numbers meet. Read under the company row lock (class 1b). A duplicate code is
+        // answered by R-MD-05 alone: its expanded prefix is that year's own, so E1 would only restate it.
+        string? journalEntryTemplate = codeExists ? null : latest is null
             ? command.JournalEntryPrefixTemplate
             : latestSeries.FirstOrDefault(series => string.Equals(series.DocumentType, DocumentTypes.JournalEntry, StringComparison.Ordinal))?.PrefixTemplate;
         if (journalEntryTemplate is not null)
