@@ -24,6 +24,30 @@ internal static class AccountResolver
         ArgumentNullException.ThrowIfNull(candidates);
         AccountRoleDefinition role = AccountRoles.Get(accountRole);
 
+        PostingRuleCandidate? winner = Winner(role, postingDate, keys, candidates);
+        if (winner is null)
+        {
+            return Error.Rule("R-PP-02", RuleMissing, $"no account for {role.Code}, {keys.Describe()}, posting date {postingDate}");
+        }
+
+        if (winner.AccountStatus != MasterDataStatus.Active)
+        {
+            return Error.Rule("R-PP-02", AccountNotActive, $"no active account for {role.Code}, {keys.Describe()}, posting date {postingDate}: rule {winner.Id} maps to account {winner.AccountId}, which is {winner.AccountStatus}");
+        }
+
+        return new AccountResolution(winner.AccountId, role.Code, winner.Id);
+    }
+
+    /// <summary>
+    /// Steps 1 and 2 of resolution (R-PP-01, D-19): of the role's rules valid on the date whose keys all match, the one that ranks first
+    /// in the key order, whatever its account's status; null when none matches. <see cref="Resolve"/> and the hidden-rule warning of
+    /// VALIDATE_POSTING_PROFILE (D4, owner 2026-12-18) share it, so the warning names the rule a posting would get.
+    /// </summary>
+    public static PostingRuleCandidate? Winner(AccountRoleDefinition role, BusinessDate postingDate, PostingKeys keys, IEnumerable<PostingRuleCandidate> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(candidates);
         PostingRuleCandidate? winner = null;
         foreach (PostingRuleCandidate candidate in candidates)
         {
@@ -38,17 +62,7 @@ internal static class AccountResolver
             }
         }
 
-        if (winner is null)
-        {
-            return Error.Rule("R-PP-02", RuleMissing, $"no account for {role.Code}, {keys.Describe()}, posting date {postingDate}");
-        }
-
-        if (winner.AccountStatus != MasterDataStatus.Active)
-        {
-            return Error.Rule("R-PP-02", AccountNotActive, $"no active account for {role.Code}, {keys.Describe()}, posting date {postingDate}: rule {winner.Id} maps to account {winner.AccountId}, which is {winner.AccountStatus}");
-        }
-
-        return new AccountResolution(winner.AccountId, role.Code, winner.Id);
+        return winner;
     }
 
     /// <summary>

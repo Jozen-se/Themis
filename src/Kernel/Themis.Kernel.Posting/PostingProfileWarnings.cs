@@ -8,9 +8,9 @@ namespace Themis.Kernel.Posting;
 /// a pure function over a company's rules: for each pair of rules with the same role and overlapping validity, where neither
 /// rule's keys specialise the other's and both match some key combination, one warning naming both rules, the shared key
 /// pattern (the most specific pattern both match: the union of their keys), the overlap dates and the winner. The winner is
-/// the rule of the two that ranks first in the resolver's own key order (<see cref="AccountResolver.WouldBeat"/>, R-PP-01, D-19).
-/// The pair is judged on its own, as P6-4 defines the warning: a third rule that matches the shared pattern more specifically, and
-/// so wins there in resolution, does not suppress the warning. The
+/// the rule resolution itself picks for the shared pattern on the first day of the overlap (<see cref="AccountResolver.Winner"/>,
+/// R-PP-01, D-19), which is a third, more specific rule when one wins there (D4, owner 2026-12-18); the hidden rule is the pair's
+/// rule that ranks lower in the key order. The
 /// Specification's example: (TRADE_GOODS, any) hides (any, EU) for the combination (TRADE_GOODS, EU). A warning never blocks a
 /// command (P6-4).
 /// </summary>
@@ -33,7 +33,7 @@ internal static class PostingProfileWarnings
             {
                 for (int j = i + 1; j < candidates.Length; j++)
                 {
-                    if (Warn(role, candidates[i], candidates[j]) is { } warning)
+                    if (Warn(role, candidates[i], candidates[j], candidates) is { } warning)
                     {
                         warnings.Add(warning);
                     }
@@ -48,9 +48,18 @@ internal static class PostingProfileWarnings
             .ThenBy(warning => warning.HiddenRuleId)];
     }
 
-    /// <summary>The P6-4 warning for one pair of the same role, or null when the pair hides nothing.</summary>
-    public static HiddenRuleWarning? Warn(AccountRoleDefinition role, PostingRuleCandidate left, PostingRuleCandidate right)
+    /// <summary>The P6-4 warning for one pair of the same role judged on its own, or null when the pair hides nothing.</summary>
+    public static HiddenRuleWarning? Warn(AccountRoleDefinition role, PostingRuleCandidate left, PostingRuleCandidate right) =>
+        Warn(role, left, right, [left, right]);
+
+    /// <summary>
+    /// The P6-4 warning for one pair of the same role, or null when the pair hides nothing. The winner is the rule resolution picks for
+    /// the shared key pattern on the first day of the overlap among all of the role's <paramref name="rules"/> (D4, owner 2026-12-18),
+    /// so a third, more specific rule is named when it wins there; the hidden rule is the pair's rule that ranks lower.
+    /// </summary>
+    public static HiddenRuleWarning? Warn(AccountRoleDefinition role, PostingRuleCandidate left, PostingRuleCandidate right, IReadOnlyList<PostingRuleCandidate> rules)
     {
+        ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(role);
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
@@ -93,7 +102,10 @@ internal static class PostingProfileWarnings
             return null;
         }
 
-        return new HiddenRuleWarning(role.Code, winner.Id, hidden.Id, Shared(role, left.Keys, right.Keys), from, to);
+        // D4: the rule resolution picks for the shared pattern, which is a third rule when one matches it more specifically.
+        PostingKeys shared = Shared(role, left.Keys, right.Keys);
+        PostingRuleCandidate resolved = AccountResolver.Winner(role, from, shared, rules) ?? winner;
+        return new HiddenRuleWarning(role.Code, resolved.Id, hidden.Id, shared, from, to);
     }
 
     /// <summary>Whether <paramref name="specific"/> sets every key of the role that <paramref name="general"/> sets (identical key sets included).</summary>
