@@ -70,12 +70,13 @@ public sealed record CreateCompany(
 /// version (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never
 /// changes (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party
 /// follows the legal name, organisation number, VAT number and country (D-64). The status changes only through
-/// COMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a).
+/// COMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a); an Inactive company is refused (R-DOC-01,
+/// transition_not_allowed, Specification, Changing master data).
 /// </summary>
-[CommandRules("D-64", "D-65", "R-API-02", "R-MD-05", "R-MD-06", "RR-130")]
+[CommandRules("D-64", "D-65", "R-API-02", "R-MD-05", "R-MD-06", "RR-130", "R-DOC-01")]
 [CommandAudits("Company", "Party")]
 [CommandEvents("COMPANY_UPDATED", "PARTY_UPDATED")]
-[CommandErrors("legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed")]
+[CommandErrors("legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed", "transition_not_allowed")]
 [Command("COMPANY.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateCompany(
@@ -138,12 +139,13 @@ public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, str
 /// WAREHOUSE.UPDATE (step 3 brief, item 7): name and default flag on the current version; the site and the code
 /// never change (R-MD-06). Setting the default moves it from the site's previous default, which gets its own version,
 /// audit event and WAREHOUSE_UPDATED event; clearing it leaves the site without one. The status changes only through
-/// WAREHOUSE.BLOCK, UNBLOCK, DEACTIVATE and REACTIVATE (milestone 2 step 7a).
+/// WAREHOUSE.BLOCK, UNBLOCK, DEACTIVATE and REACTIVATE (milestone 2 step 7a); an Inactive warehouse is refused (R-DOC-01,
+/// transition_not_allowed, Specification, Changing master data).
 /// </summary>
 [CommandRules("R-API-02", "R-MD-06", "R-DOC-01")]
 [CommandAudits("Warehouse")]
 [CommandEvents("WAREHOUSE_UPDATED")]
-[CommandErrors("name_required", "name_too_long", "warehouse_not_found", "version_stale", "warehouse_code_fixed", "warehouse_not_active", "warehouse_default_taken")]
+[CommandErrors("name_required", "name_too_long", "warehouse_not_found", "version_stale", "warehouse_code_fixed", "warehouse_not_active", "warehouse_default_taken", "transition_not_allowed")]
 [Command("WAREHOUSE.UPDATE")]
 [ScopeKinds(ScopeKind.Site)]
 public sealed record UpdateWarehouse(Guid Id, string Name, bool IsDefault, long ExpectedVersion, Code? Code = null) : ICommand<WarehouseView>, IVersionedCommand;

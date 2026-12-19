@@ -92,6 +92,12 @@ internal sealed class UpdateWarehouseHandler : ICommandHandler<UpdateWarehouse, 
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Warehouse {command.Id} is at version {before.Version}, not {command.ExpectedVersion}.");
         }
 
+        // R-DOC-01 (Specification, Changing master data; P7-14): UPDATE is listed only from Active or Blocked; an Inactive warehouse is reactivated first.
+        if (before.Status == MasterDataStatus.Inactive)
+        {
+            return Error.Rule(OrganisationErrors.RuleGuard, OrganisationErrors.TransitionNotAllowed, $"WAREHOUSE.UPDATE is not allowed on warehouse {before.Code} in {before.Status}.");
+        }
+
         // R-MD-06: the code is fixed from creation.
         if (command.Code is { } code && code != before.Code)
         {

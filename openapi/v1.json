@@ -9419,7 +9419,7 @@
             ]
           }
         },
-        "description": "COMPANY.UPDATE (step 3 brief, item 4; D-65, R-MD-06): the whole set of changeable attributes on the current\nversion (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never\nchanges (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party\nfollows the legal name, organisation number, VAT number and country (D-64). The status changes only through\nCOMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a)."
+        "description": "COMPANY.UPDATE (step 3 brief, item 4; D-65, R-MD-06): the whole set of changeable attributes on the current\nversion (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never\nchanges (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party\nfollows the legal name, organisation number, VAT number and country (D-64). The status changes only through\nCOMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a); an Inactive company is refused (R-DOC-01,\ntransition_not_allowed, Specification, Changing master data)."
       },
       "UpdateInstallationNumberSeries": {
         "required": [
@@ -9734,7 +9734,7 @@
             ]
           }
         },
-        "description": "WAREHOUSE.UPDATE (step 3 brief, item 7): name and default flag on the current version; the site and the code\nnever change (R-MD-06). Setting the default moves it from the site's previous default, which gets its own version,\naudit event and WAREHOUSE_UPDATED event; clearing it leaves the site without one. The status changes only through\nWAREHOUSE.BLOCK, UNBLOCK, DEACTIVATE and REACTIVATE (milestone 2 step 7a)."
+        "description": "WAREHOUSE.UPDATE (step 3 brief, item 7): name and default flag on the current version; the site and the code\nnever change (R-MD-06). Setting the default moves it from the site's previous default, which gets its own version,\naudit event and WAREHOUSE_UPDATED event; clearing it leaves the site without one. The status changes only through\nWAREHOUSE.BLOCK, UNBLOCK, DEACTIVATE and REACTIVATE (milestone 2 step 7a); an Inactive warehouse is refused (R-DOC-01,\ntransition_not_allowed, Specification, Changing master data)."
       },
       "WarehouseView": {
         "required": [

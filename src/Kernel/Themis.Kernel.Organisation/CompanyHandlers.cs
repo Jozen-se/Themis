@@ -140,6 +140,12 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Company {command.Id} is at version {before.Version}, not {command.ExpectedVersion}.");
         }
 
+        // R-DOC-01 (Specification, Changing master data; P7-14): UPDATE is listed only from Active; an Inactive company is reactivated first.
+        if (before.Status != CompanyStatus.Active)
+        {
+            return Error.Rule(OrganisationErrors.RuleGuard, OrganisationErrors.TransitionNotAllowed, $"COMPANY.UPDATE is not allowed on company {before.Code} in {before.Status}.");
+        }
+
         // R-MD-06: the code is fixed from creation.
         if (command.Code is { } code && code != before.Code)
         {
