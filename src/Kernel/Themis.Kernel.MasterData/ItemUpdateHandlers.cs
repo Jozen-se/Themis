@@ -85,9 +85,9 @@ internal sealed class UpdateItemHandler : ICommandHandler<UpdateItem, ItemRecord
         ItemRecord after = before with
         {
             Description = command.Description.Trim(),
-            ItemType = command.ItemType,
+            ItemType = command.ItemType!.Value,
             BaseUnit = command.BaseUnit,
-            LotTracking = command.LotTracking,
+            LotTracking = command.LotTracking!.Value,
             NetWeightKg = command.NetWeightKg is { } weight ? DecimalRounding.Trim(weight) : null,
             SalesMultiple = command.SalesMultiple is { } salesMultiple ? DecimalRounding.AtScale(salesMultiple, unitDecimals.Value) : null,
             MinOrderQty = command.MinOrderQty is { } minOrderQty ? DecimalRounding.AtScale(minOrderQty, unitDecimals.Value) : null,
@@ -166,7 +166,21 @@ internal sealed class UpdateItemValidator : ICommandValidator<UpdateItem>
     public IEnumerable<Error> Validate(UpdateItem command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return CreateItemValidator.Attributes(command.Description, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty);
+        foreach (Error error in CreateItemValidator.Attributes(command.Description, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty))
+        {
+            yield return error;
+        }
+
+        // R-API-03: a full-replacement body names every required member; an omitted or undefined enum is invalid input, never a default.
+        if (command.ItemType is not { } itemType || !Enum.IsDefined(itemType))
+        {
+            yield return Error.Validation("item_type_required", "An item type (Stocked, NonStocked or Service) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "itemType" });
+        }
+
+        if (command.LotTracking is not { } lotTracking || !Enum.IsDefined(lotTracking))
+        {
+            yield return Error.Validation("lot_tracking_required", "Lot tracking (None or Required) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "lotTracking" });
+        }
     }
 }
 

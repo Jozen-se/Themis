@@ -231,6 +231,55 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
         Assert.Equal(active, await _host.ScalarAsync("SELECT default_warehouse_id FROM kernel.item_company WHERE id = @id", Ct, ("id", row)));
     }
 
+    [Fact]
+    public async Task R_API_03_D_72_an_omitted_required_member_of_ITEM_UPDATE_or_ITEM_COMPANY_CREATE_or_UPDATE_is_400_and_never_a_default()
+    {
+        Guid se02 = await _data.SecondCompanyAsync();
+        (Guid item, Guid row) = await _data.ItemOfTypeAsync("REQ-OMIT", "NonStocked");
+
+        CommandReply noType = await _host.PostAsync(ItemUpdate(item), new { description = "No type", baseUnit = "H87", lotTracking = "None" }, "req-no-type", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply noLot = await _host.PostAsync(ItemUpdate(item), new { description = "No lot", itemType = "NonStocked", baseUnit = "H87" }, "req-no-lot", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply noFlags = await _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = "TRADE_GOODS", taxClass = "Reduced" }, "req-no-flags", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply noTax = await _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = "TRADE_GOODS", salesAllowed = true, purchaseAllowed = true }, "req-no-tax", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply createNoTax = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", costingMethod = "MovingAverage" }, "req-create-no-tax", cancellationToken: Ct);
+        CommandReply createNoCosting = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard" }, "req-create-no-costing", cancellationToken: Ct);
+
+        Assert.Equal((400, "item_type_required", "itemType"), (noType.Status, noType.Code, Field(noType)));
+        Assert.Equal((400, "lot_tracking_required", "lotTracking"), (noLot.Status, noLot.Code, Field(noLot)));
+        Assert.Equal(400, noFlags.Status);
+        Assert.Equal(["sales_allowed_required", "purchase_allowed_required"], noFlags.Json!["errors"]!.AsArray().Select(error => error!["code"]!.GetValue<string>()));
+        Assert.Equal((400, "tax_class_required", "taxClass"), (noTax.Status, noTax.Code, Field(noTax)));
+        Assert.Equal((400, "tax_class_required", "taxClass"), (createNoTax.Status, createNoTax.Code, Field(createNoTax)));
+        Assert.Equal((400, "costing_method_required", "costingMethod"), (createNoCosting.Status, createNoCosting.Code, Field(createNoCosting)));
+        // Nothing was stored with a default: the item stays NonStocked and the row keeps its flags and tax class at version 1.
+        Assert.Equal(("NonStocked", "H87", "None", 1L), await ItemAsync(item));
+        Assert.Equal((true, true, "Standard", 1L), ((bool)(await _host.ScalarAsync("SELECT sales_allowed FROM kernel.item_company WHERE id = @id", Ct, ("id", row)))!, (bool)(await _host.ScalarAsync("SELECT purchase_allowed FROM kernel.item_company WHERE id = @id", Ct, ("id", row)))!,
+            (string)(await _host.ScalarAsync("SELECT tax_class FROM kernel.item_company WHERE id = @id", Ct, ("id", row)))!, (long)(await _host.ScalarAsync("SELECT version FROM kernel.item_company WHERE id = @id", Ct, ("id", row)))!));
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.item_company WHERE item_id = @id", Ct, ("id", item)));
+    }
+
+    [Fact]
+    public async Task R_API_03_an_undefined_enum_value_sent_as_an_integer_is_400_not_500()
+    {
+        Guid se02 = await _data.SecondCompanyAsync();
+        (Guid item, Guid row) = await _data.ItemAsync("REQ-ENUM");
+
+        CommandReply type = await _host.PostAsync(ItemUpdate(item), new { description = "Bad type", itemType = 9, baseUnit = "H87", lotTracking = "None" }, "enum-type", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply lot = await _host.PostAsync(ItemUpdate(item), new { description = "Bad lot", itemType = "Stocked", baseUnit = "H87", lotTracking = 9 }, "enum-lot", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply tax = await _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = "TRADE_GOODS", taxClass = 9, salesAllowed = true, purchaseAllowed = true }, "enum-tax", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply costing = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = 9 }, "enum-costing", cancellationToken: Ct);
+        CommandReply createTax = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = 9, costingMethod = "MovingAverage" }, "enum-create-tax", cancellationToken: Ct);
+
+        Assert.Equal((400, "item_type_required"), (type.Status, type.Code));
+        Assert.Equal((400, "lot_tracking_required"), (lot.Status, lot.Code));
+        Assert.Equal((400, "tax_class_required"), (tax.Status, tax.Code));
+        Assert.Equal((400, "costing_method_required"), (costing.Status, costing.Code));
+        Assert.Equal((400, "tax_class_required"), (createTax.Status, createTax.Code));
+        Assert.Equal(("Stocked", "H87", "None", 1L), await ItemAsync(item));
+    }
+
+    private static string Field(CommandReply reply) => reply.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>();
+
     private async Task<(string Type, string Unit, string Lot, long Version)> ItemAsync(Guid item)
     {
         string type = (string)(await _host.ScalarAsync("SELECT item_type FROM kernel.item WHERE id = @id", Ct, ("id", item)))!;

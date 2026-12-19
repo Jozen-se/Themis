@@ -29,6 +29,30 @@ internal static class ItemCompanyChecks
         }
     }
 
+    /// <summary>R-API-03: a required member that is omitted, or an enum value that is not defined, is invalid input (400), never a default.</summary>
+    public static IEnumerable<Error> Required(TaxClass? taxClass, CostingMethod? costingMethod, bool checkCostingMethod, bool? salesAllowed, bool? purchaseAllowed, bool checkFlags)
+    {
+        if (taxClass is not { } tax || !Enum.IsDefined(tax))
+        {
+            yield return Error.Validation("tax_class_required", "A tax class (Standard, Reduced, Zero or Exempt) is required.", details: Field("taxClass"));
+        }
+
+        if (checkCostingMethod && (costingMethod is not { } costing || !Enum.IsDefined(costing)))
+        {
+            yield return Error.Validation("costing_method_required", "A costing method (MovingAverage) is required.", details: Field("costingMethod"));
+        }
+
+        if (checkFlags && salesAllowed is null)
+        {
+            yield return Error.Validation("sales_allowed_required", "The update names whether the item may be sold.", details: Field("salesAllowed"));
+        }
+
+        if (checkFlags && purchaseAllowed is null)
+        {
+            yield return Error.Validation("purchase_allowed_required", "The update names whether the item may be purchased.", details: Field("purchaseAllowed"));
+        }
+    }
+
     /// <summary>The item posting group must exist (400, item_posting_group_unknown).</summary>
     public static async Task<Error?> GroupAsync(IUnitOfWork unitOfWork, Code group, CancellationToken cancellationToken) =>
         await ItemStore.ItemPostingGroupExistsAsync(unitOfWork, group, cancellationToken)
@@ -116,7 +140,7 @@ internal sealed class CreateItemCompanyHandler : ICommandHandler<CreateItemCompa
             return Error.Rule("R-MD-05", ItemCompanyChecks.Duplicate, $"Item {command.ItemId} already has a row in company {command.CompanyId}.");
         }
 
-        ItemCompanyView view = new(EntityId.New(), command.CompanyId, MasterDataStatus.Active, command.ItemPostingGroup, command.TaxClass, command.CostingMethod, command.SalesAllowed, command.PurchaseAllowed, command.DefaultWarehouseId, Version: 1);
+        ItemCompanyView view = new(EntityId.New(), command.CompanyId, MasterDataStatus.Active, command.ItemPostingGroup, command.TaxClass!.Value, command.CostingMethod!.Value, command.SalesAllowed, command.PurchaseAllowed, command.DefaultWarehouseId, Version: 1);
         await ItemStore.InsertItemCompanyAsync(unitOfWork, command.ItemId, view, context.Now, context.Principal.UserId, cancellationToken);
         ItemCompanyRow row = new(view.Id, command.ItemId, view.CompanyId, view.Status, view.ItemPostingGroup, view.TaxClass, view.CostingMethod, view.SalesAllowed, view.PurchaseAllowed, view.DefaultWarehouseId, view.Version);
 
@@ -201,9 +225,9 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
         ItemCompanyRow after = before with
         {
             ItemPostingGroup = command.ItemPostingGroup,
-            TaxClass = command.TaxClass,
-            SalesAllowed = command.SalesAllowed,
-            PurchaseAllowed = command.PurchaseAllowed,
+            TaxClass = command.TaxClass!.Value,
+            SalesAllowed = command.SalesAllowed!.Value,
+            PurchaseAllowed = command.PurchaseAllowed!.Value,
             DefaultWarehouseId = command.DefaultWarehouseId,
             Version = before.Version + 1,
         };
@@ -241,7 +265,7 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
     }
 }
 
-/// <summary>ITEM_COMPANY.CREATE's shape checks before the transaction (Build Brief, Errors): a company, an item and no default units (P7-4).</summary>
+/// <summary>ITEM_COMPANY.CREATE's shape checks before the transaction (Build Brief, Errors): a company, an item, a defined tax class and costing method (R-API-03) and no default units (P7-4).</summary>
 internal sealed class CreateItemCompanyValidator : ICommandValidator<CreateItemCompany>
 {
     public IEnumerable<Error> Validate(CreateItemCompany command)
@@ -257,6 +281,11 @@ internal sealed class CreateItemCompanyValidator : ICommandValidator<CreateItemC
             yield return Error.Validation("item_required", "The item to add is named.", details: ItemCompanyChecks.Field("itemId"));
         }
 
+        foreach (Error error in ItemCompanyChecks.Required(command.TaxClass, command.CostingMethod, checkCostingMethod: true, salesAllowed: null, purchaseAllowed: null, checkFlags: false))
+        {
+            yield return error;
+        }
+
         foreach (Error error in ItemCompanyChecks.DefaultUnits(command.DefaultSalesUnit, command.DefaultPurchaseUnit))
         {
             yield return error;
@@ -264,12 +293,13 @@ internal sealed class CreateItemCompanyValidator : ICommandValidator<CreateItemC
     }
 }
 
-/// <summary>ITEM_COMPANY.UPDATE's shape checks before the transaction: no default units (P7-4).</summary>
+/// <summary>ITEM_COMPANY.UPDATE's shape checks before the transaction: every required column named (R-API-03) and no default units (P7-4).</summary>
 internal sealed class UpdateItemCompanyValidator : ICommandValidator<UpdateItemCompany>
 {
     public IEnumerable<Error> Validate(UpdateItemCompany command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return ItemCompanyChecks.DefaultUnits(command.DefaultSalesUnit, command.DefaultPurchaseUnit);
+        return ItemCompanyChecks.Required(command.TaxClass, costingMethod: null, checkCostingMethod: false, command.SalesAllowed, command.PurchaseAllowed, checkFlags: true)
+            .Concat(ItemCompanyChecks.DefaultUnits(command.DefaultSalesUnit, command.DefaultPurchaseUnit));
     }
 }

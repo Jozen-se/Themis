@@ -7870,10 +7870,24 @@
             "$ref": "#/components/schemas/Code"
           },
           "taxClass": {
-            "$ref": "#/components/schemas/TaxClass"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaxClass"
+              }
+            ]
           },
           "costingMethod": {
-            "$ref": "#/components/schemas/CostingMethod"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CostingMethod"
+              }
+            ]
           },
           "salesAllowed": {
             "type": "boolean",
@@ -7903,7 +7917,7 @@
             ]
           }
         },
-        "description": "ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active\nrow (D-43). The company in the body is the command's scope (R-SEC-01). The command reads the item row FOR SHARE before it\ninserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71\ncheck on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse\nis advisory: it must belong to the company and be Active when written, as a plain check. Default units are not accepted\nuntil ItemUnit exists (400, default_unit_not_supported)."
+        "description": "ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active\nrow (D-43). The company in the body is the command's scope (R-SEC-01). The command reads the item row FOR SHARE before it\ninserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71\ncheck on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse\nis advisory: it must belong to the company and be Active when written, as a plain check. Default units are not accepted\nuntil ItemUnit exists (400, default_unit_not_supported). The tax class and costing method are required: an omitted or\nundefined value is 400 (tax_class_required, costing_method_required), never a default."
       },
       "CreateItemPostingGroup": {
         "required": [
@@ -10016,13 +10030,27 @@
             "type": "string"
           },
           "itemType": {
-            "$ref": "#/components/schemas/ItemType"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
           },
           "baseUnit": {
             "$ref": "#/components/schemas/UnitCode"
           },
           "lotTracking": {
-            "$ref": "#/components/schemas/LotTracking"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LotTracking"
+              }
+            ]
           },
           "netWeightKg": {
             "pattern": "^-?\\d+(\\.\\d+)?$",
@@ -10055,7 +10083,7 @@
             ]
           }
         },
-        "description": "ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The\nitem number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06\n(item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory\nentry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed). When one of those three changes, the command\ntakes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for\ninventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71\ncheck with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43)."
+        "description": "ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The\nitem number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06\n(item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory\nentry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed). When one of those three changes, the command\ntakes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for\ninventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71\ncheck with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and\nlot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default."
       },
       "UpdateItemCompany": {
         "required": [
@@ -10070,13 +10098,26 @@
             "$ref": "#/components/schemas/Code"
           },
           "taxClass": {
-            "$ref": "#/components/schemas/TaxClass"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaxClass"
+              }
+            ]
           },
           "salesAllowed": {
-            "type": "boolean"
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "purchaseAllowed": {
-            "type": "boolean"
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "defaultWarehouseId": {
             "type": [
@@ -10098,7 +10139,7 @@
             ]
           }
         },
-        "description": "ITEM_COMPANY.UPDATE (milestone 2 step 7b; P7-2, P7-4): item_posting_group, tax_class, sales_allowed, purchase_allowed and\ndefault_warehouse_id on the row's current version (R-API-02), in Active or Blocked; an Inactive row is 422 under R-DOC-01\n(transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and\nruns the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK\nruns it later. The default warehouse is advisory, as on CREATE. Default units are not accepted until ItemUnit exists\n(400, default_unit_not_supported)."
+        "description": "ITEM_COMPANY.UPDATE (milestone 2 step 7b; P7-2, P7-4): item_posting_group, tax_class, sales_allowed, purchase_allowed and\ndefault_warehouse_id on the row's current version (R-API-02), in Active or Blocked; an Inactive row is 422 under R-DOC-01\n(transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and\nruns the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK\nruns it later. The default warehouse is advisory, as on CREATE. Default units are not accepted until ItemUnit exists\n(400, default_unit_not_supported). Every column is required: an omitted tax class, sales or purchase flag, or an undefined\ntax class, is 400 (tax_class_required, sales_allowed_required, purchase_allowed_required), never a default."
       },
       "UpdateItemPostingGroup": {
         "required": [

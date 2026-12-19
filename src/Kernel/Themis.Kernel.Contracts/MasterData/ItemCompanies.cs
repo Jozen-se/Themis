@@ -83,20 +83,21 @@ public sealed record ReactivateItemCompany(Guid Id, long ExpectedVersion) : ICom
 /// inserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71
 /// check on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse
 /// is advisory: it must belong to the company and be Active when written, as a plain check. Default units are not accepted
-/// until ItemUnit exists (400, default_unit_not_supported).
+/// until ItemUnit exists (400, default_unit_not_supported). The tax class and costing method are required: an omitted or
+/// undefined value is 400 (tax_class_required, costing_method_required), never a default.
 /// </summary>
 [CommandRules("R-MD-05", "RR-45", "R-PP-05", "D-71", "D-72", "RR-145", "R-LED-08", "R-DOC-01", "D-43", "R-SEC-01")]
 [CommandAudits("ItemCompany")]
 [CommandEvents("ITEM_COMPANY_CREATED")]
-[CommandErrors("company_required", "item_required", "default_unit_not_supported", "item_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "company_unknown", "item_company_duplicate", "posting_profile_incomplete")]
+[CommandErrors("company_required", "item_required", "tax_class_required", "costing_method_required", "default_unit_not_supported", "item_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "company_unknown", "item_company_duplicate", "posting_profile_incomplete")]
 [Command("ITEM_COMPANY.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateItemCompany(
     Guid CompanyId,
     Guid ItemId,
     Code ItemPostingGroup,
-    TaxClass TaxClass,
-    CostingMethod CostingMethod,
+    TaxClass? TaxClass,
+    CostingMethod? CostingMethod,
     bool SalesAllowed = true,
     bool PurchaseAllowed = true,
     Guid? DefaultWarehouseId = null,
@@ -112,20 +113,21 @@ public sealed record CreateItemCompany(
 /// (transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and
 /// runs the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK
 /// runs it later. The default warehouse is advisory, as on CREATE. Default units are not accepted until ItemUnit exists
-/// (400, default_unit_not_supported).
+/// (400, default_unit_not_supported). Every column is required: an omitted tax class, sales or purchase flag, or an undefined
+/// tax class, is 400 (tax_class_required, sales_allowed_required, purchase_allowed_required), never a default.
 /// </summary>
 [CommandRules("R-API-02", "R-DOC-01", "R-PP-05", "D-71", "RR-145", "R-LED-08", "D-43", "R-SEC-01")]
 [CommandAudits("ItemCompany")]
 [CommandEvents("ITEM_COMPANY_UPDATED")]
-[CommandErrors("default_unit_not_supported", "item_company_not_found", "version_stale", "transition_not_allowed", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "posting_profile_incomplete")]
+[CommandErrors("tax_class_required", "sales_allowed_required", "purchase_allowed_required", "default_unit_not_supported", "item_company_not_found", "version_stale", "transition_not_allowed", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "posting_profile_incomplete")]
 [Command("ITEM_COMPANY.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateItemCompany(
     Guid Id,
     Code ItemPostingGroup,
-    TaxClass TaxClass,
-    bool SalesAllowed,
-    bool PurchaseAllowed,
+    TaxClass? TaxClass,
+    bool? SalesAllowed,
+    bool? PurchaseAllowed,
     long ExpectedVersion,
     Guid? DefaultWarehouseId = null,
     UnitCode? DefaultSalesUnit = null,
