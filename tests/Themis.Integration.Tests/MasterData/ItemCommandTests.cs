@@ -85,6 +85,32 @@ public sealed class ItemCommandTests : IAsyncLifetime
     };
 
     [Fact]
+    public async Task R_API_03_an_ITEM_CREATE_without_its_item_type_or_tax_class_is_400_and_creates_nothing()
+    {
+        CommandReply noType = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "REQ-NO-TYPE", description = "No type", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "req-create-no-type", cancellationToken: Ct);
+        CommandReply noTax = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "REQ-NO-TAX", description = "No tax class", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", costingMethod = "MovingAverage" }, "req-create-no-tax", cancellationToken: Ct);
+
+        Assert.Equal((400, "item_type_required", "itemType"), (noType.Status, noType.Code, noType.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
+        Assert.Equal((400, "tax_class_required", "taxClass"), (noTax.Status, noTax.Code, noTax.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.item WHERE item_number IN ('REQ-NO-TYPE', 'REQ-NO-TAX')", Ct));
+    }
+
+    [Fact]
+    public async Task R_API_03_an_ITEM_CREATE_with_an_undefined_enum_value_sent_as_an_integer_is_400_not_500()
+    {
+        CommandReply type = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-TYPE", description = "Bad type", itemType = 9, baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "enum-create-type", cancellationToken: Ct);
+        CommandReply lot = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-LOT", description = "Bad lot", itemType = "Stocked", baseUnit = "H87", lotTracking = 9, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "enum-create-lot", cancellationToken: Ct);
+        CommandReply tax = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-TAX", description = "Bad tax", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = 9, costingMethod = "MovingAverage" }, "enum-create-tax-class", cancellationToken: Ct);
+        CommandReply costing = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-COST", description = "Bad costing", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = 9 }, "enum-create-costing", cancellationToken: Ct);
+
+        Assert.Equal((400, "item_type_required"), (type.Status, type.Code));
+        Assert.Equal((400, "lot_tracking_required"), (lot.Status, lot.Code));
+        Assert.Equal((400, "tax_class_required"), (tax.Status, tax.Code));
+        Assert.Equal((400, "costing_method_required"), (costing.Status, costing.Code));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.item WHERE item_number LIKE 'ENUM-%'", Ct));
+    }
+
+    [Fact]
     public async Task The_clerk_creates_an_item_with_its_company_row_and_two_audit_and_two_outbox_events_and_a_replay_writes_nothing()
     {
         CommandReply reply = await _host.PostAsync(Items, Item("TEST-001", warehouse: Milestone1OrganisationFixture.WarehouseId, salesMultiple: "10", minOrderQty: "100"), "item-1", correlationId: "corr-item-1", cancellationToken: Ct);

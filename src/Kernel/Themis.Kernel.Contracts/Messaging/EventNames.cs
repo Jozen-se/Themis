@@ -67,6 +67,9 @@ public static partial class EventNames
             Generated("WAREHOUSE", "REACTIVATE"),
             Generated("COMPANY", "DEACTIVATE"),
             Generated("COMPANY", "REACTIVATE"),
+            // Milestone 2 step 7b (D-44, P7-9): ITEM.UPDATE writes ITEM_UPDATED only; ITEM_COMPANY.CREATE reuses ITEM_COMPANY_CREATED.
+            Generated("ITEM", "UPDATE"),
+            Generated("ITEM_COMPANY", "UPDATE"),
         }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
         StringComparer.Ordinal));
 

@@ -272,7 +272,19 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, R-LED-08, R-DOC-01 |
 | Audits | Item, ItemCompany |
 | Events | `ITEM_CREATED`, `ITEM_COMPANY_CREATED` |
-| Errors | `company_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
+| Errors | `company_required`, `item_type_required`, `lot_tracking_required`, `tax_class_required`, `costing_method_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
+
+## ITEM.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateItem` |
+| Permission | `ITEM.UPDATE` |
+| If-Match | required |
+| Rules | R-API-02, R-MD-06, D-72, R-INV-02, R-PP-05, D-71, R-LED-08, D-43 |
+| Audits | Item |
+| Events | `ITEM_UPDATED` |
+| Errors | `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `item_type_required`, `lot_tracking_required`, `item_not_found`, `version_stale`, `item_number_fixed`, `base_unit_unknown`, `quantity_precision`, `item_type_fixed`, `base_unit_fixed`, `lot_tracking_fixed`, `posting_profile_incomplete` |
 
 ## ITEM_COMPANY.BLOCK
 
@@ -285,6 +297,18 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_BLOCKED` |
 | Errors | `reason_required`, `reason_too_long`, `item_company_not_found`, `version_stale`, `transition_not_allowed` |
+
+## ITEM_COMPANY.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateItemCompany` |
+| Permission | `ITEM_COMPANY.CREATE` |
+| If-Match | no |
+| Rules | R-MD-05, RR-45, R-PP-05, D-71, D-72, RR-145, R-LED-08, R-DOC-01, D-43, R-SEC-01 |
+| Audits | ItemCompany |
+| Events | `ITEM_COMPANY_CREATED` |
+| Errors | `company_required`, `item_required`, `tax_class_required`, `costing_method_required`, `default_unit_not_supported`, `item_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `company_unknown`, `item_company_duplicate`, `posting_profile_incomplete` |
 
 ## ITEM_COMPANY.DEACTIVATE
 
@@ -321,6 +345,18 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_UNBLOCKED` |
 | Errors | `item_company_not_found`, `version_stale`, `transition_not_allowed`, `posting_profile_incomplete` |
+
+## ITEM_COMPANY.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateItemCompany` |
+| Permission | `ITEM_COMPANY.UPDATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, R-LED-08, D-43, R-SEC-01 |
+| Audits | ItemCompany |
+| Events | `ITEM_COMPANY_UPDATED` |
+| Errors | `tax_class_required`, `sales_allowed_required`, `purchase_allowed_required`, `default_unit_not_supported`, `item_company_not_found`, `version_stale`, `transition_not_allowed`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `posting_profile_incomplete` |
 
 ## ITEM_POSTING_GROUP.CREATE
 

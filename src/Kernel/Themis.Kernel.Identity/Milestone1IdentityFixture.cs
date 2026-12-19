@@ -160,6 +160,10 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.ItemCompanyDeactivate,
                 PermissionCatalog.ItemCompanyReactivate,
                 PermissionCatalog.ItemCompanyRead,
+                // Milestone 2 step 7b (P7-10): ITEM.UPDATE, ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE.
+                PermissionCatalog.ItemUpdate,
+                PermissionCatalog.ItemCompanyCreate,
+                PermissionCatalog.ItemCompanyUpdate,
             ]),
         ],
         [

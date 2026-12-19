@@ -11,23 +11,25 @@ namespace Themis.Kernel.Contracts.MasterData;
 /// body, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is
 /// stored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any
 /// command in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the
-/// company, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6).
+/// company, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6). Since
+/// milestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,
+/// is 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500.
 /// </summary>
 [CommandRules("R-MD-05", "R-INV-02", "RR-45", "R-PP-05", "D-71", "R-LED-08", "R-DOC-01")]
 [CommandAudits("Item", "ItemCompany")]
 [CommandEvents("ITEM_CREATED", "ITEM_COMPANY_CREATED")]
-[CommandErrors("company_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active")]
+[CommandErrors("company_required", "item_type_required", "lot_tracking_required", "tax_class_required", "costing_method_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active")]
 [Command("ITEM.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateItem(
     Guid CompanyId,
     Code ItemNumber,
     string Description,
-    ItemType ItemType,
+    ItemType? ItemType,
     UnitCode BaseUnit,
     LotTracking LotTracking,
     Code ItemPostingGroup,
-    TaxClass TaxClass,
+    TaxClass? TaxClass,
     CostingMethod CostingMethod,
     bool SalesAllowed = true,
     bool PurchaseAllowed = true,
@@ -38,6 +40,53 @@ public sealed record CreateItem(
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
 }
+
+/// <summary>
+/// ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The
+/// item number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06
+/// (item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory
+/// entry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed). When one of those three changes, the command
+/// takes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for
+/// inventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71
+/// check with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and
+/// lot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default.
+/// </summary>
+[CommandRules("R-API-02", "R-MD-06", "D-72", "R-INV-02", "R-PP-05", "D-71", "R-LED-08", "D-43")]
+[CommandAudits("Item")]
+[CommandEvents("ITEM_UPDATED")]
+[CommandErrors("description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "item_type_required", "lot_tracking_required", "item_not_found", "version_stale", "item_number_fixed", "base_unit_unknown", "quantity_precision", "item_type_fixed", "base_unit_fixed", "lot_tracking_fixed", "posting_profile_incomplete")]
+[Command("ITEM.UPDATE")]
+[ScopeKinds(ScopeKind.Installation)]
+public sealed record UpdateItem(
+    Guid Id,
+    string Description,
+    ItemType? ItemType,
+    UnitCode BaseUnit,
+    LotTracking? LotTracking,
+    long ExpectedVersion,
+    decimal? NetWeightKg = null,
+    decimal? SalesMultiple = null,
+    decimal? MinOrderQty = null,
+    Code? ItemNumber = null) : ICommand<ItemRecord>, IVersionedCommand, IScopedRequest
+{
+    public RequestScope Scope => RequestScope.Installation;
+}
+
+/// <summary>
+/// The installation-wide item without a company row, as ITEM.UPDATE returns it and its ITEM_UPDATED event carries it
+/// (milestone 2 step 7b); decimals travel as strings (D-37). The version is the item's own, which If-Match names.
+/// </summary>
+public sealed record ItemRecord(
+    Guid Id,
+    Code ItemNumber,
+    string Description,
+    ItemType ItemType,
+    UnitCode BaseUnit,
+    LotTracking LotTracking,
+    decimal? NetWeightKg,
+    decimal? SalesMultiple,
+    decimal? MinOrderQty,
+    long Version) : IVersionedResult;
 
 /// <summary>The company's row of an item (D-43), as the API returns it.</summary>
 public sealed record ItemCompanyView(
@@ -87,10 +136,12 @@ public static class MasterDataRoutes
     public const string Items = "/v1/kernel/items";
     public const string Item = "/v1/kernel/companies/{companyId}/items/{id}";
     public const string ItemByNumber = "/v1/kernel/companies/{companyId}/items/by-number/{itemNumber}";
+    public const string ItemUpdate = "/v1/kernel/items/{id}/update";
 
     /// <summary>The command routes the composition root maps through the kernel pipeline (brief, API conventions).</summary>
     public static IReadOnlyList<ICommandRoute> Commands { get; } =
     [
         new CommandRoute<CreateItem, ItemView>(Items),
+        new CommandRoute<UpdateItem, ItemRecord>(ItemUpdate),
     ];
 }

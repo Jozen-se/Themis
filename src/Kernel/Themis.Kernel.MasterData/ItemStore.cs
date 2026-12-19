@@ -196,4 +196,129 @@ internal static class ItemStore
             cancellationToken);
         return rows.Count == 1 ? rows[0] : throw new InvalidOperationException($"ItemCompany row {itemCompanyId} has no row to read after its own update.");
     }
+
+    // ---- ITEM.UPDATE and ITEM_COMPANY.CREATE and UPDATE (milestone 2 step 7b) ---------------------------------------
+
+    /// <summary>The installation-wide item by its id, quantities at its base unit's decimals as ITEM.CREATE returns them (D-37); else null.</summary>
+    public static async Task<ItemRecord?> FindItemAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ItemRecord> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            $"SELECT {ItemColumns}, u.decimals FROM kernel.item i JOIN kernel.unit_of_measure u ON u.code = i.base_unit WHERE i.id = @id",
+            new Dictionary<string, object?> { ["id"] = id },
+            reader =>
+            {
+                int unitDecimals = reader.GetInt32(10);
+                return new ItemRecord(
+                    reader.GetGuid(0),
+                    Code.From(reader.GetString(1)),
+                    reader.GetString(2),
+                    Enum.Parse<ItemType>(reader.GetString(3)),
+                    UnitCode.From(reader.GetString(4)),
+                    Enum.Parse<LotTracking>(reader.GetString(5)),
+                    reader.IsDBNull(6) ? null : DecimalRounding.Trim(reader.GetDecimal(6)),
+                    reader.IsDBNull(7) ? null : DecimalRounding.AtScale(reader.GetDecimal(7), unitDecimals),
+                    reader.IsDBNull(8) ? null : DecimalRounding.AtScale(reader.GetDecimal(8), unitDecimals),
+                    reader.GetInt64(9));
+            },
+            cancellationToken);
+        return rows.Count == 0 ? null : rows[0];
+    }
+
+    /// <summary>
+    /// Lock class 1 of ITEM.UPDATE (P7-1, P7-3, D-72): the plain versioned UPDATE of the item's changeable columns, never
+    /// SELECT ... FOR UPDATE and never the item number (unique) or the id (referenced), so a posting's foreign-key KEY SHARE on
+    /// the item passes it while ITEM_COMPANY.CREATE's FOR SHARE waits for it. 0 rows means a change since the read.
+    /// </summary>
+    public static Task<int> UpdateItemAsync(IUnitOfWork unitOfWork, ItemRecord after, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            """
+            UPDATE kernel.item
+            SET description = @description, item_type = @type, base_unit = @unit, lot_tracking = @lot, net_weight_kg = @weight, sales_multiple = @multiple,
+                min_order_qty = @minimum, updated_at = @now, updated_by = @by, version = @version
+            WHERE id = @id AND version = @expected
+            """,
+            new Dictionary<string, object?>
+            {
+                ["id"] = after.Id,
+                ["description"] = after.Description,
+                ["type"] = after.ItemType.ToString(),
+                ["unit"] = after.BaseUnit.Value,
+                ["lot"] = after.LotTracking.ToString(),
+                ["weight"] = after.NetWeightKg,
+                ["multiple"] = after.SalesMultiple,
+                ["minimum"] = after.MinOrderQty,
+                ["now"] = now,
+                ["by"] = by.Value,
+                ["version"] = after.Version,
+                ["expected"] = expectedVersion,
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Lock class 1b of an ITEM.UPDATE that changes item_type, base_unit or lot_tracking (P7-3, D-72): the item's ItemCompany set,
+    /// read after the item's own versioned update, and those companies' rows FOR UPDATE in one statement ordered by id, so a
+    /// posting holding a company FOR SHARE commits first and a later one reads the new attributes after its own company lock.
+    /// Returns the locked company ids.
+    /// </summary>
+    public static Task<IReadOnlyList<Guid>> LockItemCompaniesForUpdateAsync(IUnitOfWork unitOfWork, Guid itemId, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT co.id FROM kernel.company co WHERE co.id IN (SELECT c.company_id FROM kernel.item_company c WHERE c.item_id = @item) ORDER BY co.id FOR UPDATE OF co",
+            new Dictionary<string, object?> { ["item"] = itemId },
+            reader => reader.GetGuid(0),
+            cancellationToken);
+
+    /// <summary>R-MD-06 (D-72): whether the item has an inventory entry in any company, read in a statement after the company row locks.</summary>
+    public static async Task<bool> HasInventoryEntriesAsync(IUnitOfWork unitOfWork, Guid itemId, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT EXISTS (SELECT 1 FROM kernel.inventory_entry WHERE item_id = @item)", new Dictionary<string, object?> { ["item"] = itemId }, cancellationToken) is true;
+
+    /// <summary>The companies and groups of the item's Active ItemCompany rows, read in a statement after the company row locks (P7-3, D-72), in company id order.</summary>
+    public static Task<IReadOnlyList<(Guid CompanyId, Code ItemPostingGroup)>> ActiveRowsAsync(IUnitOfWork unitOfWork, Guid itemId, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT c.company_id, c.item_posting_group FROM kernel.item_company c WHERE c.item_id = @item AND c.status = 'Active' ORDER BY c.company_id",
+            new Dictionary<string, object?> { ["item"] = itemId },
+            reader => (reader.GetGuid(0), Code.From(reader.GetString(1))),
+            cancellationToken);
+
+    /// <summary>
+    /// Lock class 1 of ITEM_COMPANY.CREATE (P7-3, D-72): the item row FOR SHARE before the insert and the company row lock, so a
+    /// concurrent ITEM.UPDATE's versioned update and this command wait for each other and the order is item, then company, for
+    /// both. False when the item does not exist.
+    /// </summary>
+    public static async Task<bool> LockItemForShareAsync(IUnitOfWork unitOfWork, Guid itemId, CancellationToken cancellationToken) =>
+        (await unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.item WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = itemId }, reader => reader.GetGuid(0), cancellationToken)).Count == 1;
+
+    /// <summary>Whether the company exists; a company is never deleted (R-MD-03), so the answer holds without a lock.</summary>
+    public static async Task<bool> CompanyExistsAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT count(*) FROM kernel.company WHERE id = @id", new Dictionary<string, object?> { ["id"] = companyId }, cancellationToken) is long count && count > 0;
+
+    /// <summary>R-MD-05: whether the item already has a row in the company, whatever its status.</summary>
+    public static async Task<bool> ItemCompanyExistsAsync(IUnitOfWork unitOfWork, Guid itemId, Guid companyId, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT count(*) FROM kernel.item_company WHERE item_id = @item AND company_id = @company", new Dictionary<string, object?> { ["item"] = itemId, ["company"] = companyId }, cancellationToken) is long count && count > 0;
+
+    /// <summary>
+    /// Lock class 1 of ITEM_COMPANY.UPDATE (P7-1, P7-4): the plain versioned UPDATE of the row's changeable columns, never
+    /// SELECT ... FOR UPDATE and never item_id or company_id (the referenced key), so a posting's foreign-key KEY SHARE passes it.
+    /// </summary>
+    public static Task<int> UpdateItemCompanyAsync(IUnitOfWork unitOfWork, ItemCompanyRow after, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            """
+            UPDATE kernel.item_company
+            SET item_posting_group = @group, tax_class = @tax, sales_allowed = @sales, purchase_allowed = @purchase, default_warehouse_id = @warehouse,
+                updated_at = @now, updated_by = @by, version = @version
+            WHERE id = @id AND version = @expected
+            """,
+            new Dictionary<string, object?>
+            {
+                ["id"] = after.Id,
+                ["group"] = after.ItemPostingGroup.Value,
+                ["tax"] = after.TaxClass.ToString(),
+                ["sales"] = after.SalesAllowed,
+                ["purchase"] = after.PurchaseAllowed,
+                ["warehouse"] = after.DefaultWarehouseId,
+                ["now"] = now,
+                ["by"] = by.Value,
+                ["version"] = after.Version,
+                ["expected"] = expectedVersion,
+            },
+            cancellationToken);
 }
