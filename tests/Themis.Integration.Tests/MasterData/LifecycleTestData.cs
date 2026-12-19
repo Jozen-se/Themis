@@ -94,15 +94,50 @@ internal sealed class LifecycleTestData
          await RuleAsync(company, Themis.Kernel.Contracts.Posting.AccountRoles.InventoryAdjustment, Milestone1GeneralLedgerFixture.AdjustmentAccountId, group, key + "-adj"));
 
     /// <summary>
-    /// A second company, SE02, on the fixture chart through COMPANY.CREATE (milestone 2 step 7b), with fiscal year 2026 all Open, so the
-    /// D-71 check has a horizon there, and the INVENTORY and INVENTORY_ADJUSTMENT rules for TRADE_GOODS.
+    /// A second company, SE02, on the fixture chart through COMPANY.CREATE (milestone 2 step 7b), with its first fiscal year 2026 through
+    /// FISCAL_YEAR.CREATE (all periods Open, so the D-71 check has a horizon there, and its JOURNAL_ENTRY series), and the INVENTORY and
+    /// INVENTORY_ADJUSTMENT rules for TRADE_GOODS.
     /// </summary>
-    public async Task<Guid> SecondCompanyAsync(PostgresFixture db)
+    public async Task<Guid> SecondCompanyAsync()
     {
         Guid company = await AccountTestData.CreateCompanyAsync(_host, "SE02", "556000-0002", Milestone1OrganisationFixture.ChartOfAccountsId, _ct);
-        await AccountTestData.InsertFiscalYearAsync(db, company, 2026, closedPeriods: 0, _ct);
+        CommandReply year = await _host.PostAsync("/v1/kernel/fiscal-years", new { companyId = company, code = "2026", startDate = "2026-01-01", months = 12, journalEntryPrefixTemplate = "SE02JE{fiscal_year}-", journalEntryPadding = 6 }, "se02-year", cancellationToken: _ct);
+        Assert.True(year.Status == 200, year.Body);
         await StockedRulesAsync(company, "TRADE_GOODS", "se02-trade");
         return company;
+    }
+
+    /// <summary>
+    /// What a posting needs in the second company (milestone 2 step 7b): an INVENTORY_ADJUSTMENT number series, a site with a default
+    /// warehouse, and the clerk's preparer and poster roles there (the fixture's own roles, assigned as the migrator, as the fixture
+    /// administrator's assignment is). Returns the warehouse.
+    /// </summary>
+    public async Task<Guid> PostingSetupAsync(Guid company)
+    {
+        CommandReply series = await _host.PostAsync("/v1/kernel/number-series", new { companyId = company, documentType = "INVENTORY_ADJUSTMENT", prefix = "SE02IA-", padding = 6 }, "se02-series", cancellationToken: _ct);
+        Assert.True(series.Status == 200, series.Body);
+        CommandReply site = await _host.PostAsync(OrganisationBodies.Sites, new { companyId = company, code = "SE02S", name = "Second site" }, "se02-site", cancellationToken: _ct);
+        Assert.True(site.Status == 200, site.Body);
+        CommandReply warehouse = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = company, siteId = site.Json!["id"]!.GetValue<Guid>(), code = "SE02W", name = "Second warehouse", isDefault = true }, "se02-warehouse", cancellationToken: _ct);
+        Assert.True(warehouse.Status == 200, warehouse.Body);
+        string system = Themis.Kernel.Contracts.Security.WellKnownUsers.System.Value.ToString();
+        foreach (Guid role in new[] { Themis.Kernel.Identity.Milestone1IdentityFixture.PreparerRoleId, Themis.Kernel.Identity.Milestone1IdentityFixture.PosterRoleId })
+        {
+            await _host.ScalarAsync(
+                "INSERT INTO kernel.role_assignment (id, user_id, role_id, company_id, site_id, valid_from, valid_to, assigned_by, created_at, created_by, updated_at, updated_by) " +
+                $"VALUES ('{Guid.NewGuid()}', '{Themis.Kernel.Identity.Milestone1IdentityFixture.ClerkId}', '{role}', '{company}', NULL, '2026-01-01', NULL, '{system}', now(), '{system}', now(), '{system}')", _ct);
+        }
+
+        return warehouse.Json!["id"]!.GetValue<Guid>();
+    }
+
+    /// <summary>A posted-ready draft in another company (milestone 2 step 7b): one line of 10 at 1.00.</summary>
+    public async Task<Guid> DraftInAsync(Guid company, Guid item, Guid warehouse, string key)
+    {
+        CommandReply reply = await _host.PostAsync(Adjustments, new { companyId = company, documentDate = June, reasonCode = "CountDifference", warehouseId = warehouse, postingDate = June, lines = new[] { new { lineNumber = 1, itemId = item, quantity = "10", warehouseId = warehouse, stockStatus = "Available", enteredUnitCost = "1.00" } } },
+            "draft-" + key, subject: TestUsers.ClerkSubject, cancellationToken: _ct);
+        Assert.True(reply.Status == 200, reply.Body);
+        return reply.Json!["id"]!.GetValue<Guid>();
     }
 
     /// <summary>A warehouse of the fixture site through WAREHOUSE.CREATE, not the default.</summary>

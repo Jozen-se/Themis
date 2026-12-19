@@ -130,7 +130,7 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
     [Fact]
     public async Task D_72_R_MD_05_ITEM_COMPANY_CREATE_adds_an_existing_item_to_a_second_company_once_with_one_audit_event_and_ITEM_COMPANY_CREATED()
     {
-        Guid se02 = await _data.SecondCompanyAsync(_db);
+        Guid se02 = await _data.SecondCompanyAsync();
         (Guid item, _) = await _data.ItemAsync("ADD-SE02");
 
         CommandReply created = await _data.CreateItemCompanyAsync(item, se02, "add-se02");
@@ -153,7 +153,7 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_PP_05_RR_145_ITEM_COMPANY_CREATE_is_refused_when_its_group_has_no_rule_in_the_company()
     {
-        Guid se02 = await _data.SecondCompanyAsync(_db);
+        Guid se02 = await _data.SecondCompanyAsync();
         string group = await _data.GroupAsync("crt");
         await _data.StockedRulesAsync(Se01, group, "crt");
         (Guid item, _) = await _data.ItemAsync("ADD-NORULE", group);
@@ -207,7 +207,7 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_DOC_01_D_43_default_units_are_refused_and_a_default_warehouse_that_is_not_Active_is_refused_when_written()
     {
-        Guid se02 = await _data.SecondCompanyAsync(_db);
+        Guid se02 = await _data.SecondCompanyAsync();
         (Guid item, Guid row) = await _data.ItemAsync("DEF-UNITS");
         Guid blockedWarehouse = await _data.WarehouseAsync("W2");
         Assert.True((await _data.WarehouseCommandAsync(blockedWarehouse, "block", 1, "def-w2-block", "Stocktake")).Status == 200);
