@@ -75,6 +75,8 @@ internal sealed class InventoryPostingService : IPostingService
             return Error.Rule("R-DOC-01", AmountOutOfRange, "An amount computed by the posting exceeds the range of the column that stores it.");
         }
 
+        // RR-62: hands the connection back as themis_app on successful return.
+        await KernelServiceRole.ResetAsync(context.UnitOfWork, cancellationToken);
         return outcome;
     }
 
