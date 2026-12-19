@@ -37,7 +37,7 @@ internal static class TestPersonalData
 /// <summary>
 /// The D-66 leak guard, by value (milestone 2 step 8a, "Tests, Step 8a"). Run by <see cref="PostgresFixture.TruncateAsync"/>
 /// before it wipes and by the fixture's disposal: no audit event's changes and no outbox event's payload, as text, may hold
-/// the sentinel or the milestone 1 fixture's legal name, organisation number or VAT number, raw or normalised, and every
+/// the sentinel or the milestone 1 fixture's legal name, organisation number or VAT number, raw or normalised (also in a normalised copy of the text, so other spaces or hyphens do not hide it), and every
 /// party and company row that is not the fixture's (or the fixture's under its own legal name) must carry the sentinel in its
 /// name, so a test that forgets it fails; and every registered field of a Party or Company audit entry is a reference or null.
 /// It does not cover stored command responses (P8-16) or log output.
@@ -46,12 +46,13 @@ internal static class PersonalDataLeakGuard
 {
     /// <summary>
     /// Removes the PersonalDataValue rows the test commands wrote and keeps the rows the seeded (SYSTEM.%) audit events refer
-    /// to, so the seeded fixture keeps its references. Run through the cleanup seam, before the audit events go.
+    /// to, so the seeded fixture keeps its references. Run through the cleanup seam, before the audit events go. Only non-null
+    /// references feed the NOT IN, so an object without ref can never make it match nothing.
     /// </summary>
     public const string ValueRowCleanupSql =
         "DELETE FROM kernel.personal_data_value WHERE id NOT IN (" +
         "SELECT (c.value -> s.side ->> 'ref')::uuid FROM kernel.audit_event a CROSS JOIN LATERAL jsonb_each(a.changes) c CROSS JOIN (VALUES ('before'), ('after')) s(side) " +
-        "WHERE a.command_name LIKE 'SYSTEM.%' AND jsonb_typeof(c.value -> s.side) = 'object'); ";
+        "WHERE a.command_name LIKE 'SYSTEM.%' AND (c.value -> s.side ->> 'ref') IS NOT NULL); ";
 
     /// <summary>The values the guard searches for: the sentinel, and the fixture's classified values raw and normalised.</summary>
     public static IReadOnlyList<string> Needles { get; } = new[]
@@ -65,6 +66,13 @@ internal static class PersonalDataLeakGuard
         DuplicateKeys.Normalise(Milestone1OrganisationFixture.VatNumber),
     }.Distinct(StringComparer.Ordinal).ToArray();
 
+    /// <summary>
+    /// The same values normalised as the duplicate keys normalise (upper case, letters and digits only). The guard also searches
+    /// a normalised copy of each audit change and outbox payload for them, so a value respelled with other spaces or hyphens,
+    /// such as "5555 5555-55" for the fixture's organisation number, is found too.
+    /// </summary>
+    public static IReadOnlyList<string> NormalisedNeedles { get; } = Needles.Select(DuplicateKeys.Normalise).Where(needle => needle.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+
     /// <summary>A description of every leak and every party or company row without the sentinel, or null when there is none.</summary>
     public static async Task<string?> FindAsync(PostgresFixture db, CancellationToken cancellationToken)
     {
@@ -73,10 +81,13 @@ internal static class PersonalDataLeakGuard
 
         await using (NpgsqlCommand leaks = new(
             "SELECT 'kernel.audit_event', a.command_name || ' ' || a.entity_type || ' ' || a.entity_id, n FROM kernel.audit_event a CROSS JOIN unnest(@needles) n WHERE strpos(a.changes::text, n) > 0 " +
-            "UNION ALL SELECT 'kernel.outbox_event', o.event_type || ' ' || o.aggregate_id, n FROM kernel.outbox_event o CROSS JOIN unnest(@needles) n WHERE strpos(o.payload::text, n) > 0",
+            "UNION ALL SELECT 'kernel.outbox_event', o.event_type || ' ' || o.aggregate_id, n FROM kernel.outbox_event o CROSS JOIN unnest(@needles) n WHERE strpos(o.payload::text, n) > 0 " +
+            "UNION ALL SELECT 'kernel.audit_event', a.command_name || ' ' || a.entity_type || ' ' || a.entity_id, n FROM kernel.audit_event a CROSS JOIN unnest(@normalised) n WHERE strpos(regexp_replace(upper(a.changes::text), '[^A-Z0-9]', '', 'g'), n) > 0 " +
+            "UNION ALL SELECT 'kernel.outbox_event', o.event_type || ' ' || o.aggregate_id, n FROM kernel.outbox_event o CROSS JOIN unnest(@normalised) n WHERE strpos(regexp_replace(upper(o.payload::text), '[^A-Z0-9]', '', 'g'), n) > 0",
             connection))
         {
             leaks.Parameters.AddWithValue("needles", Needles.ToArray());
+            leaks.Parameters.AddWithValue("normalised", NormalisedNeedles.ToArray());
             await using NpgsqlDataReader reader = await leaks.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {

@@ -53,7 +53,7 @@ public sealed class CompanyPostingTests : IAsyncLifetime
     [InlineData("baseCurrency", "EUR", 422, "company_base_currency_fixed")]
     [InlineData("timeZone", "Europe/Helsinki", 422, "company_time_zone_fixed")]
     [InlineData("countryCode", "FI", 422, "company_country_code_fixed")]
-    [InlineData("organisationNumber", "555555-5556", 422, "company_organisation_number_fixed")]
+    [InlineData("organisationNumber", "555555-5556-" + TestPersonalData.Sentinel, 422, "company_organisation_number_fixed")]
     [InlineData("roundingMode", "HalfEven", 422, "company_rounding_mode_fixed")]
     [InlineData("taxRoundingLevel", "Document", 200, null)]
     public async Task R_MD_06_D_65_after_the_companys_first_posting_the_base_currency_time_zone_country_organisation_number_and_rounding_mode_are_fixed_and_the_VAT_rounding_level_still_changes(string attribute, string value, int status, string? code)

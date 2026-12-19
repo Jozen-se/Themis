@@ -248,6 +248,27 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task D_66_the_leak_guard_finds_a_fixture_organisation_number_respelled_with_other_spaces_and_hyphens()
+    {
+        Guid planted = Guid.NewGuid();
+        await _db.ExecuteAsMigratorAsync($"INSERT INTO kernel.audit_event (id, command_id, occurred_at, user_id, command_name, entity_type, entity_id, changes) VALUES ('{planted}', gen_random_uuid(), now(), '{WellKnownUsers.System.Value}', 'D66.PLANT', 'Planted', gen_random_uuid(), '{{\"note\": {{\"before\": null, \"after\": \"5555 5555-55\"}}}}')", Ct);
+        try
+        {
+            string? found = await PersonalDataLeakGuard.FindAsync(_db, Ct);
+            Assert.NotNull(found);
+            Assert.Contains("D66.PLANT", found, StringComparison.Ordinal);
+            Assert.Contains("5555555555", found, StringComparison.Ordinal);
+        }
+        finally
+        {
+            // D-60: audit events are insert-only even for the table owner, so the planted row goes through the cleanup seam.
+            await _db.CleanupAsync($"DELETE FROM kernel.audit_event WHERE id = '{planted}'", CancellationToken.None);
+        }
+
+        Assert.Null(await PersonalDataLeakGuard.FindAsync(_db, Ct));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
 
     private async Task<IReadOnlyDictionary<Guid, PersonalDataResolution>> ResolveAsync(string subject, IReadOnlyCollection<Guid> ids)
