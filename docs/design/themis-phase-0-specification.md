@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 386, taken 2026-12-18.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 387, taken 2026-12-19.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -807,7 +807,7 @@ Open items and reservations are checked from the modules that create them. A sit
 Company DEACTIVATE changes only the status. The company’s posting profile rules, fiscal years, periods, number series, items, warehouses and role assignments stay as they are (R-MD-03), so REACTIVATE restores the company exactly and has no guard. While a company is Inactive:
 
 - postings and document creation are refused (R-DOC-01, company_not_active);
-- configuration commands stay allowed;
+- configuration commands stay allowed, except the company’s own UPDATE: COMPANY.UPDATE, like WAREHOUSE.UPDATE on an Inactive warehouse, is refused on an Inactive row (R-DOC-01, transition_not_allowed; step 7 brief, P7-14);
 - every posting profile change still runs the R-PP-05 check, which does not depend on the company’s status.
 
 **Changing master data**
