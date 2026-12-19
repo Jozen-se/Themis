@@ -6,7 +6,8 @@
 # double (Math.Round(double), Math.Sqrt, Math.Pow, Convert.ToDouble, TimeSpan.FromSeconds) or a generic argument such as
 # List<double>. The guard for R-MON-01 is the architecture test
 # FloatingPointGuardTests.R_MON_01_the_Themis_assemblies_built_from_src_hold_no_floating_point, which reads the compiled
-# assemblies; these entries stay as an early compile-time catch.
+# assemblies; these entries stay as an early compile-time catch. Neither sees floating point the compiler folds into a
+# constant, such as (decimal)(1.0 / 3.0), which compiles to a decimal constant: a known limit (planner, 2026-12-19).
 T:System.Single; R-MON-01: use System.Decimal for money and quantities
 T:System.Double; R-MON-01: use System.Decimal for money and quantities
 T:System.Half; R-MON-01: use System.Decimal for money and quantities

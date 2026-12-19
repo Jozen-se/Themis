@@ -15,9 +15,10 @@ internal sealed record FloatingPointUse(string Assembly, string Member, string K
 
 /// <summary>
 /// R-MON-01, D-37: reads compiled assemblies with the framework's own metadata reader (System.Reflection.Metadata) and
-/// reports every use of System.Single, System.Double or System.Half. It reads the compiled code, so the result does
-/// not depend on how the source spells it (a cast, var, a literal or a call into the framework). The closed list of
-/// what it reports, per the guards task brief, item 1.1:
+/// reports every use of System.Single, System.Double or System.Half, and of System.Runtime.InteropServices.NFloat and
+/// System.Numerics.Complex (planner, after review). It reads the compiled code, so the result does not depend on how
+/// the source spells it (a cast, var, a literal that survives compilation or a call into the framework). What it
+/// reports, per the guards task brief, item 1.1, as widened by the planner after review:
 /// <list type="bullet">
 /// <item>one of the three types in any signature: a method's return and parameters, a field, a property, an event, a
 /// local variable (the method body's local signature), and a member reference such as Math.Round(double) or the
@@ -25,9 +26,14 @@ internal sealed record FloatingPointUse(string Assembly, string Member, string K
 /// <item>one of the three types in any generic instantiation, as a type specification (List&lt;double&gt;, also as a
 /// base type, an interface or a constraint) or a method specification;</item>
 /// <item>one of the three types as a type token in IL (typeof, array creation, boxing, casts);</item>
-/// <item>the IL instructions ldc.r4, ldc.r8, conv.r4, conv.r8 and conv.r.un;</item>
-/// <item>a custom attribute whose constructor signature holds one of the three types.</item>
+/// <item>the IL instructions ldc.r4, ldc.r8, conv.r4, conv.r8 and conv.r.un, and ldind, stind, ldelem and stelem in
+/// their r4 and r8 forms;</item>
+/// <item>a custom attribute, on any target the metadata offers, whose constructor signature holds one of the types.</item>
 /// </list>
+/// Known limits, which compiled code cannot show: floating point the compiler folds into a constant
+/// (<c>(decimal)(1.0 / 3.0)</c> compiles to a decimal constant); arithmetic through <c>dynamic</c> over a value whose
+/// type is chosen at run time (Convert.ChangeType to TypeCode.Double); and floating point values passed as custom
+/// attribute arguments of type object or as named arguments, whose values are not decoded.
 /// Every use is reported against the member that holds it (a type, a method, a field, a property or an event), with
 /// its declaring type's full name, so an allowlist entry and a failure message both name one member.
 /// </summary>
@@ -38,7 +44,7 @@ internal static class FloatingPointScanner
         .Select(field => (OpCode)field.GetValue(null)!)
         .ToDictionary(code => unchecked((ushort)code.Value));
 
-    // R-MON-01: the five IL instructions that load or convert to floating point.
+    // R-MON-01: the IL instructions that load, store or convert floating point without naming its type.
     private static readonly Dictionary<ushort, string> FloatingPointInstructions = new()
     {
         [unchecked((ushort)OpCodes.Ldc_R4.Value)] = "ldc.r4",
@@ -46,6 +52,16 @@ internal static class FloatingPointScanner
         [unchecked((ushort)OpCodes.Conv_R4.Value)] = "conv.r4",
         [unchecked((ushort)OpCodes.Conv_R8.Value)] = "conv.r8",
         [unchecked((ushort)OpCodes.Conv_R_Un.Value)] = "conv.r.un",
+
+        // Planner, after review (2026-12-19): the indirect and element loads and stores, which carry no type token.
+        [unchecked((ushort)OpCodes.Ldind_R4.Value)] = "ldind.r4",
+        [unchecked((ushort)OpCodes.Ldind_R8.Value)] = "ldind.r8",
+        [unchecked((ushort)OpCodes.Stind_R4.Value)] = "stind.r4",
+        [unchecked((ushort)OpCodes.Stind_R8.Value)] = "stind.r8",
+        [unchecked((ushort)OpCodes.Ldelem_R4.Value)] = "ldelem.r4",
+        [unchecked((ushort)OpCodes.Ldelem_R8.Value)] = "ldelem.r8",
+        [unchecked((ushort)OpCodes.Stelem_R4.Value)] = "stelem.r4",
+        [unchecked((ushort)OpCodes.Stelem_R8.Value)] = "stelem.r8",
     };
 
     /// <summary>Every floating point use in the assembly at <paramref name="path"/>, in metadata order.</summary>
@@ -59,6 +75,9 @@ internal static class FloatingPointScanner
         string assembly = reader.GetString(reader.GetAssemblyDefinition().Name);
         FloatingPointDetector detector = new(reader);
         List<FloatingPointUse> uses = [];
+
+        // Every metadata row a custom attribute can sit on, mapped to the member reported for it (filled per type below).
+        Dictionary<EntityHandle, (string Member, string Target)> owners = [];
 
         foreach (TypeDefinitionHandle typeHandle in reader.TypeDefinitions)
         {
@@ -85,8 +104,13 @@ internal static class FloatingPointScanner
                 }
             }
 
-            ReportConstraints(detector, type.GetGenericParameters(), typeName, Report);
-            ReportAttributes(detector, type.GetCustomAttributes(), typeName, Report);
+            owners[typeHandle] = (typeName, "type");
+            foreach (InterfaceImplementationHandle implementation in type.GetInterfaceImplementations())
+            {
+                owners[implementation] = (typeName, "interface implementation");
+            }
+
+            ReportConstraints(detector, type.GetGenericParameters(), typeName, Report, owners);
 
             foreach (FieldDefinitionHandle fieldHandle in type.GetFields())
             {
@@ -97,7 +121,7 @@ internal static class FloatingPointScanner
                     Report(member, "field signature");
                 }
 
-                ReportAttributes(detector, field.GetCustomAttributes(), member, Report);
+                owners[fieldHandle] = (member, "field");
             }
 
             foreach (PropertyDefinitionHandle propertyHandle in type.GetProperties())
@@ -110,15 +134,17 @@ internal static class FloatingPointScanner
                     Report(member, "property signature");
                 }
 
-                ReportAttributes(detector, property.GetCustomAttributes(), member, Report);
+                owners[propertyHandle] = (member, "property");
             }
 
             foreach (EventDefinitionHandle eventHandle in type.GetEvents())
             {
                 EventDefinition definition = reader.GetEventDefinition(eventHandle);
+                string member = $"{typeName}.{reader.GetString(definition.Name)}";
+                owners[eventHandle] = (member, "event");
                 if (detector.InToken(definition.Type))
                 {
-                    Report($"{typeName}.{reader.GetString(definition.Name)}", $"event type {detector.TokenName(definition.Type)}");
+                    Report(member, $"event type {detector.TokenName(definition.Type)}");
                 }
             }
 
@@ -132,8 +158,13 @@ internal static class FloatingPointScanner
                     Report(member, "method signature");
                 }
 
-                ReportConstraints(detector, method.GetGenericParameters(), member, Report);
-                ReportAttributes(detector, method.GetCustomAttributes(), member, Report);
+                ReportConstraints(detector, method.GetGenericParameters(), member, Report, owners);
+                owners[methodHandle] = (member, "method");
+                foreach (ParameterHandle parameterHandle in method.GetParameters())
+                {
+                    Parameter parameter = reader.GetParameter(parameterHandle);
+                    owners[parameterHandle] = (member, parameter.SequenceNumber == 0 ? "return value" : $"parameter {reader.GetString(parameter.Name)}");
+                }
 
                 if (method.RelativeVirtualAddress != 0)
                 {
@@ -142,32 +173,39 @@ internal static class FloatingPointScanner
             }
         }
 
+        // Custom attributes on every target the metadata offers (types, members, parameters, return values, generic
+        // parameters and their constraints, interface implementations, the assembly and the module, and the rest): the
+        // constructor's signature is checked. Argument values are not decoded (a known limit, see the class summary).
+        foreach (CustomAttributeHandle attributeHandle in reader.CustomAttributes)
+        {
+            CustomAttribute attribute = reader.GetCustomAttribute(attributeHandle);
+            bool owned = owners.TryGetValue(attribute.Parent, out (string Member, string Target) owner);
+            if ((!owned && includeType is not null) || !detector.InToken(attribute.Constructor))
+            {
+                continue;
+            }
+
+            (string member, string target) = owned ? owner : ($"<{attribute.Parent.Kind}>", attribute.Parent.Kind.ToString());
+            uses.Add(new FloatingPointUse(assembly, member, $"custom attribute {detector.TokenName(attribute.Constructor)} on the {target}"));
+        }
+
         return uses;
     }
 
-    private static void ReportConstraints(FloatingPointDetector detector, GenericParameterHandleCollection parameters, string member, Action<string, string> report)
+    private static void ReportConstraints(FloatingPointDetector detector, GenericParameterHandleCollection parameters, string member, Action<string, string> report, Dictionary<EntityHandle, (string Member, string Target)> owners)
     {
         foreach (GenericParameterHandle parameterHandle in parameters)
         {
-            foreach (GenericParameterConstraintHandle constraintHandle in detector.Reader.GetGenericParameter(parameterHandle).GetConstraints())
+            GenericParameter generic = detector.Reader.GetGenericParameter(parameterHandle);
+            owners[parameterHandle] = (member, $"generic parameter {detector.Reader.GetString(generic.Name)}");
+            foreach (GenericParameterConstraintHandle constraintHandle in generic.GetConstraints())
             {
+                owners[constraintHandle] = (member, "generic constraint");
                 EntityHandle constraint = detector.Reader.GetGenericParameterConstraint(constraintHandle).Type;
                 if (detector.InToken(constraint))
                 {
                     report(member, $"generic constraint {detector.TokenName(constraint)}");
                 }
-            }
-        }
-    }
-
-    private static void ReportAttributes(FloatingPointDetector detector, CustomAttributeHandleCollection attributes, string member, Action<string, string> report)
-    {
-        foreach (CustomAttributeHandle attributeHandle in attributes)
-        {
-            EntityHandle constructor = detector.Reader.GetCustomAttribute(attributeHandle).Constructor;
-            if (detector.InToken(constructor))
-            {
-                report(member, $"custom attribute {detector.TokenName(constructor)}");
             }
         }
     }
@@ -237,7 +275,9 @@ internal static class FloatingPointScanner
     /// <summary>A signature type provider whose "type" is whether the type holds System.Single, System.Double or System.Half.</summary>
     private sealed class FloatingPointDetector(MetadataReader reader) : ISignatureTypeProvider<bool, object?>
     {
-        private static readonly HashSet<string> FloatingPointTypes = ["System.Single", "System.Double", "System.Half"];
+        // The brief's three types, and (planner, after review, 2026-12-19) NFloat and Complex, which compute in binary
+        // floating point without naming Single or Double in the caller's code.
+        private static readonly HashSet<string> FloatingPointTypes = ["System.Single", "System.Double", "System.Half", "System.Runtime.InteropServices.NFloat", "System.Numerics.Complex"];
 
         public MetadataReader Reader { get; } = reader;
 

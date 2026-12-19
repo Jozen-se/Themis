@@ -3,8 +3,11 @@ namespace Themis.Architecture.Tests;
 /// <summary>
 /// R-MON-01, D-37: no floating point anywhere in the Themis assemblies built from src. The banned-symbol analyzer
 /// (RS0030, eng/BannedSymbols.txt) catches only some spellings at compile time (see the comment there); this test reads
-/// the compiled code with <see cref="FloatingPointScanner"/>, so a cast, a local, a literal or a call such as
-/// Math.Round(double) fails too. Self-tests against the fixtures are in <see cref="RuleSelfTests"/>.
+/// the compiled code with <see cref="FloatingPointScanner"/>, so a cast, a local, a literal that survives compilation or a
+/// call such as Math.Round(double) fails too. Known limits, which compiled code cannot show (planner, after review): a
+/// floating point expression the compiler folds into a constant (<c>(decimal)(1.0 / 3.0)</c> becomes a decimal
+/// constant), arithmetic through <c>dynamic</c> over a run-time chosen type, and floating point custom attribute
+/// argument values. Self-tests against the fixtures are in <see cref="RuleSelfTests"/>.
 /// </summary>
 [Trait("Category", "Architecture")]
 public sealed class FloatingPointGuardTests

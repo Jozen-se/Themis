@@ -139,6 +139,23 @@ public sealed class RuleSelfTests : IClassFixture<ArchitectureFixture>
     [InlineData("Instructions.ConvR4", "IL conv.r4")]
     [InlineData("Instructions.ConvR8", "IL conv.r8")]
     [InlineData("Instructions.ConvRUn", "IL conv.r.un")]
+    [InlineData("OtherFloatingPointTypes.NFloatDivision", "call System.Runtime.InteropServices.NFloat::op_Division")]
+    [InlineData("OtherFloatingPointTypes.ComplexDivision", "call System.Numerics.Complex::op_Division")]
+    [InlineData("LoadsAndStores.LdindR4", "IL ldind.r4")]
+    [InlineData("LoadsAndStores.LdindR8", "IL ldind.r8")]
+    [InlineData("LoadsAndStores.StindR4", "IL stind.r4")]
+    [InlineData("LoadsAndStores.StindR8", "IL stind.r8")]
+    [InlineData("LoadsAndStores.LdelemR4", "IL ldelem.r4")]
+    [InlineData("LoadsAndStores.LdelemR8", "IL ldelem.r8")]
+    [InlineData("LoadsAndStores.StelemR4", "IL stelem.r4")]
+    [InlineData("LoadsAndStores.StelemR8", "IL stelem.r8")]
+    [InlineData("OtherKinds.EventOfDouble", "event type System.Action`1<System.Double>")]
+    [InlineData("OtherKinds.Constrained", "generic constraint System.IComparable`1<System.Double>")]
+    [InlineData("OtherKinds.AttributeOnParameter", "custom attribute Themis.Architecture.Tests.FloatingPointFixtures.FloatingPointAttribute::.ctor on the parameter value")]
+    [InlineData("OtherKinds.AttributeOnReturnValue", "custom attribute Themis.Architecture.Tests.FloatingPointFixtures.FloatingPointAttribute::.ctor on the return value")]
+    [InlineData("OtherKinds.AttributeOnGenericParameter", "custom attribute Themis.Architecture.Tests.FloatingPointFixtures.FloatingPointAttribute::.ctor on the generic parameter T")]
+    [InlineData("BaseTypeOfDouble", "base type System.Collections.Generic.List`1<System.Double>")]
+    [InlineData("InterfaceOfDouble", "interface System.IComparable`1<System.Double>")]
     public void R_MON_01_guard_catches_each_kind_and_names_the_member(string member, string kind)
     {
         string name = $"{FloatingPointFixtures}.{member}";
@@ -230,6 +247,29 @@ public sealed class RuleSelfTests : IClassFixture<ArchitectureFixture>
     [Fact]
     public void R_LED_08_guard_catches_a_lock_in_a_text_built_by_concatenation() =>
         AssertLockFails("""Lock("SELECT id FROM kernel.account WHERE chart_id = @chart ORDER BY id " + "FOR SHARE");""", "concatenation");
+
+    [Theory]
+    [InlineData("""Lock("SELECT id FROM kernel.stock_balance WHERE company_id = @company FOR /* x */ UPDATE");""")]
+    [InlineData("""Lock("SELECT id FROM kernel.stock_balance WHERE company_id = @company FOR -- note\nUPDATE");""")]
+    public void R_LED_08_guard_finds_a_lock_clause_with_a_SQL_comment_between_its_keywords(string source) =>
+        AssertLockFails(source, "neither ordered");
+
+    [Theory]
+    [InlineData("""Lock("SELECT id FROM kernel.stock_balance WHERE company_id = @company FOR " + "UPDATE");""")]
+    [InlineData("""Lock("SELECT id FROM kernel.stock_balance WHERE company_id = @company FOR " + Strength);""")]
+    [InlineData("""Lock($"SELECT id FROM kernel.stock_balance WHERE company_id = @company FOR {strength}");""")]
+    [InlineData("""Lock($"SELECT id FROM kernel.stock_balance WHERE company_id = @c FOR NO KEY {u}");""")]
+    public void R_LED_08_guard_catches_a_lock_clause_whose_keywords_come_from_concatenation_or_a_hole(string source) =>
+        AssertLockFails(source, "split");
+
+    [Fact]
+    public void R_LED_08_guard_reads_past_a_preprocessor_line_with_an_apostrophe() =>
+        AssertLockFails("""
+            #region the company's locks
+            Lock("SELECT id FROM kernel.stock_balance WHERE company_id = @c FOR UPDATE");
+            #endregion
+            // it's
+            """, "neither ordered");
 
     [Fact]
     public void R_LED_08_guard_reads_no_comment_or_documentation_text_as_SQL() =>

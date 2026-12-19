@@ -88,3 +88,71 @@ internal static class Instructions
 
     public static object ConvRUn(ulong value) => (double)value;
 }
+
+/// <summary>Planner, after review: types that compute in binary floating point without naming Single or Double.</summary>
+internal static class OtherFloatingPointTypes
+{
+    public static decimal NFloatDivision(decimal cost, decimal quantity) =>
+        (decimal)((System.Runtime.InteropServices.NFloat)cost / (System.Runtime.InteropServices.NFloat)quantity);
+
+    public static object ComplexDivision(decimal cost, decimal quantity) =>
+        (System.Numerics.Complex)cost / (System.Numerics.Complex)quantity;
+}
+
+/// <summary>Planner, after review: the indirect and element loads and stores in their r4 and r8 forms.</summary>
+internal static class LoadsAndStores
+{
+    public static object LdindR4(ref float value) => value;
+
+    public static object LdindR8(ref double value) => value;
+
+    public static void StindR4(ref float value, int source) => value = source;
+
+    public static void StindR8(ref double value, int source) => value = source;
+
+    public static object LdelemR4(float[] values) => values[0];
+
+    public static object LdelemR8(double[] values) => values[0];
+
+    public static void StelemR4(float[] values, int source) => values[0] = source;
+
+    public static void StelemR8(double[] values, int source) => values[0] = source;
+}
+
+/// <summary>Planner, after review: the kinds beyond the brief's list that had no fixture.</summary>
+internal static class OtherKinds
+{
+    public static event Action<double>? EventOfDouble;
+
+    public static int Constrained<T>()
+        where T : IComparable<double> => 0;
+
+    public static void AttributeOnParameter([FloatingPointAttribute(1.5)] int value)
+    {
+    }
+
+    [return: FloatingPointAttribute(1.5)]
+    public static int AttributeOnReturnValue() => 0;
+
+    public static int AttributeOnGenericParameter<[FloatingPointAttribute(1.5)] T>() => 0;
+
+    public static void Raise() => EventOfDouble?.Invoke(0);
+}
+
+/// <summary>A base type that is a generic instantiation over double.</summary>
+internal sealed class BaseTypeOfDouble : List<double>
+{
+}
+
+/// <summary>An interface that is a generic instantiation over double.</summary>
+internal sealed class InterfaceOfDouble : IComparable<double>
+{
+    public int CompareTo(double other) => 0;
+}
+
+/// <summary>An attribute whose constructor takes a double.</summary>
+[AttributeUsage(AttributeTargets.All)]
+internal sealed class FloatingPointAttribute(double value) : Attribute
+{
+    public double Value { get; } = value;
+}

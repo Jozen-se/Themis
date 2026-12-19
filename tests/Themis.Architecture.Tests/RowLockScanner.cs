@@ -26,7 +26,8 @@ internal sealed record RowLockStatement(string File, int Line, string Statement,
 /// (<c>WHERE id = @id</c>), recognised by the fixed pattern <see cref="SingleRowWhere"/>, never by a comment or marker;
 /// the statement carries no interpolation hole.</item>
 /// <item>Everything else fails, and so does a lock clause in a string literal joined to another by +, a text built by
-/// concatenation.</item>
+/// concatenation, and a lock clause split across texts: FOR, FOR NO KEY or FOR KEY at the end of a text or before an
+/// interpolation hole, so that the lock strength comes from somewhere else.</item>
 /// </list>
 /// Comments and documentation text are not SQL texts: the lexer skips C# comments, and SQL comments inside a literal are
 /// removed before the statement is judged. A SQL text is a C# string literal of any form: regular, verbatim, raw, and
@@ -42,11 +43,7 @@ internal static partial class RowLockScanner
         List<RowLockStatement> statements = [];
         foreach (SourceLiteral literal in CSharpLiterals(source))
         {
-            if (!LockClause().IsMatch(literal.Text))
-            {
-                continue;
-            }
-
+            // SQL comments are removed first, so a comment between the keywords of a lock clause cannot hide it.
             foreach (string statement in SqlStatements(literal.Text))
             {
                 foreach (Match clause in LockClause().Matches(statement))
@@ -55,6 +52,19 @@ internal static partial class RowLockScanner
                         ? (null, "the lock clause is in a text built by concatenation")
                         : Judge(statement, clause);
                     statements.Add(new RowLockStatement(file, literal.Line, Display(statement), kind, failure));
+                }
+
+                // A lock clause whose keywords this text does not hold whole: FOR (or FOR NO KEY, FOR KEY) at the end of
+                // a SELECT text or before an interpolation hole, so the lock strength comes from concatenation or a hole.
+                // The SELECT keeps prose such as "Expected a string for {value}" out.
+                if (!Select().IsMatch(statement))
+                {
+                    continue;
+                }
+
+                foreach (Match _ in SplitLockClause().Matches(statement))
+                {
+                    statements.Add(new RowLockStatement(file, literal.Line, Display(statement), null, "the lock clause is split: its keywords come from concatenation or an interpolation hole"));
                 }
             }
         }
@@ -201,6 +211,7 @@ internal static partial class RowLockScanner
         char lastCode = '\0';
         char beforeLastCode = '\0';
         int lastLiteral = -1;
+        bool lineStart = true;
 
         while (i < source.Length)
         {
@@ -209,8 +220,28 @@ internal static partial class RowLockScanner
             {
                 line++;
                 i++;
+                lineStart = true;
+                continue;
             }
-            else if (char.IsWhiteSpace(c))
+
+            if (lineStart && c == '#')
+            {
+                // A preprocessor line (#region, #pragma, #error and the rest) is free text to its end and never holds a
+                // literal; skipped whole, so an apostrophe in it cannot hide the literals after it (planner, after review).
+                while (i < source.Length && source[i] != '\n')
+                {
+                    i++;
+                }
+
+                continue;
+            }
+
+            if (!char.IsWhiteSpace(c))
+            {
+                lineStart = false;
+            }
+
+            if (char.IsWhiteSpace(c))
             {
                 i++;
             }
@@ -330,7 +361,17 @@ internal static partial class RowLockScanner
             }
             else if (!verbatim && c == '\\')
             {
-                text.Append(source, i, Math.Min(2, source.Length - i));
+                // The escapes that change how SQL reads (line breaks end a -- comment) are decoded; others stay as written.
+                text.Append(Peek(source, i + 1) switch
+                {
+                    'n' => "\n",
+                    'r' => "\r",
+                    't' => "\t",
+                    '"' => "\"",
+                    '\\' => "\\",
+                    '\'' => "'",
+                    _ => source.Substring(i, Math.Min(2, source.Length - i)),
+                });
                 i += 2;
             }
             else if (dollars > 0 && c == '{' && Peek(source, i + 1) == '{')
@@ -453,6 +494,13 @@ internal static partial class RowLockScanner
     /// <summary>R-LED-08: a row lock clause, with its optional OF list and SKIP LOCKED or NOWAIT.</summary>
     [GeneratedRegex(@"\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b(?:\s+OF\s+[\w.\u0001]+(?:\s*,\s*[\w.\u0001]+)*)?(?:\s+(?:SKIP\s+LOCKED|NOWAIT)\b)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LockClause();
+
+    /// <summary>R-LED-08: the start of a lock clause whose strength is not in the same text: FOR, FOR NO KEY or FOR KEY at the end of the text or before a hole.</summary>
+    [GeneratedRegex(@"\bFOR(?:\s+NO(?:\s+KEY)?|\s+KEY)?\s*(?:\u0001|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SplitLockClause();
+
+    [GeneratedRegex(@"\bSELECT\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Select();
 
     [GeneratedRegex(@"\bORDER\s+BY\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OrderBy();
