@@ -114,6 +114,30 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `PARTY_CREATED`, `COMPANY_CREATED` |
 | Errors | `code_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `base_currency_unknown`, `chart_of_accounts_unknown`, `company_code_duplicate`, `organisation_number_duplicate`, `number_series_missing` |
 
+## COMPANY.DEACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `DeactivateCompany` |
+| Permission | `COMPANY.DEACTIVATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-MD-03, R-SEC-01 |
+| Audits | Company |
+| Events | `COMPANY_DEACTIVATED` |
+| Errors | `company_not_found`, `version_stale`, `transition_not_allowed`, `stock_on_hand`, `open_documents` |
+
+## COMPANY.REACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `ReactivateCompany` |
+| Permission | `COMPANY.REACTIVATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-SEC-01 |
+| Audits | Company |
+| Events | `COMPANY_REACTIVATED` |
+| Errors | `company_not_found`, `version_stale`, `transition_not_allowed` |
+
 ## COMPANY.UPDATE
 
 | Field | Value |
@@ -196,7 +220,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-01, R-INV-02, D-40 |
 | Audits | Document, DocumentLine, InventoryAdjustment |
 | Events | `INVENTORY_ADJUSTMENT_CREATED` |
-| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision` |
+| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Draft |
 
 ## INVENTORY_ADJUSTMENT.DISCARD
@@ -219,10 +243,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `PostInventoryAdjustment` |
 | Permission | `INVENTORY_ADJUSTMENT.POST` |
 | If-Match | required |
-| Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69 |
+| Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69, RR-67 |
 | Audits | Document, DocumentLine |
 | Events | `INVENTORY_ADJUSTED` |
-| Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing` |
+| Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Posted |
 
 ## INVENTORY_ADJUSTMENT.UPDATE
@@ -232,10 +256,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `UpdateInventoryAdjustment` |
 | Permission | `INVENTORY_ADJUSTMENT.UPDATE` |
 | If-Match | required |
-| Rules | R-DOC-02, R-API-02, R-INV-02 |
+| Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01 |
 | Audits | Document, DocumentLine, InventoryAdjustment |
 | Events | `INVENTORY_ADJUSTMENT_UPDATED` |
-| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `inventory_adjustment_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision` |
+| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `inventory_adjustment_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Draft |
 
 ## ITEM.CREATE
@@ -245,10 +269,58 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `CreateItem` |
 | Permission | `ITEM.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, R-LED-08 |
+| Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, R-LED-08, R-DOC-01 |
 | Audits | Item, ItemCompany |
 | Events | `ITEM_CREATED`, `ITEM_COMPANY_CREATED` |
-| Errors | `company_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete` |
+| Errors | `company_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
+
+## ITEM_COMPANY.BLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `BlockItemCompany` |
+| Permission | `ITEM_COMPANY.BLOCK` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, D-43, D-69, RR-67, R-SEC-01 |
+| Audits | ItemCompany |
+| Events | `ITEM_COMPANY_BLOCKED` |
+| Errors | `reason_required`, `reason_too_long`, `item_company_not_found`, `version_stale`, `transition_not_allowed` |
+
+## ITEM_COMPANY.DEACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `DeactivateItemCompany` |
+| Permission | `ITEM_COMPANY.DEACTIVATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, D-43, RR-67, R-SEC-01 |
+| Audits | ItemCompany |
+| Events | `ITEM_COMPANY_DEACTIVATED` |
+| Errors | `item_company_not_found`, `version_stale`, `transition_not_allowed`, `stock_on_hand`, `open_documents` |
+
+## ITEM_COMPANY.REACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `ReactivateItemCompany` |
+| Permission | `ITEM_COMPANY.REACTIVATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, R-SEC-01 |
+| Audits | ItemCompany |
+| Events | `ITEM_COMPANY_REACTIVATED` |
+| Errors | `item_company_not_found`, `version_stale`, `transition_not_allowed`, `posting_profile_incomplete` |
+
+## ITEM_COMPANY.UNBLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `UnblockItemCompany` |
+| Permission | `ITEM_COMPANY.UNBLOCK` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, R-SEC-01 |
+| Audits | ItemCompany |
+| Events | `ITEM_COMPANY_UNBLOCKED` |
+| Errors | `item_company_not_found`, `version_stale`, `transition_not_allowed`, `posting_profile_incomplete` |
 
 ## ITEM_POSTING_GROUP.CREATE
 
@@ -382,6 +454,18 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `SITE_UPDATED` |
 | Errors | `name_required`, `name_too_long`, `time_zone_invalid`, `site_not_found`, `version_stale`, `site_code_fixed` |
 
+## WAREHOUSE.BLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `BlockWarehouse` |
+| Permission | `WAREHOUSE.BLOCK` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, D-69, RR-67, R-SEC-01 |
+| Audits | Warehouse |
+| Events | `WAREHOUSE_BLOCKED` |
+| Errors | `reason_required`, `reason_too_long`, `warehouse_not_found`, `version_stale`, `transition_not_allowed`, `warehouse_is_default` |
+
 ## WAREHOUSE.CREATE
 
 | Field | Value |
@@ -393,6 +477,42 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Audits | Warehouse |
 | Events | `WAREHOUSE_CREATED`, `WAREHOUSE_UPDATED` |
 | Errors | `company_required`, `site_required`, `code_required`, `name_required`, `name_too_long`, `site_unknown`, `site_other_company`, `warehouse_code_duplicate`, `warehouse_default_taken` |
+
+## WAREHOUSE.DEACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `DeactivateWarehouse` |
+| Permission | `WAREHOUSE.DEACTIVATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, RR-67, R-SEC-01 |
+| Audits | Warehouse |
+| Events | `WAREHOUSE_DEACTIVATED` |
+| Errors | `warehouse_not_found`, `version_stale`, `transition_not_allowed`, `warehouse_is_default`, `stock_on_hand`, `open_documents` |
+
+## WAREHOUSE.REACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `ReactivateWarehouse` |
+| Permission | `WAREHOUSE.REACTIVATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-SEC-01 |
+| Audits | Warehouse |
+| Events | `WAREHOUSE_REACTIVATED` |
+| Errors | `warehouse_not_found`, `version_stale`, `transition_not_allowed` |
+
+## WAREHOUSE.UNBLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `UnblockWarehouse` |
+| Permission | `WAREHOUSE.UNBLOCK` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-SEC-01 |
+| Audits | Warehouse |
+| Events | `WAREHOUSE_UNBLOCKED` |
+| Errors | `warehouse_not_found`, `version_stale`, `transition_not_allowed` |
 
 ## WAREHOUSE.UPDATE
 

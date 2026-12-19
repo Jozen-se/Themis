@@ -346,13 +346,15 @@ public sealed class InventoryAdjustmentPostingTests : IAsyncLifetime
         Guid service = await CreateItemAsync("P-SERVICE", itemType: "Service");
         Guid blocked = await CreateItemAsync("P-BLOCKED");
         Guid plain = await CreateItemAsync("P-PLAIN");
+        // Since milestone 2 step 7a a draft refuses a Blocked item as a plain check (P7-6), so the draft comes first and the block after it.
+        Guid notActive = await DraftAsync("guard-blocked-create", [Line(1, blocked, "1", enteredUnitCost: "1.00")]);
         await _host.ScalarAsync("UPDATE kernel.item_company SET status = 'Blocked' WHERE item_id = @item", Ct, ("item", blocked));
 
         (Guid lot, CommandReply lotReply) = await PostNewAsync("guard-lot", [Line(1, lotTracked, "1", enteredUnitCost: "1.00")]);
         (Guid empty, CommandReply emptyReply) = await PostNewAsync("guard-empty", []);
         (Guid noReason, CommandReply noReasonReply) = await PostNewAsync("guard-reason", [Line(1, plain, "1", enteredUnitCost: "1.00")], reasonCode: null);
         (Guid notStocked, CommandReply notStockedReply) = await PostNewAsync("guard-service", [Line(1, service, "1", enteredUnitCost: "1.00")]);
-        (Guid notActive, CommandReply notActiveReply) = await PostNewAsync("guard-blocked", [Line(1, blocked, "1", enteredUnitCost: "1.00")]);
+        CommandReply notActiveReply = await PostAsync(notActive, "guard-blocked");
 
         foreach ((Guid id, string key, CommandReply reply, string code) in new[]
                  {

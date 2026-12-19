@@ -164,11 +164,12 @@ public sealed class SoftClosedPostingTests : IAsyncLifetime
         Guid item = await CreateItemAsync();
         Guid service = await CreateItemAsync(itemType: "Service");
         Guid blocked = await CreateItemAsync();
-        await _host.ScalarAsync("UPDATE kernel.item_company SET status = 'Blocked' WHERE item_id = @item", Ct, ("item", blocked));
         // Each draft has two faults: a posting date in the Closed period 1 and a fault the handler's guards find before any lock.
         // Before milestone 2 step 6 the handler read the period first and answered fiscal_period_not_open to all three.
         Guid serviceInClosed = await DraftAsync("order-service", service, January);
         Guid blockedInClosed = await DraftAsync("order-blocked", blocked, January);
+        // Since milestone 2 step 7a a draft refuses a Blocked item as a plain check (P7-6), so the item is blocked after its draft.
+        await _host.ScalarAsync("UPDATE kernel.item_company SET status = 'Blocked' WHERE item_id = @item", Ct, ("item", blocked));
         Guid outboundCostInClosed = await DraftAsync("order-outbound", item, January, quantity: "-1");
         List<Guid> reachedPostingService = [];
         _host.PostingLockSeam.BeforeCompanyLock = (document, _, _) =>

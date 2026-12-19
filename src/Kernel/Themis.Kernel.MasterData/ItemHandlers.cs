@@ -24,6 +24,7 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
 {
     public const string ItemNumberDuplicateCode = "item_number_duplicate";
     public const string ItemNumberIndex = "ux_item_item_number";
+    public const string DefaultWarehouseNotActiveCode = "warehouse_not_active";
 
     private readonly IItemCreateSeam _seam;
     private readonly IPostingProfileCompleteness _completeness;
@@ -80,15 +81,21 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
 
         if (command.DefaultWarehouseId is { } warehouseId)
         {
-            Guid? warehouseCompany = await ItemStore.WarehouseCompanyAsync(unitOfWork, warehouseId, cancellationToken);
-            if (warehouseCompany is null)
+            if (await ItemStore.WarehouseAsync(unitOfWork, warehouseId, cancellationToken) is not { } warehouse)
             {
                 return Error.Validation("default_warehouse_unknown", $"Warehouse {warehouseId} does not exist.");
             }
 
-            if (warehouseCompany != command.CompanyId)
+            if (warehouse.CompanyId != command.CompanyId)
             {
                 return Error.Validation("default_warehouse_other_company", $"Warehouse {warehouseId} belongs to another company.");
+            }
+
+            // R-DOC-01 (milestone 2 step 7, P7-4): the default warehouse is advisory; it must be Active when written, as a plain check
+            // without a lock, and WAREHOUSE.BLOCK and DEACTIVATE never clear it later.
+            if (warehouse.Status != MasterDataStatus.Active)
+            {
+                return Error.Rule("R-DOC-01", DefaultWarehouseNotActiveCode, $"Warehouse {warehouseId} is {warehouse.Status}; only an Active warehouse can be an item's default.", new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "defaultWarehouseId" });
             }
         }
 
@@ -270,6 +277,13 @@ internal static class ItemAudit
         ["salesAllowed"] = new(null, row.SalesAllowed ? "True" : "False"),
         ["purchaseAllowed"] = new(null, row.PurchaseAllowed ? "True" : "False"),
         ["defaultWarehouseId"] = new(null, row.DefaultWarehouseId?.ToString()),
+    };
+
+    /// <summary>The changed fields of an ItemCompany lifecycle command (milestone 2 step 7a): the status and the version.</summary>
+    public static IReadOnlyDictionary<string, FieldChange> ItemCompanyLifecycleChanges(ItemCompanyRow before, ItemCompanyRow after) => new Dictionary<string, FieldChange>(StringComparer.Ordinal)
+    {
+        ["status"] = new(before.Status.ToString(), after.Status.ToString()),
+        ["version"] = new(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture)),
     };
 
     private static string? Text(decimal? value) => value?.ToString(CultureInfo.InvariantCulture);

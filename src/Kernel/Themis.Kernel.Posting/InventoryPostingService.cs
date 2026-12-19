@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
@@ -12,7 +13,10 @@ namespace Themis.Kernel.Posting;
 /// <summary>
 /// The kernel posting service for INVENTORY_ADJUSTMENT.POST (R-LED-05, R-LED-07; step 8 brief): after the document
 /// framework ran the guards and locked the document row (class 1), it reads the company row FOR SHARE (class 1b,
-/// D-65), taking the base currency, its minor units and the rounding mode from that locked read; resolves the posting
+/// D-65), taking the base currency, its minor units, the rounding mode and, since milestone 2 step 7, the company status from
+/// that locked read, refusing an Inactive company (R-DOC-01, P7-7); reads in the next statement each line's ItemCompany status
+/// and item posting group, the item's type, lot tracking and base unit, and the warehouse status, and applies the master data
+/// guards there, the lines taking their group from that read (P7-1, P7-6, RR-67); resolves the posting
 /// date's fiscal period in its own statement right after that lock and applies R-LED-04 there (milestone 2 step 6, P6-1,
 /// P6-8): an Open period posts, a SoftClosed one only with FISCAL_PERIOD.POST_SOFT_CLOSED, a Closed one or a date in no
 /// period is rejected, and the journal entry takes its period and fiscal year from that read; no fiscal_period row is
@@ -91,6 +95,20 @@ internal sealed class InventoryPostingService : IPostingService
         await _seam.BeforeCompanyLockAsync(posting.DocumentId, posting.CompanyId, cancellationToken);
         CompanyTerms terms = await LedgerStore.LockCompanyTermsAsync(unitOfWork, posting.CompanyId, cancellationToken);
         await _seam.AfterCompanyLockAsync(posting.DocumentId, posting.CompanyId, cancellationToken);
+
+        // R-DOC-01 (P7-7): an Inactive company posts nothing; the status comes from the class 1b statement itself.
+        if (terms.Status != CompanyStatus.Active)
+        {
+            return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.CompanyNotActive, $"Company {posting.CompanyId} is {terms.Status}; an Inactive company posts nothing until it is reactivated.");
+        }
+
+        // RR-67 (P7-1, P7-6): every status, the item posting group and the base unit, read in the statement after the company row
+        // lock; this read decides, whatever the document framework read before the lock.
+        Result<IReadOnlyDictionary<Guid, Code>> groups = await LockedLineGuardsAsync(unitOfWork, posting, lines, cancellationToken);
+        if (groups.IsFailure)
+        {
+            return Result<PostingOutcome>.Failure(groups.Errors);
+        }
 
         // R-LED-04 and P6-1 (milestone 2 step 6): the period of the posting date, read in its own statement after the company row
         // lock, never as a join in the locking statement and never locked beyond the journal entry's foreign key (KEY SHARE).
@@ -176,8 +194,10 @@ internal sealed class InventoryPostingService : IPostingService
             }
 
             // E-01 (inbound: debit INVENTORY, credit INVENTORY_ADJUSTMENT) and E-02 (outbound: the reverse), the debit line first (D-15).
-            PostingKeys inventoryKeys = new(line.ItemPostingGroup);
-            PostingKeys adjustmentKeys = new(line.ItemPostingGroup, ReasonCode: posting.ReasonCode);
+            // P7-1: the group from the read after the company row lock, never from the document framework's earlier read.
+            Code itemPostingGroup = groups.Value[line.LineId];
+            PostingKeys inventoryKeys = new(itemPostingGroup);
+            PostingKeys adjustmentKeys = new(itemPostingGroup, ReasonCode: posting.ReasonCode);
             Result<AccountResolution> inventory = await _accounts.ResolveAsync(unitOfWork, posting.CompanyId, AccountRoles.Inventory, posting.PostingDate, inventoryKeys, cancellationToken);
             if (inventory.IsFailure)
             {
@@ -259,6 +279,58 @@ internal sealed class InventoryPostingService : IPostingService
 
         await _hook.AfterLedgerWritesAsync(unitOfWork, posting.DocumentId, context, cancellationToken);
         return new PostingOutcome(documentNumber, entry?.Id, entry?.EntryNumber, posted);
+    }
+
+    /// <summary>
+    /// The master data guards on the read after the company row lock (P7-1, P7-6; RR-67), line by line in line order, each
+    /// under R-DOC-01 with its own code: the item set up in the company and Stocked, its row Active, not lot-tracked (lots are
+    /// not supported yet), the line's unit still the item's base unit, and the warehouse Active. Returns each line's item
+    /// posting group from the same read.
+    /// </summary>
+    private static async Task<Result<IReadOnlyDictionary<Guid, Code>>> LockedLineGuardsAsync(IUnitOfWork unitOfWork, InventoryAdjustmentPosting posting, IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<LineMasterData> read = await LedgerStore.ReadLineMasterDataAsync(unitOfWork, posting.CompanyId, lines, cancellationToken);
+        if (read.Count != lines.Count)
+        {
+            throw new InvalidOperationException($"The locked read returned {read.Count} rows for {lines.Count} lines.");
+        }
+
+        Dictionary<Guid, Code> groups = [];
+        for (int index = 0; index < lines.Count; index++)
+        {
+            PostingLine line = lines[index];
+            LineMasterData data = read[index];
+            Dictionary<string, string> details = new(StringComparer.Ordinal) { ["lineNumber"] = line.LineNumber.ToString(CultureInfo.InvariantCulture) };
+            if (data.ItemType != ItemType.Stocked || data.ItemPostingGroup is not { } group)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotStocked, $"Line {line.LineNumber}: item {line.ItemId} is not a Stocked item.", details);
+            }
+
+            if (data.ItemStatus != MasterDataStatus.Active)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {line.LineNumber}: item {line.ItemId} is {data.ItemStatus} in the company.", details);
+            }
+
+            if (data.LotTracking != LotTracking.None)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LotRequired, $"Line {line.LineNumber}: item {line.ItemId} is lot-tracked and needs a lot, which is not supported yet.", details);
+            }
+
+            if (data.BaseUnit != line.UnitCode)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LineUnitNotBaseUnit, $"Line {line.LineNumber}: the line is in unit {line.UnitCode.Value}, but the base unit of item {line.ItemId} is {data.BaseUnit?.Value}; discard the draft and create it again.", details);
+            }
+
+            if (data.WarehouseStatus != MasterDataStatus.Active)
+            {
+                string status = data.WarehouseStatus?.ToString() ?? "not in the company";
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {line.LineNumber}: warehouse {line.WarehouseId} is {status}; only an Active warehouse takes postings.", details);
+            }
+
+            groups[line.LineId] = group;
+        }
+
+        return Result<IReadOnlyDictionary<Guid, Code>>.Success(groups);
     }
 
     private static async Task WriteAsync(

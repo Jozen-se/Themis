@@ -100,6 +100,14 @@ public static class OrganisationRoutes
     public const string Warehouse = "/v1/kernel/companies/{companyId}/warehouses/{id}";
     public const string CompanyWarehouses = "/v1/kernel/companies/{companyId}/warehouses";
 
+    // Milestone 2 step 7a: the warehouse and company lifecycle commands (P7-6, P7-7).
+    public const string WarehouseBlock = "/v1/kernel/warehouses/{id}/block";
+    public const string WarehouseUnblock = "/v1/kernel/warehouses/{id}/unblock";
+    public const string WarehouseDeactivate = "/v1/kernel/warehouses/{id}/deactivate";
+    public const string WarehouseReactivate = "/v1/kernel/warehouses/{id}/reactivate";
+    public const string CompanyDeactivate = "/v1/kernel/companies/{id}/deactivate";
+    public const string CompanyReactivate = "/v1/kernel/companies/{id}/reactivate";
+
     /// <summary>The command routes the composition root maps through the kernel pipeline (brief, API conventions; milestone 2 step 3).</summary>
     public static IReadOnlyList<ICommandRoute> Commands { get; } =
     [
@@ -111,5 +119,11 @@ public static class OrganisationRoutes
         new CommandRoute<UpdateSite, SiteInfo>(SiteUpdate),
         new CommandRoute<CreateWarehouse, WarehouseView>(Warehouses),
         new CommandRoute<UpdateWarehouse, WarehouseView>(WarehouseUpdate),
+        new CommandRoute<BlockWarehouse, WarehouseView>(WarehouseBlock),
+        new CommandRoute<UnblockWarehouse, WarehouseView>(WarehouseUnblock),
+        new CommandRoute<DeactivateWarehouse, WarehouseView>(WarehouseDeactivate),
+        new CommandRoute<ReactivateWarehouse, WarehouseView>(WarehouseReactivate),
+        new CommandRoute<DeactivateCompany, CompanyInfo>(CompanyDeactivate),
+        new CommandRoute<ReactivateCompany, CompanyInfo>(CompanyReactivate),
     ];
 }

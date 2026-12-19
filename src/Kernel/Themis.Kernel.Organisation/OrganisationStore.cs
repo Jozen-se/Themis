@@ -111,6 +111,30 @@ internal static class OrganisationStore
     }
 
     /// <summary>
+    /// Lock class 1 of COMPANY.DEACTIVATE and REACTIVATE (milestone 2 step 7a, P7-1, P7-7): the plain versioned UPDATE of status and
+    /// version, which waits behind a posting's FOR SHARE (class 1b) and changes no column of a unique or referenced key; 0 rows
+    /// means the version is stale (R-API-02).
+    /// </summary>
+    public static Task<int> UpdateCompanyStatusAsync(IUnitOfWork unitOfWork, Guid id, CompanyStatus status, long version, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            "UPDATE kernel.company SET status = @status, updated_at = @now, updated_by = @by, version = @version WHERE id = @id AND version = @expected",
+            new Dictionary<string, object?> { ["id"] = id, ["status"] = status.ToString(), ["version"] = version, ["expected"] = expectedVersion, ["now"] = now, ["by"] = by.Value },
+            cancellationToken);
+
+    /// <summary>
+    /// Lock class 1b of WAREHOUSE.BLOCK and DEACTIVATE (milestone 2 step 7a, P7-1, RR-67): the company row FOR UPDATE, after the
+    /// command's own versioned update, so a posting holding it FOR SHARE finishes first and a later one sees the new status.
+    /// </summary>
+    public static async Task LockCompanyForUpdateAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Guid> locked = await unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.company WHERE id = @id FOR UPDATE", Id(companyId), reader => reader.GetGuid(0), cancellationToken);
+        if (locked.Count != 1)
+        {
+            throw new InvalidOperationException($"Company {companyId} has no row to lock; the row the command updated references it.");
+        }
+    }
+
+    /// <summary>
     /// The company's chart, on the row the versioned update locked, once the R-MD-06 checks passed (milestone 2 step 5): the
     /// posting profile rules reference (company, chart) through fk_posting_profile_rule_company_chart (D-69).
     /// </summary>
@@ -339,9 +363,15 @@ internal static class OrganisationStore
     public static async Task<bool> WarehouseCodeExistsAsync(IUnitOfWork unitOfWork, Guid companyId, Code code, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT count(*) FROM kernel.warehouse WHERE company_id = @company AND code = @code", new Dictionary<string, object?> { ["company"] = companyId, ["code"] = code.Value }, cancellationToken) is long count && count > 0;
 
-    /// <summary>Lock class 1 of a default change, after the site row: the site's warehouses in id order, locked in one statement (R-LED-08).</summary>
+    /// <summary>
+    /// Lock class 1 of a default change, after the site row FOR UPDATE: the site's warehouses in id order, locked in one statement
+    /// (R-LED-08) FOR NO KEY UPDATE (milestone 2 step 7, P7-13), so a posting's or an item insert's foreign-key KEY SHARE on a
+    /// warehouse passes it and no three-way deadlock with WAREHOUSE.BLOCK can form. is_default sits only in the partial unique
+    /// index ux_warehouse_site_default, which no foreign key uses, and the site row stays FOR UPDATE, so default changes still
+    /// run one at a time per site.
+    /// </summary>
     public static Task<IReadOnlyList<WarehouseView>> LockSiteWarehousesAsync(IUnitOfWork unitOfWork, Guid siteId, CancellationToken cancellationToken) =>
-        unitOfWork.QueryAsync(DatabaseRole.Kernel, $"SELECT {WarehouseColumns} FROM kernel.warehouse WHERE site_id = @id ORDER BY id FOR UPDATE", Id(siteId), ReadWarehouse, cancellationToken);
+        unitOfWork.QueryAsync(DatabaseRole.Kernel, $"SELECT {WarehouseColumns} FROM kernel.warehouse WHERE site_id = @id ORDER BY id FOR NO KEY UPDATE", Id(siteId), ReadWarehouse, cancellationToken);
 
     public static Task InsertWarehouseAsync(IUnitOfWork unitOfWork, WarehouseView warehouse, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
@@ -349,7 +379,7 @@ internal static class OrganisationStore
             WarehouseParameters(warehouse, now, by),
             cancellationToken);
 
-    /// <summary>The versioned update of a warehouse: name and default flag (the site, the code and, until step 7, the status never change here).</summary>
+    /// <summary>The versioned update of a warehouse: name and default flag (the site and the code never change; the status changes only through <see cref="UpdateWarehouseStatusAsync"/>).</summary>
     public static Task<int> UpdateWarehouseAsync(IUnitOfWork unitOfWork, WarehouseView warehouse, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken)
     {
         Dictionary<string, object?> parameters = WarehouseParameters(warehouse, now, by);
@@ -359,6 +389,17 @@ internal static class OrganisationStore
             parameters,
             cancellationToken);
     }
+
+    /// <summary>
+    /// Lock class 1 of the warehouse lifecycle commands (milestone 2 step 7a, P7-1): the plain versioned UPDATE of status and
+    /// version, never SELECT ... FOR UPDATE and never a column of a unique or referenced key, so a posting's foreign-key KEY SHARE
+    /// on the warehouse passes it; 0 rows means the version is stale (R-API-02).
+    /// </summary>
+    public static Task<int> UpdateWarehouseStatusAsync(IUnitOfWork unitOfWork, Guid id, MasterDataStatus status, long version, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            "UPDATE kernel.warehouse SET status = @status, updated_at = @now, updated_by = @by, version = @version WHERE id = @id AND version = @expected",
+            new Dictionary<string, object?> { ["id"] = id, ["status"] = status.ToString(), ["version"] = version, ["expected"] = expectedVersion, ["now"] = now, ["by"] = by.Value },
+            cancellationToken);
 
     private static Dictionary<string, object?> WarehouseParameters(WarehouseView warehouse, DateTimeOffset now, UserId by) => new()
     {

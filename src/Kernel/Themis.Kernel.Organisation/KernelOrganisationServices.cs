@@ -85,6 +85,22 @@ internal static class KernelOrganisationServices
         services.AddScoped<IQueryHandler<ListSites, IReadOnlyList<SiteInfo>>, ListSitesHandler>();
         services.AddScoped<IQueryHandler<GetWarehouse, WarehouseView>, GetWarehouseHandler>();
         services.AddScoped<IQueryHandler<ListWarehouses, IReadOnlyList<WarehouseView>>, ListWarehousesHandler>();
+        // Milestone 2 step 7a (P7-6, P7-7, P7-12): the warehouse and company lifecycle commands and their test seam.
+        services.TryAddSingleton<IOrganisationLifecycleSeam, NoOrganisationLifecycleSeam>();
+        services.AddScoped<ICommandHandler<BlockWarehouse, WarehouseView>, BlockWarehouseHandler>();
+        services.AddScoped<ICommandHandler<UnblockWarehouse, WarehouseView>, UnblockWarehouseHandler>();
+        services.AddScoped<ICommandHandler<DeactivateWarehouse, WarehouseView>, DeactivateWarehouseHandler>();
+        services.AddScoped<ICommandHandler<ReactivateWarehouse, WarehouseView>, ReactivateWarehouseHandler>();
+        services.AddScoped<ICommandHandler<DeactivateCompany, CompanyInfo>, DeactivateCompanyHandler>();
+        services.AddScoped<ICommandHandler<ReactivateCompany, CompanyInfo>, ReactivateCompanyHandler>();
+        services.AddSingleton<ICommandValidator<BlockWarehouse>, BlockWarehouseValidator>();
+        services.AddSingleton<LifecycleScopeResolver>();
+        services.AddSingleton<IScopeResolver<BlockWarehouse>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
+        services.AddSingleton<IScopeResolver<UnblockWarehouse>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
+        services.AddSingleton<IScopeResolver<DeactivateWarehouse>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
+        services.AddSingleton<IScopeResolver<ReactivateWarehouse>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
+        services.AddSingleton<IScopeResolver<DeactivateCompany>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
+        services.AddSingleton<IScopeResolver<ReactivateCompany>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
         // Milestone 2 step 6: the fiscal year and period seams (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<IFiscalYearSeam, NoFiscalYearSeam>();
         services.TryAddSingleton<IFiscalPeriodSeam, NoFiscalPeriodSeam>();

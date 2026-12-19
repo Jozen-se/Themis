@@ -4,6 +4,7 @@ using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Contracts.Settings;
@@ -50,13 +51,20 @@ internal static class InventoryAdjustmentDrafts
             return (Guid?)null;
         }
 
-        Guid? company = await DocumentStore.WarehouseCompanyAsync(unitOfWork, warehouse, cancellationToken);
-        if (company is null)
+        if (await DocumentStore.WarehouseAsync(unitOfWork, warehouse, cancellationToken) is not { } found)
         {
             return Error.Validation("warehouse_unknown", $"Warehouse {warehouse} does not exist.");
         }
 
-        return company == companyId ? warehouse : Error.Validation("warehouse_other_company", $"Warehouse {warehouse} belongs to another company.");
+        if (found.CompanyId != companyId)
+        {
+            return Error.Validation("warehouse_other_company", $"Warehouse {warehouse} belongs to another company.");
+        }
+
+        // R-DOC-01 (milestone 2 step 7, P7-6): a plain check; POST decides on its read after the company row lock.
+        return found.Status == MasterDataStatus.Active
+            ? warehouse
+            : Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Warehouse {warehouse} is {found.Status}; a draft names only an Active warehouse.");
     }
 
     /// <summary>The lines as they will be stored: item snapshot, base unit, quantity at the unit's decimals, warehouse from the line or the header.</summary>
@@ -80,6 +88,12 @@ internal static class InventoryAdjustmentDrafts
                 return Error.Rule("R-INV-02", Quantity.PrecisionCode, $"Line {input.LineNumber}: quantity {input.Quantity} has more decimals than unit {item.BaseUnit} allows ({item.UnitDecimals}).", With(details, "quantity"));
             }
 
+            // R-DOC-01 (milestone 2 step 7, P7-6): a plain check on the item's row in the company; POST decides after the company row lock.
+            if (item.Status != MasterDataStatus.Active)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {input.LineNumber}: item {input.ItemId} is {item.Status} in the company; a draft line names only an Active item.", With(details, "itemId"));
+            }
+
             Guid? warehouseId = input.WarehouseId ?? headerWarehouse;
             if (warehouseId is not { } warehouse)
             {
@@ -88,15 +102,20 @@ internal static class InventoryAdjustmentDrafts
 
             if (input.WarehouseId is not null)
             {
-                Guid? warehouseCompany = await DocumentStore.WarehouseCompanyAsync(unitOfWork, warehouse, cancellationToken);
-                if (warehouseCompany is null)
+                if (await DocumentStore.WarehouseAsync(unitOfWork, warehouse, cancellationToken) is not { } found)
                 {
                     return Error.Validation("line_warehouse_unknown", $"Line {input.LineNumber}: warehouse {warehouse} does not exist.", details: With(details, "warehouseId"));
                 }
 
-                if (warehouseCompany != companyId)
+                if (found.CompanyId != companyId)
                 {
                     return Error.Validation("line_warehouse_other_company", $"Line {input.LineNumber}: warehouse {warehouse} belongs to another company.", details: With(details, "warehouseId"));
+                }
+
+                // R-DOC-01 (milestone 2 step 7, P7-6): a plain check; the header's warehouse was checked when it was resolved.
+                if (found.Status != MasterDataStatus.Active)
+                {
+                    return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {input.LineNumber}: warehouse {warehouse} is {found.Status}; a draft line names only an Active warehouse.", With(details, "warehouseId"));
                 }
             }
 
@@ -174,6 +193,12 @@ internal sealed class CreateInventoryAdjustmentHandler : ICommandHandler<CreateI
         if (company is null)
         {
             return Error.Validation("company_unknown", $"Company {command.CompanyId} does not exist.");
+        }
+
+        // R-DOC-01 (milestone 2 step 7, P7-7): an Inactive company takes no new documents; a plain check, POST decides under its lock.
+        if (company.Status != CompanyStatus.Active)
+        {
+            return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.CompanyNotActive, $"Company {company.Code} is {company.Status}; an Inactive company takes no new documents.");
         }
 
         if (await InventoryAdjustmentDrafts.LineLimitErrorAsync(_settings, unitOfWork, command.CompanyId, command.Lines?.Count ?? 0, cancellationToken) is { } overLimit)

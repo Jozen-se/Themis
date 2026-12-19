@@ -17,10 +17,28 @@ public enum MovementType
 
 /// <summary>
 /// An Open line of an inventory adjustment as the posting service receives it: the stored warehouse and stock
-/// status (never re-defaulted from the header, Specification DocumentLine.warehouse_id), the signed base quantity
-/// (positive adds stock, negative removes it) and the entered unit cost of an inbound line.
+/// status (never re-defaulted from the header, Specification DocumentLine.warehouse_id), the unit the line was entered
+/// in, the signed base quantity (positive adds stock, negative removes it) and the entered unit cost of an inbound line.
+/// Since milestone 2 step 7 (P7-1, RR-67) the line carries no item posting group: the posting service takes it, with
+/// every status it relies on, from its own read after the company row lock.
 /// </summary>
-public sealed record PostingLine(Guid LineId, int LineNumber, Guid ItemId, Code ItemPostingGroup, Guid WarehouseId, StockStatus StockStatus, decimal QuantityBase, decimal? EnteredUnitCost);
+public sealed record PostingLine(Guid LineId, int LineNumber, Guid ItemId, Guid WarehouseId, StockStatus StockStatus, UnitCode UnitCode, decimal QuantityBase, decimal? EnteredUnitCost);
+
+/// <summary>
+/// The rejection codes of the posting's master data guards (Specification, INVENTORY_ADJUSTMENT POST): guards without a
+/// rule of their own, rejected under R-DOC-01. The document framework checks them early on its own read; the posting
+/// service decides on its read after the company row lock (milestone 2 step 7, RR-67).
+/// </summary>
+public static class PostingGuardCodes
+{
+    public const string RuleId = "R-DOC-01";
+    public const string CompanyNotActive = "company_not_active";
+    public const string ItemNotStocked = "item_not_stocked";
+    public const string ItemNotActive = "item_not_active";
+    public const string LotRequired = "lot_required";
+    public const string LineUnitNotBaseUnit = "line_unit_not_base_unit";
+    public const string WarehouseNotActive = "warehouse_not_active";
+}
 
 /// <summary>
 /// What the document framework hands the posting service for INVENTORY_ADJUSTMENT.POST after the guards passed and

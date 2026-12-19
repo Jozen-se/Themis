@@ -46,8 +46,8 @@ internal sealed record DocumentLineRow(
     long Version,
     int UnitDecimals);
 
-/// <summary>What a line takes from its item in the document's company (D-43): the description snapshot, the base unit and its decimals.</summary>
-internal sealed record ItemSnapshot(string Description, string BaseUnit, int UnitDecimals);
+/// <summary>What a line takes from its item in the document's company (D-43): the description snapshot, the base unit and its decimals, and the ItemCompany status the draft commands check (milestone 2 step 7, P7-6).</summary>
+internal sealed record ItemSnapshot(string Description, string BaseUnit, int UnitDecimals, MasterDataStatus Status);
 
 /// <summary>What the POST guards read of a line's item in the document's company (Specification, INVENTORY_ADJUSTMENT POST): type, lot tracking, status and posting group.</summary>
 internal sealed record ItemPostingData(ItemType ItemType, LotTracking LotTracking, MasterDataStatus Status, Code ItemPostingGroup);
@@ -98,14 +98,14 @@ internal static class DocumentStore
     {
         IReadOnlyList<ItemSnapshot> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT i.description, i.base_unit, u.decimals
+            SELECT i.description, i.base_unit, u.decimals, c.status
             FROM kernel.item i
             JOIN kernel.item_company c ON c.item_id = i.id AND c.company_id = @company
             JOIN kernel.unit_of_measure u ON u.code = i.base_unit
             WHERE i.id = @item
             """,
             new Dictionary<string, object?> { ["item"] = itemId, ["company"] = companyId },
-            reader => new ItemSnapshot(reader.GetString(0), reader.GetString(1), reader.GetInt32(2)),
+            reader => new ItemSnapshot(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), Enum.Parse<MasterDataStatus>(reader.GetString(3))),
             cancellationToken);
         return rows.Count == 0 ? null : rows[0];
     }
@@ -148,8 +148,16 @@ internal static class DocumentStore
             cancellationToken);
 
     /// <summary>The company a warehouse belongs to, or null when the warehouse does not exist.</summary>
-    public static async Task<Guid?> WarehouseCompanyAsync(IUnitOfWork unitOfWork, Guid warehouseId, CancellationToken cancellationToken) =>
-        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT company_id FROM kernel.warehouse WHERE id = @id", new Dictionary<string, object?> { ["id"] = warehouseId }, cancellationToken) as Guid?;
+    /// <summary>The warehouse's company and status, or null when it does not exist (the status since milestone 2 step 7, P7-6).</summary>
+    public static async Task<(Guid CompanyId, MasterDataStatus Status)?> WarehouseAsync(IUnitOfWork unitOfWork, Guid warehouseId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<(Guid CompanyId, MasterDataStatus Status)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT company_id, status FROM kernel.warehouse WHERE id = @id",
+            new Dictionary<string, object?> { ["id"] = warehouseId },
+            reader => (reader.GetGuid(0), Enum.Parse<MasterDataStatus>(reader.GetString(1))),
+            cancellationToken);
+        return rows.Count == 0 ? null : rows[0];
+    }
 
     public static Task InsertDocumentAsync(IUnitOfWork unitOfWork, DocumentRow document, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,

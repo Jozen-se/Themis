@@ -180,6 +180,19 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(DiscardInventoryAdjustment)] = draft => [Sample<DiscardInventoryAdjustment>(("Id", draft))],
         [typeof(PostInventoryAdjustment)] = draft => [Sample<PostInventoryAdjustment>(("Id", draft))],
         [typeof(GetInventoryAdjustment)] = draft => [Sample<GetInventoryAdjustment>(("CompanyId", Company), ("Id", draft))],
+        // Milestone 2 step 7a: the warehouse lifecycle commands take the warehouse's site, the company commands the company, and the
+        // ITEM_COMPANY commands and read the row's company (an id that names no row gives 404 in the resolver, so the read's own scope is sampled).
+        [typeof(BlockWarehouse)] = _ => [Sample<BlockWarehouse>(("Id", Warehouse))],
+        [typeof(UnblockWarehouse)] = _ => [Sample<UnblockWarehouse>(("Id", Warehouse))],
+        [typeof(DeactivateWarehouse)] = _ => [Sample<DeactivateWarehouse>(("Id", Warehouse))],
+        [typeof(ReactivateWarehouse)] = _ => [Sample<ReactivateWarehouse>(("Id", Warehouse))],
+        [typeof(DeactivateCompany)] = _ => [Sample<DeactivateCompany>(("Id", Company))],
+        [typeof(ReactivateCompany)] = _ => [Sample<ReactivateCompany>(("Id", Company))],
+        [typeof(BlockItemCompany)] = _ => [Sample<BlockItemCompany>(("Id", SampleItemCompanyRow))],
+        [typeof(UnblockItemCompany)] = _ => [Sample<UnblockItemCompany>(("Id", SampleItemCompanyRow))],
+        [typeof(DeactivateItemCompany)] = _ => [Sample<DeactivateItemCompany>(("Id", SampleItemCompanyRow))],
+        [typeof(ReactivateItemCompany)] = _ => [Sample<ReactivateItemCompany>(("Id", SampleItemCompanyRow))],
+        [typeof(GetItemCompany)] = _ => [Sample<GetItemCompany>(("CompanyId", Company), ("Id", SampleItemCompanyRow))],
         [typeof(SetSetting)] = _ => SettingSamples<SetSetting>(),
         [typeof(ClearSetting)] = _ => SettingSamples<ClearSetting>(),
         [typeof(GetSetting)] = _ =>
@@ -247,8 +260,15 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
             .Distinct();
     }
 
+    /// <summary>The ItemCompany row the step 7a samples name, created by <see cref="DraftAsync"/> before the samples are read.</summary>
+    private static Guid SampleItemCompanyRow { get; set; }
+
     private async Task<Guid> DraftAsync()
     {
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Milestone1OrganisationFixture.CompanyId, itemNumber = "SCOPE-ITEM", description = "Scope sample", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "scope-item", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+        Assert.True(item.Status == 200, item.Body);
+        SampleItemCompanyRow = item.Json!["company"]!["id"]!.GetValue<Guid>();
+
         CommandReply draft = await _host.PostAsync("/v1/kernel/inventory-adjustments", new { companyId = Milestone1OrganisationFixture.CompanyId, documentDate = "2026-06-15", reasonCode = "CountDifference", lines = Array.Empty<object>() }, "scope-draft", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(draft.Status == 200, draft.Body);
         return draft.Json!["id"]!.GetValue<Guid>();
