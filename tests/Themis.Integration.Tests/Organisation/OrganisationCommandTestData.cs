@@ -79,9 +79,9 @@ internal static class OrganisationBodies
 
     public static object Company(
         string code,
-        string legalName = "Nordic Bolts AB",
-        string organisationNumber = "556677-8899",
-        string? vatNumber = "SE556677889901",
+        string legalName = TestPersonalData.CompanyLegalName,
+        string organisationNumber = TestPersonalData.CompanyOrganisationNumber,
+        string? vatNumber = TestPersonalData.CompanyVatNumber,
         string countryCode = "SE",
         string baseCurrency = "EUR",
         string timeZone = "Europe/Stockholm",

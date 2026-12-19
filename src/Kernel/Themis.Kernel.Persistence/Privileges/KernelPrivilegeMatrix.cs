@@ -6,7 +6,7 @@ namespace Themis.Kernel.Persistence.Privileges;
 /// test fails on any privilege in the database that is not declared here, and on any declared one that is missing.
 /// The rules the entries follow: ledger and audit tables are append-only (R-LED-06, R-AUD-01); DELETE exists only on
 /// kernel.idempotency_record (table-level; the expiry condition belongs to the purge code); UPDATE on
-/// kernel.outbox_event covers published_at and attempts only; themis_reporting holds SELECT on reporting views and
+/// kernel.outbox_event covers published_at and attempts only, and on kernel.personal_data_value value and erased_at only (D-73); themis_reporting holds SELECT on reporting views and
 /// nothing in kernel.
 /// </summary>
 internal static class KernelPrivilegeMatrix
@@ -77,6 +77,10 @@ internal static class KernelPrivilegeMatrix
         // insert-only, with no UPDATE or DELETE for any role (R-SET-01).
         TableGrant.ReadOnly(Kernel, "setting_definition", KernelRole),
         TableGrant.AppendOnly(Kernel, "setting_value", KernelRole),
+
+        // Personal data values (milestone 2 step 8a; D-66, D-73, P8-4): inserted and read by the kernel; UPDATE of value and
+        // erased_at only, for erasure by ANONYMISE (step 8b); no role holds DELETE, and the trigger refuses any other change.
+        new(Kernel, "personal_data_value", KernelRole, new HashSet<TablePrivilege> { TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update }, ["value", "erased_at"]),
     ];
 
     /// <summary>The tables the settings migration creates, in dependency order.</summary>

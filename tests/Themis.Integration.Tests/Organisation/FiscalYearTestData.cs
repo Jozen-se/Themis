@@ -26,7 +26,7 @@ internal static class FiscalYearTestData
 
     /// <summary>The COMPANY.UPDATE body of a company <see cref="CreateCompanyAsync"/> created, with the fiscal year start month.</summary>
     public static object CompanyUpdate(string code, string organisationNumber, int fiscalYearStartMonth) =>
-        OrganisationBodies.Se01Update(legalName: $"Company {code}", organisationNumber: organisationNumber, vatNumber: null, baseCurrency: "EUR", fiscalYearStartMonth: fiscalYearStartMonth);
+        OrganisationBodies.Se01Update(legalName: TestPersonalData.Name($"Company {code}"), organisationNumber: TestPersonalData.OrganisationNumber(organisationNumber), vatNumber: null, baseCurrency: "EUR", fiscalYearStartMonth: fiscalYearStartMonth);
 
     /// <summary>A fiscal year 2026 of the company with its twelve Open periods, written as rows by the migrator role, with no series.</summary>
     public static Task InsertYearAsync(PostgresFixture db, Guid company, CancellationToken cancellationToken) =>

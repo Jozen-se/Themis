@@ -442,7 +442,7 @@ public sealed class PostingProfileRuleIntegrityTests : IAsyncLifetime
         new { companyId = company ?? Se01, accountRole = role, accountId = account, validFrom, validTo, itemPostingGroup = group, reasonCode = reason };
 
     private static object CompanyUpdate(Guid chart) =>
-        OrganisationBodies.Se01Update(legalName: "Company SE02", organisationNumber: "556000-0002", vatNumber: null, baseCurrency: "EUR", chartOfAccountsId: chart);
+        OrganisationBodies.Se01Update(legalName: TestPersonalData.Name("Company SE02"), organisationNumber: TestPersonalData.OrganisationNumber("556000-0002"), vatNumber: null, baseCurrency: "EUR", chartOfAccountsId: chart);
 
     private async Task<string> CreateGroupAsync(string suffix)
     {

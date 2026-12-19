@@ -62,7 +62,8 @@ public sealed record InstallationDefinition(Guid Id, Code Code, string Name, Ins
 /// <summary>
 /// A party as the fixture defines it. Its number is not part of the definition: the seeder takes it from the
 /// installation-level PARTY series through the same numbering path COMPANY.CREATE uses (milestone 2 step 3, D-64),
-/// so no fixed number can collide with a number the series hands out.
+/// so no fixed number can collide with a number the series hands out. The three duplicate keys are computed by the
+/// fixture with the duplicate keys' function (R-MD-01, D-73, P8-6), each null when its normalised source is empty.
 /// </summary>
 public sealed record PartyDefinition(
     Guid Id,
@@ -73,11 +74,14 @@ public sealed record PartyDefinition(
     CountryCode CountryCode,
     string? Language,
     MasterDataStatus Status,
-    string DuplicateKey);
+    string? DuplicateKeyOrganisation,
+    string? DuplicateKeyVat,
+    string? DuplicateKeyName,
+    bool IsSoleTrader);
 
 public sealed record ChartOfAccountsDefinition(Guid Id, Code Code, string Name, string? Template);
 
-/// <summary>A company as the fixture defines it; the normalised organisation number is computed by the fixture with the duplicate key's function (R-MD-05, D-64), like the party's duplicate key.</summary>
+/// <summary>A company as the fixture defines it; the normalised organisation number is computed by the fixture with the duplicate keys' function (R-MD-05, D-64), like the party's duplicate keys.</summary>
 public sealed record CompanyDefinition(
     Guid Id,
     Code Code,

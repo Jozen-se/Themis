@@ -1,4 +1,5 @@
 using Themis.Kernel.Contracts.Identity;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Identity;
@@ -74,6 +75,7 @@ internal static class PermissionCatalog
     public const string NumberSeriesRead = "NUMBER_SERIES.READ";
     public const string InstallationNumberSeriesUpdate = "INSTALLATION_NUMBER_SERIES.UPDATE";
     public const string InstallationNumberSeriesRead = "INSTALLATION_NUMBER_SERIES.READ";
+    public const string AuditReadPersonalData = AuditPermissions.ReadPersonalData;
 
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
@@ -162,6 +164,9 @@ internal static class PermissionCatalog
             new(NumberSeriesRead, PermissionRiskLevel.Normal),
             new(InstallationNumberSeriesUpdate, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(InstallationNumberSeriesRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // Step 8a brief (milestone 2; D-73, P8-14): AUDIT.READ_PERSONAL_DATA is Sensitive and installation-scope, checked by the
+            // personal data resolver and awaiting the step 13 audit trail query; no new conflict pair.
+            new(AuditReadPersonalData, PermissionRiskLevel.Sensitive, InstallationScope: true),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.
@@ -179,8 +184,15 @@ internal static class PermissionCatalog
             Pair(PostingProfileRuleEnd, InventoryAdjustmentPost),
         ]);
 
-    /// <summary>Permissions seeded ahead of their commands, with the milestone step that builds the command. Empty since step 8 built INVENTORY_ADJUSTMENT.POST; later steps add their permissions here first.</summary>
-    public static IReadOnlyDictionary<string, string> AwaitingCommands { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>
+    /// Permissions seeded ahead of their commands, with the milestone step that builds the command; later steps add their
+    /// permissions here first. Since milestone 2 step 8a: AUDIT.READ_PERSONAL_DATA, which the personal data resolver checks,
+    /// awaits the step 13 audit trail query (D-73, P8-14).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> AwaitingCommands { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [AuditReadPersonalData] = "milestone 2 step 13",
+    };
 
     /// <summary>
     /// Permissions a command checks inside its handler, not commands of their own (Specification, Security entities, as amended in

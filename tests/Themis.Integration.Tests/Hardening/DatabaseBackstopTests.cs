@@ -133,8 +133,8 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
             }
         }
 
-        // The RR-47 balance check and the D-60 immutability trigger function, and nothing else outside extensions.
-        Assert.Equal(["kernel.journal_entry_balance_check", "kernel.ledger_row_immutable"], rows.Select(row => row.Name));
+        // The RR-47 balance check, the D-60 immutability trigger function and the P8-4 personal data value trigger function, and nothing else outside extensions.
+        Assert.Equal(["kernel.journal_entry_balance_check", "kernel.ledger_row_immutable", "kernel.personal_data_value_immutable"], rows.Select(row => row.Name));
         foreach ((string name, string owner, bool securityDefiner, string? config, string acl, string signature) in rows)
         {
             Assert.Equal((name, "themis_migrator", true, "search_path=pg_catalog, kernel"), (name, owner, securityDefiner, config));

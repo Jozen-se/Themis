@@ -55,9 +55,9 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Guid id = reply.Json!["id"]!.GetValue<Guid>();
         Guid partyId = reply.Json["partyId"]!.GetValue<Guid>();
         Assert.Equal("SE02", reply.Json["code"]!.GetValue<string>());
-        Assert.Equal("Nordic Bolts AB", reply.Json["legalName"]!.GetValue<string>());
-        Assert.Equal("556677-8899", reply.Json["organisationNumber"]!.GetValue<string>());
-        Assert.Equal("SE556677889901", reply.Json["vatNumber"]!.GetValue<string>());
+        Assert.Equal(TestPersonalData.CompanyLegalName, reply.Json["legalName"]!.GetValue<string>());
+        Assert.Equal(TestPersonalData.CompanyOrganisationNumber, reply.Json["organisationNumber"]!.GetValue<string>());
+        Assert.Equal(TestPersonalData.CompanyVatNumber, reply.Json["vatNumber"]!.GetValue<string>());
         Assert.Equal("SE", reply.Json["countryCode"]!.GetValue<string>());
         Assert.Equal("EUR", reply.Json["baseCurrency"]!.GetValue<string>());
         Assert.Equal("Europe/Stockholm", reply.Json["timeZone"]!.GetValue<string>());
@@ -71,19 +71,23 @@ public sealed class CompanyCommandTests : IAsyncLifetime
 
         // The company row: the organisation number normalised like the duplicate key (R-MD-05, R-MD-01).
         Assert.Equal(2L, await _host.CountAsync("kernel.company", Ct));
-        Assert.Equal("5566778899", await _host.ScalarAsync("SELECT organisation_number_normalised FROM kernel.company WHERE id = @id", Ct, ("id", id)));
+        Assert.Equal("5566778899ZPD8", await _host.ScalarAsync("SELECT organisation_number_normalised FROM kernel.company WHERE id = @id", Ct, ("id", id)));
         Assert.Equal(partyId, await _host.ScalarAsync("SELECT party_id FROM kernel.company WHERE id = @id", Ct, ("id", id)));
         // D-64: the party from the legal name, organisation number, VAT number and country, in the installation's locale, numbered P-000002 (the fixture took P-000001).
         Assert.Equal(2L, await _host.CountAsync("kernel.party", Ct));
         Assert.Equal("P-000002", await _host.ScalarAsync("SELECT party_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal("Organisation", await _host.ScalarAsync("SELECT party_type FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
-        Assert.Equal("Nordic Bolts AB", await _host.ScalarAsync("SELECT name FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
-        Assert.Equal("556677-8899", await _host.ScalarAsync("SELECT organisation_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
-        Assert.Equal("SE556677889901", await _host.ScalarAsync("SELECT vat_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal(TestPersonalData.CompanyLegalName, await _host.ScalarAsync("SELECT name FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal(TestPersonalData.CompanyOrganisationNumber, await _host.ScalarAsync("SELECT organisation_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal(TestPersonalData.CompanyVatNumber, await _host.ScalarAsync("SELECT vat_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal("SE", await _host.ScalarAsync("SELECT country_code FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal("sv-SE", await _host.ScalarAsync("SELECT language FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal("Active", await _host.ScalarAsync("SELECT status FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
-        Assert.Equal("5566778899|SE556677889901|NORDICBOLTSAB|", await _host.ScalarAsync("SELECT duplicate_key FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        // P8-6: three duplicate keys, each null when its source is empty, and no sole trader for a company's own party.
+        Assert.Equal("SE|5566778899ZPD8", await _host.ScalarAsync("SELECT duplicate_key_organisation FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal("SE556677889901ZPD8", await _host.ScalarAsync("SELECT duplicate_key_vat FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal("SE|NORDICBOLTSABZPD8", await _host.ScalarAsync("SELECT duplicate_key_name FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal(false, await _host.ScalarAsync("SELECT is_sole_trader FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal(3L, await _host.ScalarAsync("SELECT next_number FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'", Ct));
 
         // R-AUD-01, D-44: one audit event per row; D-50: the party is an installation-scope aggregate, the company carries its own id.
@@ -97,6 +101,9 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Assert.Equal("HalfAwayFromZero", await _host.ScalarAsync($"SELECT changes->'roundingMode'->>'after' {audit} AND entity_type = 'Company'", Ct));
         Assert.Null(await _host.ScalarAsync($"SELECT changes->'code'->>'before' {audit} AND entity_type = 'Company'", Ct));
         Assert.Equal("P-000002", await _host.ScalarAsync($"SELECT changes->'partyNumber'->>'after' {audit} AND entity_type = 'Party'", Ct));
+        // D-66, P8-3: the classified values are references; their values are in kernel.personal_data_value (PersonalDataReferenceTests).
+        Assert.Equal("object", await _host.ScalarAsync($"SELECT jsonb_typeof(changes->'legalName'->'after') {audit} AND entity_type = 'Company'", Ct));
+        Assert.Equal("object", await _host.ScalarAsync($"SELECT jsonb_typeof(changes->'name'->'after') {audit} AND entity_type = 'Party'", Ct));
         Assert.Equal(2L, await _host.CountAsync("kernel.outbox_event", Ct));
         Assert.Equal(("COMPANY_CREATED", "COMPANY", id, id, "COMPANY.CREATE"), await OrganisationBodies.EnvelopeAsync(_host, "COMPANY_CREATED", Ct));
         Assert.Equal(("PARTY_CREATED", "PARTY", partyId, null, "COMPANY.CREATE"), await OrganisationBodies.EnvelopeAsync(_host, "PARTY_CREATED", Ct));
@@ -112,7 +119,7 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Assert.Equal(3L, await _host.ScalarAsync("SELECT next_number FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'", Ct));
 
         // A stated rounding mode is kept as stated.
-        CommandReply halfEven = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE03", organisationNumber: "556677-8800", vatNumber: null, roundingMode: "HalfEven"), "company-2", cancellationToken: Ct);
+        CommandReply halfEven = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE03", organisationNumber: TestPersonalData.OrganisationNumber("556677-8800"), vatNumber: null, roundingMode: "HalfEven"), "company-2", cancellationToken: Ct);
         Assert.True(halfEven.Status == 200, halfEven.Body);
         Assert.Equal("HalfEven", halfEven.Json!["roundingMode"]!.GetValue<string>());
         Assert.Null(halfEven.Json["vatNumber"]);
@@ -125,7 +132,7 @@ public sealed class CompanyCommandTests : IAsyncLifetime
     public async Task R_MD_05_a_duplicate_company_code_in_any_case_or_organisation_number_in_the_same_country_compared_normalised_is_422_and_stored_while_the_same_number_in_another_country_is_accepted(string which, string code)
     {
         object body = which == "code"
-            ? OrganisationBodies.Company("se01", organisationNumber: "556677-8899")
+            ? OrganisationBodies.Company("se01")
             : OrganisationBodies.Company("SE03", organisationNumber: "5555 5555-55");
         string key = "company-dup-" + which;
 
@@ -198,14 +205,14 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Guid partyId = created.Json["partyId"]!.GetValue<Guid>();
         await OrganisationTestUsers.GrantFixtureAdministratorAsync(_host, id, Ct);
 
-        var changed = new { legalName = "Nordic Bolts Holding Oy", organisationNumber = "1234567-8", vatNumber = (string?)null, countryCode = "FI", baseCurrency = "SEK", timeZone = "Europe/Helsinki", fiscalYearStartMonth = 7, chartOfAccountsId = k3, roundingMode = "HalfEven", taxRoundingLevel = "Document" };
+        var changed = new { legalName = TestPersonalData.Name("Nordic Bolts Holding Oy"), organisationNumber = TestPersonalData.OrganisationNumber("1234567-8"), vatNumber = (string?)null, countryCode = "FI", baseCurrency = "SEK", timeZone = "Europe/Helsinki", fiscalYearStartMonth = 7, chartOfAccountsId = k3, roundingMode = "HalfEven", taxRoundingLevel = "Document" };
         CommandReply updated = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), changed, "company-4-update", ifMatch: "\"1\"", cancellationToken: Ct);
 
         Assert.True(updated.Status == 200, updated.Body);
         Assert.Equal("\"2\"", updated.ETag);
         Assert.Equal("SE04", updated.Json!["code"]!.GetValue<string>());
-        Assert.Equal("Nordic Bolts Holding Oy", updated.Json["legalName"]!.GetValue<string>());
-        Assert.Equal("1234567-8", updated.Json["organisationNumber"]!.GetValue<string>());
+        Assert.Equal(changed.legalName, updated.Json["legalName"]!.GetValue<string>());
+        Assert.Equal(changed.organisationNumber, updated.Json["organisationNumber"]!.GetValue<string>());
         Assert.Null(updated.Json["vatNumber"]);
         Assert.Equal("FI", updated.Json["countryCode"]!.GetValue<string>());
         Assert.Equal("SEK", updated.Json["baseCurrency"]!.GetValue<string>());
@@ -216,24 +223,27 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Assert.Equal("Document", updated.Json["taxRoundingLevel"]!.GetValue<string>());
         Assert.Equal(partyId, updated.Json["partyId"]!.GetValue<Guid>());
         Assert.Equal(2, updated.Json["version"]!.GetValue<long>());
-        Assert.Equal("12345678", await _host.ScalarAsync("SELECT organisation_number_normalised FROM kernel.company WHERE id = @id", Ct, ("id", id)));
+        Assert.Equal("12345678ZPD8", await _host.ScalarAsync("SELECT organisation_number_normalised FROM kernel.company WHERE id = @id", Ct, ("id", id)));
 
-        // D-64: the party follows the legal name, organisation number, VAT number and country; its duplicate key is recomputed.
-        Assert.Equal("Nordic Bolts Holding Oy", await _host.ScalarAsync("SELECT name FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
-        Assert.Equal("1234567-8", await _host.ScalarAsync("SELECT organisation_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        // D-64: the party follows the legal name, organisation number, VAT number and country; its duplicate keys are recomputed (P8-6).
+        Assert.Equal(changed.legalName, await _host.ScalarAsync("SELECT name FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal(changed.organisationNumber, await _host.ScalarAsync("SELECT organisation_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Null(await _host.ScalarAsync("SELECT vat_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal("FI", await _host.ScalarAsync("SELECT country_code FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
-        Assert.Equal("12345678||NORDICBOLTSHOLDINGOY|", await _host.ScalarAsync("SELECT duplicate_key FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal("FI|12345678ZPD8", await _host.ScalarAsync("SELECT duplicate_key_organisation FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Null(await _host.ScalarAsync("SELECT duplicate_key_vat FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
+        Assert.Equal("FI|NORDICBOLTSHOLDINGOYZPD8", await _host.ScalarAsync("SELECT duplicate_key_name FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal("P-000002", await _host.ScalarAsync("SELECT party_number FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
         Assert.Equal(2L, await _host.ScalarAsync("SELECT version FROM kernel.party WHERE id = @id", Ct, ("id", partyId)));
 
         // R-AUD-01: the changed fields of each row; D-44, D-50: COMPANY_UPDATED with the company, PARTY_UPDATED without one.
         const string audit = "FROM kernel.audit_event WHERE command_name = 'COMPANY.UPDATE'";
         Assert.Equal(2L, await _host.ScalarAsync($"SELECT count(*) {audit}", Ct));
-        Assert.Equal(("Nordic Bolts AB", "Nordic Bolts Holding Oy"), ((string?)await _host.ScalarAsync($"SELECT changes->'legalName'->>'before' {audit} AND entity_type = 'Company'", Ct), (string?)await _host.ScalarAsync($"SELECT changes->'legalName'->>'after' {audit} AND entity_type = 'Company'", Ct)));
+        // D-66: the changed legal name and party name are references to their before and after values.
+        Assert.Equal((TestPersonalData.CompanyLegalName, changed.legalName), (await ReferencedAsync("COMPANY.UPDATE", "Company", "legalName", "before"), await ReferencedAsync("COMPANY.UPDATE", "Company", "legalName", "after")));
         Assert.Equal(("HalfAwayFromZero", "HalfEven"), ((string?)await _host.ScalarAsync($"SELECT changes->'roundingMode'->>'before' {audit} AND entity_type = 'Company'", Ct), (string?)await _host.ScalarAsync($"SELECT changes->'roundingMode'->>'after' {audit} AND entity_type = 'Company'", Ct)));
         Assert.Null(await _host.ScalarAsync($"SELECT changes->'code' {audit} AND entity_type = 'Company'", Ct));
-        Assert.Equal(("Nordic Bolts AB", "Nordic Bolts Holding Oy"), ((string?)await _host.ScalarAsync($"SELECT changes->'name'->>'before' {audit} AND entity_type = 'Party'", Ct), (string?)await _host.ScalarAsync($"SELECT changes->'name'->>'after' {audit} AND entity_type = 'Party'", Ct)));
+        Assert.Equal((TestPersonalData.CompanyLegalName, changed.legalName), (await ReferencedAsync("COMPANY.UPDATE", "Party", "name", "before"), await ReferencedAsync("COMPANY.UPDATE", "Party", "name", "after")));
         Assert.Equal(("1", "2"), ((string?)await _host.ScalarAsync($"SELECT changes->'version'->>'before' {audit} AND entity_type = 'Party'", Ct), (string?)await _host.ScalarAsync($"SELECT changes->'version'->>'after' {audit} AND entity_type = 'Party'", Ct)));
         Assert.Equal(("COMPANY_UPDATED", "COMPANY", id, id, "COMPANY.UPDATE"), await OrganisationBodies.EnvelopeAsync(_host, "COMPANY_UPDATED", Ct));
         Assert.Equal(("PARTY_UPDATED", "PARTY", partyId, null, "COMPANY.UPDATE"), await OrganisationBodies.EnvelopeAsync(_host, "PARTY_UPDATED", Ct));
@@ -275,16 +285,16 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Assert.Equal(1L, await _host.ScalarAsync("SELECT version FROM kernel.company WHERE id = @id", Ct, ("id", Se01)));
 
         // The other attributes stay changeable until the first posting (proven in CompanyPostingTests): the legal name here.
-        CommandReply allowed = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: "Themis Fictitious Fasteners Holding AB"), "se01-name", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply allowed = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: TestPersonalData.Name("Themis Fictitious Fasteners Holding AB")), "se01-name", ifMatch: "\"1\"", cancellationToken: Ct);
         Assert.True(allowed.Status == 200, allowed.Body);
         Assert.Equal(2, allowed.Json!["version"]!.GetValue<long>());
-        Assert.Equal("Themis Fictitious Fasteners Holding AB", await _host.ScalarAsync("SELECT name FROM kernel.party WHERE id = @id", Ct, ("id", Milestone1OrganisationFixture.CompanyPartyId)));
+        Assert.Equal(TestPersonalData.Name("Themis Fictitious Fasteners Holding AB"), await _host.ScalarAsync("SELECT name FROM kernel.party WHERE id = @id", Ct, ("id", Milestone1OrganisationFixture.CompanyPartyId)));
 
         // A company without a fiscal year or a rule changes both (D-65: the trigger, not the attribute, decides).
         CommandReply created = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE05"), "company-5", cancellationToken: Ct);
         Guid id = created.Json!["id"]!.GetValue<Guid>();
         await OrganisationTestUsers.GrantFixtureAdministratorAsync(_host, id, Ct);
-        CommandReply fresh = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = "Nordic Bolts AB", organisationNumber = "556677-8899", vatNumber = "SE556677889901", countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 7, chartOfAccountsId = k3, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-5-update", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply fresh = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = TestPersonalData.CompanyLegalName, organisationNumber = TestPersonalData.CompanyOrganisationNumber, vatNumber = TestPersonalData.CompanyVatNumber, countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 7, chartOfAccountsId = k3, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-5-update", ifMatch: "\"1\"", cancellationToken: Ct);
         Assert.True(fresh.Status == 200, fresh.Body);
         Assert.Equal(7, fresh.Json!["fiscalYearStartMonth"]!.GetValue<int>());
         Assert.Equal(k3, fresh.Json["chartOfAccountsId"]!.GetValue<Guid>());
@@ -297,10 +307,10 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Guid id = created.Json!["id"]!.GetValue<Guid>();
         await OrganisationTestUsers.GrantFixtureAdministratorAsync(_host, id, Ct);
 
-        CommandReply taken = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = "Nordic Bolts AB", organisationNumber = "5555555555", vatNumber = (string?)null, countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-2-taken", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply currency = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = "Nordic Bolts AB", organisationNumber = "556677-8899", vatNumber = (string?)null, countryCode = "SE", baseCurrency = "XXX", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-2-currency", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply chart = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = "Nordic Bolts AB", organisationNumber = "556677-8899", vatNumber = (string?)null, countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Guid.NewGuid(), roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-2-chart", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply noMode = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = "Nordic Bolts AB", organisationNumber = "556677-8899", countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, taxRoundingLevel = "Line" }, "company-2-mode", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply taken = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = TestPersonalData.CompanyLegalName, organisationNumber = "5555555555", vatNumber = (string?)null, countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-2-taken", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply currency = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = TestPersonalData.CompanyLegalName, organisationNumber = TestPersonalData.CompanyOrganisationNumber, vatNumber = (string?)null, countryCode = "SE", baseCurrency = "XXX", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-2-currency", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply chart = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = TestPersonalData.CompanyLegalName, organisationNumber = TestPersonalData.CompanyOrganisationNumber, vatNumber = (string?)null, countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Guid.NewGuid(), roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Line" }, "company-2-chart", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply noMode = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), new { legalName = TestPersonalData.CompanyLegalName, organisationNumber = TestPersonalData.CompanyOrganisationNumber, countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, taxRoundingLevel = "Line" }, "company-2-mode", ifMatch: "\"1\"", cancellationToken: Ct);
 
         Assert.Equal(422, taken.Status);
         Assert.Equal(("R-MD-05", "organisation_number_duplicate"), (taken.RuleId, taken.Code));
@@ -321,7 +331,7 @@ public sealed class CompanyCommandTests : IAsyncLifetime
     {
         CommandReply created = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE02"), "company-2", cancellationToken: Ct);
         Guid id = created.Json!["id"]!.GetValue<Guid>();
-        object body = new { legalName = "Nordic Bolts AB", organisationNumber = "556677-8899", vatNumber = "SE556677889901", countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Document" };
+        object body = new { legalName = TestPersonalData.CompanyLegalName, organisationNumber = TestPersonalData.CompanyOrganisationNumber, vatNumber = TestPersonalData.CompanyVatNumber, countryCode = "SE", baseCurrency = "EUR", timeZone = "Europe/Stockholm", fiscalYearStartMonth = 1, chartOfAccountsId = Bas, roundingMode = "HalfAwayFromZero", taxRoundingLevel = "Document" };
 
         // The creator's installation-scope assignment does not reach the new company: COMPANY.UPDATE and COMPANY.READ on it are out of scope until step 13's administration, or a test grant.
         CommandReply outOfScope = await _host.PostAsync(OrganisationBodies.CompanyUpdate(id), body, "company-2-scope", ifMatch: "\"1\"", cancellationToken: Ct);
@@ -374,4 +384,10 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Assert.Equal(0L, await _host.CountAsync("kernel.idempotency_record", Ct));
         Assert.Equal(2L, await _host.ScalarAsync("SELECT next_number FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'", Ct));
     }
+
+    /// <summary>The value the D-66 reference of one audited field points to, from the one audit event of the command and entity type.</summary>
+    private async Task<string?> ReferencedAsync(string command, string entityType, string field, string side) =>
+        (string?)await _host.ScalarAsync(
+            "SELECT v.value FROM kernel.audit_event a JOIN kernel.personal_data_value v ON v.id = (a.changes -> @field -> @side ->> 'ref')::uuid WHERE a.command_name = @command AND a.entity_type = @entity",
+            Ct, ("field", field), ("side", side), ("command", command), ("entity", entityType));
 }

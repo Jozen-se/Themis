@@ -39,14 +39,22 @@ internal static class OrganisationModel
             entity.Property(e => e.CountryCode).HasColumnName("country_code").HasMaxLength(2);
             entity.Property(e => e.Language).HasColumnName("language").HasMaxLength(35);
             entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
-            entity.Property(e => e.DuplicateKey).HasColumnName("duplicate_key").HasMaxLength(400);
+            // R-MD-01, D-73, P8-6 (milestone 2 step 8a): three nullable keys, each with a plain index, replace the single duplicate_key.
+            entity.Property(e => e.DuplicateKeyOrganisation).HasColumnName("duplicate_key_organisation").HasMaxLength(260);
+            entity.Property(e => e.DuplicateKeyVat).HasColumnName("duplicate_key_vat").HasMaxLength(260);
+            entity.Property(e => e.DuplicateKeyName).HasColumnName("duplicate_key_name").HasMaxLength(260);
+            entity.Property(e => e.IsSoleTrader).HasColumnName("is_sole_trader");
             entity.Property(e => e.AnonymisedAt).HasColumnName("anonymised_at");
             entity.HasIndex(e => e.PartyNumber).IsUnique().HasDatabaseName("ux_party_party_number");
-            entity.HasIndex(e => e.DuplicateKey).HasDatabaseName("ix_party_duplicate_key");
+            entity.HasIndex(e => e.DuplicateKeyOrganisation).HasDatabaseName("ix_party_duplicate_key_organisation");
+            entity.HasIndex(e => e.DuplicateKeyVat).HasDatabaseName("ix_party_duplicate_key_vat");
+            entity.HasIndex(e => e.DuplicateKeyName).HasDatabaseName("ix_party_duplicate_key_name");
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("ck_party_party_type", "party_type IN ('Organisation', 'Person')");
                 table.HasCheckConstraint("ck_party_status", "status IN ('Active', 'Blocked', 'Inactive')");
+                // D-73 (milestone 2 step 8a): is_sole_trader marks an Organisation party only; a Person party is personal data as a whole.
+                table.HasCheckConstraint("ck_party_sole_trader", "party_type = 'Organisation' OR NOT is_sole_trader");
             });
         });
 

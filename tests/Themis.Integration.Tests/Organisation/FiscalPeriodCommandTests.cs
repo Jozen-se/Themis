@@ -430,7 +430,7 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_SEC_01_each_period_command_is_403_without_its_permission_and_out_of_scope_for_an_administrator_of_another_company_only()
     {
-        CommandReply company = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("FPSEC", organisationNumber: "559911-0011", vatNumber: "SE559911001101"), "sec-company", cancellationToken: Ct);
+        CommandReply company = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("FPSEC", organisationNumber: TestPersonalData.OrganisationNumber("559911-0011"), vatNumber: TestPersonalData.VatNumber("SE559911001101")), "sec-company", cancellationToken: Ct);
         Assert.True(company.Status == 200, company.Body);
         string otherAdministrator = await _users.AddAdministratorAsync(company.Json!["id"]!.GetValue<Guid>(), site: null, Ct);
 

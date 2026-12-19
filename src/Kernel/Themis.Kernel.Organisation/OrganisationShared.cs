@@ -129,7 +129,10 @@ internal static class OrganisationValidation
 
 /// <summary>
 /// The changed fields of the audit events (R-AUD-01): every field from nothing to its value on create, the fields
-/// whose value differs on update, the version always. Values are text, decimals and dates included (D-37).
+/// whose value differs on update, the version always. Values are text, decimals and dates included (D-37). The
+/// classified fields are written here as plain values like any other; the audit store replaces each one the registry
+/// lists with a reference to its PersonalDataValue row (D-66, D-73, P8-3), so no handler marks a field. The party's
+/// derived duplicate keys are not audited: they repeat fields already audited (P8-3).
 /// </summary>
 internal static class OrganisationAudit
 {
@@ -187,7 +190,7 @@ internal static class OrganisationAudit
         ["countryCode"] = p.CountryCode.Value,
         ["language"] = p.Language,
         ["status"] = p.Status.ToString(),
-        ["duplicateKey"] = p.DuplicateKey,
+        ["isSoleTrader"] = p.IsSoleTrader ? "True" : "False",
         ["version"] = p.Version.ToString(CultureInfo.InvariantCulture),
     };
 

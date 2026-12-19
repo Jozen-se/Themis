@@ -2003,11 +2003,20 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
-                    b.Property<string>("DuplicateKey")
-                        .IsRequired()
-                        .HasMaxLength(400)
-                        .HasColumnType("character varying(400)")
-                        .HasColumnName("duplicate_key");
+                    b.Property<string>("DuplicateKeyName")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("duplicate_key_name");
+
+                    b.Property<string>("DuplicateKeyOrganisation")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("duplicate_key_organisation");
+
+                    b.Property<string>("DuplicateKeyVat")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("duplicate_key_vat");
 
                     b.Property<string>("Extension")
                         .IsRequired()
@@ -2015,6 +2024,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("extension")
                         .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<bool>("IsSoleTrader")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_sole_trader");
 
                     b.Property<string>("Language")
                         .HasMaxLength(35)
@@ -2072,8 +2085,14 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_party");
 
-                    b.HasIndex("DuplicateKey")
-                        .HasDatabaseName("ix_party_duplicate_key");
+                    b.HasIndex("DuplicateKeyName")
+                        .HasDatabaseName("ix_party_duplicate_key_name");
+
+                    b.HasIndex("DuplicateKeyOrganisation")
+                        .HasDatabaseName("ix_party_duplicate_key_organisation");
+
+                    b.HasIndex("DuplicateKeyVat")
+                        .HasDatabaseName("ix_party_duplicate_key_vat");
 
                     b.HasIndex("PartyNumber")
                         .IsUnique()
@@ -2082,6 +2101,8 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.ToTable("party", "kernel", t =>
                         {
                             t.HasCheckConstraint("ck_party_party_type", "party_type IN ('Organisation', 'Person')");
+
+                            t.HasCheckConstraint("ck_party_sole_trader", "party_type = 'Organisation' OR NOT is_sole_trader");
 
                             t.HasCheckConstraint("ck_party_status", "status IN ('Active', 'Blocked', 'Inactive')");
                         });
@@ -2319,6 +2340,50 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasFilter("published_at IS NULL");
 
                     b.ToTable("outbox_event", "kernel");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.PersonalDataValue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<DateTimeOffset?>("ErasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erased_at");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("field");
+
+                    b.Property<string>("Value")
+                        .HasColumnType("text")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_personal_data_value");
+
+                    b.HasIndex("EntityType", "EntityId")
+                        .HasDatabaseName("ix_personal_data_value_entity");
+
+                    b.ToTable("personal_data_value", "kernel");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Posting.Account", b =>

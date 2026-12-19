@@ -41,6 +41,7 @@ internal static class Milestone1OrganisationFixture
     private static OrganisationFixtureDefinition Build()
     {
         CountryCode sweden = CountryCode.From("SE");
+        DuplicateKeySet keys = DuplicateKeys.ForParty(sweden, OrganisationNumber, VatNumber, LegalName);
 
         BusinessDate yearStart = FiscalCalendar.YearStart(FiscalYearNumber, FiscalYearStartMonth);
         IReadOnlyList<FiscalPeriodDefinition> periods = FiscalCalendar.MonthlyPeriods(
@@ -60,7 +61,10 @@ internal static class Milestone1OrganisationFixture
                 sweden,
                 "sv-SE",
                 MasterDataStatus.Active,
-                DuplicateKeys.ForParty(OrganisationNumber, VatNumber, LegalName, postalCode: null)),
+                keys.Organisation,
+                keys.Vat,
+                keys.Name,
+                IsSoleTrader: false),
             new ChartOfAccountsDefinition(ChartOfAccountsId, Code.From("BAS"), "BAS-kontoplan", "BAS 2026"),
             new CompanyDefinition(
                 CompanyId,

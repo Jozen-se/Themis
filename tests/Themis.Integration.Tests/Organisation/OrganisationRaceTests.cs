@@ -39,7 +39,7 @@ public sealed class OrganisationRaceTests : IAsyncLifetime
     [Theory]
     [InlineData("chart", "ux_chart_of_accounts_code", "chart_of_accounts_code_duplicate", "SELECT count(*) FROM kernel.chart_of_accounts WHERE code = 'RACE'")]
     [InlineData("company-code", "ux_company_code", "company_code_duplicate", "SELECT count(*) FROM kernel.company WHERE code = 'RACE'")]
-    [InlineData("organisation-number", "ux_company_country_organisation_number", "organisation_number_duplicate", "SELECT count(*) FROM kernel.company WHERE organisation_number_normalised = '7777777777'")]
+    [InlineData("organisation-number", "ux_company_country_organisation_number", "organisation_number_duplicate", "SELECT count(*) FROM kernel.company WHERE organisation_number_normalised = '7777777777ZPD8'")]
     [InlineData("site", "ux_site_company_code", "site_code_duplicate", "SELECT count(*) FROM kernel.site WHERE code = 'RACE'")]
     [InlineData("warehouse", "ux_warehouse_company_code", "warehouse_code_duplicate", "SELECT count(*) FROM kernel.warehouse WHERE code = 'RACE'")]
     [InlineData("account", "ux_account_chart_number", "account_number_duplicate", "SELECT count(*) FROM kernel.account WHERE account_number = 'RACE'")]
@@ -48,8 +48,8 @@ public sealed class OrganisationRaceTests : IAsyncLifetime
         (string route, object loserBody, object winnerBody, string heldEntity, string heldCode) = which switch
         {
             "chart" => (OrganisationBodies.Charts, new { code = "RACE", name = "Race chart" }, new { code = "race", name = "Race chart" }, "ChartOfAccounts", "RACE"),
-            "company-code" => (OrganisationBodies.Companies, OrganisationBodies.Company("RACE", organisationNumber: "111111-1111", vatNumber: null), OrganisationBodies.Company("race", organisationNumber: "222222-2222", vatNumber: null), "Company", "RACE"),
-            "organisation-number" => (OrganisationBodies.Companies, OrganisationBodies.Company("RACE-A", organisationNumber: "777777-7777", vatNumber: null), OrganisationBodies.Company("RACE-B", organisationNumber: "7777 777 777", vatNumber: null), "Company", "RACE-A"),
+            "company-code" => (OrganisationBodies.Companies, OrganisationBodies.Company("RACE", organisationNumber: TestPersonalData.OrganisationNumber("111111-1111"), vatNumber: null), OrganisationBodies.Company("race", organisationNumber: TestPersonalData.OrganisationNumber("222222-2222"), vatNumber: null), "Company", "RACE"),
+            "organisation-number" => (OrganisationBodies.Companies, OrganisationBodies.Company("RACE-A", organisationNumber: TestPersonalData.OrganisationNumber("777777-7777"), vatNumber: null), OrganisationBodies.Company("RACE-B", organisationNumber: TestPersonalData.OrganisationNumber("7777 777 777"), vatNumber: null), "Company", "RACE-A"),
             "account" => (AccountTestData.Accounts, AccountTestData.Create("RACE"), AccountTestData.Create("race"), "Account", "RACE"),
             "site" => (OrganisationBodies.Sites, new { companyId = Milestone1OrganisationFixture.CompanyId, code = "RACE", name = "Race site" }, new { companyId = Milestone1OrganisationFixture.CompanyId, code = "race", name = "Race site" }, "Site", "RACE"),
             _ => (OrganisationBodies.Warehouses, new { companyId = Milestone1OrganisationFixture.CompanyId, siteId = Milestone1OrganisationFixture.SiteId, code = "RACE", name = "Race warehouse" }, new { companyId = Milestone1OrganisationFixture.CompanyId, siteId = Milestone1OrganisationFixture.SiteId, code = "race", name = "Race warehouse" }, "Warehouse", "RACE"),

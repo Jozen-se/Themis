@@ -25,6 +25,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
         typeof(INumberSeriesService), typeof(IAccountResolver), typeof(IAccessControl), typeof(IPostingRuleActivity),
         // Milestone 2 step 5 (D-71): the completeness check resets the role like the active-rule check beside it.
         typeof(IPostingProfileCompleteness),
+        // Milestone 2 step 8a (D-73, P8-14): the personal data resolver reads the value rows and resets the role the same way.
+        typeof(IPersonalDataResolver),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>

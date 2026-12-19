@@ -87,6 +87,14 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
                 continue;
             }
 
+            // Milestone 2 step 8a (P8-14): a permission awaiting its commands has no request type yet; AUDIT.READ_PERSONAL_DATA is
+            // checked by the D-73 resolver in installation scope, and its read command comes with step 13.
+            if (PermissionCatalog.AwaitingCommands.ContainsKey(permission.Code))
+            {
+                Assert.False(declared.ContainsKey(permission.Code), $"{permission.Code} awaits its commands but has a request type; remove it from AwaitingCommands.");
+                continue;
+            }
+
             Assert.True(declared.TryGetValue(permission.Code, out bool installation), $"{permission.Code} has no request type.");
             Assert.True(installation == permission.InstallationScope,
                 $"{permission.Code} is marked installation-scope {permission.InstallationScope}, but its request types declare installation scope: {installation} (D-70, RR-52).");
