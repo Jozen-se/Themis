@@ -49,6 +49,7 @@ jobs:
         run: dotnet format Themis.sln --verify-no-changes --no-restore
 
       - name: Build (warnings are errors)
+        id: build
         run: dotnet build Themis.sln --configuration Release --no-restore
 
       # RR-59, RR-65: the local stack itself, not only Testcontainers, starts on postgres:19 with its bootstrap, and
@@ -85,10 +86,16 @@ jobs:
         run: docker compose down -v
 
       - name: Architecture tests (D-26)
+        # Every test stage reports (guards task, item 3): it runs when the build succeeded, also when an earlier test stage or
+        # the compose and migrator step failed, and every project of the stage runs before the stage fails; the job still
+        # fails when any stage fails.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          status=0
           for project in $(.github/scripts/require-tests.sh --projects Architecture); do
-            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Architecture" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/architecture/$project"
+            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Architecture" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/architecture/$project" || status=1
           done
+          exit "$status"
 
       - name: The architecture tests executed at least one test in every project of the category (RR-41, RR-84)
         if: always()
@@ -100,33 +107,45 @@ jobs:
         run: python3 -m unittest discover --start-directory eng/snapshots --pattern 'test_*.py' --verbose
 
       - name: Unit tests
+        # Every test stage reports, as the architecture tests above (guards task, item 3).
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          status=0
           for project in $(.github/scripts/require-tests.sh --projects Unit); do
-            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Unit" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/unit/$project"
+            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Unit" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/unit/$project" || status=1
           done
+          exit "$status"
 
       - name: The unit tests executed at least one test in every project of the category (RR-41, RR-84)
         if: always()
         run: .github/scripts/require-tests.sh Unit TestResults/unit
 
       - name: Integration tests (PostgreSQL and Keycloak via Testcontainers, I-14, D-12)
+        # Every test stage reports, as the architecture tests above (guards task, item 3).
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           # The Keycloak smoke test (step 4) skips without a container runtime; CI has one, so a skip is a failure.
           THEMIS_TEST_REQUIRE_KEYCLOAK: "true"
         run: |
+          status=0
           for project in $(.github/scripts/require-tests.sh --projects Integration); do
-            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Integration" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/integration/$project"
+            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Integration" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/integration/$project" || status=1
           done
+          exit "$status"
 
       - name: The integration tests executed at least one test in every project of the category (RR-41, RR-84)
         if: always()
         run: .github/scripts/require-tests.sh Integration TestResults/integration
 
       - name: Invariant tests (property-based, I-xx)
+        # Every test stage reports, as the architecture tests above (guards task, item 3).
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          status=0
           for project in $(.github/scripts/require-tests.sh --projects Invariant); do
-            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Invariant" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/invariant/$project"
+            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Invariant" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/invariant/$project" || status=1
           done
+          exit "$status"
 
       - name: The invariant tests executed at least one test in every project of the category (RR-41, RR-84)
         if: always()

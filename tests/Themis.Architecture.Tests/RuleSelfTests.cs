@@ -112,6 +112,147 @@ public sealed class RuleSelfTests : IClassFixture<ArchitectureFixture>
     public void ARCH_08_allows_a_capability_to_use_contracts_and_primitives() =>
         AssertDoesNotCatch(ThemisArchitectureRules.KernelCapabilitiesUseOnlyContracts(_architecture.Fixtures).Select(pair => pair.Rule), "Themis.Kernel.Posting.UsesContracts");
 
+    [Fact]
+    public void R_MON_01_guard_catches_the_drill_line_in_MovingAverageCost_UnitCost()
+    {
+        // The assurance drill's seeded line (pull request 95), which compiled and passed CI under the banned-symbol analyzer.
+        string[] uses = [.. FloatingPointFixtureUses().Where(use => use.Member == $"{FloatingPointFixtures}.DrillLine.UnitCost").Select(use => use.Kind)];
+        Assert.Contains(uses, kind => kind.StartsWith("call System.Math::Round", StringComparison.Ordinal));
+        Assert.Contains(uses, kind => kind.StartsWith("IL conv.r8", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Signatures.MethodReturningHalf", "method signature")]
+    [InlineData("Signatures.MethodTakingDouble", "method signature")]
+    [InlineData("Signatures.FieldOfFloat", "field signature")]
+    [InlineData("Signatures.PropertyOfDouble", "property signature")]
+    [InlineData("Signatures.LocalVariable", "local variable")]
+    [InlineData("MemberReferences.CallsMathRound", "call System.Math::Round")]
+    [InlineData("MemberReferences.DecimalToDoubleOperator", "call System.Decimal::op_Explicit")]
+    [InlineData("GenericInstantiations.TypeSpecification", "newobj System.Collections.Generic.List`1<System.Double>::.ctor")]
+    [InlineData("GenericInstantiations.MethodSpecification", "call Themis.Architecture.Tests.FloatingPointFixtures.GenericInstantiations::Generic<System.Single>")]
+    [InlineData("TypeTokens.TypeOf", "ldtoken System.Double")]
+    [InlineData("TypeTokens.ArrayCreation", "newarr System.Single")]
+    [InlineData("TypeTokens.Boxing", "box System.Double")]
+    [InlineData("Instructions.LdcR4", "IL ldc.r4")]
+    [InlineData("Instructions.LdcR8", "IL ldc.r8")]
+    [InlineData("Instructions.ConvR4", "IL conv.r4")]
+    [InlineData("Instructions.ConvR8", "IL conv.r8")]
+    [InlineData("Instructions.ConvRUn", "IL conv.r.un")]
+    public void R_MON_01_guard_catches_each_kind_and_names_the_member(string member, string kind)
+    {
+        string name = $"{FloatingPointFixtures}.{member}";
+        FloatingPointUse[] uses = [.. FloatingPointFixtureUses()];
+        Assert.True(uses.Any(use => use.Member == name && use.Kind.StartsWith(kind, StringComparison.Ordinal) && use.ToString().Contains(name, StringComparison.Ordinal)),
+            $"Expected {kind} on {name}. Found:{Environment.NewLine}{string.Join(Environment.NewLine, uses.Select(use => use.ToString()))}");
+    }
+
+    private const string FloatingPointFixtures = "Themis.Architecture.Tests.FloatingPointFixtures";
+
+    private static IReadOnlyList<FloatingPointUse> FloatingPointFixtureUses() =>
+        FloatingPointScanner.Scan(typeof(RuleSelfTests).Assembly.Location, type => type.StartsWith(FloatingPointFixtures + ".", StringComparison.Ordinal));
+
+    // R-LED-08 guard fixtures (guards task brief, item 2.5): C# source text as the guard reads it from src.
+    private const string DrillLockWithoutOrderBy = """"
+        return await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT b.id, b.item_id, b.warehouse_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
+            FROM kernel.stock_balance b
+            WHERE b.company_id = @company AND b.lot_id IS NULL
+              AND (b.item_id, b.warehouse_id, b.stock_status) IN (SELECT * FROM unnest(@items, @warehouses, @statuses))
+            FOR UPDATE
+            """,
+            parameters, Read, cancellationToken);
+        """";
+
+    private const string DrillLockWithOrderBy = """"
+        return await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT b.id, b.item_id, b.warehouse_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
+            FROM kernel.stock_balance b
+            WHERE b.company_id = @company AND b.lot_id IS NULL
+              AND (b.item_id, b.warehouse_id, b.stock_status) IN (SELECT * FROM unnest(@items, @warehouses, @statuses))
+            ORDER BY b.company_id, b.item_id, b.warehouse_id, b.lot_id, b.stock_status
+            FOR UPDATE
+            """,
+            parameters, Read, cancellationToken);
+        """";
+
+    [Fact]
+    public void R_LED_08_guard_catches_the_drill_lock_without_its_ORDER_BY() =>
+        AssertLockFails(DrillLockWithoutOrderBy, "neither ordered");
+
+    [Fact]
+    public void R_LED_08_guard_passes_the_drill_lock_with_its_ORDER_BY() =>
+        AssertLockPasses(DrillLockWithOrderBy, "ordered");
+
+    [Fact]
+    public void R_LED_08_guard_passes_a_single_row_lock_with_a_parameter_not_named_id() =>
+        AssertLockPasses("""Lock("SELECT base_currency FROM kernel.company WHERE id = @company FOR SHARE");""", "single row");
+
+    [Fact]
+    public void R_LED_08_guard_passes_an_ordered_lock_with_LIMIT_and_SKIP_LOCKED() =>
+        AssertLockPasses(""""
+            private const string ClaimSql =
+                """
+                SELECT id FROM kernel.outbox_event
+                WHERE published_at IS NULL
+                ORDER BY occurred_at, id
+                LIMIT @batch
+                FOR UPDATE SKIP LOCKED
+                """;
+            """", "ordered");
+
+    [Fact]
+    public void R_LED_08_guard_passes_an_ordered_lock_with_OF_table() =>
+        AssertLockPasses("""Lock("SELECT co.id FROM kernel.company co WHERE co.id IN (SELECT c.company_id FROM kernel.item_company c WHERE c.item_id = @item) ORDER BY co.id FOR UPDATE OF co");""", "ordered");
+
+    [Fact]
+    public void R_LED_08_guard_catches_an_ORDER_BY_only_inside_a_subquery() =>
+        AssertLockFails("""Lock("SELECT a.id FROM kernel.account a WHERE a.id IN (SELECT id FROM kernel.account ORDER BY id) FOR SHARE");""", "neither ordered");
+
+    [Fact]
+    public void R_LED_08_guard_passes_an_interpolated_lock_with_its_holes_before_the_ORDER_BY() =>
+        AssertLockPasses(""""
+            await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+                $"""
+                SELECT id FROM kernel.number_series
+                WHERE {companyCondition} AND ({string.Join(" OR ", conditions)})
+                ORDER BY id
+                FOR UPDATE
+                """, parameters, Read, cancellationToken);
+            """", "ordered");
+
+    [Fact]
+    public void R_LED_08_guard_catches_an_interpolated_lock_with_a_hole_after_the_ORDER_BY() =>
+        AssertLockFails("""Lock($"SELECT id FROM kernel.warehouse WHERE site_id = @id ORDER BY {orderKey} FOR NO KEY UPDATE");""", "interpolation hole");
+
+    [Fact]
+    public void R_LED_08_guard_catches_a_lock_in_a_text_built_by_concatenation() =>
+        AssertLockFails("""Lock("SELECT id FROM kernel.account WHERE chart_id = @chart ORDER BY id " + "FOR SHARE");""", "concatenation");
+
+    [Fact]
+    public void R_LED_08_guard_reads_no_comment_or_documentation_text_as_SQL() =>
+        Assert.Empty(RowLockScanner.Scan("fixture.cs", """
+            /// <summary>Takes the company row FOR UPDATE (class 1b).</summary>
+            // The versioned update waits behind a posting's FOR SHARE.
+            /* SELECT id FROM kernel.company FOR UPDATE */
+            int unrelated = 0;
+            """));
+
+    private static void AssertLockPasses(string source, string kind)
+    {
+        RowLockStatement statement = Assert.Single(RowLockScanner.Scan("fixture.cs", source));
+        Assert.True(statement.Failure is null && statement.Kind == kind, $"Expected {kind}, got: {statement}");
+    }
+
+    private static void AssertLockFails(string source, string reason)
+    {
+        RowLockStatement statement = Assert.Single(RowLockScanner.Scan("fixture.cs", source));
+        Assert.True(statement.Failure is not null && statement.Failure.Contains(reason, StringComparison.Ordinal) && statement.ToString().Contains("fixture.cs:", StringComparison.Ordinal),
+            $"Expected a failure ({reason}) naming the file and the statement, got: {statement}");
+    }
+
     private void AssertCatches(IEnumerable<IArchRule> rules, string offendingType)
     {
         IReadOnlyList<string> violations = rules.SelectMany(rule => ArchitectureFixture.Violations(rule, _architecture.Fixtures)).ToList();

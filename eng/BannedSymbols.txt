@@ -1,5 +1,12 @@
 # Banned symbols, enforced by Microsoft.CodeAnalysis.BannedApiAnalyzers (diagnostic RS0030, an error in this build).
 # R-MON-01: money and quantities use exact decimals; floating point is forbidden.
+# What the analyzer reports for these three types (measured 2026-12-19, guards task): typeof(double), array creation
+# (new float[n]) and a conversion through Half's own operators. It does not report a field, parameter, property, return
+# or local declared as one of them, a cast to double or float, a double or float literal, a call that takes or returns
+# double (Math.Round(double), Math.Sqrt, Math.Pow, Convert.ToDouble, TimeSpan.FromSeconds) or a generic argument such as
+# List<double>. The guard for R-MON-01 is the architecture test
+# FloatingPointGuardTests.R_MON_01_the_Themis_assemblies_built_from_src_hold_no_floating_point, which reads the compiled
+# assemblies; these entries stay as an early compile-time catch.
 T:System.Single; R-MON-01: use System.Decimal for money and quantities
 T:System.Double; R-MON-01: use System.Decimal for money and quantities
 T:System.Half; R-MON-01: use System.Decimal for money and quantities
