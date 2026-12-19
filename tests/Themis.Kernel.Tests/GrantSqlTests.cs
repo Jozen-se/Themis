@@ -57,15 +57,16 @@ public sealed class GrantSqlTests
     }
 
     [Fact]
-    public void R_LED_06_the_declared_matrix_grants_delete_only_on_idempotency_records_and_update_only_on_outbox_delivery_columns()
+    public void R_LED_06_the_declared_matrix_grants_delete_only_on_idempotency_records_and_update_only_on_outbox_delivery_columns_and_D_73_personal_data_erasure_columns()
     {
         TableGrant withDelete = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Privileges.Contains(TablePrivilege.Delete));
         Assert.Equal("idempotency_record", withDelete.Table);
         Assert.Null(withDelete.UpdateColumns);
 
-        TableGrant columnUpdate = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.UpdateColumns is not null);
-        Assert.Equal("outbox_event", columnUpdate.Table);
-        Assert.Equal(["published_at", "attempts"], columnUpdate.UpdateColumns);
+        // Column-level UPDATE: the outbox delivery columns, and since milestone 2 step 8a the erasure columns of the personal data values (D-73, P8-4).
+        Assert.Equal(
+            [("outbox_event", "published_at,attempts"), ("personal_data_value", "value,erased_at")],
+            KernelPrivilegeMatrix.Declared.Where(grant => grant.UpdateColumns is not null).Select(grant => (grant.Table, string.Join(',', grant.UpdateColumns!))).OrderBy(pair => pair.Table, StringComparer.Ordinal));
 
         TableGrant audit = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "audit_event");
         Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert], audit.Privileges.Order());

@@ -1,4 +1,5 @@
 using Npgsql;
+using Themis.Kernel.Primitives;
 using Themis.Kernel.Organisation;
 
 namespace Themis.Integration.Tests.Organisation;
@@ -47,12 +48,19 @@ public sealed class OrganisationFixtureTests
         Assert.Equal("HalfAwayFromZero", await ScalarAsync(connection, "SELECT rounding_mode FROM kernel.company"));
         Assert.Equal(Milestone1OrganisationFixture.CompanyId, await ScalarAsync(connection, "SELECT id FROM kernel.company"));
 
-        // The company's own party row: name, organisation number, country (R-MD-01 duplicate key derived).
+        // The company's own party row: name, organisation number, country (R-MD-01 duplicate keys derived).
         Assert.Equal(Milestone1OrganisationFixture.LegalName, await ScalarAsync(connection, "SELECT name FROM kernel.party"));
         Assert.Equal(Milestone1OrganisationFixture.OrganisationNumber, await ScalarAsync(connection, "SELECT organisation_number FROM kernel.party"));
         Assert.Equal("SE", await ScalarAsync(connection, "SELECT country_code FROM kernel.party"));
         Assert.Equal("Organisation", await ScalarAsync(connection, "SELECT party_type FROM kernel.party"));
-        Assert.Equal("5555555555|SE555555555501|THEMISFICTITIOUSFASTENERSAB|", await ScalarAsync(connection, "SELECT duplicate_key FROM kernel.party"));
+        // P8-6: the seeder writes the three duplicate keys DuplicateKeys gives, and no sole trader.
+        Assert.Equal("SE|5555555555", await ScalarAsync(connection, "SELECT duplicate_key_organisation FROM kernel.party"));
+        Assert.Equal("SE555555555501", await ScalarAsync(connection, "SELECT duplicate_key_vat FROM kernel.party"));
+        Assert.Equal("SE|THEMISFICTITIOUSFASTENERSAB", await ScalarAsync(connection, "SELECT duplicate_key_name FROM kernel.party"));
+        Assert.Equal(
+            DuplicateKeys.ForParty(CountryCode.From("SE"), Milestone1OrganisationFixture.OrganisationNumber, Milestone1OrganisationFixture.VatNumber, Milestone1OrganisationFixture.LegalName),
+            new DuplicateKeySet((string?)await ScalarAsync(connection, "SELECT duplicate_key_organisation FROM kernel.party"), (string?)await ScalarAsync(connection, "SELECT duplicate_key_vat FROM kernel.party"), (string?)await ScalarAsync(connection, "SELECT duplicate_key_name FROM kernel.party")));
+        Assert.Equal(false, await ScalarAsync(connection, "SELECT is_sole_trader FROM kernel.party"));
         // D-64: the fixture party takes its number from the installation-level PARTY series the migration created (P-, 6 digits), which then stands at 2.
         Assert.Equal("P-000001", await ScalarAsync(connection, "SELECT party_number FROM kernel.party"));
         Assert.Equal(2L, await ScalarAsync(connection, "SELECT next_number FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'"));

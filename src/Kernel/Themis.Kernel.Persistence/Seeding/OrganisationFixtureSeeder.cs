@@ -6,6 +6,7 @@ using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Persistence.Entities;
 using Themis.Kernel.Persistence.Entities.Organisation;
+using Themis.Kernel.Persistence.PersonalData;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Persistence.Seeding;
@@ -18,7 +19,11 @@ namespace Themis.Kernel.Persistence.Seeding;
 /// party's number is taken from the installation-level PARTY series through the delegate ApplyAsync receives, the
 /// numbering service COMPANY.CREATE uses, on this seeder's own connection and transaction (milestone 2 step 3,
 /// D-64), so the fixture never holds a fixed number that a later party could collide with; a re-run finds the party
-/// and takes no number.
+/// and takes no number. Since milestone 2 step 8a the audit changes go through the reference function the audit store
+/// uses, so the party's name, organisation number and VAT number and the company's legal name, organisation number and
+/// VAT number are seeded as references to PersonalDataValue rows written in the same transaction (D-66, D-73, P8-3); the
+/// party is audited without its duplicate keys and the company without its normalised organisation number, as the
+/// handlers audit them.
 /// </summary>
 internal static class OrganisationFixtureSeeder
 {
@@ -59,7 +64,8 @@ internal static class OrganisationFixtureSeeder
             partyNumber = await takePartyNumber(new SeedingUnitOfWork(context.Database.GetDbConnection(), transaction.GetDbTransaction()), cancellationToken);
         }
 
-        inserted += await AddIfMissingAsync(context, commandId, "Party", new { party.Id, PartyNumber = partyNumber, party.PartyType, party.Name, party.OrganisationNumber, party.VatNumber, party.CountryCode, party.Language, party.Status, party.DuplicateKey }, party.Id, now, by, () => new Party
+        // P8-3: the derived duplicate keys repeat fields already audited, so they leave the audit changes.
+        inserted += await AddIfMissingAsync(context, commandId, PersonalDataRegistry.PartyEntity, new { party.Id, PartyNumber = partyNumber, party.PartyType, party.Name, party.OrganisationNumber, party.VatNumber, party.CountryCode, party.Language, party.Status, party.IsSoleTrader }, party.Id, now, by, () => new Party
         {
             Id = party.Id,
             PartyNumber = partyNumber!,
@@ -70,7 +76,10 @@ internal static class OrganisationFixtureSeeder
             CountryCode = party.CountryCode.Value,
             Language = party.Language,
             Status = party.Status.ToString(),
-            DuplicateKey = party.DuplicateKey,
+            DuplicateKeyOrganisation = party.DuplicateKeyOrganisation,
+            DuplicateKeyVat = party.DuplicateKeyVat,
+            DuplicateKeyName = party.DuplicateKeyName,
+            IsSoleTrader = party.IsSoleTrader,
             CreatedAt = now,
             CreatedBy = by,
             UpdatedAt = now,
@@ -90,7 +99,25 @@ internal static class OrganisationFixtureSeeder
         }, cancellationToken);
 
         CompanyDefinition company = fixture.Company;
-        inserted += await AddIfMissingAsync(context, commandId, "Company", company, company.Id, now, by, () => new Company
+        // P8-3: audited without the normalised organisation number, as COMPANY.CREATE audits the company.
+        object companyAudited = new
+        {
+            company.Id,
+            company.Code,
+            company.PartyId,
+            company.LegalName,
+            company.OrganisationNumber,
+            company.VatNumber,
+            company.CountryCode,
+            company.BaseCurrency,
+            company.TimeZone,
+            company.FiscalYearStartMonth,
+            company.ChartOfAccountsId,
+            company.RoundingMode,
+            company.TaxRoundingLevel,
+            company.Status,
+        };
+        inserted += await AddIfMissingAsync(context, commandId, PersonalDataRegistry.CompanyEntity, companyAudited, company.Id, now, by, () => new Company
         {
             Id = company.Id,
             Code = company.Code.Value,
@@ -198,15 +225,16 @@ internal static class OrganisationFixtureSeeder
             CommandName = CommandName,
             EntityType = entityType,
             EntityId = id,
-            Changes = ChangesFrom(definition),
+            // D-66, P8-3: the reference function the audit store uses, so a registered field is seeded as a reference too.
+            Changes = PersonalDataReferences.ChangesJsonWithReferences(context, entityType, id, ChangesFrom(definition), now),
         });
         return 1;
     }
 
-    private static string ChangesFrom(object definition)
+    private static Dictionary<string, FieldChange> ChangesFrom(object definition)
     {
         JsonObject values = JsonSerializer.SerializeToNode(definition, definition.GetType(), ChangesJson)!.AsObject();
-        JsonObject changes = [];
+        Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
         foreach ((string name, JsonNode? value) in values)
         {
             // Codes and dates are record structs with one Value member; the audit trail stores the value itself.
@@ -217,9 +245,9 @@ internal static class OrganisationFixtureSeeder
                 JsonValue scalar => scalar.ToString(),
                 _ => unwrapped.ToJsonString(ChangesJson),
             };
-            changes[name] = new JsonObject { ["before"] = null, ["after"] = after };
+            changes[name] = new FieldChange(null, after);
         }
 
-        return changes.ToJsonString(ChangesJson);
+        return changes;
     }
 }

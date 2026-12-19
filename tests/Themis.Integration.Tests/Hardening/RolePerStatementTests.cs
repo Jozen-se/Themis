@@ -125,6 +125,9 @@ public sealed class RolePerStatementTests : IAsyncLifetime
         await After("IAccessControl.ResolvePrincipalAsync");
         await access.AuthorizeAsync(unitOfWork, principal.Value, "ITEM.CREATE", RequestScope.ForCompany(Company), TimeProvider.System.GetUtcNow(), Ct);
         await After("IAccessControl.AuthorizeAsync");
+        // Milestone 2 step 8a (P8-14): the D-73 resolver reads as themis_kernel; an unknown id still runs the query.
+        await services.GetRequiredService<IPersonalDataResolver>().ResolveAsync(unitOfWork, principal.Value, [Guid.NewGuid()], TimeProvider.System.GetUtcNow(), Ct);
+        await After("IPersonalDataResolver.ResolveAsync");
 
         await services.GetRequiredService<IAccountResolver>().ResolveAsync(unitOfWork, Company, AccountRoles.Inventory, june, new PostingKeys(Code.From("TRADE_GOODS")), Ct);
         await After("IAccountResolver.ResolveAsync");
@@ -150,7 +153,7 @@ public sealed class RolePerStatementTests : IAsyncLifetime
             _host.PostingFailures.AfterLedgerWrites = null;
         }
 
-        Assert.Equal(10, seen.Count);
+        Assert.Equal(11, seen.Count);
         Assert.All(seen, call => Assert.Equal(("themis_app", call.Call), (call.User, call.Call)));
         Assert.Null(unitOfWork.CurrentRole);
         await unitOfWork.RollbackAsync(Ct);

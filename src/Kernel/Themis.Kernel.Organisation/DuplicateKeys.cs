@@ -1,17 +1,26 @@
 using System.Text;
+using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Organisation;
 
+/// <summary>The three duplicate keys of a party (R-MD-01, D-73, P8-6), each null when its normalised source is empty.</summary>
+/// <param name="Organisation">The country code, a bar and the normalised organisation number.</param>
+/// <param name="Vat">The normalised VAT number.</param>
+/// <param name="Name">The country code, a bar and the normalised name.</param>
+internal sealed record DuplicateKeySet(string? Organisation, string? Vat, string? Name);
+
 /// <summary>
-/// The party duplicate key (R-MD-01): organisation number, VAT number, name and postal code, each normalised to
-/// uppercase letters and digits only, joined with a bar. Two parties with the same key are the same real-world
-/// entity until a user with the override permission says otherwise. The fields and threshold are a configurable
-/// default (Foundation, R-MD-01); this is the normalisation only.
+/// The party duplicate keys of R-MD-01 (milestone 2 step 8a; D-73, P8-6): three keys, stored in three nullable columns so
+/// that the check of step 8b can match on any one of them. Each source is normalised by <see cref="Normalise"/>: upper
+/// case, letters and digits only, so all whitespace and punctuation go ("Jan Erik" and "Janerik" give the same key). The
+/// same function normalises the company's organisation number of R-MD-05, so the company key and the party keys stay
+/// identical (RR-130). The active keys and the check itself are the setting and the service of step 8b; this is the
+/// normalisation only. The postal code joins the name key with Address in Phase 1 (D-55).
 /// </summary>
 internal static class DuplicateKeys
 {
-    public static string ForParty(string? organisationNumber, string? vatNumber, string name, string? postalCode) =>
-        string.Join('|', Normalise(organisationNumber), Normalise(vatNumber), Normalise(name), Normalise(postalCode));
+    public static DuplicateKeySet ForParty(CountryCode countryCode, string? organisationNumber, string? vatNumber, string? name) =>
+        new(WithCountry(countryCode, organisationNumber), NullWhenEmpty(Normalise(vatNumber)), WithCountry(countryCode, name));
 
     public static string Normalise(string? value)
     {
@@ -31,4 +40,9 @@ internal static class DuplicateKeys
 
         return builder.ToString();
     }
+
+    private static string? WithCountry(CountryCode countryCode, string? value) =>
+        Normalise(value) is { Length: > 0 } normalised ? countryCode.Value + "|" + normalised : null;
+
+    private static string? NullWhenEmpty(string value) => value.Length == 0 ? null : value;
 }

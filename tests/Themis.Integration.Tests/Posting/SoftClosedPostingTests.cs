@@ -95,7 +95,7 @@ public sealed class SoftClosedPostingTests : IAsyncLifetime
     [Fact]
     public async Task R_LED_04_P6_8_a_user_holding_POST_SOFT_CLOSED_only_in_another_company_is_refused_fiscal_period_soft_closed_in_the_document_company()
     {
-        CommandReply company = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SCPOST", organisationNumber: "559912-0012", vatNumber: "SE559912001201"), "scp-company", cancellationToken: Ct);
+        CommandReply company = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SCPOST", organisationNumber: TestPersonalData.OrganisationNumber("559912-0012"), vatNumber: TestPersonalData.VatNumber("SE559912001201")), "scp-company", cancellationToken: Ct);
         Assert.True(company.Status == 200, company.Body);
         // INVENTORY_ADJUSTMENT.POST in SE01, FISCAL_PERIOD.POST_SOFT_CLOSED only in the other company.
         string elsewhere = await _posters.AddPosterAsync(company.Json!["id"]!.GetValue<Guid>(), Ct);

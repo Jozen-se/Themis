@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Identity;
@@ -117,6 +118,8 @@ internal static class KernelIdentityServices
     public static IServiceCollection AddKernelAccessControl(this IServiceCollection services)
     {
         services.Replace(ServiceDescriptor.Singleton<IAccessControl, AccessControl>());
+        // D-73, P8-14 (milestone 2 step 8a): the personal data resolver checks AUDIT.READ_PERSONAL_DATA; no route uses it before step 13.
+        services.Replace(ServiceDescriptor.Singleton<IPersonalDataResolver, PersonalDataResolver>());
         return services;
     }
 }

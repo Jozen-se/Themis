@@ -122,12 +122,16 @@ public sealed class AccountPostingLockTests : IAsyncLifetime
 
         string reformatted = Milestone1OrganisationFixture.OrganisationNumber.Replace("-", " ", StringComparison.Ordinal);
         CommandReply same = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(organisationNumber: reformatted), "rr130-same", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply other = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(organisationNumber: "555555-5556"), "rr130-other", ifMatch: "\"2\"", cancellationToken: Ct);
+        CommandReply other = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(organisationNumber: TestPersonalData.OrganisationNumber("555555-5556")), "rr130-other", ifMatch: "\"2\"", cancellationToken: Ct);
 
         Assert.True(same.Status == 200, same.Body);
         Assert.Equal(reformatted, same.Json!["organisationNumber"]!.GetValue<string>());
         Assert.Equal(422, other.Status);
         Assert.Equal(("R-MD-06", "company_organisation_number_fixed"), (other.RuleId, other.Code));
+
+        // The fixture's own spelling back, so a test class that reads the fixture without truncating sees it as seeded.
+        CommandReply restored = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(), "rr130-restore", ifMatch: "\"2\"", cancellationToken: Ct);
+        Assert.True(restored.Status == 200, restored.Body);
     }
 
     [Fact]

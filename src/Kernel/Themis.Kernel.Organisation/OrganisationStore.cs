@@ -5,7 +5,7 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Organisation;
 
-/// <summary>A party row as the company commands read and write it (D-64): the company's own party.</summary>
+/// <summary>A party row as the company commands read and write it (D-64): the company's own party, with its three duplicate keys (D-73, P8-6).</summary>
 internal sealed record PartyRow(
     Guid Id,
     string PartyNumber,
@@ -16,7 +16,8 @@ internal sealed record PartyRow(
     CountryCode CountryCode,
     string? Language,
     MasterDataStatus Status,
-    string DuplicateKey,
+    DuplicateKeySet Keys,
+    bool IsSoleTrader,
     long Version);
 
 /// <summary>
@@ -30,7 +31,7 @@ internal static class OrganisationStore
     private const string SiteColumns = "id, company_id, code, name, time_zone, version";
     private const string WarehouseColumns = "id, site_id, company_id, code, name, is_default, status, version";
     private const string ChartColumns = "id, code, name, template, version";
-    private const string PartyColumns = "id, party_number, party_type, name, organisation_number, vat_number, country_code, language, status, duplicate_key, version";
+    private const string PartyColumns = "id, party_number, party_type, name, organisation_number, vat_number, country_code, language, status, duplicate_key_organisation, duplicate_key_vat, duplicate_key_name, is_sole_trader, version";
 
     private static Dictionary<string, object?> Id(Guid id) => new() { ["id"] = id };
 
@@ -193,8 +194,8 @@ internal static class OrganisationStore
     public static Task InsertPartyAsync(IUnitOfWork unitOfWork, PartyRow party, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.party (id, party_number, party_type, name, organisation_number, vat_number, country_code, language, status, duplicate_key, created_at, created_by, updated_at, updated_by, version)
-            VALUES (@id, @number, @type, @name, @organisationNumber, @vatNumber, @country, @language, @status, @duplicateKey, @now, @by, @now, @by, @version)
+            INSERT INTO kernel.party (id, party_number, party_type, name, organisation_number, vat_number, country_code, language, status, duplicate_key_organisation, duplicate_key_vat, duplicate_key_name, is_sole_trader, created_at, created_by, updated_at, updated_by, version)
+            VALUES (@id, @number, @type, @name, @organisationNumber, @vatNumber, @country, @language, @status, @keyOrganisation, @keyVat, @keyName, @isSoleTrader, @now, @by, @now, @by, @version)
             """,
             PartyParameters(party, now, by),
             cancellationToken);
@@ -207,7 +208,7 @@ internal static class OrganisationStore
         return unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             UPDATE kernel.party
-            SET name = @name, organisation_number = @organisationNumber, vat_number = @vatNumber, country_code = @country, duplicate_key = @duplicateKey, updated_at = @now, updated_by = @by, version = @version
+            SET name = @name, organisation_number = @organisationNumber, vat_number = @vatNumber, country_code = @country, duplicate_key_organisation = @keyOrganisation, duplicate_key_vat = @keyVat, duplicate_key_name = @keyName, updated_at = @now, updated_by = @by, version = @version
             WHERE id = @id AND version = @expected
             """,
             parameters,
@@ -225,7 +226,10 @@ internal static class OrganisationStore
         ["country"] = party.CountryCode.Value,
         ["language"] = party.Language,
         ["status"] = party.Status.ToString(),
-        ["duplicateKey"] = party.DuplicateKey,
+        ["keyOrganisation"] = party.Keys.Organisation,
+        ["keyVat"] = party.Keys.Vat,
+        ["keyName"] = party.Keys.Name,
+        ["isSoleTrader"] = party.IsSoleTrader,
         ["now"] = now,
         ["by"] = by.Value,
         ["version"] = party.Version,
@@ -241,8 +245,9 @@ internal static class OrganisationStore
         CountryCode.From(reader.GetString(6)),
         reader.IsDBNull(7) ? null : reader.GetString(7),
         Enum.Parse<MasterDataStatus>(reader.GetString(8)),
-        reader.GetString(9),
-        reader.GetInt64(10));
+        new DuplicateKeySet(reader.IsDBNull(9) ? null : reader.GetString(9), reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11)),
+        reader.GetBoolean(12),
+        reader.GetInt64(13));
 
     // ---- chart of accounts -----------------------------------------------------------------------------------------
 

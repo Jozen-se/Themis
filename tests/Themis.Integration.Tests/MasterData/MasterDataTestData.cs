@@ -43,12 +43,12 @@ internal sealed class MasterDataTestData : IAsyncDisposable
         string system = WellKnownUsers.System.Value.ToString();
         string audit = $"now(), '{system}', now(), '{system}'";
 
-        await data.RunAsync($"INSERT INTO kernel.party (id, party_number, party_type, name, organisation_number, country_code, status, duplicate_key, created_at, created_by, updated_at, updated_by) VALUES ('{data.OtherParty}', 'P-TEST02', 'Organisation', 'Other company', '5555555556', 'SE', 'Active', '5555555556||OTHERCOMPANY|', {audit})", cancellationToken);
+        await data.RunAsync($"INSERT INTO kernel.party (id, party_number, party_type, name, organisation_number, country_code, status, duplicate_key_organisation, duplicate_key_name, created_at, created_by, updated_at, updated_by) VALUES ('{data.OtherParty}', 'P-TEST02', 'Organisation', 'Other company {TestPersonalData.Sentinel}', '5555555556-{TestPersonalData.Sentinel}', 'SE', 'Active', 'SE|5555555556{TestPersonalData.Sentinel}', 'SE|OTHERCOMPANY{TestPersonalData.Sentinel}', {audit})", cancellationToken);
         data._cleanup.Add($"DELETE FROM kernel.party WHERE id = '{data.OtherParty}'");
         await data.RunAsync(
             $"""
             INSERT INTO kernel.company (id, code, party_id, legal_name, organisation_number, organisation_number_normalised, vat_number, country_code, base_currency, time_zone, fiscal_year_start_month, chart_of_accounts_id, rounding_mode, tax_rounding_level, payment_tolerance, status, created_at, created_by, updated_at, updated_by)
-            VALUES ('{data.OtherCompany}', 'SE02', '{data.OtherParty}', 'Other company', '5555555556', '5555555556', NULL, 'SE', 'EUR', 'Europe/Stockholm', 1, '{Milestone1OrganisationFixture.ChartOfAccountsId}', 'HalfAwayFromZero', 'Line', NULL, 'Active', {audit})
+            VALUES ('{data.OtherCompany}', 'SE02', '{data.OtherParty}', 'Other company {TestPersonalData.Sentinel}', '5555555556-{TestPersonalData.Sentinel}', '5555555556{TestPersonalData.Sentinel}', NULL, 'SE', 'EUR', 'Europe/Stockholm', 1, '{Milestone1OrganisationFixture.ChartOfAccountsId}', 'HalfAwayFromZero', 'Line', NULL, 'Active', {audit})
             """, cancellationToken);
         data._cleanup.Insert(0, $"DELETE FROM kernel.company WHERE id = '{data.OtherCompany}'");
         await data.RunAsync($"INSERT INTO kernel.site (id, company_id, code, name, created_at, created_by, updated_at, updated_by) VALUES ('{data.OtherSite}', '{data.OtherCompany}', 'MAIN', 'Other main', {audit})", cancellationToken);

@@ -203,6 +203,7 @@ The migrator's exit codes:
 | 7 | The document type catalogue in code breaks a registry rule |
 | 8 | PostgreSQL refused a statement; the SQLSTATE and message are printed (RR-48), for example `P0001` from the overlap check of RR-44 |
 | 9 | A fixture was asked for while `DOTNET_ENVIRONMENT` is not `Development`, `Test` or `Testing` (unset means Production); the message names the environment and the fixture, and nothing was opened (RR-70) |
+| 10 | The database holds a Party or Company audit event with a plain value in a field the personal data registry lists, written before milestone 2 step 8a, and must be recreated (D-66, P8-17); checked on every run, before any migration |
 
 A run is not one transaction: each migration applies in its own transaction and each seeder commits on its own, so
 a failure leaves the steps before it applied. Every step is safe to re-run: the migrations history skips applied

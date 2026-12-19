@@ -19,7 +19,9 @@ namespace Themis.Kernel.Organisation;
 /// legal name, organisation number, VAT number and country, in the installation's default locale, numbered from the
 /// installation-level PARTY series as the last lock class (R-LED-08); no duplicate check against other parties runs
 /// before step 8. One audit event per row and the events PARTY_CREATED (no company: an installation-scope aggregate)
-/// and COMPANY_CREATED (the new company's id) (D-44, D-50).
+/// and COMPANY_CREATED (the new company's id) (D-44, D-50). Since step 8a the party carries its three duplicate keys
+/// (D-73, P8-6), the audit store writes the classified fields as references (D-66, P8-3), and both events publish an
+/// explicit payload without them (P8-5).
 /// </summary>
 internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, CompanyInfo>
 {
@@ -80,7 +82,7 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
         }
 
         PartyRow party = new(EntityId.New(), numbers.Value[0].Number, PartyType.Organisation, legalName, organisationNumber, vatNumber, command.CountryCode, language, MasterDataStatus.Active,
-            DuplicateKeys.ForParty(organisationNumber, vatNumber, legalName, postalCode: null), Version: 1);
+            DuplicateKeys.ForParty(command.CountryCode, organisationNumber, vatNumber, legalName), IsSoleTrader: false, Version: 1);
         CompanyInfo company = new(EntityId.New(), command.Code, party.Id, legalName, organisationNumber, vatNumber, command.CountryCode, command.BaseCurrency, command.TimeZone.Trim(),
             command.FiscalYearStartMonth, command.ChartOfAccountsId, roundingMode, command.TaxRoundingLevel!.Value, CompanyStatus.Active, Version: 1);
 
@@ -90,8 +92,9 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
         // R-AUD-01, D-44, D-50: one audit event and one event per created row; the party is an installation-scope aggregate.
         context.Audit.Record(OrganisationAudit.PartyEntity, party.Id, OrganisationAudit.PartyChanges(null, party));
         context.Audit.Record(OrganisationAudit.CompanyEntity, company.Id, OrganisationAudit.CompanyChanges(null, company));
-        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, party.Id, companyId: null, party);
-        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.CompanyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.CompanyType, company.Id, company.Id, company);
+        // D-66, P8-5: explicit payloads, never the rows, so no event carries a classified field.
+        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, party.Id, companyId: null, PartyEventPayload.From(party));
+        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.CompanyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.CompanyType, company.Id, company.Id, CompanyEventPayload.From(company));
         return company;
     }
 
@@ -110,8 +113,8 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
 /// versioned update of the company row is lock class 1, which waits behind a posting's FOR SHARE (class 1b); the
 /// R-MD-06 trigger checks run after it in their own statements, so they see a posting that committed meanwhile, and a
 /// blocked change is 422 with a code naming the attribute. The code never changes. The company's own party follows
-/// the legal name, organisation number, VAT number and country in the same command, with its duplicate key
-/// recomputed, its audit event and PARTY_UPDATED only when one of them changed (D-64). The VAT rounding level is
+/// the legal name, organisation number, VAT number and country in the same command, with its duplicate keys
+/// recomputed (D-73, P8-6), its audit event and PARTY_UPDATED only when one of them changed (D-64). The VAT rounding level is
 /// fixed only from the first posted tax line, which milestone 2 never writes, so no check exists for it yet (D-65).
 /// </summary>
 internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, CompanyInfo>
@@ -224,7 +227,7 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
                 OrganisationNumber = organisationNumber,
                 VatNumber = vatNumber,
                 CountryCode = after.CountryCode,
-                DuplicateKey = DuplicateKeys.ForParty(organisationNumber, vatNumber, legalName, postalCode: null),
+                Keys = DuplicateKeys.ForParty(after.CountryCode, organisationNumber, vatNumber, legalName),
                 Version = partyBefore.Version + 1,
             };
             // Lock class 1 continues: the company row, then its party row (Lock order, 1b). Nothing else writes a company's party before step 8.
@@ -234,11 +237,12 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
             }
 
             context.Audit.Record(OrganisationAudit.PartyEntity, partyAfter.Id, OrganisationAudit.PartyChanges(partyBefore, partyAfter));
-            context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, partyAfter.Id, companyId: null, partyAfter);
+            context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, partyAfter.Id, companyId: null, PartyEventPayload.From(partyAfter));
         }
 
         context.Audit.Record(OrganisationAudit.CompanyEntity, after.Id, OrganisationAudit.CompanyChanges(before, after));
-        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.CompanyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.CompanyType, after.Id, after.Id, after);
+        // D-66, P8-5: an explicit payload without the legal name, organisation number and VAT number.
+        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.CompanyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.CompanyType, after.Id, after.Id, CompanyEventPayload.From(after));
         return after;
     }
 

@@ -291,7 +291,7 @@ public sealed class LifecycleRaceTests : IAsyncLifetime
         await gate.Paused.WaitAsync(Wait, Ct);
         _host.PostingLockSeam.AfterCompanyLock = null;
         Task<CommandReply> block = _data.ItemCompanyAsync(row, "block", 1, "race-dl-block", "Quality hold");
-        Task<CommandReply> update = _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: "Renamed during a race AB"), "race-dl-company", ifMatch: "\"1\"", cancellationToken: Ct);
+        Task<CommandReply> update = _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: TestPersonalData.Name("Renamed during a race AB")), "race-dl-company", ifMatch: "\"1\"", cancellationToken: Ct);
         await WaitForLockWaitersAsync(2);
 
         gate.Release();

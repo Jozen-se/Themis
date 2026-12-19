@@ -1,5 +1,6 @@
 using Npgsql;
 using Testcontainers.PostgreSql;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Documents;
@@ -80,9 +81,26 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// at version 1, and winds the PARTY series back to the number after the fixture's party, not to 1, since the fixture
     /// party took P-000001 from it (D-64). Since step 4 it also restores the fixture's accounts and posting profile rules
     /// and removes every other one (RR-133). Since step 6 it also restores the fixture's fiscal calendar and number series formats.
+    /// Since step 8a it first runs the D-66 leak guard (<see cref="PersonalDataLeakGuard"/>) on what the previous test class
+    /// left, then wipes, then throws when the guard found a leak, so the failure is the next test class's ordinary test failure
+    /// and the classes after it start clean; and it removes the PersonalDataValue rows the test commands wrote, keeping the
+    /// rows the seeded audit events refer to.
     /// </summary>
-    public async Task TruncateAsync(CancellationToken cancellationToken) =>
+    public async Task TruncateAsync(CancellationToken cancellationToken)
+    {
+        string? leak = await PersonalDataLeakGuard.FindAsync(this, cancellationToken);
+        await WipeAsync(cancellationToken);
+        if (leak is not null)
+        {
+            throw new InvalidOperationException(leak);
+        }
+    }
+
+    private async Task WipeAsync(CancellationToken cancellationToken) =>
         await CleanupAsync(
+            // D-66, P8-4 (milestone 2 step 8a): the value rows of the test commands go before their audit events; the rows the seeded
+            // (SYSTEM.%) audit events refer to stay. The trigger does not fire under the cleanup seam's replica mode.
+            PersonalDataLeakGuard.ValueRowCleanupSql +
             "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.document, kernel.item_company, kernel.item, fixture.counter; " +
             "DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%'; " +
             OrganisationCleanupSql +
@@ -131,7 +149,8 @@ public sealed class PostgresFixture : IAsyncLifetime
             string organisationNumber = Milestone1OrganisationFixture.OrganisationNumber;
             string vatNumber = Milestone1OrganisationFixture.VatNumber;
             string normalised = DuplicateKeys.Normalise(organisationNumber);
-            string duplicateKey = DuplicateKeys.ForParty(organisationNumber, vatNumber, Milestone1OrganisationFixture.LegalName, postalCode: null);
+            // R-MD-01, P8-6 (milestone 2 step 8a): the fixture party's three keys, as the fixture computes them.
+            PartyDefinition fixtureParty = Milestone1OrganisationFixture.Definition.CompanyParty;
             return
                 $"DELETE FROM kernel.role_assignment WHERE company_id <> '{company}'; " +
                 $"DELETE FROM kernel.number_series WHERE company_id IS NOT NULL AND company_id <> '{company}'; " +
@@ -144,7 +163,7 @@ public sealed class PostgresFixture : IAsyncLifetime
                 $"DELETE FROM kernel.party WHERE id <> '{party}'; " +
                 $"DELETE FROM kernel.chart_of_accounts WHERE id <> '{chart}'; " +
                 $"UPDATE kernel.company SET legal_name = '{legalName}', organisation_number = '{organisationNumber}', organisation_number_normalised = '{normalised}', vat_number = '{vatNumber}', country_code = 'SE', base_currency = 'SEK', time_zone = 'Europe/Stockholm', fiscal_year_start_month = 1, chart_of_accounts_id = '{chart}', rounding_mode = 'HalfAwayFromZero', tax_rounding_level = 'Line', status = 'Active', version = 1 WHERE id = '{company}'; " +
-                $"UPDATE kernel.party SET name = '{legalName}', organisation_number = '{organisationNumber}', vat_number = '{vatNumber}', country_code = 'SE', duplicate_key = '{duplicateKey}', status = 'Active', version = 1 WHERE id = '{party}'; " +
+                $"UPDATE kernel.party SET name = '{legalName}', organisation_number = '{organisationNumber}', vat_number = '{vatNumber}', country_code = 'SE', duplicate_key_organisation = '{fixtureParty.DuplicateKeyOrganisation}', duplicate_key_vat = '{fixtureParty.DuplicateKeyVat}', duplicate_key_name = '{fixtureParty.DuplicateKeyName}', is_sole_trader = false, status = 'Active', version = 1 WHERE id = '{party}'; " +
                 $"UPDATE kernel.site SET name = 'Main site', time_zone = NULL, version = 1 WHERE id = '{site}'; " +
                 $"UPDATE kernel.warehouse SET name = 'Main warehouse', is_default = true, status = 'Active', version = 1 WHERE id = '{warehouse}'; " +
                 $"UPDATE kernel.chart_of_accounts SET name = 'BAS-kontoplan', template = 'BAS 2026', version = 1 WHERE id = '{chart}'; ";
@@ -298,9 +317,16 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        // D-66 (milestone 2 step 8a): the leak guard also runs on what the last test class left.
+        string? leak = string.IsNullOrEmpty(SuperuserConnectionString) ? null : await PersonalDataLeakGuard.FindAsync(this, CancellationToken.None);
         if (_container is not null)
         {
             await _container.DisposeAsync();
+        }
+
+        if (leak is not null)
+        {
+            throw new InvalidOperationException(leak);
         }
     }
 

@@ -124,7 +124,7 @@ public sealed class CompanyPostingTests : IAsyncLifetime
         Assert.True(posted.Status == 200, posted.Body);
 
         CommandReply blocked = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(baseCurrency: "EUR", roundingMode: "HalfEven", timeZone: "Europe/Helsinki"), "cp-many-update", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply renamed = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: "Themis Fictitious Fasteners Holding AB"), "cp-many-rename", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply renamed = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: TestPersonalData.Name("Themis Fictitious Fasteners Holding AB")), "cp-many-rename", ifMatch: "\"1\"", cancellationToken: Ct);
 
         Assert.Equal(422, blocked.Status);
         Assert.Equal("R-MD-06", blocked.RuleId);

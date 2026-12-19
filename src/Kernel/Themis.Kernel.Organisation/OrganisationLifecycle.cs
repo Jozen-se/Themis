@@ -49,6 +49,9 @@ internal interface ILifecycleSubject<TView, TStatus>
 
     IReadOnlyDictionary<string, FieldChange> Changes(TView before, TView after);
 
+    /// <summary>The payload of the generated event when no reason is recorded (P8-5: a company event never carries the row object).</summary>
+    object Payload(TView after);
+
     object BlockedPayload(TView after, string reason);
 }
 
@@ -123,7 +126,7 @@ internal static class OrganisationLifecycle
         await seam.AfterLocksAsync(subject.TypeCode, verb, id, cancellationToken);
 
         Dictionary<string, FieldChange> changes = new(subject.Changes(before, after), StringComparer.Ordinal);
-        object payload = after;
+        object payload = subject.Payload(after);
         if (reason is not null)
         {
             // D-69 (P7-8): the reason has no column; it is recorded in the audit event's changes and in the BLOCKED payload.
@@ -269,6 +272,8 @@ internal sealed class WarehouseSubject : ILifecycleSubject<WarehouseView, Master
 
     public IReadOnlyDictionary<string, FieldChange> Changes(WarehouseView before, WarehouseView after) => OrganisationAudit.WarehouseChanges(before, after);
 
+    public object Payload(WarehouseView after) => after;
+
     public object BlockedPayload(WarehouseView after, string reason) =>
         new WarehouseBlockedPayload(after.Id, after.SiteId, after.CompanyId, after.Code, after.Name, after.IsDefault, after.Status, after.Version, reason);
 }
@@ -302,6 +307,9 @@ internal sealed class CompanySubject : ILifecycleSubject<CompanyInfo, CompanySta
         OrganisationStore.UpdateCompanyStatusAsync(unitOfWork, after.Id, after.Status, after.Version, expectedVersion, now, by, cancellationToken);
 
     public IReadOnlyDictionary<string, FieldChange> Changes(CompanyInfo before, CompanyInfo after) => OrganisationAudit.CompanyChanges(before, after);
+
+    // D-66, P8-5 (milestone 2 step 8a): COMPANY_DEACTIVATED and COMPANY_REACTIVATED carry the explicit payload without the classified fields.
+    public object Payload(CompanyInfo after) => CompanyEventPayload.From(after);
 
     public object BlockedPayload(CompanyInfo after, string reason) => throw new InvalidOperationException("A company has no BLOCK (Specification, State machines, part 1).");
 }

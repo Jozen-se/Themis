@@ -335,7 +335,7 @@ public sealed class LifecycleCommandTests : IAsyncLifetime
         Assert.Equal(200, (await _data.CompanyCommandAsync(Se01, "deactivate", 1, "upd-cdeactivate")).Status);
 
         CommandReply warehouseUpdate = await _host.PostAsync(OrganisationBodies.WarehouseUpdate(warehouse), new { name = "Renamed", isDefault = false }, "upd-warehouse", ifMatch: "\"2\"", cancellationToken: Ct);
-        CommandReply companyUpdate = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: "Renamed while Inactive AB"), "upd-company", ifMatch: "\"2\"", cancellationToken: Ct);
+        CommandReply companyUpdate = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: TestPersonalData.Name("Renamed while Inactive AB")), "upd-company", ifMatch: "\"2\"", cancellationToken: Ct);
 
         Assert.All([warehouseUpdate, companyUpdate], reply => Assert.Equal((422, "R-DOC-01", "transition_not_allowed"), (reply.Status, reply.RuleId, reply.Code)));
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE event_type IN ('WAREHOUSE_UPDATED', 'COMPANY_UPDATED')", Ct));
@@ -343,7 +343,7 @@ public sealed class LifecycleCommandTests : IAsyncLifetime
         Assert.Equal(200, (await _data.WarehouseCommandAsync(warehouse, "reactivate", 2, "upd-wreactivate")).Status);
         Assert.Equal(200, (await _data.CompanyCommandAsync(Se01, "reactivate", 2, "upd-creactivate")).Status);
         CommandReply renamed = await _host.PostAsync(OrganisationBodies.WarehouseUpdate(warehouse), new { name = "Renamed", isDefault = false }, "upd-warehouse-2", ifMatch: "\"3\"", cancellationToken: Ct);
-        CommandReply company = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: "Renamed when Active AB"), "upd-company-2", ifMatch: "\"3\"", cancellationToken: Ct);
+        CommandReply company = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(legalName: TestPersonalData.Name("Renamed when Active AB")), "upd-company-2", ifMatch: "\"3\"", cancellationToken: Ct);
         Assert.True(renamed.Status == 200, renamed.Body);
         Assert.True(company.Status == 200, company.Body);
     }

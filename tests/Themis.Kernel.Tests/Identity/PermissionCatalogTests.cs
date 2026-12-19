@@ -78,6 +78,8 @@ public sealed class PermissionCatalogTests
             "NUMBER_SERIES.CREATE", "NUMBER_SERIES.UPDATE", "INSTALLATION_NUMBER_SERIES.UPDATE",
             // Milestone 2 step 7a (P7-10): COMPANY.DEACTIVATE and COMPANY.REACTIVATE; the other lifecycle commands are Normal.
             "COMPANY.DEACTIVATE", "COMPANY.REACTIVATE",
+            // Milestone 2 step 8a (D-73, P8-14): AUDIT.READ_PERSONAL_DATA, awaiting the step 13 audit trail query.
+            "AUDIT.READ_PERSONAL_DATA",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -90,6 +92,8 @@ public sealed class PermissionCatalogTests
             "INSTALLATION_NUMBER_SERIES.UPDATE", "INSTALLATION_NUMBER_SERIES.READ",
             // Milestone 2 step 7b (P7-3, D-43): ITEM.UPDATE.
             "ITEM.UPDATE",
+            // Milestone 2 step 8a (D-73, P8-14): AUDIT.READ_PERSONAL_DATA, checked by the resolver at installation scope.
+            "AUDIT.READ_PERSONAL_DATA",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

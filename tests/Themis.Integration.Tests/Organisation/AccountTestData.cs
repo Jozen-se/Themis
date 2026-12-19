@@ -92,7 +92,7 @@ internal static class AccountTestData
     /// <summary>A company created through COMPANY.CREATE on the chart, with no fiscal year; the fixture administrator gets a company-wide assignment in it.</summary>
     public static async Task<Guid> CreateCompanyAsync(PipelineTestHost host, string code, string organisationNumber, Guid? chart, CancellationToken cancellationToken)
     {
-        CommandReply reply = await host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company(code, legalName: $"Company {code}", organisationNumber: organisationNumber, vatNumber: null, chartOfAccountsId: chart), "company-" + code, cancellationToken: cancellationToken);
+        CommandReply reply = await host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company(code, legalName: TestPersonalData.Name($"Company {code}"), organisationNumber: TestPersonalData.OrganisationNumber(organisationNumber), vatNumber: null, chartOfAccountsId: chart), "company-" + code, cancellationToken: cancellationToken);
         Assert.True(reply.Status == 200, reply.Body);
         Guid company = reply.Json!["id"]!.GetValue<Guid>();
         await OrganisationTestUsers.GrantFixtureAdministratorAsync(host, company, cancellationToken);

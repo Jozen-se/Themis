@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Persistence.Entities;
+using Themis.Kernel.Persistence.PersonalData;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Persistence.Stores;
@@ -54,11 +55,13 @@ internal sealed class KernelIdempotencyStore : IIdempotencyStore
     private sealed record StoredResponse(int StatusCode, string ContentType, string Body, long? Version);
 }
 
-/// <summary>Audit events on the command's unit of work, insert only (R-AUD-01, R-LED-06), each carrying the command id (D-51).</summary>
+/// <summary>
+/// Audit events on the command's unit of work, insert only (R-AUD-01, R-LED-06), each carrying the command id (D-51). Since
+/// milestone 2 step 8a every entry's changes go through the reference function, so each field the personal data registry
+/// lists is stored as a reference to its PersonalDataValue row, written in the same transaction (D-66, D-73, P8-3).
+/// </summary>
 internal sealed class KernelAuditStore : IAuditStore
 {
-    private static readonly JsonSerializerOptions ChangesJson = new(JsonSerializerDefaults.Web);
-
     public async Task AddAsync(IKernelUnitOfWork unitOfWork, ICommandContext commandContext, string commandName, IReadOnlyList<AuditEntry> entries, CancellationToken cancellationToken)
     {
         if (entries.Count == 0)
@@ -78,7 +81,8 @@ internal sealed class KernelAuditStore : IAuditStore
                 CommandName = commandName,
                 EntityType = entry.EntityType,
                 EntityId = entry.EntityId,
-                Changes = JsonSerializer.Serialize(entry.Changes, ChangesJson),
+                // D-66, P8-3: the one reference function, for every entry; no handler marks a field.
+                Changes = PersonalDataReferences.ChangesJsonWithReferences(context, entry.EntityType, entry.EntityId, entry.Changes, commandContext.Now),
                 IdempotencyKey = commandContext.IdempotencyKey.Value,
                 CorrelationId = commandContext.CorrelationId.Value,
             });

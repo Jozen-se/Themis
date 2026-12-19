@@ -401,7 +401,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     public async Task R_SEC_01_FISCAL_YEAR_CREATE_and_READ_need_the_permission_in_the_years_company_the_clerk_and_an_administrator_without_the_company_are_403()
     {
         // A company the fixture administrator holds no assignment in.
-        CommandReply company = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("FYSEC", legalName: "Company FYSEC", organisationNumber: "556100-0601", vatNumber: null), "fy-sec-company", cancellationToken: Ct);
+        CommandReply company = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("FYSEC", legalName: TestPersonalData.Name("Company FYSEC"), organisationNumber: TestPersonalData.OrganisationNumber("556100-0601"), vatNumber: null), "fy-sec-company", cancellationToken: Ct);
         Assert.True(company.Status == 200, company.Body);
         Guid other = company.Json!["id"]!.GetValue<Guid>();
         CommandReply y2027 = await CreateAsync(new { companyId = Se01, code = "2027" }, "fy-sec-2027");

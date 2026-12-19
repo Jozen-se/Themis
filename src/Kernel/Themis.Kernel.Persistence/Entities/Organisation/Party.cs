@@ -1,6 +1,6 @@
 namespace Themis.Kernel.Persistence.Entities.Organisation;
 
-/// <summary>Phase 0 Specification, Party: one per real-world entity per installation (R-MD-01); the duplicate key is derived.</summary>
+/// <summary>Phase 0 Specification, Party: one per real-world entity per installation (R-MD-01); the three duplicate keys are derived (D-73, P8-6).</summary>
 internal sealed class Party : MasterDataRow
 {
     public required string PartyNumber { get; set; }
@@ -19,7 +19,13 @@ internal sealed class Party : MasterDataRow
 
     public required string Status { get; set; }
 
-    public required string DuplicateKey { get; set; }
+    public string? DuplicateKeyOrganisation { get; set; }
+
+    public string? DuplicateKeyVat { get; set; }
+
+    public string? DuplicateKeyName { get; set; }
+
+    public bool IsSoleTrader { get; set; }
 
     public DateTimeOffset? AnonymisedAt { get; set; }
 }

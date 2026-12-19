@@ -2,6 +2,7 @@ using Npgsql;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Documents;
@@ -26,7 +27,9 @@ namespace Themis.Migrator;
 /// rules (R-PP-04, R-PP-06, or an account outside the company's chart or not Active), 6 the database holds outbox
 /// rows written before the event envelope of D-50 and must be recreated before the step 7 migration, 7 the
 /// document type catalogue in code breaks a registry rule, 8 PostgreSQL refused a statement (reported with its
-/// SQLSTATE and message, RR-48), 9 a fixture was asked for outside Development, Test or Testing (RR-70). The
+/// SQLSTATE and message, RR-48), 9 a fixture was asked for outside Development, Test or Testing (RR-70), 10 the
+/// database holds a Party or Company audit event with a plain value in a field the personal data registry lists, written
+/// before milestone 2 step 8a, and must be recreated (D-66, P8-17; checked on every run, before any migration). The
 /// environment is DOTNET_ENVIRONMENT, read by <see cref="Main"/>; unset means Production. A run is not one transaction: each migration and each seeder commits on its own,
 /// and every step is safe to re-run. The settings catalogue (D-58) is written on every run; a stored value outside a
 /// tightened range and a definition that left the catalogue are printed as warnings and never changed.
@@ -88,6 +91,14 @@ public static class Program
             {
                 string? found = (string?)await schemas.ExecuteScalarAsync();
                 Console.WriteLine($"Connected to '{connection.Database}' as {RequiredRole}. Bootstrapped schemas: {found ?? "none"}.");
+            }
+
+            // D-66, P8-17 (milestone 2 step 8a): a database whose audit trail holds a classified value in plain text was written before
+            // the references and is recreated, never migrated; checked on every run, before any migration.
+            if (await AuditHoldsPlainPersonalDataAsync(connection))
+            {
+                Console.Error.WriteLine("kernel.audit_event holds a Party or Company audit event with a plain value in a personal data field, written before milestone 2 step 8a (D-66). Recreate the database before running Themis.Migrator (step 8 brief, P8-17); development and test databases are recreated when step 8a lands.");
+                return 10;
             }
 
             // Only Themis.Migrator applies migrations; the application never calls Migrate() (brief, Migrations).
@@ -226,6 +237,35 @@ public static class Program
 
         await using NpgsqlCommand rows = new("SELECT EXISTS (SELECT 1 FROM kernel.outbox_event)", connection);
         return await rows.ExecuteScalarAsync() is true;
+    }
+
+    /// <summary>
+    /// P8-17: true when an audit event of an entity type the personal data registry lists holds a JSON string, not a reference
+    /// object, as the before or after value of a registered field. A fresh database has no audit table yet.
+    /// </summary>
+    private static async Task<bool> AuditHoldsPlainPersonalDataAsync(NpgsqlConnection connection)
+    {
+        await using NpgsqlCommand exists = new("SELECT to_regclass('kernel.audit_event') IS NOT NULL", connection);
+        if (await exists.ExecuteScalarAsync() is not true)
+        {
+            return false;
+        }
+
+        foreach ((string entityType, IReadOnlySet<string> fields) in PersonalDataRegistry.Fields)
+        {
+            await using NpgsqlCommand plain = new(
+                "SELECT EXISTS (SELECT 1 FROM kernel.audit_event a CROSS JOIN LATERAL jsonb_each(a.changes) c " +
+                "WHERE a.entity_type = @entityType AND c.key = ANY(@fields) AND (jsonb_typeof(c.value -> 'before') = 'string' OR jsonb_typeof(c.value -> 'after') = 'string'))",
+                connection);
+            plain.Parameters.AddWithValue("entityType", entityType);
+            plain.Parameters.AddWithValue("fields", fields.ToArray());
+            if (await plain.ExecuteScalarAsync() is true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? ReadOption(string[] args, string option, string environmentVariable)

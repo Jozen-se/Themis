@@ -58,11 +58,11 @@ public sealed class SettingScopeTests : IAsyncLifetime
         string audit = "now(), @system, now(), @system";
         Guid otherParty = Guid.NewGuid();
         await _host.ScalarAsync(
-            $"INSERT INTO kernel.party (id, party_number, party_type, name, organisation_number, country_code, status, duplicate_key, created_at, created_by, updated_at, updated_by) VALUES (@id, 'P-TEST02', 'Organisation', 'Other company', '5555555556', 'SE', 'Active', '5555555556||OTHERCOMPANY|', {audit})",
+            $"INSERT INTO kernel.party (id, party_number, party_type, name, organisation_number, country_code, status, duplicate_key_organisation, duplicate_key_name, created_at, created_by, updated_at, updated_by) VALUES (@id, 'P-TEST02', 'Organisation', 'Other company {TestPersonalData.Sentinel}', '5555555556-{TestPersonalData.Sentinel}', 'SE', 'Active', 'SE|5555555556{TestPersonalData.Sentinel}', 'SE|OTHERCOMPANY{TestPersonalData.Sentinel}', {audit})",
             Ct, ("id", otherParty), ("system", Kernel.Contracts.Security.WellKnownUsers.System.Value));
         await _host.ScalarAsync(
             "INSERT INTO kernel.company (id, code, party_id, legal_name, organisation_number, organisation_number_normalised, country_code, base_currency, time_zone, fiscal_year_start_month, chart_of_accounts_id, rounding_mode, tax_rounding_level, status, created_at, created_by, updated_at, updated_by) " +
-            $"VALUES (@id, 'SE02', @party, 'Other company', '5555555556', '5555555556', 'SE', 'SEK', 'Europe/Stockholm', 1, @chart, 'HalfAwayFromZero', 'Line', 'Active', {audit})",
+            $"VALUES (@id, 'SE02', @party, 'Other company {TestPersonalData.Sentinel}', '5555555556-{TestPersonalData.Sentinel}', '5555555556{TestPersonalData.Sentinel}', 'SE', 'SEK', 'Europe/Stockholm', 1, @chart, 'HalfAwayFromZero', 'Line', 'Active', {audit})",
             Ct, ("id", OtherCompany), ("party", otherParty), ("chart", Milestone1OrganisationFixture.ChartOfAccountsId), ("system", Kernel.Contracts.Security.WellKnownUsers.System.Value));
         await _host.ScalarAsync($"INSERT INTO kernel.site (id, company_id, code, name, created_at, created_by, updated_at, updated_by) VALUES (@id, @company, 'MAIN', 'Other main', {audit})",
             Ct, ("id", OtherCompanySite), ("company", OtherCompany), ("system", Kernel.Contracts.Security.WellKnownUsers.System.Value));

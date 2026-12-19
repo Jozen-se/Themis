@@ -41,11 +41,21 @@ public sealed class FiscalCalendarTests
     }
 
     [Theory]
-    [InlineData("556677-8899", "SE556677889901", "Themis Demo AB", null, "5566778899|SE556677889901|THEMISDEMOAB|")]
-    [InlineData(null, null, " Nordic  Fasteners  ", "SE-123 45", "||NORDICFASTENERS|SE12345")]
-    public void R_MD_01_the_duplicate_key_normalises_organisation_number_vat_number_name_and_postal_code(string? organisationNumber, string? vatNumber, string name, string? postalCode, string expected)
+    [InlineData("SE", "556677-8899", "SE556677889901", "Themis Demo AB", "SE|5566778899", "SE556677889901", "SE|THEMISDEMOAB")]
+    [InlineData("FI", null, " ", " Nordic  Fasteners  ", null, null, "FI|NORDICFASTENERS")]
+    [InlineData("SE", "--", "se 5566 7788 9901", "Jan Erik", null, "SE556677889901", "SE|JANERIK")]
+    public void R_MD_01_P8_6_the_three_duplicate_keys_are_country_and_normalised_organisation_number_normalised_VAT_number_and_country_and_normalised_name(string country, string? organisationNumber, string? vatNumber, string name, string? organisationKey, string? vatKey, string? nameKey)
     {
-        Assert.Equal(expected, DuplicateKeys.ForParty(organisationNumber, vatNumber, name, postalCode));
+        Assert.Equal(new DuplicateKeySet(organisationKey, vatKey, nameKey), DuplicateKeys.ForParty(CountryCode.From(country), organisationNumber, vatNumber, name));
+    }
+
+    [Fact]
+    public void R_MD_01_P8_6_normalisation_removes_all_whitespace_so_Jan_Erik_and_Janerik_give_one_key_and_a_name_of_punctuation_only_gives_a_null_key()
+    {
+        CountryCode sweden = CountryCode.From("SE");
+
+        Assert.Equal(DuplicateKeys.ForParty(sweden, null, null, "Jan Erik").Name, DuplicateKeys.ForParty(sweden, null, null, "Janerik").Name);
+        Assert.Null(DuplicateKeys.ForParty(sweden, null, null, "-- . --").Name);
     }
 
     [Fact]

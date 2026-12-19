@@ -30,6 +30,8 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
 
+    public DbSet<PersonalDataValue> PersonalDataValues => Set<PersonalDataValue>();
+
     public DbSet<Installation> Installations => Set<Installation>();
 
     public DbSet<Party> Parties => Set<Party>();
@@ -138,6 +140,21 @@ internal sealed class KernelDbContext : DbContext
             entity.Property(e => e.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128);
             entity.Property(e => e.CorrelationId).HasColumnName("correlation_id").HasMaxLength(128);
             entity.HasIndex(e => new { e.EntityType, e.EntityId }).HasDatabaseName("ix_audit_event_entity");
+        });
+
+        // D-66, D-73, P8-4 (milestone 2 step 8a): the erasable values the audit events refer to; grants and the immutability trigger are literal SQL in the migration.
+        modelBuilder.Entity<PersonalDataValue>(entity =>
+        {
+            entity.ToTable("personal_data_value");
+            entity.HasKey(e => e.Id).HasName("pk_personal_data_value");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.EntityType).HasColumnName("entity_type").HasMaxLength(40);
+            entity.Property(e => e.EntityId).HasColumnName("entity_id");
+            entity.Property(e => e.Field).HasColumnName("field").HasMaxLength(64);
+            entity.Property(e => e.Value).HasColumnName("value");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.ErasedAt).HasColumnName("erased_at");
+            entity.HasIndex(e => new { e.EntityType, e.EntityId }).HasDatabaseName("ix_personal_data_value_entity");
         });
 
         modelBuilder.Entity<OutboxEvent>(entity =>
