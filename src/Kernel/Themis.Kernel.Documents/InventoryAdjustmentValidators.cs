@@ -84,9 +84,16 @@ internal static class InventoryAdjustmentValidation
             {
                 yield return Error.Validation(ValueOutOfRangeCode, $"A quantity holds at most {QuantityPrecision - QuantityScale} digits before the decimal point.", details: Field(details, "quantity"));
             }
-            else if (line.EnteredUnitCost is { } unitCost && !DecimalBounds.FitsNumeric(unitCost, UnitCostPrecision, CostScale))
+            else if (line.EnteredUnitCost is { } unitCost)
             {
-                yield return Error.Validation(ValueOutOfRangeCode, $"An entered unit cost holds at most {UnitCostPrecision - CostScale} digits before the decimal point.", details: Field(details, "enteredUnitCost"));
+                if (!DecimalBounds.FitsNumeric(unitCost, UnitCostPrecision, CostScale))
+                {
+                    yield return Error.Validation(ValueOutOfRangeCode, $"An entered unit cost holds at most {UnitCostPrecision - CostScale} digits before the decimal point.", details: Field(details, "enteredUnitCost"));
+                }
+                else if (!DecimalBounds.ProductFitsNumeric(line.Quantity, unitCost, AmountPrecision, AmountScale))
+                {
+                    yield return Error.Validation(ValueOutOfRangeCode, $"Quantity times entered unit cost holds at most {AmountPrecision - AmountScale} digits before the decimal point.", details: Field(details, "enteredUnitCost"));
+                }
             }
         }
     }

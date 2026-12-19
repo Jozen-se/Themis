@@ -126,7 +126,7 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
 
         // P6-8 (R-LED-04): FISCAL_PERIOD.POST_SOFT_CLOSED is evaluated in the document's company, never in another one the user
         // holds it in; the posting service decides on its locked period read whether the flag is needed.
-        Result mayPostSoftClosed = await _accessControl.AuthorizeAsync(unitOfWork, context.Principal, FiscalPeriodPermissions.PostSoftClosed, RequestScope.Installation, now, cancellationToken);
+        Result mayPostSoftClosed = await _accessControl.AuthorizeAsync(unitOfWork, context.Principal, FiscalPeriodPermissions.PostSoftClosed, RequestScope.ForCompany(before.CompanyId), now, cancellationToken);
 
         // R-LED-08, lock class 1: the document row by its versioned update, which increments the version once (R-API-02).
         if (await DocumentStore.LockForPostingAsync(unitOfWork, before.Id, command.ExpectedVersion, now, by, cancellationToken) != 1)
@@ -164,6 +164,7 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
             DocumentLineRow updated = line with { UnitCost = DecimalRounding.Trim(costed.UnitCost), CostAmount = DecimalRounding.Trim(costed.CostAmount), Version = line.Version + 1 };
             await DocumentStore.SetLineCostAsync(unitOfWork, updated, now, by, cancellationToken);
             IReadOnlyDictionary<string, FieldChange> changes = DocumentAudit.LineChanges(line, updated);
+            context.Audit.Record(DocumentAudit.LineEntity, updated.Id, changes);
             lineEvents.Add(new DocumentLineEvent(updated.Id, updated.LineNumber, LineChange.Posted, changes));
             stored.Add(updated);
         }
