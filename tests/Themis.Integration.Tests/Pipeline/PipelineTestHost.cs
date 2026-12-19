@@ -114,6 +114,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>Milestone 2 step 7a: the ITEM_COMPANY lifecycle seam (docs/development/test-seams.md).</summary>
     public TestItemCompanyLifecycleSeam ItemCompanyLifecycleSeam => Services.GetRequiredService<TestItemCompanyLifecycleSeam>();
 
+    /// <summary>Milestone 2 step 7b: the ITEM.UPDATE seam (docs/development/test-seams.md).</summary>
+    public TestItemUpdateSeam ItemUpdateSeam => Services.GetRequiredService<TestItemUpdateSeam>();
+
     public TestNumberSeriesCommandSeam NumberSeriesCommandSeam => Services.GetRequiredService<TestNumberSeriesCommandSeam>();
 
     public TestFiscalYearSeam FiscalYearSeam => Services.GetRequiredService<TestFiscalYearSeam>();
@@ -169,6 +172,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IOrganisationLifecycleSeam>(provider => provider.GetRequiredService<TestOrganisationLifecycleSeam>());
         builder.Services.AddSingleton<TestItemCompanyLifecycleSeam>();
         builder.Services.AddSingleton<IItemCompanyLifecycleSeam>(provider => provider.GetRequiredService<TestItemCompanyLifecycleSeam>());
+        builder.Services.AddSingleton<TestItemUpdateSeam>();
+        builder.Services.AddSingleton<IItemUpdateSeam>(provider => provider.GetRequiredService<TestItemUpdateSeam>());
         builder.Services.AddSingleton<TestNumberSeriesCommandSeam>();
         builder.Services.AddSingleton<INumberSeriesCommandSeam>(provider => provider.GetRequiredService<TestNumberSeriesCommandSeam>());
         builder.Services.AddSingleton<TestFiscalYearSeam>();
@@ -295,7 +300,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
     /// site and warehouse routes, since step 4 the account routes, since step 5 the item posting group and posting profile rule routes and since
     /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, since
-    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, the company create and update, and the site, warehouse and posting profile rule reads under a company) to
+    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
     /// </summary>
@@ -318,8 +323,10 @@ internal sealed class PipelineTestHost : IAsyncDisposable
             // Milestone 2 step 6: the fiscal year, fiscal period, number series and installation number series routes.
             || route.StartsWith("/v1/kernel/fiscal-years", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/fiscal-periods", StringComparison.Ordinal)
             || route.StartsWith("/v1/kernel/number-series", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/installation-number-series", StringComparison.Ordinal)
-            // Milestone 2 step 7a: the ITEM_COMPANY lifecycle commands.
-            || route.StartsWith("/v1/kernel/item-companies", StringComparison.Ordinal))
+            // Milestone 2 step 7a: the ITEM_COMPANY lifecycle commands (since step 7b CREATE and UPDATE too).
+            || route.StartsWith("/v1/kernel/item-companies", StringComparison.Ordinal)
+            // Milestone 2 step 7b: ITEM.UPDATE; ITEM.CREATE at /v1/kernel/items stays the clerk's.
+            || (route.StartsWith("/v1/kernel/items/", StringComparison.Ordinal) && route.EndsWith("/update", StringComparison.Ordinal)))
         {
             return true;
         }

@@ -2,6 +2,7 @@ using Npgsql;
 using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Organisation;
+using Themis.Kernel.Posting;
 
 namespace Themis.Integration.Tests.MasterData;
 
@@ -44,9 +45,65 @@ internal sealed class LifecycleTestData
         return (reply.Json!["id"]!.GetValue<Guid>(), reply.Json!["company"]!["id"]!.GetValue<Guid>());
     }
 
-    public Task<CommandReply> CreateItemAsync(string number, string group = "TRADE_GOODS", Guid? defaultWarehouse = null) =>
-        _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = number, description = "Lifecycle test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", defaultWarehouseId = defaultWarehouse },
+    public Task<CommandReply> CreateItemAsync(string number, string group = "TRADE_GOODS", Guid? defaultWarehouse = null, string itemType = "Stocked") =>
+        _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = number, description = "Lifecycle test item", itemType, baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", defaultWarehouseId = defaultWarehouse },
             "item-" + number, subject: TestUsers.ClerkSubject, cancellationToken: _ct);
+
+    /// <summary>An item of the type in SE01 through ITEM.CREATE (milestone 2 step 7b); returns the item and its ItemCompany row.</summary>
+    public async Task<(Guid Item, Guid Row)> ItemOfTypeAsync(string number, string itemType, string group = "TRADE_GOODS")
+    {
+        CommandReply reply = await CreateItemAsync(number, group, itemType: itemType);
+        Assert.True(reply.Status == 200, reply.Body);
+        return (reply.Json!["id"]!.GetValue<Guid>(), reply.Json!["company"]!["id"]!.GetValue<Guid>());
+    }
+
+    public static string ItemUpdate(Guid item) => $"/v1/kernel/items/{item}/update";
+
+    /// <summary>ITEM.UPDATE (milestone 2 step 7b) with the item's attributes as ItemAsync creates them unless named.</summary>
+    public Task<CommandReply> UpdateItemAsync(Guid item, long version, string key, string itemType = "Stocked", string baseUnit = "H87", string lotTracking = "None", string description = "Lifecycle test item", string? itemNumber = null, string? salesMultiple = null) =>
+        _host.PostAsync(ItemUpdate(item), new { description, itemType, baseUnit, lotTracking, itemNumber, salesMultiple }, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
+
+    /// <summary>ITEM_COMPANY.CREATE (milestone 2 step 7b) of the item in the company.</summary>
+    public Task<CommandReply> CreateItemCompanyAsync(Guid item, Guid company, string key, string group = "TRADE_GOODS", Guid? defaultWarehouse = null, string? defaultSalesUnit = null) =>
+        _host.PostAsync("/v1/kernel/item-companies", new { companyId = company, itemId = item, itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", defaultWarehouseId = defaultWarehouse, defaultSalesUnit }, key, cancellationToken: _ct);
+
+    /// <summary>ITEM_COMPANY.UPDATE (milestone 2 step 7b) of the row.</summary>
+    public Task<CommandReply> UpdateItemCompanyAsync(Guid row, long version, string key, string group = "TRADE_GOODS", string taxClass = "Standard", Guid? defaultWarehouse = null, string? defaultPurchaseUnit = null) =>
+        _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = group, taxClass, salesAllowed = true, purchaseAllowed = true, defaultWarehouseId = defaultWarehouse, defaultPurchaseUnit }, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
+
+    /// <summary>A new item posting group with no rules (milestone 2 step 7b).</summary>
+    public async Task<string> GroupAsync(string key)
+    {
+        string group = $"G{key}_{Guid.NewGuid():N}"[..12].ToUpperInvariant().Replace('-', '_');
+        CommandReply created = await _host.PostAsync("/v1/kernel/item-posting-groups", new { code = group, name = "Group " + group }, "group-" + key, cancellationToken: _ct);
+        Assert.True(created.Status == 200, created.Body);
+        return group;
+    }
+
+    /// <summary>A posting profile rule through POSTING_PROFILE_RULE.CREATE, keyed by the group only (an adjustment rule then maps any reason).</summary>
+    public async Task<Guid> RuleAsync(Guid company, string role, Guid account, string group, string key)
+    {
+        CommandReply reply = await _host.PostAsync("/v1/kernel/posting-profile-rules", new { companyId = company, accountRole = role, accountId = account, validFrom = "2026-01-01", itemPostingGroup = group }, "rule-" + key, cancellationToken: _ct);
+        Assert.True(reply.Status == 200, reply.Body);
+        return reply.Json!["id"]!.GetValue<Guid>();
+    }
+
+    /// <summary>The INVENTORY and INVENTORY_ADJUSTMENT rules a Stocked item's group needs in the company (D-71, P5-17); returns the INVENTORY rule.</summary>
+    public async Task<(Guid Inventory, Guid Adjustment)> StockedRulesAsync(Guid company, string group, string key) =>
+        (await RuleAsync(company, Themis.Kernel.Contracts.Posting.AccountRoles.Inventory, Milestone1GeneralLedgerFixture.InventoryAccountId, group, key + "-inv"),
+         await RuleAsync(company, Themis.Kernel.Contracts.Posting.AccountRoles.InventoryAdjustment, Milestone1GeneralLedgerFixture.AdjustmentAccountId, group, key + "-adj"));
+
+    /// <summary>
+    /// A second company, SE02, on the fixture chart through COMPANY.CREATE (milestone 2 step 7b), with fiscal year 2026 all Open, so the
+    /// D-71 check has a horizon there, and the INVENTORY and INVENTORY_ADJUSTMENT rules for TRADE_GOODS.
+    /// </summary>
+    public async Task<Guid> SecondCompanyAsync(PostgresFixture db)
+    {
+        Guid company = await AccountTestData.CreateCompanyAsync(_host, "SE02", "556000-0002", Milestone1OrganisationFixture.ChartOfAccountsId, _ct);
+        await AccountTestData.InsertFiscalYearAsync(db, company, 2026, closedPeriods: 0, _ct);
+        await StockedRulesAsync(company, "TRADE_GOODS", "se02-trade");
+        return company;
+    }
 
     /// <summary>A warehouse of the fixture site through WAREHOUSE.CREATE, not the default.</summary>
     public async Task<Guid> WarehouseAsync(string code)

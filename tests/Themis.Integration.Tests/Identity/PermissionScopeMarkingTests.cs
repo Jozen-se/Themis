@@ -193,6 +193,10 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(DeactivateItemCompany)] = _ => [Sample<DeactivateItemCompany>(("Id", SampleItemCompanyRow))],
         [typeof(ReactivateItemCompany)] = _ => [Sample<ReactivateItemCompany>(("Id", SampleItemCompanyRow))],
         [typeof(GetItemCompany)] = _ => [Sample<GetItemCompany>(("CompanyId", Company), ("Id", SampleItemCompanyRow))],
+        // Milestone 2 step 7b: ITEM.UPDATE is installation scope; ITEM_COMPANY.CREATE takes the company in its body, UPDATE the row's company.
+        [typeof(UpdateItem)] = _ => [Sample<UpdateItem>()],
+        [typeof(CreateItemCompany)] = _ => [Sample<CreateItemCompany>(("CompanyId", Company))],
+        [typeof(UpdateItemCompany)] = _ => [Sample<UpdateItemCompany>(("Id", SampleItemCompanyRow))],
         [typeof(SetSetting)] = _ => SettingSamples<SetSetting>(),
         [typeof(ClearSetting)] = _ => SettingSamples<ClearSetting>(),
         [typeof(GetSetting)] = _ =>

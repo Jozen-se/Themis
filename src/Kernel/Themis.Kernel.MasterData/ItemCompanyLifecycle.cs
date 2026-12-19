@@ -189,7 +189,9 @@ internal static class ItemCompanyDeactivationGuards
 /// <summary>
 /// A test seam (milestone 2 step 7a; docs/development/test-seams.md): every ITEM_COMPANY lifecycle command calls it once after
 /// its locks (its versioned update and the company row lock) and its guards, before its audit and outbox writes, so the race tests can hold the command
-/// while a posting or a posting profile rule command waits. Internal to the master data capability; the production
+/// while a posting or a posting profile rule command waits. Since milestone 2 step 7b ITEM_COMPANY.CREATE calls it after its
+/// item and company row locks and its D-71 check (verb CREATE), and ITEM_COMPANY.UPDATE after its company row lock and its D-71
+/// check, only when the group changes on an Active row (verb UPDATE). Internal to the master data capability; the production
 /// registration does nothing.
 /// </summary>
 internal interface IItemCompanyLifecycleSeam
@@ -326,7 +328,8 @@ internal sealed class ItemCompanyScopeResolver :
     IScopeResolver<BlockItemCompany>,
     IScopeResolver<UnblockItemCompany>,
     IScopeResolver<DeactivateItemCompany>,
-    IScopeResolver<ReactivateItemCompany>
+    IScopeResolver<ReactivateItemCompany>,
+    IScopeResolver<UpdateItemCompany>
 {
     public Task<Result<RequestScope>> ResolveAsync(BlockItemCompany request, IUnitOfWork unitOfWork, CancellationToken cancellationToken) => ResolveAsync(NotNull(request).Id, unitOfWork, cancellationToken);
 
@@ -335,6 +338,8 @@ internal sealed class ItemCompanyScopeResolver :
     public Task<Result<RequestScope>> ResolveAsync(DeactivateItemCompany request, IUnitOfWork unitOfWork, CancellationToken cancellationToken) => ResolveAsync(NotNull(request).Id, unitOfWork, cancellationToken);
 
     public Task<Result<RequestScope>> ResolveAsync(ReactivateItemCompany request, IUnitOfWork unitOfWork, CancellationToken cancellationToken) => ResolveAsync(NotNull(request).Id, unitOfWork, cancellationToken);
+
+    public Task<Result<RequestScope>> ResolveAsync(UpdateItemCompany request, IUnitOfWork unitOfWork, CancellationToken cancellationToken) => ResolveAsync(NotNull(request).Id, unitOfWork, cancellationToken);
 
     private static T NotNull<T>(T request)
         where T : class

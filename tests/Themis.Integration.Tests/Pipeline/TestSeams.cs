@@ -232,3 +232,16 @@ internal sealed class TestItemCompanyLifecycleSeam : IItemCompanyLifecycleSeam
     public Task AfterLocksAsync(string verb, Guid itemCompanyId, CancellationToken cancellationToken) =>
         AfterLocks?.Invoke(verb, itemCompanyId, cancellationToken) ?? Task.CompletedTask;
 }
+
+/// <summary>
+/// Milestone 2 step 7b: the ITEM.UPDATE seam of the race tests (P7-3, D-72): runs whatever a test set while ITEM.UPDATE holds its
+/// versioned update of the item and, when item_type, base_unit or lot_tracking changes, its companies' rows FOR UPDATE. Nothing set
+/// means nothing happens.
+/// </summary>
+internal sealed class TestItemUpdateSeam : IItemUpdateSeam
+{
+    public Func<Guid, CancellationToken, Task>? AfterLocks { get; set; }
+
+    public Task AfterLocksAsync(Guid itemId, CancellationToken cancellationToken) =>
+        AfterLocks?.Invoke(itemId, cancellationToken) ?? Task.CompletedTask;
+}

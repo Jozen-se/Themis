@@ -7,7 +7,7 @@ using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.MasterData;
 
-/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7). Called by the composition root only.</summary>
+/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7); since step 7 the ITEM_COMPANY commands and ITEM.UPDATE. Called by the composition root only.</summary>
 internal static class KernelMasterDataServices
 {
     public static IServiceCollection AddKernelMasterData(this IServiceCollection services)
@@ -43,6 +43,18 @@ internal static class KernelMasterDataServices
         services.AddSingleton<IScopeResolver<DeactivateItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
         services.AddSingleton<IScopeResolver<ReactivateItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
         services.AddScoped<IQueryHandler<GetItemCompany, ItemCompanyRow>, GetItemCompanyHandler>();
+
+        // Milestone 2 step 7b (P7-2 to P7-4, D-72): ITEM.UPDATE with its test seam, ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE.
+        services.TryAddSingleton<IItemUpdateSeam, NoItemUpdateSeam>();
+        services.AddScoped<ICommandHandler<UpdateItem, ItemRecord>, UpdateItemHandler>();
+        services.AddSingleton<ICommandValidator<UpdateItem>, UpdateItemValidator>();
+        services.AddScoped<ICommandHandler<CreateItemCompany, ItemCompanyRow>, CreateItemCompanyHandler>();
+        services.AddSingleton<ICommandValidator<CreateItemCompany>, CreateItemCompanyValidator>();
+        // RR-45: the unique key behind R-MD-05 (one row per item and company), so a race past the handler's check is the rule's rejection.
+        services.AddSingleton(new UniqueConstraintRule(ItemCompanyChecks.ItemCompanyIndex, "R-MD-05", ItemCompanyChecks.Duplicate, "The item already has a row in the company."));
+        services.AddScoped<ICommandHandler<UpdateItemCompany, ItemCompanyRow>, UpdateItemCompanyHandler>();
+        services.AddSingleton<ICommandValidator<UpdateItemCompany>, UpdateItemCompanyValidator>();
+        services.AddSingleton<IScopeResolver<UpdateItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
         return services;
     }
 }

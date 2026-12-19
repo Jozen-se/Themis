@@ -3138,6 +3138,129 @@
         }
       }
     },
+    "/v1/kernel/items/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ITEM.UPDATE",
+        "operationId": "UpdateItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/companies/{companyId}/items/{id}": {
       "get": {
         "tags": [
@@ -3285,6 +3408,235 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/item-companies": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ITEM_COMPANY.CREATE",
+        "operationId": "CreateItemCompany",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateItemCompany"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemCompanyRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/item-companies/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ITEM_COMPANY.UPDATE",
+        "operationId": "UpdateItemCompany",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateItemCompany"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemCompanyRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7496,6 +7848,63 @@
         },
         "description": "ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the\nbody, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is\nstored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any\ncommand in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the\ncompany, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6)."
       },
+      "CreateItemCompany": {
+        "required": [
+          "companyId",
+          "itemId",
+          "itemPostingGroup",
+          "taxClass",
+          "costingMethod"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemPostingGroup": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "taxClass": {
+            "$ref": "#/components/schemas/TaxClass"
+          },
+          "costingMethod": {
+            "$ref": "#/components/schemas/CostingMethod"
+          },
+          "salesAllowed": {
+            "type": "boolean",
+            "default": true
+          },
+          "purchaseAllowed": {
+            "type": "boolean",
+            "default": true
+          },
+          "defaultWarehouseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultSalesUnit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultPurchaseUnit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active\nrow (D-43). The company in the body is the command's scope (R-SEC-01). The command reads the item row FOR SHARE before it\ninserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71\ncheck on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse\nis advisory: it must belong to the company and be Active when written, as a plain check. Default units are not accepted\nuntil ItemUnit exists (400, default_unit_not_supported)."
+      },
       "CreateItemPostingGroup": {
         "required": [
           "code",
@@ -8324,6 +8733,71 @@
           }
         },
         "description": "An item posting group as the commands and queries return it (Specification, ItemPostingGroup)."
+      },
+      "ItemRecord": {
+        "required": [
+          "id",
+          "itemNumber",
+          "description",
+          "itemType",
+          "baseUnit",
+          "lotTracking",
+          "netWeightKg",
+          "salesMultiple",
+          "minOrderQty",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemNumber": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "description": {
+            "type": "string"
+          },
+          "itemType": {
+            "$ref": "#/components/schemas/ItemType"
+          },
+          "baseUnit": {
+            "$ref": "#/components/schemas/UnitCode"
+          },
+          "lotTracking": {
+            "$ref": "#/components/schemas/LotTracking"
+          },
+          "netWeightKg": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "salesMultiple": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "minOrderQty": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "The installation-wide item without a company row, as ITEM.UPDATE returns it and its ITEM_UPDATED event carries it\n(milestone 2 step 7b); decimals travel as strings (D-37). The version is the item's own, which If-Match names."
       },
       "ItemType": {
         "enum": [
@@ -9528,6 +10002,103 @@
           }
         },
         "description": "INVENTORY_ADJUSTMENT.UPDATE (step 7 brief): the whole draft on its current version (R-DOC-02, R-API-02). Lines\nare matched by line number: a new number inserts, an existing one updates, a line left out becomes Cancelled,\na cancelled number given again reopens the line with the new values; nothing is deleted. Id from the route; the\nscope from the record."
+      },
+      "UpdateItem": {
+        "required": [
+          "description",
+          "itemType",
+          "baseUnit",
+          "lotTracking"
+        ],
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "itemType": {
+            "$ref": "#/components/schemas/ItemType"
+          },
+          "baseUnit": {
+            "$ref": "#/components/schemas/UnitCode"
+          },
+          "lotTracking": {
+            "$ref": "#/components/schemas/LotTracking"
+          },
+          "netWeightKg": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "salesMultiple": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "minOrderQty": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "itemNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The\nitem number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06\n(item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory\nentry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed). When one of those three changes, the command\ntakes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for\ninventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71\ncheck with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43)."
+      },
+      "UpdateItemCompany": {
+        "required": [
+          "itemPostingGroup",
+          "taxClass",
+          "salesAllowed",
+          "purchaseAllowed"
+        ],
+        "type": "object",
+        "properties": {
+          "itemPostingGroup": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "taxClass": {
+            "$ref": "#/components/schemas/TaxClass"
+          },
+          "salesAllowed": {
+            "type": "boolean"
+          },
+          "purchaseAllowed": {
+            "type": "boolean"
+          },
+          "defaultWarehouseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultSalesUnit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultPurchaseUnit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "ITEM_COMPANY.UPDATE (milestone 2 step 7b; P7-2, P7-4): item_posting_group, tax_class, sales_allowed, purchase_allowed and\ndefault_warehouse_id on the row's current version (R-API-02), in Active or Blocked; an Inactive row is 422 under R-DOC-01\n(transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and\nruns the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK\nruns it later. The default warehouse is advisory, as on CREATE. Default units are not accepted until ItemUnit exists\n(400, default_unit_not_supported)."
       },
       "UpdateItemPostingGroup": {
         "required": [

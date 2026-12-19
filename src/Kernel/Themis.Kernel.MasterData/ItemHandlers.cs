@@ -161,7 +161,7 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
     /// The R-INV-02 rejection of a quantity finer than the base unit allows, or null when it fits: the same rule, code and
     /// check as <see cref="Quantity.Create"/>, with the field named in the message and the details (Build Brief, Errors).
     /// </summary>
-    private static Error? QuantityPrecisionError(decimal? value, string field, string label, UnitCode unit, int unitDecimals) =>
+    internal static Error? QuantityPrecisionError(decimal? value, string field, string label, UnitCode unit, int unitDecimals) =>
         value is { } quantity && !Quantity.FitsUnit(quantity, unitDecimals)
             ? Error.Rule("R-INV-02", Quantity.PrecisionCode, $"{label} {quantity} has more decimals than unit {unit} allows ({unitDecimals}).", new Dictionary<string, string> { ["field"] = field })
             : null;
@@ -183,37 +183,46 @@ internal sealed class CreateItemValidator : ICommandValidator<CreateItem>
             yield return Error.Validation("company_required", "An item is created in a company.");
         }
 
-        if (string.IsNullOrWhiteSpace(command.Description))
+        foreach (Error error in Attributes(command.Description, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty))
+        {
+            yield return error;
+        }
+    }
+
+    /// <summary>The shape checks of the item's own attributes, shared by ITEM.CREATE and, since milestone 2 step 7b, ITEM.UPDATE.</summary>
+    public static IEnumerable<Error> Attributes(string? description, decimal? netWeightKg, decimal? salesMultiple, decimal? minOrderQty)
+    {
+        if (string.IsNullOrWhiteSpace(description))
         {
             yield return Error.Validation("description_required", "A description is required.");
         }
-        else if (command.Description.Trim().Length > DescriptionMaxLength)
+        else if (description.Trim().Length > DescriptionMaxLength)
         {
             yield return Error.Validation("description_too_long", $"A description holds at most {DescriptionMaxLength} characters.");
         }
 
-        if (command.NetWeightKg is < 0)
+        if (netWeightKg is < 0)
         {
             yield return Error.Validation("net_weight_kg_negative", "Net weight is zero or above.");
         }
-        else if (command.NetWeightKg is { } weight && DecimalRounding.Scale(weight) > CreateItemHandler.QuantityScale && DecimalRounding.Round(weight, CreateItemHandler.QuantityScale) != weight)
+        else if (netWeightKg is { } weight && DecimalRounding.Scale(weight) > CreateItemHandler.QuantityScale && DecimalRounding.Round(weight, CreateItemHandler.QuantityScale) != weight)
         {
             // A quantity column holds six decimals (Specification, Data types); PostgreSQL would round silently.
             yield return Error.Validation("net_weight_kg_precision", $"Net weight holds at most {CreateItemHandler.QuantityScale} decimals.");
         }
 
-        if (command.SalesMultiple is <= 0)
+        if (salesMultiple is <= 0)
         {
             yield return Error.Validation("sales_multiple_not_positive", "Sales multiple is above zero.");
         }
 
-        if (command.MinOrderQty is <= 0)
+        if (minOrderQty is <= 0)
         {
             yield return Error.Validation("min_order_qty_not_positive", "Minimum order quantity is above zero.");
         }
 
         // RR-46: every quantity fits numeric(20,6), the column that stores it (Specification, Data types).
-        foreach ((string field, decimal? value) in new (string, decimal?)[] { ("netWeightKg", command.NetWeightKg), ("salesMultiple", command.SalesMultiple), ("minOrderQty", command.MinOrderQty) })
+        foreach ((string field, decimal? value) in new (string, decimal?)[] { ("netWeightKg", netWeightKg), ("salesMultiple", salesMultiple), ("minOrderQty", minOrderQty) })
         {
             if (value is { } quantity && !DecimalBounds.FitsNumeric(quantity, QuantityPrecision, CreateItemHandler.QuantityScale))
             {
@@ -285,6 +294,50 @@ internal static class ItemAudit
         ["status"] = new(before.Status.ToString(), after.Status.ToString()),
         ["version"] = new(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture)),
     };
+
+    /// <summary>The changed fields of ITEM.UPDATE (milestone 2 step 7b): each attribute that changed, from its old to its new value, and the version.</summary>
+    public static IReadOnlyDictionary<string, FieldChange> ItemUpdateChanges(ItemRecord before, ItemRecord after)
+    {
+        Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
+        Add("description", before.Description, after.Description);
+        Add("itemType", before.ItemType.ToString(), after.ItemType.ToString());
+        Add("baseUnit", before.BaseUnit.Value, after.BaseUnit.Value);
+        Add("lotTracking", before.LotTracking.ToString(), after.LotTracking.ToString());
+        Add("netWeightKg", Text(before.NetWeightKg), Text(after.NetWeightKg));
+        Add("salesMultiple", Text(before.SalesMultiple), Text(after.SalesMultiple));
+        Add("minOrderQty", Text(before.MinOrderQty), Text(after.MinOrderQty));
+        changes["version"] = new(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture));
+        return changes;
+
+        void Add(string name, string? from, string? to)
+        {
+            if (!string.Equals(from, to, StringComparison.Ordinal))
+            {
+                changes[name] = new(from, to);
+            }
+        }
+    }
+
+    /// <summary>The changed fields of ITEM_COMPANY.UPDATE (milestone 2 step 7b): each column that changed, and the version.</summary>
+    public static IReadOnlyDictionary<string, FieldChange> ItemCompanyUpdateChanges(ItemCompanyRow before, ItemCompanyRow after)
+    {
+        Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
+        Add("itemPostingGroup", before.ItemPostingGroup.Value, after.ItemPostingGroup.Value);
+        Add("taxClass", before.TaxClass.ToString(), after.TaxClass.ToString());
+        Add("salesAllowed", before.SalesAllowed ? "True" : "False", after.SalesAllowed ? "True" : "False");
+        Add("purchaseAllowed", before.PurchaseAllowed ? "True" : "False", after.PurchaseAllowed ? "True" : "False");
+        Add("defaultWarehouseId", before.DefaultWarehouseId?.ToString(), after.DefaultWarehouseId?.ToString());
+        changes["version"] = new(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture));
+        return changes;
+
+        void Add(string name, string? from, string? to)
+        {
+            if (!string.Equals(from, to, StringComparison.Ordinal))
+            {
+                changes[name] = new(from, to);
+            }
+        }
+    }
 
     private static string? Text(decimal? value) => value?.ToString(CultureInfo.InvariantCulture);
 }

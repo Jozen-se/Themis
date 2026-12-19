@@ -118,13 +118,14 @@ public sealed class SegregationOfDutiesTests
         Assert.DoesNotContain(preparer, p => p.StartsWith("SETTING.", StringComparison.Ordinal));
         // Milestone 2 step 3: the organisation administrator holds the organisation commands and reads and nothing else (since step 5 the
         // item posting group and posting profile rule commands too, D-71, and since step 6 the fiscal year, period and number series
-        // commands, and since step 7a the warehouse, company and ITEM_COMPANY lifecycle commands and ITEM_COMPANY.READ, P7-10); the
+        // commands, and since step 7a the warehouse, company and ITEM_COMPANY lifecycle commands and ITEM_COMPANY.READ, P7-10, and since step 7b
+        // ITEM.UPDATE, ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE); the
         // clerk holds none of them.
         HashSet<string> organisationAdministrator = [.. fixture.Assignments.Where(a => a.UserId == Milestone1IdentityFixture.OrganisationAdministratorId).SelectMany(a => roles[a.RoleId].Permissions)];
         Assert.Equal(
             ["ACCOUNT.BLOCK", "ACCOUNT.CREATE", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE", "ACCOUNT.READ", "ACCOUNT.UNBLOCK", "ACCOUNT.UPDATE", "CHART_OF_ACCOUNTS.CREATE", "CHART_OF_ACCOUNTS.READ", "CHART_OF_ACCOUNTS.UPDATE", "COMPANY.CREATE", "COMPANY.DEACTIVATE", "COMPANY.REACTIVATE", "COMPANY.READ", "COMPANY.UPDATE",
                 "FISCAL_PERIOD.CLOSE", "FISCAL_PERIOD.REOPEN", "FISCAL_PERIOD.SOFT_CLOSE", "FISCAL_YEAR.CREATE", "FISCAL_YEAR.READ", "INSTALLATION_NUMBER_SERIES.READ", "INSTALLATION_NUMBER_SERIES.UPDATE",
-                "ITEM_COMPANY.BLOCK", "ITEM_COMPANY.DEACTIVATE", "ITEM_COMPANY.REACTIVATE", "ITEM_COMPANY.READ", "ITEM_COMPANY.UNBLOCK",
+                "ITEM.UPDATE", "ITEM_COMPANY.BLOCK", "ITEM_COMPANY.CREATE", "ITEM_COMPANY.DEACTIVATE", "ITEM_COMPANY.REACTIVATE", "ITEM_COMPANY.READ", "ITEM_COMPANY.UNBLOCK", "ITEM_COMPANY.UPDATE",
                 "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.READ", "ITEM_POSTING_GROUP.UPDATE", "NUMBER_SERIES.CREATE", "NUMBER_SERIES.READ", "NUMBER_SERIES.UPDATE",
                 "POSTING_PROFILE_RULE.CREATE", "POSTING_PROFILE_RULE.END", "POSTING_PROFILE_RULE.READ", "POSTING_PROFILE_RULE.UPDATE",
                 "SITE.CREATE", "SITE.READ", "SITE.UPDATE", "WAREHOUSE.BLOCK", "WAREHOUSE.CREATE", "WAREHOUSE.DEACTIVATE", "WAREHOUSE.REACTIVATE", "WAREHOUSE.READ", "WAREHOUSE.UNBLOCK", "WAREHOUSE.UPDATE"],

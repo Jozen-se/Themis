@@ -88,6 +88,8 @@ public sealed class PermissionCatalogTests
             "ACCOUNT.CREATE", "ACCOUNT.UPDATE", "ACCOUNT.BLOCK", "ACCOUNT.UNBLOCK", "ACCOUNT.DEACTIVATE", "ACCOUNT.REACTIVATE", "ACCOUNT.READ",
             "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.UPDATE", "ITEM_POSTING_GROUP.READ",
             "INSTALLATION_NUMBER_SERIES.UPDATE", "INSTALLATION_NUMBER_SERIES.READ",
+            // Milestone 2 step 7b (P7-3, D-43): ITEM.UPDATE.
+            "ITEM.UPDATE",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

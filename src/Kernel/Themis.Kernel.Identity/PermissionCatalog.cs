@@ -47,6 +47,9 @@ internal static class PermissionCatalog
     public const string ItemCompanyDeactivate = "ITEM_COMPANY.DEACTIVATE";
     public const string ItemCompanyReactivate = "ITEM_COMPANY.REACTIVATE";
     public const string ItemCompanyRead = "ITEM_COMPANY.READ";
+    public const string ItemUpdate = "ITEM.UPDATE";
+    public const string ItemCompanyCreate = "ITEM_COMPANY.CREATE";
+    public const string ItemCompanyUpdate = "ITEM_COMPANY.UPDATE";
     public const string AccountCreate = "ACCOUNT.CREATE";
     public const string AccountUpdate = "ACCOUNT.UPDATE";
     public const string AccountBlock = "ACCOUNT.BLOCK";
@@ -140,6 +143,11 @@ internal static class PermissionCatalog
             new(ItemCompanyDeactivate, PermissionRiskLevel.Normal),
             new(ItemCompanyReactivate, PermissionRiskLevel.Normal),
             new(ItemCompanyRead, PermissionRiskLevel.Normal),
+            // Milestone 2 step 7b (P7-3, P7-4, P7-10): ITEM.UPDATE is installation-scope and Normal (D-43); ITEM_COMPANY.CREATE and UPDATE
+            // are company-scope and Normal; no new conflict pair.
+            new(ItemUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ItemCompanyCreate, PermissionRiskLevel.Normal),
+            new(ItemCompanyUpdate, PermissionRiskLevel.Normal),
             // Step 6 brief (milestone 2; P6-6, P6-8, Build item 8): the fiscal year, period and company number series commands and
             // FISCAL_PERIOD.POST_SOFT_CLOSED are company-scope and Sensitive; the installation number series update is installation-scope
             // and Sensitive; the reads are Normal.

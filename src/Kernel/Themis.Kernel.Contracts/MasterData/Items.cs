@@ -39,6 +39,52 @@ public sealed record CreateItem(
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
 }
 
+/// <summary>
+/// ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The
+/// item number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06
+/// (item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory
+/// entry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed). When one of those three changes, the command
+/// takes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for
+/// inventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71
+/// check with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43).
+/// </summary>
+[CommandRules("R-API-02", "R-MD-06", "D-72", "R-INV-02", "R-PP-05", "D-71", "R-LED-08", "D-43")]
+[CommandAudits("Item")]
+[CommandEvents("ITEM_UPDATED")]
+[CommandErrors("description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "item_not_found", "version_stale", "item_number_fixed", "base_unit_unknown", "quantity_precision", "item_type_fixed", "base_unit_fixed", "lot_tracking_fixed", "posting_profile_incomplete")]
+[Command("ITEM.UPDATE")]
+[ScopeKinds(ScopeKind.Installation)]
+public sealed record UpdateItem(
+    Guid Id,
+    string Description,
+    ItemType ItemType,
+    UnitCode BaseUnit,
+    LotTracking LotTracking,
+    long ExpectedVersion,
+    decimal? NetWeightKg = null,
+    decimal? SalesMultiple = null,
+    decimal? MinOrderQty = null,
+    Code? ItemNumber = null) : ICommand<ItemRecord>, IVersionedCommand, IScopedRequest
+{
+    public RequestScope Scope => RequestScope.Installation;
+}
+
+/// <summary>
+/// The installation-wide item without a company row, as ITEM.UPDATE returns it and its ITEM_UPDATED event carries it
+/// (milestone 2 step 7b); decimals travel as strings (D-37). The version is the item's own, which If-Match names.
+/// </summary>
+public sealed record ItemRecord(
+    Guid Id,
+    Code ItemNumber,
+    string Description,
+    ItemType ItemType,
+    UnitCode BaseUnit,
+    LotTracking LotTracking,
+    decimal? NetWeightKg,
+    decimal? SalesMultiple,
+    decimal? MinOrderQty,
+    long Version) : IVersionedResult;
+
 /// <summary>The company's row of an item (D-43), as the API returns it.</summary>
 public sealed record ItemCompanyView(
     Guid Id,
@@ -87,10 +133,12 @@ public static class MasterDataRoutes
     public const string Items = "/v1/kernel/items";
     public const string Item = "/v1/kernel/companies/{companyId}/items/{id}";
     public const string ItemByNumber = "/v1/kernel/companies/{companyId}/items/by-number/{itemNumber}";
+    public const string ItemUpdate = "/v1/kernel/items/{id}/update";
 
     /// <summary>The command routes the composition root maps through the kernel pipeline (brief, API conventions).</summary>
     public static IReadOnlyList<ICommandRoute> Commands { get; } =
     [
         new CommandRoute<CreateItem, ItemView>(Items),
+        new CommandRoute<UpdateItem, ItemRecord>(ItemUpdate),
     ];
 }

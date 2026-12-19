@@ -50,8 +50,9 @@ public sealed class IdentityFixtureTests
         // The integration tests' fixture bootstrap adds the test-only FIXTURE_TESTER role for the fixture module's touch command (FixtureSchema); the seeded rows are counted without it.
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role WHERE id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         // Since milestone 2 step 5 the organisation administrator also holds the seven item posting group and rule permissions (D-71),
-        // since step 6 the ten fiscal year, period and number series permissions, and since step 7a the eleven lifecycle permissions (P7-10).
-        Assert.Equal(59L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
+        // since step 6 the ten fiscal year, period and number series permissions, since step 7a the eleven lifecycle permissions (P7-10),
+        // and since step 7b ITEM.UPDATE, ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE.
+        Assert.Equal(62L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal(6L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_assignment WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal(6L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_assignment WHERE company_id = @company AND site_id IS NULL AND valid_to IS NULL AND role_id <> @fixture", ("company", Milestone1OrganisationFixture.CompanyId), ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal(new DateOnly(2026, 1, 1), await ScalarAsync(connection, "SELECT min(valid_from) FROM kernel.role_assignment"));
@@ -114,11 +115,11 @@ public sealed class IdentityFixtureTests
         const string catalogueAudit = "FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_CATALOGUE' AND NOT (entity_type = 'SettingDefinition' AND entity_id IN (SELECT id FROM kernel.setting_definition WHERE key LIKE 'test.%'))";
 
         // 4 users (the settings administrator since milestone 2 step 2a, RR-101; the organisation administrator since
-        // milestone 2 step 3), 5 roles, 59 role permissions (the seven account permissions since step 4, the seven item posting group
+        // milestone 2 step 3), 5 roles, 62 role permissions (the seven account permissions since step 4, the seven item posting group
         // and rule permissions since step 5, the ten fiscal year, period and number series permissions since step 6, the eleven
-        // lifecycle permissions since step 7a), 6 assignments.
-        Assert.Equal(4L + 5L + 59L + 6L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
-        Assert.Equal(74L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
+        // lifecycle permissions since step 7a, 3 more since step 7b), 6 assignments.
+        Assert.Equal(4L + 5L + 62L + 6L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
+        Assert.Equal(77L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
         // SYSTEM.SEED_CATALOGUE also covers the document type registry since step 7 (D-40): one event per type and per transition.
         // The PARTY type is written by the OrganisationCommands migration (milestone 2 step 3, SYSTEM.MIGRATE), not by the catalogue seeder.
         long registryRows = DocumentTypes.All.Count(type => type.Code != DocumentTypes.Party) + DocumentTypes.All.Sum(type => type.Transitions.Count);
@@ -130,7 +131,7 @@ public sealed class IdentityFixtureTests
 
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", _db.ConnectionStringFor("themis_migrator"), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
 
-        Assert.Equal(74L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
+        Assert.Equal(77L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.user_account"));
         Assert.Equal((long)PermissionCatalog.Definition.Permissions.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.permission WHERE code NOT LIKE 'FIXTURE.%'"));
     }
