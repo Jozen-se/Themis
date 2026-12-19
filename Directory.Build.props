@@ -3,8 +3,11 @@
   <!--
     Build settings shared by every project in the solution.
     Decisions: D-06 (C# on the current .NET LTS, .NET 10), D-38 (licence scan, see Directory.Packages.props and eng/licenses).
-    Rule R-MON-01 (floating point is forbidden for money and quantities) is enforced at compile time by the
-    banned-symbol analyzer configured below; see eng/BannedSymbols.txt.
+    Rule R-MON-01 (floating point is forbidden for money and quantities): the banned-symbol analyzer configured below
+    reports only typeof, array creation and Half's own conversions at compile time, not a declared field, parameter or
+    local, a cast, a literal or a call such as Math.Round(double) (see eng/BannedSymbols.txt). The guard is the
+    architecture test FloatingPointGuardTests.R_MON_01_the_Themis_assemblies_built_from_src_hold_no_floating_point, which
+    reads the compiled assemblies.
   -->
 
   <PropertyGroup>

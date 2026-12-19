@@ -4,7 +4,8 @@
     Architecture tests (D-26): fail the build on illegal references between the kernel, the modules, the host and the
     migrator, on layering violations inside a module, and on public types outside the contract surface. The rules live
     in ThemisArchitectureRules.cs; every rule has a negative test against the fixtures in Fixtures/ so that a rule
-    that stops catching violations fails too. Floating point is banned at compile time (eng/BannedSymbols.txt, R-MON-01).
+    that stops catching violations fails too. Floating point (R-MON-01) is guarded by FloatingPointGuardTests, which reads
+    the compiled assemblies; the banned-symbol analyzer (eng/BannedSymbols.txt) catches only some uses at compile time.
   -->
 
   <PropertyGroup>
