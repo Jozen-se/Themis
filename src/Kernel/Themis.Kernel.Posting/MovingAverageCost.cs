@@ -63,7 +63,7 @@ internal static class MovingAverageCost
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(quantity, 0m);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(quantity, state.Quantity);
         // R-INV-07: emptying the stock takes the full remaining value, so stock value never turns negative.
-        decimal cost = quantity == state.Quantity ? state.Value : quantity * DecimalRounding.Round(state.Value / state.Quantity, minorUnits, mode);
+        decimal cost = quantity == state.Quantity ? state.Value : DecimalRounding.Round(quantity * state.Value / state.Quantity, minorUnits, mode);
         return new Costing(-cost, After(state.Quantity - quantity, state.Value - cost, state.AverageCost));
     }
 
