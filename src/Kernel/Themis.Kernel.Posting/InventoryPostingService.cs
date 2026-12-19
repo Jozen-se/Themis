@@ -197,7 +197,7 @@ internal sealed class InventoryPostingService : IPostingService
             // P7-1: the group from the read after the company row lock, never from the document framework's earlier read.
             Code itemPostingGroup = groups.Value[line.LineId];
             PostingKeys inventoryKeys = new(itemPostingGroup);
-            PostingKeys adjustmentKeys = new(itemPostingGroup);
+            PostingKeys adjustmentKeys = new(itemPostingGroup, ReasonCode: posting.ReasonCode);
             Result<AccountResolution> inventory = await _accounts.ResolveAsync(unitOfWork, posting.CompanyId, AccountRoles.Inventory, posting.PostingDate, inventoryKeys, cancellationToken);
             if (inventory.IsFailure)
             {
