@@ -1,6 +1,6 @@
 using Npgsql;
-using Themis.Kernel.Primitives;
 using Themis.Kernel.Organisation;
+using Themis.Kernel.Primitives;
 
 namespace Themis.Integration.Tests.Organisation;
 
