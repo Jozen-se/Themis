@@ -108,7 +108,7 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
 
         // R-PP-05 (D-71, P5-6, P5-17): the new Active ItemCompany row activates the group in the company; the profile must stay complete
         // for every role the item's type makes count, on every date of the horizon. A gap stops the item, never a later posting (D-32).
-        IReadOnlyList<PostingProfileGap> gaps = await _completeness.FindGapsAsync(unitOfWork, command.CompanyId, new PendingItemActivation(command.ItemPostingGroup, command.ItemType), cancellationToken);
+        IReadOnlyList<PostingProfileGap> gaps = await _completeness.FindGapsAsync(unitOfWork, command.CompanyId, new PendingItemActivation(command.ItemPostingGroup, command.ItemType!.Value), cancellationToken);
         if (gaps.Count > 0)
         {
             return PostingProfileIncomplete.For(gaps, $"Item {command.ItemNumber} in item posting group {command.ItemPostingGroup}");
@@ -121,7 +121,7 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             command.CompanyId,
             MasterDataStatus.Active,
             command.ItemPostingGroup,
-            command.TaxClass,
+            command.TaxClass!.Value,
             command.CostingMethod,
             command.SalesAllowed,
             command.PurchaseAllowed,
@@ -133,7 +133,7 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             EntityId.New(),
             command.ItemNumber,
             command.Description.Trim(),
-            command.ItemType,
+            command.ItemType!.Value,
             command.BaseUnit,
             command.LotTracking,
             command.NetWeightKg is { } weight ? DecimalRounding.Trim(weight) : null,
@@ -186,6 +186,28 @@ internal sealed class CreateItemValidator : ICommandValidator<CreateItem>
         foreach (Error error in Attributes(command.Description, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty))
         {
             yield return error;
+        }
+
+        // R-API-03 (milestone 2 step 7b, owner approval 2026-12-19): an omitted item type or tax class, or an undefined value of an enum
+        // sent as an integer, is invalid input (400), never a default and never the check constraint's 500.
+        if (command.ItemType is not { } itemType || !Enum.IsDefined(itemType))
+        {
+            yield return Error.Validation("item_type_required", "An item type (Stocked, NonStocked or Service) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "itemType" });
+        }
+
+        if (!Enum.IsDefined(command.LotTracking))
+        {
+            yield return Error.Validation("lot_tracking_required", "Lot tracking (None or Required) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "lotTracking" });
+        }
+
+        if (command.TaxClass is not { } taxClass || !Enum.IsDefined(taxClass))
+        {
+            yield return Error.Validation("tax_class_required", "A tax class (Standard, Reduced, Zero or Exempt) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "taxClass" });
+        }
+
+        if (!Enum.IsDefined(command.CostingMethod))
+        {
+            yield return Error.Validation("costing_method_required", "A costing method (MovingAverage) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "costingMethod" });
         }
     }
 

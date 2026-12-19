@@ -11,23 +11,25 @@ namespace Themis.Kernel.Contracts.MasterData;
 /// body, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is
 /// stored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any
 /// command in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the
-/// company, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6).
+/// company, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6). Since
+/// milestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,
+/// is 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500.
 /// </summary>
 [CommandRules("R-MD-05", "R-INV-02", "RR-45", "R-PP-05", "D-71", "R-LED-08", "R-DOC-01")]
 [CommandAudits("Item", "ItemCompany")]
 [CommandEvents("ITEM_CREATED", "ITEM_COMPANY_CREATED")]
-[CommandErrors("company_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active")]
+[CommandErrors("company_required", "item_type_required", "lot_tracking_required", "tax_class_required", "costing_method_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active")]
 [Command("ITEM.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateItem(
     Guid CompanyId,
     Code ItemNumber,
     string Description,
-    ItemType ItemType,
+    ItemType? ItemType,
     UnitCode BaseUnit,
     LotTracking LotTracking,
     Code ItemPostingGroup,
-    TaxClass TaxClass,
+    TaxClass? TaxClass,
     CostingMethod CostingMethod,
     bool SalesAllowed = true,
     bool PurchaseAllowed = true,

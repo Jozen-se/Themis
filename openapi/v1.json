@@ -7789,7 +7789,14 @@
             "type": "string"
           },
           "itemType": {
-            "$ref": "#/components/schemas/ItemType"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ItemType"
+              }
+            ]
           },
           "baseUnit": {
             "$ref": "#/components/schemas/UnitCode"
@@ -7801,7 +7808,14 @@
             "$ref": "#/components/schemas/Code"
           },
           "taxClass": {
-            "$ref": "#/components/schemas/TaxClass"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaxClass"
+              }
+            ]
           },
           "costingMethod": {
             "$ref": "#/components/schemas/CostingMethod"
@@ -7846,7 +7860,7 @@
             "format": "decimal"
           }
         },
-        "description": "ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the\nbody, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is\nstored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any\ncommand in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the\ncompany, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6)."
+        "description": "ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the\nbody, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is\nstored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any\ncommand in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the\ncompany, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6). Since\nmilestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,\nis 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500."
       },
       "CreateItemCompany": {
         "required": [
