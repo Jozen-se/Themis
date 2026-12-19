@@ -58,7 +58,7 @@ internal static class AssignmentRules
     {
         ArgumentNullException.ThrowIfNull(assignment);
         BusinessDate today = BusinessDate.InZone(now, assignment.CompanyTimeZone);
-        return assignment.ValidFrom <= today && (assignment.ValidTo is not { } end || today < end);
+        return assignment.ValidFrom <= today && (assignment.ValidTo is not { } end || today <= end);
     }
 
     public static bool Covers(PermissionAssignment assignment, RequestScope scope)

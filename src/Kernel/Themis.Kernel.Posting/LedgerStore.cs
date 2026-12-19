@@ -166,7 +166,6 @@ internal static class LedgerStore
             FROM kernel.stock_balance b
             WHERE b.company_id = @company AND b.lot_id IS NULL
               AND (b.item_id, b.warehouse_id, b.stock_status) IN (SELECT * FROM unnest(@items, @warehouses, @statuses))
-            ORDER BY b.company_id, b.item_id, b.warehouse_id, b.lot_id, b.stock_status
             FOR UPDATE
             """,
             parameters,

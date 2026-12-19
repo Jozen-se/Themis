@@ -75,8 +75,6 @@ internal sealed class InventoryPostingService : IPostingService
             return Error.Rule("R-DOC-01", AmountOutOfRange, "An amount computed by the posting exceeds the range of the column that stores it.");
         }
 
-        // RR-62: hands the connection back as themis_app on successful return.
-        await KernelServiceRole.ResetAsync(context.UnitOfWork, cancellationToken);
         return outcome;
     }
 
@@ -197,7 +195,7 @@ internal sealed class InventoryPostingService : IPostingService
             // P7-1: the group from the read after the company row lock, never from the document framework's earlier read.
             Code itemPostingGroup = groups.Value[line.LineId];
             PostingKeys inventoryKeys = new(itemPostingGroup);
-            PostingKeys adjustmentKeys = new(itemPostingGroup, ReasonCode: posting.ReasonCode);
+            PostingKeys adjustmentKeys = new(itemPostingGroup);
             Result<AccountResolution> inventory = await _accounts.ResolveAsync(unitOfWork, posting.CompanyId, AccountRoles.Inventory, posting.PostingDate, inventoryKeys, cancellationToken);
             if (inventory.IsFailure)
             {
