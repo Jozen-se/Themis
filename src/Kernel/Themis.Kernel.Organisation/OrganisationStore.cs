@@ -5,7 +5,7 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Organisation;
 
-/// <summary>A party row as the company commands read and write it (D-64): the company's own party, with its three duplicate keys (D-73, P8-6).</summary>
+/// <summary>A party row as the party and company commands read and write it (D-64): with its three duplicate keys (D-73, P8-6) and, from step 8b, the time it was anonymised (P8-13).</summary>
 internal sealed record PartyRow(
     Guid Id,
     string PartyNumber,
@@ -18,7 +18,12 @@ internal sealed record PartyRow(
     MasterDataStatus Status,
     DuplicateKeySet Keys,
     bool IsSoleTrader,
-    long Version);
+    long Version,
+    DateTimeOffset? AnonymisedAt = null)
+{
+    /// <summary>The party as the commands and queries return it (milestone 2 step 8b).</summary>
+    public PartyView ToView() => new(Id, PartyNumber, PartyType, Name, OrganisationNumber, VatNumber, CountryCode, Language, Status, IsSoleTrader, AnonymisedAt, Version);
+}
 
 /// <summary>
 /// Raw SQL on the command's unit of work as themis_kernel (R-DB-01) for the organisation commands and queries of
@@ -31,7 +36,7 @@ internal static class OrganisationStore
     private const string SiteColumns = "id, company_id, code, name, time_zone, version";
     private const string WarehouseColumns = "id, site_id, company_id, code, name, is_default, status, version";
     private const string ChartColumns = "id, code, name, template, version";
-    private const string PartyColumns = "id, party_number, party_type, name, organisation_number, vat_number, country_code, language, status, duplicate_key_organisation, duplicate_key_vat, duplicate_key_name, is_sole_trader, version";
+    internal const string PartyColumns = "id, party_number, party_type, name, organisation_number, vat_number, country_code, language, status, duplicate_key_organisation, duplicate_key_vat, duplicate_key_name, is_sole_trader, version, anonymised_at";
 
     private static Dictionary<string, object?> Id(Guid id) => new() { ["id"] = id };
 
@@ -235,7 +240,7 @@ internal static class OrganisationStore
         ["version"] = party.Version,
     };
 
-    private static PartyRow ReadParty(DbDataReader reader) => new(
+    internal static PartyRow ReadParty(DbDataReader reader) => new(
         reader.GetGuid(0),
         reader.GetString(1),
         Enum.Parse<PartyType>(reader.GetString(2)),
@@ -247,7 +252,8 @@ internal static class OrganisationStore
         Enum.Parse<MasterDataStatus>(reader.GetString(8)),
         new DuplicateKeySet(reader.IsDBNull(9) ? null : reader.GetString(9), reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11)),
         reader.GetBoolean(12),
-        reader.GetInt64(13));
+        reader.GetInt64(13),
+        reader.IsDBNull(14) ? null : reader.GetFieldValue<DateTimeOffset>(14));
 
     // ---- chart of accounts -----------------------------------------------------------------------------------------
 

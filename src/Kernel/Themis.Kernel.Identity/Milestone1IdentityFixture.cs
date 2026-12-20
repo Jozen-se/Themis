@@ -164,6 +164,16 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.ItemUpdate,
                 PermissionCatalog.ItemCompanyCreate,
                 PermissionCatalog.ItemCompanyUpdate,
+                // Milestone 2 step 8b (P8-12): the eight PARTY permissions. PARTY.OVERRIDE_DUPLICATE is held by no fixture role; the
+                // tests assign it where they need it (P8-14, as FISCAL_PERIOD.POST_SOFT_CLOSED).
+                PermissionCatalog.PartyCreate,
+                PermissionCatalog.PartyUpdate,
+                PermissionCatalog.PartyBlock,
+                PermissionCatalog.PartyUnblock,
+                PermissionCatalog.PartyDeactivate,
+                PermissionCatalog.PartyReactivate,
+                PermissionCatalog.PartyAnonymise,
+                PermissionCatalog.PartyRead,
             ]),
         ],
         [

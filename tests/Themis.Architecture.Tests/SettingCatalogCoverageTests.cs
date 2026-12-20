@@ -118,6 +118,31 @@ public sealed partial class SettingCatalogCoverageTests
     }
 
     [Fact]
+    public void R_MD_01_D_73_P8_7_master_data_duplicate_check_fields_follows_the_specification_row_type_allowed_values_default_level_and_backing()
+    {
+        string specification = File.ReadAllText(Path.Combine(RepositoryRoot(), "docs", "design", "themis-phase-0-specification.md"));
+        string row = Section(specification, "**Definitions in milestone 2**").Split('\n').Single(line => line.StartsWith("| master_data.duplicate_check_fields |", StringComparison.Ordinal));
+        // The cells, with the escaped bars of the values read back as bars.
+        string[] cells = [.. row.Replace("\\|", "\u0001", StringComparison.Ordinal).Split('|').Select(cell => cell.Trim().Replace('\u0001', '|'))];
+        string typeCell = cells[2];
+        Assert.StartsWith("Code; one of ", typeCell, StringComparison.Ordinal);
+        string[] allowed = typeCell["Code; one of ".Length..].Split(", ");
+
+        SettingDefinition definition = SettingCatalog.Find(SettingKeys.MasterDataDuplicateCheckFields) ?? throw new InvalidOperationException("master_data.duplicate_check_fields is missing.");
+
+        Assert.Equal(SettingValueType.Code, definition.ValueType);
+        Assert.Equal(allowed, definition.AllowedValues);
+        Assert.Equal(7, allowed.Length);
+        Assert.Equal(cells[3], definition.DefaultValue);
+        Assert.Equal("Installation", cells[4]);
+        Assert.Equal([SettingLevel.Installation], definition.Levels);
+        Assert.StartsWith("Setting", cells[5], StringComparison.Ordinal);
+        Assert.Equal(SettingBacking.Setting, definition.Backing);
+        Assert.Equal(("R-MD-01", "D-73"), (definition.RuleId, definition.DecisionId));
+        Assert.Equal(DuplicateCheckFields.AllowedValues, definition.AllowedValues);
+    }
+
+    [Fact]
     public void D_63_every_definition_has_the_shape_of_its_backing_a_Planned_one_names_its_phase_and_a_Column_backed_one_its_column()
     {
         foreach (SettingDefinition definition in SettingCatalog.Definitions)

@@ -43,7 +43,7 @@ public sealed class PermissionCatalogTests
     }
 
     [Fact]
-    public void Every_permission_in_the_catalogue_has_its_command_or_query_or_awaits_a_named_step_or_P6_8_is_checked_by_a_handler()
+    public void Every_permission_in_the_catalogue_has_its_command_or_query_or_awaits_a_named_step_or_P6_8_P8_14_is_checked_by_the_handlers_of_existing_commands()
     {
         HashSet<string> registered = [.. ProductionRequestTypes().Select(PermissionOf)];
 
@@ -51,12 +51,14 @@ public sealed class PermissionCatalogTests
         {
             bool hasType = registered.Contains(permission.Code);
             bool awaiting = PermissionCatalog.AwaitingCommands.ContainsKey(permission.Code);
-            // Milestone 2 step 6 (P6-8): a handler-checked permission has no command of its own; the command that checks it must exist.
-            bool handlerChecked = PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out string? checkedBy);
+            // Milestone 2 step 6 (P6-8): a handler-checked permission has no command of its own; every command that checks it must exist.
+            // Since milestone 2 step 8b (P8-14) one permission may be checked by several commands.
+            bool handlerChecked = PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out IReadOnlyList<string>? checkedBy);
             Assert.True(hasType || awaiting || handlerChecked, $"{permission.Code} has no command or query, is not checked by a handler and is not listed as awaiting a step.");
             Assert.False(hasType && awaiting, $"{permission.Code} has its command or query now; remove it from the awaiting list.");
             Assert.False(handlerChecked && (hasType || awaiting), $"{permission.Code} is handler-checked and must have no command or query of its own.");
-            Assert.True(!handlerChecked || registered.Contains(checkedBy!), $"{permission.Code} is checked by {checkedBy}, which has no command.");
+            Assert.True(!handlerChecked || checkedBy!.Count > 0, $"{permission.Code} is handler-checked but names no command.");
+            Assert.All(checkedBy ?? [], checker => Assert.True(registered.Contains(checker), $"{permission.Code} is checked by {checker}, which has no command."));
         }
     }
 
@@ -80,6 +82,8 @@ public sealed class PermissionCatalogTests
             "COMPANY.DEACTIVATE", "COMPANY.REACTIVATE",
             // Milestone 2 step 8a (D-73, P8-14): AUDIT.READ_PERSONAL_DATA, awaiting the step 13 audit trail query.
             "AUDIT.READ_PERSONAL_DATA",
+            // Milestone 2 step 8b (P8-12, P8-14): PARTY.ANONYMISE and the handler-checked PARTY.OVERRIDE_DUPLICATE.
+            "PARTY.ANONYMISE", "PARTY.OVERRIDE_DUPLICATE",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -94,6 +98,8 @@ public sealed class PermissionCatalogTests
             "ITEM.UPDATE",
             // Milestone 2 step 8a (D-73, P8-14): AUDIT.READ_PERSONAL_DATA, checked by the resolver at installation scope.
             "AUDIT.READ_PERSONAL_DATA",
+            // Milestone 2 step 8b (P8-12, P8-14): PARTY is installation scope, PARTY.OVERRIDE_DUPLICATE too.
+            "PARTY.CREATE", "PARTY.UPDATE", "PARTY.BLOCK", "PARTY.UNBLOCK", "PARTY.DEACTIVATE", "PARTY.REACTIVATE", "PARTY.ANONYMISE", "PARTY.READ", "PARTY.OVERRIDE_DUPLICATE",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

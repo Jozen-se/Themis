@@ -1,4 +1,5 @@
 using Themis.Kernel.Contracts.Identity;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 
@@ -76,6 +77,15 @@ internal static class PermissionCatalog
     public const string InstallationNumberSeriesUpdate = "INSTALLATION_NUMBER_SERIES.UPDATE";
     public const string InstallationNumberSeriesRead = "INSTALLATION_NUMBER_SERIES.READ";
     public const string AuditReadPersonalData = AuditPermissions.ReadPersonalData;
+    public const string PartyCreate = "PARTY.CREATE";
+    public const string PartyUpdate = "PARTY.UPDATE";
+    public const string PartyBlock = "PARTY.BLOCK";
+    public const string PartyUnblock = "PARTY.UNBLOCK";
+    public const string PartyDeactivate = "PARTY.DEACTIVATE";
+    public const string PartyReactivate = "PARTY.REACTIVATE";
+    public const string PartyAnonymise = "PARTY.ANONYMISE";
+    public const string PartyRead = "PARTY.READ";
+    public const string PartyOverrideDuplicate = PartyPermissions.OverrideDuplicate;
 
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
@@ -167,6 +177,18 @@ internal static class PermissionCatalog
             // Step 8a brief (milestone 2; D-73, P8-14): AUDIT.READ_PERSONAL_DATA is Sensitive and installation-scope, checked by the
             // personal data resolver and awaiting the step 13 audit trail query; no new conflict pair.
             new(AuditReadPersonalData, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            // Step 8b brief (milestone 2; P8-12, P8-14): PARTY is installation scope; CREATE, UPDATE, BLOCK, UNBLOCK, DEACTIVATE,
+            // REACTIVATE and READ are Normal, ANONYMISE is Sensitive; PARTY.OVERRIDE_DUPLICATE is Sensitive and handler-checked by
+            // PARTY.CREATE and PARTY.UPDATE (and, from step 8c, by the company commands); no new conflict pair.
+            new(PartyCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PartyUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PartyBlock, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PartyUnblock, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PartyDeactivate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PartyReactivate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PartyAnonymise, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(PartyRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PartyOverrideDuplicate, PermissionRiskLevel.Sensitive, InstallationScope: true),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.
@@ -196,12 +218,15 @@ internal static class PermissionCatalog
 
     /// <summary>
     /// Permissions a command checks inside its handler, not commands of their own (Specification, Security entities, as amended in
-    /// milestone 2 step 6; P6-8), each with the command whose handler checks it. The catalogue test accepts them without a command.
-    /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04).
+    /// milestone 2 step 6; P6-8), each with the commands whose handlers check it. The catalogue test accepts them without a command.
+    /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04). Since milestone 2 step 8b a
+    /// permission may be checked by several commands (P8-14): PARTY.OVERRIDE_DUPLICATE lets PARTY.CREATE and PARTY.UPDATE pass the
+    /// R-MD-01 duplicate check on a match; step 8c adds the company commands.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> HandlerChecked { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> HandlerChecked { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
-        [FiscalPeriodPostSoftClosed] = InventoryAdjustmentPost,
+        [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost],
+        [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate],
     };
 
     /// <summary>A pair with its codes in ordinal order, so (a, b) and (b, a) are the same row.</summary>

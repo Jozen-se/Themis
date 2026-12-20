@@ -39,6 +39,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     private static readonly Guid Warehouse = Milestone1OrganisationFixture.WarehouseId;
     private static readonly Guid Chart = Milestone1OrganisationFixture.ChartOfAccountsId;
     private static readonly Guid Account = Milestone1GeneralLedgerFixture.AdjustmentAccountId;
+    private static readonly Guid Party = Milestone1OrganisationFixture.CompanyPartyId;
     private static readonly Guid Group = Milestone1MasterDataFixture.TradeGoodsId;
     private static readonly Guid Rule = Milestone1GeneralLedgerFixture.InventoryRuleId;
 
@@ -61,7 +62,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
     [Fact]
-    public void D_70_RR_52_RR_150_a_permission_is_marked_installation_scope_exactly_when_one_of_its_request_types_declares_installation_scope_and_P6_8_a_handler_checked_one_as_its_checker()
+    public void D_70_RR_52_RR_150_a_permission_is_marked_installation_scope_exactly_when_one_of_its_request_types_declares_installation_scope_and_P6_8_P8_14_a_handler_checked_one_as_each_of_its_checkers()
     {
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.True(requests.Count >= 40, $"Only {requests.Count} request types found.");
@@ -78,12 +79,19 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
 
         foreach (PermissionDefinition permission in PermissionCatalog.Definition.Permissions)
         {
-            // Milestone 2 step 6 (P6-8): a handler-checked permission has no request type; it takes the scope of the command whose
-            // handler checks it (FISCAL_PERIOD.POST_SOFT_CLOSED, checked by INVENTORY_ADJUSTMENT.POST in the document's company).
-            if (PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out string? checkedBy))
+            // Milestone 2 step 6 (P6-8): a handler-checked permission has no request type; it takes the scope of the commands whose
+            // handlers check it (FISCAL_PERIOD.POST_SOFT_CLOSED, checked by INVENTORY_ADJUSTMENT.POST in the document's company). Since
+            // milestone 2 step 8b (P8-14) several commands may check one permission (PARTY.OVERRIDE_DUPLICATE, by PARTY.CREATE and
+            // PARTY.UPDATE); each of them is held to the rule. The step 8c rule for a company-scope checker comes with step 8c.
+            if (PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out IReadOnlyList<string>? checkers))
             {
-                Assert.True(declared.TryGetValue(checkedBy, out bool checkerInstallation), $"{checkedBy}, which checks {permission.Code}, has no request type.");
-                Assert.True(checkerInstallation == permission.InstallationScope, $"{permission.Code} is marked installation-scope {permission.InstallationScope}, unlike {checkedBy}, whose handler checks it (D-70, P6-8).");
+                Assert.NotEmpty(checkers);
+                foreach (string checkedBy in checkers)
+                {
+                    Assert.True(declared.TryGetValue(checkedBy, out bool checkerInstallation), $"{checkedBy}, which checks {permission.Code}, has no request type.");
+                    Assert.True(checkerInstallation == permission.InstallationScope, $"{permission.Code} is marked installation-scope {permission.InstallationScope}, unlike {checkedBy}, whose handler checks it (D-70, P6-8).");
+                }
+
                 continue;
             }
 
@@ -154,6 +162,16 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(ReactivateAccount)] = _ => [Sample<ReactivateAccount>(("Id", Account))],
         [typeof(GetAccount)] = _ => [Sample<GetAccount>(("Id", Account))],
         [typeof(ListAccounts)] = _ => [Sample<ListAccounts>(("ChartId", Chart))],
+        // Milestone 2 step 8b (P8-12): the party commands and reads, installation scope; the fixture company's own party is the record.
+        [typeof(CreateParty)] = _ => [Sample<CreateParty>()],
+        [typeof(UpdateParty)] = _ => [Sample<UpdateParty>(("Id", Party))],
+        [typeof(BlockParty)] = _ => [Sample<BlockParty>(("Id", Party))],
+        [typeof(UnblockParty)] = _ => [Sample<UnblockParty>(("Id", Party))],
+        [typeof(DeactivateParty)] = _ => [Sample<DeactivateParty>(("Id", Party))],
+        [typeof(ReactivateParty)] = _ => [Sample<ReactivateParty>(("Id", Party))],
+        [typeof(AnonymiseParty)] = _ => [Sample<AnonymiseParty>(("Id", Party))],
+        [typeof(GetParty)] = _ => [Sample<GetParty>(("Id", Party))],
+        [typeof(ListParties)] = _ => [Sample<ListParties>()],
         [typeof(CreateItem)] = _ => [Sample<CreateItem>(("CompanyId", Company))],
         [typeof(GetItem)] = _ => [Sample<GetItem>(("CompanyId", Company))],
         [typeof(GetItemByNumber)] = _ => [Sample<GetItemByNumber>(("CompanyId", Company))],

@@ -406,6 +406,90 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `NUMBER_SERIES_UPDATED` |
 | Errors | `number_series_field_fixed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `prefix_template_invalid`, `number_series_not_found`, `version_stale`, `prefix_template_required`, `prefix_template_not_allowed`, `number_series_format_fixed`, `number_series_prefix_taken` |
 
+## PARTY.ANONYMISE
+
+| Field | Value |
+|---|---|
+| Command type | `AnonymiseParty` |
+| Permission | `PARTY.ANONYMISE` |
+| If-Match | required |
+| Rules | D-66, D-73, R-API-02, R-DOC-01, R-MD-03 |
+| Audits | Party |
+| Events | `PARTY_ANONYMISED` |
+| Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_not_erasable`, `party_anonymised`, `party_is_company_party` |
+
+## PARTY.BLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `BlockParty` |
+| Permission | `PARTY.BLOCK` |
+| If-Match | required |
+| Rules | D-64, D-66, R-API-02, R-DOC-01 |
+| Audits | Party |
+| Events | `PARTY_BLOCKED` |
+| Errors | `reason_required`, `reason_too_long`, `party_not_found`, `version_stale`, `transition_not_allowed`, `party_is_company_party` |
+
+## PARTY.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateParty` |
+| Permission | `PARTY.CREATE` |
+| If-Match | no |
+| Rules | D-61, D-66, D-73, R-MD-01, R-SEC-01, R-LED-08 |
+| Audits | Party |
+| Events | `PARTY_CREATED` |
+| Errors | `party_type_required`, `name_required`, `name_too_long`, `country_code_required`, `organisation_number_too_long`, `vat_number_too_long`, `language_too_long`, `sole_trader_not_applicable`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted`, `number_series_missing` |
+
+## PARTY.DEACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `DeactivateParty` |
+| Permission | `PARTY.DEACTIVATE` |
+| If-Match | required |
+| Rules | D-64, R-API-02, R-DOC-01, R-MD-03 |
+| Audits | Party |
+| Events | `PARTY_DEACTIVATED` |
+| Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_is_company_party` |
+
+## PARTY.REACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `ReactivateParty` |
+| Permission | `PARTY.REACTIVATE` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01, R-MD-03 |
+| Audits | Party |
+| Events | `PARTY_REACTIVATED` |
+| Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_anonymised` |
+
+## PARTY.UNBLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `UnblockParty` |
+| Permission | `PARTY.UNBLOCK` |
+| If-Match | required |
+| Rules | R-API-02, R-DOC-01 |
+| Audits | Party |
+| Events | `PARTY_UNBLOCKED` |
+| Errors | `party_not_found`, `version_stale`, `transition_not_allowed` |
+
+## PARTY.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateParty` |
+| Permission | `PARTY.UPDATE` |
+| If-Match | required |
+| Rules | D-64, D-66, D-73, R-API-02, R-DOC-01, R-MD-01, R-SEC-01, R-LED-08 |
+| Audits | Party |
+| Events | `PARTY_UPDATED` |
+| Errors | `name_required`, `name_too_long`, `country_code_required`, `organisation_number_too_long`, `vat_number_too_long`, `language_too_long`, `is_sole_trader_required`, `sole_trader_not_applicable`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `party_not_found`, `version_stale`, `transition_not_allowed`, `party_field_owned_by_company`, `duplicate_party`, `override_not_permitted` |
+
 ## POSTING_PROFILE_RULE.CREATE
 
 | Field | Value |

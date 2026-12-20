@@ -97,6 +97,9 @@ public static partial class SettingKeys
     /// <summary>Company.tax_rounding_level, a column-backed default set by D-10 (R-MON-02).</summary>
     public const string CompanyTaxRoundingLevel = "company.tax_rounding_level";
 
+    /// <summary>The active keys of the party duplicate check (R-MD-01, D-73; milestone 2 step 8b, P8-7), an installation Code setting.</summary>
+    public const string MasterDataDuplicateCheckFields = "master_data.duplicate_check_fields";
+
     public const int MaxLength = 100;
 
     [GeneratedRegex("^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+\\z")]
@@ -107,4 +110,31 @@ public static partial class SettingKeys
 
     public static string Validated(string key) =>
         IsValid(key) ? key : throw new ArgumentException($"'{key}' is not a setting key: lower case words joined by '_' and at least one '.', at most {MaxLength} characters.", nameof(key));
+}
+
+/// <summary>
+/// The values of master_data.duplicate_check_fields (R-MD-01, D-73; milestone 2 step 8b, P8-7): the seven non-empty
+/// combinations of organisation_number, vat_number and name, in that order, joined with a bar. The default is all three.
+/// </summary>
+public static class DuplicateCheckFields
+{
+    public const string OrganisationNumber = "organisation_number";
+    public const string VatNumber = "vat_number";
+    public const string Name = "name";
+    public const string All = "organisation_number|vat_number|name";
+
+    public static IReadOnlyList<string> AllowedValues { get; } =
+    [
+        All,
+        "organisation_number|vat_number",
+        "organisation_number|name",
+        "vat_number|name",
+        OrganisationNumber,
+        VatNumber,
+        Name,
+    ];
+
+    /// <summary>The keys of an allowed value; an unknown value is the default's keys, so the check is never switched off.</summary>
+    public static IReadOnlySet<string> Parse(string? value) =>
+        new HashSet<string>((value is not null && AllowedValues.Contains(value, StringComparer.Ordinal) ? value : All).Split('|'), StringComparer.Ordinal);
 }

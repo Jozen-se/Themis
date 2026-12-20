@@ -38,8 +38,8 @@ internal static class TestPersonalData
 /// The D-66 leak guard, by value (milestone 2 step 8a, "Tests, Step 8a"). Run by <see cref="PostgresFixture.TruncateAsync"/>
 /// before it wipes and by the fixture's disposal: no audit event's changes and no outbox event's payload, as text, may hold
 /// the sentinel or the milestone 1 fixture's legal name, organisation number or VAT number, raw or normalised (also in a normalised copy of the text, so other spaces or hyphens do not hide it), and every
-/// party and company row that is not the fixture's (or the fixture's under its own legal name) must carry the sentinel in its
-/// name, so a test that forgets it fails; and every registered field of a Party or Company audit entry is a reference or null.
+/// party and company row that is not the fixture's (or the fixture's under its own legal name), and since step 8b not an anonymised
+/// party under the fixed name, must carry the sentinel in its name, so a test that forgets it fails; and every registered field of a Party or Company audit entry is a reference or null.
 /// It does not cover stored command responses (P8-16) or log output.
 /// </summary>
 internal static class PersonalDataLeakGuard
@@ -112,7 +112,7 @@ internal static class PersonalDataLeakGuard
         }
 
         await using (NpgsqlCommand coverage = new(
-            "SELECT 'kernel.party', id::text, name FROM kernel.party WHERE strpos(name, @sentinel) = 0 AND NOT (id = @party AND name = @legalName) " +
+            "SELECT 'kernel.party', id::text, name FROM kernel.party WHERE strpos(name, @sentinel) = 0 AND NOT (id = @party AND name = @legalName) AND NOT (anonymised_at IS NOT NULL AND name = @anonymised) " +
             "UNION ALL SELECT 'kernel.company', id::text, legal_name FROM kernel.company WHERE strpos(legal_name, @sentinel) = 0 AND NOT (id = @company AND legal_name = @legalName)",
             connection))
         {
@@ -120,6 +120,8 @@ internal static class PersonalDataLeakGuard
             coverage.Parameters.AddWithValue("company", Milestone1OrganisationFixture.CompanyId);
             coverage.Parameters.AddWithValue("sentinel", TestPersonalData.Sentinel);
             coverage.Parameters.AddWithValue("legalName", Milestone1OrganisationFixture.LegalName);
+            // Since step 8b: ANONYMISE leaves the fixed name, which holds no personal data (P8-13).
+            coverage.Parameters.AddWithValue("anonymised", PartyStore.AnonymisedName);
             await using NpgsqlDataReader reader = await coverage.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {

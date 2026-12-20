@@ -101,6 +101,28 @@ internal static class KernelOrganisationServices
         services.AddSingleton<IScopeResolver<ReactivateWarehouse>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
         services.AddSingleton<IScopeResolver<DeactivateCompany>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
         services.AddSingleton<IScopeResolver<ReactivateCompany>>(provider => provider.GetRequiredService<LifecycleScopeResolver>());
+        // Milestone 2 step 8b (D-73, P8-8, P8-12 to P8-15): the party commands and reads, the duplicate check and the party seam.
+        services.TryAddSingleton<IPartySeam, NoPartySeam>();
+        services.AddScoped<PartyDuplicateCheck>();
+        services.AddScoped<ICommandHandler<CreateParty, PartyView>, CreatePartyHandler>();
+        services.AddScoped<ICommandHandler<UpdateParty, PartyView>, UpdatePartyHandler>();
+        services.AddScoped<ICommandHandler<BlockParty, PartyView>, BlockPartyHandler>();
+        services.AddScoped<ICommandHandler<UnblockParty, PartyView>, UnblockPartyHandler>();
+        services.AddScoped<ICommandHandler<DeactivateParty, PartyView>, DeactivatePartyHandler>();
+        services.AddScoped<ICommandHandler<ReactivateParty, PartyView>, ReactivatePartyHandler>();
+        services.AddScoped<ICommandHandler<AnonymiseParty, PartyView>, AnonymisePartyHandler>();
+        services.AddSingleton<ICommandValidator<CreateParty>, CreatePartyValidator>();
+        services.AddSingleton<ICommandValidator<UpdateParty>, UpdatePartyValidator>();
+        services.AddSingleton<ICommandValidator<BlockParty>, BlockPartyValidator>();
+        services.AddSingleton<PartyScopeResolver>();
+        services.AddSingleton<IScopeResolver<UpdateParty>>(provider => provider.GetRequiredService<PartyScopeResolver>());
+        services.AddSingleton<IScopeResolver<BlockParty>>(provider => provider.GetRequiredService<PartyScopeResolver>());
+        services.AddSingleton<IScopeResolver<UnblockParty>>(provider => provider.GetRequiredService<PartyScopeResolver>());
+        services.AddSingleton<IScopeResolver<DeactivateParty>>(provider => provider.GetRequiredService<PartyScopeResolver>());
+        services.AddSingleton<IScopeResolver<ReactivateParty>>(provider => provider.GetRequiredService<PartyScopeResolver>());
+        services.AddSingleton<IScopeResolver<AnonymiseParty>>(provider => provider.GetRequiredService<PartyScopeResolver>());
+        services.AddScoped<IQueryHandler<GetParty, PartyView>, GetPartyHandler>();
+        services.AddScoped<IQueryHandler<ListParties, IReadOnlyList<PartyView>>, ListPartiesHandler>();
         // Milestone 2 step 6: the fiscal year and period seams (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<IFiscalYearSeam, NoFiscalYearSeam>();
         services.TryAddSingleton<IFiscalPeriodSeam, NoFiscalPeriodSeam>();

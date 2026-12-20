@@ -103,6 +103,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
 
     public TestCompanyUpdateSeam CompanyUpdateSeam => Services.GetRequiredService<TestCompanyUpdateSeam>();
 
+    /// <summary>Milestone 2 step 8b: the party seam of the race tests (P8-8).</summary>
+    public TestPartySeam PartySeam => Services.GetRequiredService<TestPartySeam>();
+
     /// <summary>Milestone 2 step 5: the posting profile rule seam of the race tests (RR-150, P5-16, P5-19).</summary>
     public TestPostingProfileRuleSeam PostingProfileRuleSeam => Services.GetRequiredService<TestPostingProfileRuleSeam>();
 
@@ -182,6 +185,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IFiscalPeriodSeam>(provider => provider.GetRequiredService<TestFiscalPeriodSeam>());
         builder.Services.AddSingleton<TestPostingProfileValidationSeam>();
         builder.Services.AddSingleton<IPostingProfileValidationSeam>(provider => provider.GetRequiredService<TestPostingProfileValidationSeam>());
+        // Milestone 2 step 8b (P8-8): the party seam after the class 0 lock and after the party's versioned update.
+        builder.Services.AddSingleton<TestPartySeam>();
+        builder.Services.AddSingleton<IPartySeam>(provider => provider.GetRequiredService<TestPartySeam>());
         builder.Services.AddSingleton<TestCompanyUpdateSeam>();
         builder.Services.AddSingleton<ICompanyUpdateSeam>(provider => provider.GetRequiredService<TestCompanyUpdateSeam>());
         // RR-62: the dispatcher's role probe (docs/development/test-seams.md).
@@ -216,6 +222,10 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapQuery<ListSites, IReadOnlyList<SiteInfo>>(OrganisationRoutes.CompanySites);
         app.MapQuery<GetWarehouse, WarehouseView>(OrganisationRoutes.Warehouse);
         app.MapQuery<ListWarehouses, IReadOnlyList<WarehouseView>>(OrganisationRoutes.CompanyWarehouses);
+        // Milestone 2 step 8b (P8-12): the party commands and PARTY.READ, as the host maps them.
+        app.MapCommandRoutes(PartyRoutes.Commands);
+        app.MapQuery<GetParty, PartyView>(PartyRoutes.Party);
+        app.MapQuery<ListParties, IReadOnlyList<PartyView>>(PartyRoutes.Parties);
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
@@ -300,7 +310,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
     /// site and warehouse routes, since step 4 the account routes, since step 5 the item posting group and posting profile rule routes and since
     /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, since
-    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company) to
+    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company, since step 8b the party routes) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
     /// </summary>
@@ -326,7 +336,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
             // Milestone 2 step 7a: the ITEM_COMPANY lifecycle commands (since step 7b CREATE and UPDATE too).
             || route.StartsWith("/v1/kernel/item-companies", StringComparison.Ordinal)
             // Milestone 2 step 7b: ITEM.UPDATE; ITEM.CREATE at /v1/kernel/items stays the clerk's.
-            || (route.StartsWith("/v1/kernel/items/", StringComparison.Ordinal) && route.EndsWith("/update", StringComparison.Ordinal)))
+            || (route.StartsWith("/v1/kernel/items/", StringComparison.Ordinal) && route.EndsWith("/update", StringComparison.Ordinal))
+            // Milestone 2 step 8b: the party commands and reads.
+            || route.StartsWith("/v1/kernel/parties", StringComparison.Ordinal))
         {
             return true;
         }
