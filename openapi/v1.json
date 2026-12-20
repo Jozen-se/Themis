@@ -8647,9 +8647,33 @@
                 "$ref": "#/components/schemas/RoundingMode"
               }
             ]
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "partyVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "overrideDuplicate": {
+            "type": "boolean",
+            "default": false
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
-        "description": "COMPANY.CREATE (step 3 brief, item 3; D-64, D-65): every attribute of the Specification's Company except\npayment_tolerance (Phase 2). The rounding mode defaults to the company.rounding_mode setting definition when\nleft out; the VAT rounding level is required while D-10 is open. The command also creates the company's own\nparty from the legal name, organisation number, VAT number and country, numbered from the installation-level\nPARTY series (D-64). Installation scope (D-47, RR-52)."
+        "description": "COMPANY.CREATE (step 3 brief, item 3; D-64, D-65): every attribute of the Specification's Company except\npayment_tolerance (Phase 2). The rounding mode defaults to the company.rounding_mode setting definition when\nleft out; the VAT rounding level is required while D-10 is open. The command also creates the company's own\nparty from the legal name, organisation number, VAT number and country, numbered from the installation-level\nPARTY series (D-64). Installation scope (D-47, RR-52).\nSince milestone 2 step 8c (D-73, P8-8, P8-10, P8-15): the command takes the party duplicate check lock first (Lock order,\nclass 0), runs the R-MD-05 checks and then the R-MD-01 duplicate check on every active key, with the same override as\nPARTY.CREATE (overrideDuplicate, overrideReason; PARTY.OVERRIDE_DUPLICATE checked at installation scope only on a match).\nWith partyId and partyVersion it links an existing party in place of creating one: an Organisation, Active, not\nanonymised, whose country and normalised organisation number equal the command's (otherwise 422 under R-DOC-01,\nparty_not_linkable, with the reason in the details), and not another company's own party (R-MD-05,\nparty_already_company_party). The party's name, organisation number as written and VAT number then follow the command by\na versioned update (412 when partyVersion is stale) with PARTY_UPDATED; no party number is taken, and the check leaves the\nlinked party out."
       },
       "CreateFiscalYear": {
         "required": [
@@ -11059,9 +11083,19 @@
               "null",
               "string"
             ]
+          },
+          "overrideDuplicate": {
+            "type": "boolean",
+            "default": false
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
-        "description": "COMPANY.UPDATE (step 3 brief, item 4; D-65, R-MD-06): the whole set of changeable attributes on the current\nversion (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never\nchanges (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party\nfollows the legal name, organisation number, VAT number and country (D-64). The status changes only through\nCOMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a); an Inactive company is refused (R-DOC-01,\ntransition_not_allowed, Specification, Changing master data)."
+        "description": "COMPANY.UPDATE (step 3 brief, item 4; D-65, R-MD-06): the whole set of changeable attributes on the current\nversion (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never\nchanges (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party\nfollows the legal name, organisation number, VAT number and country (D-64). The status changes only through\nCOMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a); an Inactive company is refused (R-DOC-01,\ntransition_not_allowed, Specification, Changing master data).\nSince milestone 2 step 8c (D-73, P8-8, P8-9, P8-15): a change of the legal name, organisation number, VAT number or country\ntakes the party duplicate check lock first (Lock order, class 0) and runs the R-MD-01 check on the party keys whose value\nchanges, leaving out the company's own party, with the same override as PARTY.UPDATE."
       },
       "UpdateInstallationNumberSeries": {
         "required": [

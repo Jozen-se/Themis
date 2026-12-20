@@ -175,6 +175,36 @@ internal static class PartyStore
             cancellationToken);
 
     /// <summary>
+    /// Lock class 1 of COMPANY.CREATE with partyId (milestone 2 step 8c; D-64, P8-10): the versioned UPDATE of the linked party's
+    /// name, organisation number as the command writes it, VAT number and keys, which always raises the version; 0 rows means
+    /// partyVersion is stale (R-API-02), so a PARTY.BLOCK, DEACTIVATE or UPDATE that crossed the link answers 412 on one side.
+    /// The country is not written: the link requires it to be the command's already.
+    /// </summary>
+    public static Task<int> LinkCompanyPartyAsync(IUnitOfWork unitOfWork, PartyRow party, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            """
+            UPDATE kernel.party
+            SET name = @name, organisation_number = @organisationNumber, vat_number = @vatNumber,
+                duplicate_key_organisation = @keyOrganisation, duplicate_key_vat = @keyVat, duplicate_key_name = @keyName, updated_at = @now, updated_by = @by, version = @version
+            WHERE id = @id AND version = @expected
+            """,
+            new Dictionary<string, object?>
+            {
+                ["id"] = party.Id,
+                ["name"] = party.Name,
+                ["organisationNumber"] = party.OrganisationNumber,
+                ["vatNumber"] = party.VatNumber,
+                ["keyOrganisation"] = party.Keys.Organisation,
+                ["keyVat"] = party.Keys.Vat,
+                ["keyName"] = party.Keys.Name,
+                ["now"] = now,
+                ["by"] = by.Value,
+                ["version"] = party.Version,
+                ["expected"] = expectedVersion,
+            },
+            cancellationToken);
+
+    /// <summary>
     /// COMPANY.UPDATE's party write (milestone 2 step 8b, P8-11): an unconditional update of the four fields the company owns and
     /// the keys, which raises the version, after the company row lock (Lock order, 1b). The returned row carries the version the
     /// update wrote, so the audit entry and PARTY_UPDATED carry the row's version; a PARTY.UPDATE of the language that crossed it

@@ -42,11 +42,20 @@ public sealed record ChartOfAccountsView(Guid Id, Code Code, string Name, string
 /// left out; the VAT rounding level is required while D-10 is open. The command also creates the company's own
 /// party from the legal name, organisation number, VAT number and country, numbered from the installation-level
 /// PARTY series (D-64). Installation scope (D-47, RR-52).
+/// Since milestone 2 step 8c (D-73, P8-8, P8-10, P8-15): the command takes the party duplicate check lock first (Lock order,
+/// class 0), runs the R-MD-05 checks and then the R-MD-01 duplicate check on every active key, with the same override as
+/// PARTY.CREATE (overrideDuplicate, overrideReason; PARTY.OVERRIDE_DUPLICATE checked at installation scope only on a match).
+/// With partyId and partyVersion it links an existing party in place of creating one: an Organisation, Active, not
+/// anonymised, whose country and normalised organisation number equal the command's (otherwise 422 under R-DOC-01,
+/// party_not_linkable, with the reason in the details), and not another company's own party (R-MD-05,
+/// party_already_company_party). The party's name, organisation number as written and VAT number then follow the command by
+/// a versioned update (412 when partyVersion is stale) with PARTY_UPDATED; no party number is taken, and the check leaves the
+/// linked party out.
 /// </summary>
-[CommandRules("D-64", "D-65", "R-MD-05", "R-DOC-08", "RR-45")]
+[CommandRules("D-64", "D-65", "D-73", "R-MD-01", "R-MD-05", "R-DOC-01", "R-DOC-08", "R-SEC-01", "R-LED-08", "RR-45")]
 [CommandAudits("Party", "Company")]
-[CommandEvents("PARTY_CREATED", "COMPANY_CREATED")]
-[CommandErrors("code_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "base_currency_unknown", "chart_of_accounts_unknown", "company_code_duplicate", "organisation_number_duplicate", "number_series_missing")]
+[CommandEvents("PARTY_CREATED", "PARTY_UPDATED", "COMPANY_CREATED")]
+[CommandErrors("code_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "reason_required", "reason_too_long", "override_reason_without_override", "party_version_required", "party_version_without_party", "base_currency_unknown", "chart_of_accounts_unknown", "party_not_found", "version_stale", "party_not_linkable", "company_code_duplicate", "organisation_number_duplicate", "party_already_company_party", "duplicate_party", "override_not_permitted", "number_series_missing")]
 [Command("COMPANY.CREATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateCompany(
@@ -60,7 +69,11 @@ public sealed record CreateCompany(
     Guid ChartOfAccountsId,
     TaxRoundingLevel? TaxRoundingLevel,
     string? VatNumber = null,
-    RoundingMode? RoundingMode = null) : ICommand<CompanyInfo>, IScopedRequest
+    RoundingMode? RoundingMode = null,
+    Guid? PartyId = null,
+    long? PartyVersion = null,
+    bool OverrideDuplicate = false,
+    string? OverrideReason = null) : ICommand<CompanyInfo>, IScopedRequest, IDuplicateOverrideRequest
 {
     public RequestScope Scope => RequestScope.Installation;
 }
@@ -72,11 +85,14 @@ public sealed record CreateCompany(
 /// follows the legal name, organisation number, VAT number and country (D-64). The status changes only through
 /// COMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a); an Inactive company is refused (R-DOC-01,
 /// transition_not_allowed, Specification, Changing master data).
+/// Since milestone 2 step 8c (D-73, P8-8, P8-9, P8-15): a change of the legal name, organisation number, VAT number or country
+/// takes the party duplicate check lock first (Lock order, class 0) and runs the R-MD-01 check on the party keys whose value
+/// changes, leaving out the company's own party, with the same override as PARTY.UPDATE.
 /// </summary>
-[CommandRules("D-64", "D-65", "R-API-02", "R-MD-05", "R-MD-06", "RR-130", "R-DOC-01")]
+[CommandRules("D-64", "D-65", "D-73", "R-API-02", "R-MD-01", "R-MD-05", "R-MD-06", "RR-130", "R-DOC-01", "R-SEC-01", "R-LED-08")]
 [CommandAudits("Company", "Party")]
 [CommandEvents("COMPANY_UPDATED", "PARTY_UPDATED")]
-[CommandErrors("legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed", "transition_not_allowed")]
+[CommandErrors("legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed", "transition_not_allowed", "reason_required", "reason_too_long", "override_reason_without_override", "duplicate_party", "override_not_permitted")]
 [Command("COMPANY.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateCompany(
@@ -92,7 +108,9 @@ public sealed record UpdateCompany(
     TaxRoundingLevel? TaxRoundingLevel,
     long ExpectedVersion,
     string? VatNumber = null,
-    Code? Code = null) : ICommand<CompanyInfo>, IVersionedCommand;
+    Code? Code = null,
+    bool OverrideDuplicate = false,
+    string? OverrideReason = null) : ICommand<CompanyInfo>, IVersionedCommand, IDuplicateOverrideRequest;
 
 /// <summary>
 /// SITE.CREATE (step 3 brief, item 6): a site of the company in the body, which is the command's scope (R-SEC-01).

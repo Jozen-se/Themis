@@ -119,7 +119,7 @@ public sealed class CompanyCommandTests : IAsyncLifetime
         Assert.Equal(3L, await _host.ScalarAsync("SELECT next_number FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'", Ct));
 
         // A stated rounding mode is kept as stated.
-        CommandReply halfEven = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE03", organisationNumber: TestPersonalData.OrganisationNumber("556677-8800"), vatNumber: null, roundingMode: "HalfEven"), "company-2", cancellationToken: Ct);
+        CommandReply halfEven = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE03", legalName: TestPersonalData.Name("Half Even Bolts AB"), organisationNumber: TestPersonalData.OrganisationNumber("556677-8800"), vatNumber: null, roundingMode: "HalfEven"), "company-2", cancellationToken: Ct);
         Assert.True(halfEven.Status == 200, halfEven.Body);
         Assert.Equal("HalfEven", halfEven.Json!["roundingMode"]!.GetValue<string>());
         Assert.Null(halfEven.Json["vatNumber"]);

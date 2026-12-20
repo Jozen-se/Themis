@@ -46,7 +46,7 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
     public async Task D_66_P8_3_COMPANY_CREATE_writes_one_value_row_per_classified_value_that_is_not_null_for_the_Company_and_its_Party_and_P8_6_the_keys_equal_DuplicateKeys()
     {
         CommandReply created = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("PD01"), "pd-create", cancellationToken: Ct);
-        CommandReply withoutVat = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("PD02", organisationNumber: TestPersonalData.OrganisationNumber("556677-0002"), vatNumber: null), "pd-create-novat", cancellationToken: Ct);
+        CommandReply withoutVat = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("PD02", legalName: TestPersonalData.Name("No Vat Bolts AB"), organisationNumber: TestPersonalData.OrganisationNumber("556677-0002"), vatNumber: null), "pd-create-novat", cancellationToken: Ct);
         Assert.True(created.Status == 200, created.Body);
         Assert.True(withoutVat.Status == 200, withoutVat.Body);
         Guid company = created.Json!["id"]!.GetValue<Guid>();

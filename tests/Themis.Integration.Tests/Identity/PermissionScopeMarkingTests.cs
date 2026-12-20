@@ -62,7 +62,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
     [Fact]
-    public void D_70_RR_52_RR_150_a_permission_is_marked_installation_scope_exactly_when_one_of_its_request_types_declares_installation_scope_and_P6_8_P8_14_a_handler_checked_one_as_each_of_its_checkers()
+    public void D_70_RR_52_RR_150_a_permission_is_marked_installation_scope_exactly_when_one_of_its_request_types_declares_installation_scope_and_P6_8_P8_14_a_handler_checked_one_at_least_as_wide_as_each_of_its_checkers()
     {
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.True(requests.Count >= 40, $"Only {requests.Count} request types found.");
@@ -82,14 +82,17 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
             // Milestone 2 step 6 (P6-8): a handler-checked permission has no request type; it takes the scope of the commands whose
             // handlers check it (FISCAL_PERIOD.POST_SOFT_CLOSED, checked by INVENTORY_ADJUSTMENT.POST in the document's company). Since
             // milestone 2 step 8b (P8-14) several commands may check one permission (PARTY.OVERRIDE_DUPLICATE, by PARTY.CREATE and
-            // PARTY.UPDATE); each of them is held to the rule. The step 8c rule for a company-scope checker comes with step 8c.
+            // PARTY.UPDATE); each of them is held to the rule. Since milestone 2 step 8c (P8-14, amending P6-8) the permission may be
+            // installation scope while a checker is company scope (PARTY.OVERRIDE_DUPLICATE, checked by COMPANY.UPDATE), and is then
+            // checked at installation scope; a company-scope permission still never has an installation-scope checker.
             if (PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out IReadOnlyList<string>? checkers))
             {
                 Assert.NotEmpty(checkers);
                 foreach (string checkedBy in checkers)
                 {
                     Assert.True(declared.TryGetValue(checkedBy, out bool checkerInstallation), $"{checkedBy}, which checks {permission.Code}, has no request type.");
-                    Assert.True(checkerInstallation == permission.InstallationScope, $"{permission.Code} is marked installation-scope {permission.InstallationScope}, unlike {checkedBy}, whose handler checks it (D-70, P6-8).");
+                    Assert.True(checkerInstallation == permission.InstallationScope || permission.InstallationScope,
+                        $"{permission.Code} is marked installation-scope {permission.InstallationScope}, but {checkedBy}, whose handler checks it, is installation scope (D-70, P6-8, P8-14).");
                 }
 
                 continue;

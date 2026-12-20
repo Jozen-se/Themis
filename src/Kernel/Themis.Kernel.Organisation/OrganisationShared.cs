@@ -16,6 +16,8 @@ internal static class OrganisationErrors
     // R-MD-05 (422): a business key that already exists within its uniqueness scope.
     public const string CompanyCodeDuplicate = "company_code_duplicate";
     public const string OrganisationNumberDuplicate = "organisation_number_duplicate";
+    // Milestone 2 step 8c (D-64, P8-10): the party COMPANY.CREATE links is already another company's own party.
+    public const string PartyAlreadyCompanyParty = "party_already_company_party";
     public const string ChartCodeDuplicate = "chart_of_accounts_code_duplicate";
     public const string SiteCodeDuplicate = "site_code_duplicate";
     public const string WarehouseCodeDuplicate = "warehouse_code_duplicate";
@@ -47,6 +49,14 @@ internal static class OrganisationErrors
     public const string AccountBalanceNotZero = "account_balance_not_zero";
     public const string TransitionNotAllowed = "transition_not_allowed";
 
+    // R-DOC-01 (422, milestone 2 step 8c; P8-10): the party COMPANY.CREATE names cannot be linked; the reason is in the details.
+    public const string PartyNotLinkable = "party_not_linkable";
+    public const string LinkReasonDetail = "reason";
+    public const string LinkNotOrganisation = "not_organisation";
+    public const string LinkAnonymised = "anonymised";
+    public const string LinkNotActive = "not_active";
+    public const string LinkIdentityMismatch = "identity_mismatch";
+
     // 404 and 412.
     public const string CompanyNotFound = "company_not_found";
     public const string ChartNotFound = "chart_of_accounts_not_found";
@@ -61,6 +71,9 @@ internal static class OrganisationErrors
     public const string CompanyUnknown = "company_unknown";
     public const string SiteUnknown = "site_unknown";
     public const string SiteOtherCompany = "site_other_company";
+
+    // 400 before the transaction, never stored (RR-51): an organisation number of COMPANY.CREATE or COMPANY.UPDATE with no letter or digit (P8-18).
+    public const string OrganisationNumberInvalid = "organisation_number_invalid";
 
     // 400 before the transaction, never stored (RR-51): ACCOUNT.BLOCK's reason (D-69).
     public const string ReasonRequired = "reason_required";
