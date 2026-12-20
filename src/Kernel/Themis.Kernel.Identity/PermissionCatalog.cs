@@ -220,13 +220,15 @@ internal static class PermissionCatalog
     /// Permissions a command checks inside its handler, not commands of their own (Specification, Security entities, as amended in
     /// milestone 2 step 6; P6-8), each with the commands whose handlers check it. The catalogue test accepts them without a command.
     /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04). Since milestone 2 step 8b a
-    /// permission may be checked by several commands (P8-14): PARTY.OVERRIDE_DUPLICATE lets PARTY.CREATE and PARTY.UPDATE pass the
-    /// R-MD-01 duplicate check on a match; step 8c adds the company commands.
+    /// permission may be checked by several commands (P8-14): PARTY.OVERRIDE_DUPLICATE lets PARTY.CREATE and PARTY.UPDATE and, since
+    /// step 8c, COMPANY.CREATE and COMPANY.UPDATE pass the R-MD-01 duplicate check on a match. A handler-checked permission may be
+    /// installation scope while a command that checks it is company scope (COMPANY.UPDATE); it is then checked at installation scope
+    /// (P8-14, amending P6-8).
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> HandlerChecked { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost],
-        [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate],
+        [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate, CompanyCreate, CompanyUpdate],
     };
 
     /// <summary>A pair with its codes in ordinal order, so (a, b) and (b, a) are the same row.</summary>

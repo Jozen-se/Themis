@@ -151,6 +151,8 @@ public sealed class PostgresFixture : IAsyncLifetime
             string normalised = DuplicateKeys.Normalise(organisationNumber);
             // R-MD-01, P8-6 (milestone 2 step 8a): the fixture party's three keys, as the fixture computes them.
             PartyDefinition fixtureParty = Milestone1OrganisationFixture.Definition.CompanyParty;
+            // Milestone 2 step 8c (carried from the 8b review, item b): the language and anonymised_at are restored as seeded too.
+            string language = fixtureParty.Language is { } locale ? $"'{locale.Replace("'", "''", StringComparison.Ordinal)}'" : "NULL";
             return
                 $"DELETE FROM kernel.role_assignment WHERE company_id <> '{company}'; " +
                 $"DELETE FROM kernel.number_series WHERE company_id IS NOT NULL AND company_id <> '{company}'; " +
@@ -163,7 +165,7 @@ public sealed class PostgresFixture : IAsyncLifetime
                 $"DELETE FROM kernel.party WHERE id <> '{party}'; " +
                 $"DELETE FROM kernel.chart_of_accounts WHERE id <> '{chart}'; " +
                 $"UPDATE kernel.company SET legal_name = '{legalName}', organisation_number = '{organisationNumber}', organisation_number_normalised = '{normalised}', vat_number = '{vatNumber}', country_code = 'SE', base_currency = 'SEK', time_zone = 'Europe/Stockholm', fiscal_year_start_month = 1, chart_of_accounts_id = '{chart}', rounding_mode = 'HalfAwayFromZero', tax_rounding_level = 'Line', status = 'Active', version = 1 WHERE id = '{company}'; " +
-                $"UPDATE kernel.party SET name = '{legalName}', organisation_number = '{organisationNumber}', vat_number = '{vatNumber}', country_code = 'SE', duplicate_key_organisation = '{fixtureParty.DuplicateKeyOrganisation}', duplicate_key_vat = '{fixtureParty.DuplicateKeyVat}', duplicate_key_name = '{fixtureParty.DuplicateKeyName}', is_sole_trader = false, status = 'Active', version = 1 WHERE id = '{party}'; " +
+                $"UPDATE kernel.party SET name = '{legalName}', organisation_number = '{organisationNumber}', vat_number = '{vatNumber}', country_code = 'SE', duplicate_key_organisation = '{fixtureParty.DuplicateKeyOrganisation}', duplicate_key_vat = '{fixtureParty.DuplicateKeyVat}', duplicate_key_name = '{fixtureParty.DuplicateKeyName}', is_sole_trader = false, language = {language}, anonymised_at = NULL, status = 'Active', version = 1 WHERE id = '{party}'; " +
                 $"UPDATE kernel.site SET name = 'Main site', time_zone = NULL, version = 1 WHERE id = '{site}'; " +
                 $"UPDATE kernel.warehouse SET name = 'Main warehouse', is_default = true, status = 'Active', version = 1 WHERE id = '{warehouse}'; " +
                 $"UPDATE kernel.chart_of_accounts SET name = 'BAS-kontoplan', template = 'BAS 2026', version = 1 WHERE id = '{chart}'; ";

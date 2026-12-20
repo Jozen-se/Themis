@@ -17,23 +17,32 @@ namespace Themis.Kernel.Organisation;
 /// ux_company_country_organisation_number catch a race, RR-45). The rounding mode defaults to the
 /// company.rounding_mode setting definition, never a literal (P-11). The party is an Organisation party from the
 /// legal name, organisation number, VAT number and country, in the installation's default locale, numbered from the
-/// installation-level PARTY series as the last lock class (R-LED-08); no duplicate check against other parties runs
-/// before step 8. One audit event per row and the events PARTY_CREATED (no company: an installation-scope aggregate)
-/// and COMPANY_CREATED (the new company's id) (D-44, D-50). Since step 8a the party carries its three duplicate keys
-/// (D-73, P8-6), the audit store writes the classified fields as references (D-66, P8-3), and both events publish an
-/// explicit payload without them (P8-5).
+/// installation-level PARTY series as the last lock class (R-LED-08). One audit event per row and the events PARTY_CREATED
+/// (no company: an installation-scope aggregate) and COMPANY_CREATED (the new company's id) (D-44, D-50). Since step 8a the
+/// party carries its three duplicate keys (D-73, P8-6), the audit store writes the classified fields as references (D-66,
+/// P8-3), and both events publish an explicit payload without them (P8-5).
+/// Since step 8c (D-73, P8-8, P8-10, P8-15) the order is that of the step 8 brief's 8c table. Without partyId: the class 0
+/// lock of the party duplicate check, then the R-MD-05 checks (company code; organisation number per country), then the
+/// R-MD-01 check on every active key with the override, then the PARTY number and the inserts. With partyId and partyVersion
+/// (the link): the first read of the party (404 party_not_found; 412 when partyVersion is stale; R-DOC-01 party_not_linkable,
+/// checked as not_organisation, anonymised, not_active, identity_mismatch), the class 0 lock, the party row by its versioned
+/// update (class 1), then R-MD-05 (company code; organisation number per country; party_already_company_party), the R-MD-01
+/// check leaving out the linked party, and the company insert; no party number is taken. The base currency and chart checks
+/// read reference rows only and run first, as before step 8c.
 /// </summary>
 internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, CompanyInfo>
 {
     private readonly IOrganisationCreateSeam _seam;
     private readonly ISettingsReader _settings;
     private readonly INumberSeriesService _numbers;
+    private readonly PartyDuplicateCheck _check;
 
-    public CreateCompanyHandler(IOrganisationCreateSeam seam, ISettingsReader settings, INumberSeriesService numbers)
+    public CreateCompanyHandler(IOrganisationCreateSeam seam, ISettingsReader settings, INumberSeriesService numbers, PartyDuplicateCheck check)
     {
         _seam = seam;
         _settings = settings;
         _numbers = numbers;
+        _check = check;
     }
 
     public async Task<Result<CompanyInfo>> HandleAsync(CreateCompany command, ICommandContext context, CancellationToken cancellationToken)
@@ -52,20 +61,31 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
             return Error.Validation(OrganisationErrors.ChartUnknown, $"Chart of accounts {command.ChartOfAccountsId} does not exist.", details: OrganisationValidation.Field("chartOfAccountsId"));
         }
 
-        // R-MD-05: the company code is unique per installation (Specification, Company).
-        if (await OrganisationStore.CompanyCodeExistsAsync(unitOfWork, command.Code, cancellationToken))
-        {
-            return Error.Rule(OrganisationErrors.RuleUnique, OrganisationErrors.CompanyCodeDuplicate, $"Company code {command.Code} already exists.");
-        }
-
-        // R-MD-05, D-64: two companies never share an organisation number in one country, compared normalised like the duplicate key (R-MD-01).
         string legalName = command.LegalName.Trim();
         string organisationNumber = command.OrganisationNumber.Trim();
         string? vatNumber = OrganisationValidation.Trimmed(command.VatNumber);
         string normalised = DuplicateKeys.Normalise(organisationNumber);
-        if (await OrganisationStore.OrganisationNumberTakenAsync(unitOfWork, command.CountryCode, normalised, exceptCompanyId: null, cancellationToken))
+        DuplicateKeySet keys = DuplicateKeys.ForParty(command.CountryCode, organisationNumber, vatNumber, legalName);
+
+        if (command.PartyId is { } partyId)
         {
-            return Error.Rule(OrganisationErrors.RuleUnique, OrganisationErrors.OrganisationNumberDuplicate, $"A company of {command.CountryCode} with organisation number {organisationNumber} already exists.");
+            return await LinkAsync(command, partyId, command.PartyVersion!.Value, legalName, organisationNumber, vatNumber, normalised, keys, context, cancellationToken);
+        }
+
+        // Lock order class 0 (R-LED-08, P8-8): the party duplicate check lock, before any row lock; every check below reads after it.
+        await unitOfWork.LockPartyDuplicateCheckAsync(cancellationToken);
+
+        // R-MD-05 before R-MD-01 (P8-10): a second company with the same organisation number answers organisation_number_duplicate, which has no override.
+        if (await CompanyKeyViolationAsync(unitOfWork, command, organisationNumber, normalised, cancellationToken) is { } taken)
+        {
+            return taken;
+        }
+
+        // R-MD-01 (D-73): every active key of the new party, against every party that is not anonymised.
+        Result<DuplicateCheckOutcome> check = await _check.RunAsync(context, keys, previous: null, exceptPartyId: null, command, cancellationToken);
+        if (check.IsFailure)
+        {
+            return Result<CompanyInfo>.Failure(check.Errors);
         }
 
         // P-11, D-58: the documented default of company.rounding_mode comes from the setting definition, read like any setting.
@@ -82,21 +102,126 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
         }
 
         PartyRow party = new(EntityId.New(), numbers.Value[0].Number, PartyType.Organisation, legalName, organisationNumber, vatNumber, command.CountryCode, language, MasterDataStatus.Active,
-            DuplicateKeys.ForParty(command.CountryCode, organisationNumber, vatNumber, legalName), IsSoleTrader: false, Version: 1);
-        CompanyInfo company = new(EntityId.New(), command.Code, party.Id, legalName, organisationNumber, vatNumber, command.CountryCode, command.BaseCurrency, command.TimeZone.Trim(),
-            command.FiscalYearStartMonth, command.ChartOfAccountsId, roundingMode, command.TaxRoundingLevel!.Value, CompanyStatus.Active, Version: 1);
+            keys, IsSoleTrader: false, Version: 1);
+        CompanyInfo company = NewCompany(command, party.Id, legalName, organisationNumber, vatNumber, roundingMode);
 
         await OrganisationStore.InsertPartyAsync(unitOfWork, party, context.Now, context.Principal.UserId, cancellationToken);
         await OrganisationStore.InsertCompanyAsync(unitOfWork, company, normalised, context.Now, context.Principal.UserId, cancellationToken);
 
-        // R-AUD-01, D-44, D-50: one audit event and one event per created row; the party is an installation-scope aggregate.
-        context.Audit.Record(OrganisationAudit.PartyEntity, party.Id, OrganisationAudit.PartyChanges(null, party));
+        // R-AUD-01, D-44, D-50: one audit event and one event per created row; the party is an installation-scope aggregate. An override is
+        // recorded on the Party entry (P8-15).
+        Dictionary<string, FieldChange> partyChanges = new(OrganisationAudit.PartyChanges(null, party), StringComparer.Ordinal);
+        check.Value.AddTo(partyChanges);
+        context.Audit.Record(OrganisationAudit.PartyEntity, party.Id, partyChanges);
         context.Audit.Record(OrganisationAudit.CompanyEntity, company.Id, OrganisationAudit.CompanyChanges(null, company));
         // D-66, P8-5: explicit payloads, never the rows, so no event carries a classified field.
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, party.Id, companyId: null, PartyEventPayload.From(party));
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.CompanyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.CompanyType, company.Id, company.Id, CompanyEventPayload.From(company));
         return company;
     }
+
+    /// <summary>
+    /// COMPANY.CREATE with partyId and partyVersion (milestone 2 step 8c; D-64, P8-8, P8-10): links an existing party in place of
+    /// creating one. The order of the step 8 brief's 8c table: the first read of the party and its link conditions, class 0, the
+    /// party row by its versioned update (class 1, 412 when stale), R-MD-05, the R-MD-01 check leaving out the linked party, the
+    /// company insert. The versioned update is what keeps a PARTY.BLOCK, DEACTIVATE or key-changing UPDATE that crosses the link
+    /// from passing too: the loser answers 412.
+    /// </summary>
+    private async Task<Result<CompanyInfo>> LinkAsync(CreateCompany command, Guid partyId, long partyVersion, string legalName, string organisationNumber, string? vatNumber, string normalised, DuplicateKeySet keys, ICommandContext context, CancellationToken cancellationToken)
+    {
+        IUnitOfWork unitOfWork = context.UnitOfWork;
+
+        // The first read (P8-8, P8-10).
+        PartyRow? linked = await PartyStore.FindAsync(unitOfWork, partyId, cancellationToken);
+        if (linked is null)
+        {
+            return Error.NotFound(PartyErrors.PartyNotFound, $"Party {partyId} does not exist.");
+        }
+
+        if (linked.Version != partyVersion)
+        {
+            return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Party {linked.PartyNumber} is at version {linked.Version}, not {partyVersion}.");
+        }
+
+        // R-DOC-01 (D-64, P8-10): the conditions of a link, in this order; the party is named by its number, never by its name (P8-16).
+        string? notLinkable = linked.PartyType != PartyType.Organisation ? OrganisationErrors.LinkNotOrganisation
+            : linked.AnonymisedAt is not null ? OrganisationErrors.LinkAnonymised
+            : linked.Status != MasterDataStatus.Active ? OrganisationErrors.LinkNotActive
+            : linked.CountryCode != command.CountryCode || !string.Equals(DuplicateKeys.Normalise(linked.OrganisationNumber ?? string.Empty), normalised, StringComparison.Ordinal) ? OrganisationErrors.LinkIdentityMismatch
+            : null;
+        if (notLinkable is not null)
+        {
+            return Error.Rule(OrganisationErrors.RuleGuard, OrganisationErrors.PartyNotLinkable,
+                $"Party {linked.PartyNumber} cannot be linked to company {command.Code}: {notLinkable} (D-64).",
+                new Dictionary<string, string>(StringComparer.Ordinal) { [OrganisationErrors.LinkReasonDetail] = notLinkable });
+        }
+
+        // Lock order class 0 (R-LED-08, P8-8): the party duplicate check lock, before the party's row lock.
+        await unitOfWork.LockPartyDuplicateCheckAsync(cancellationToken);
+
+        // Lock class 1 (R-LED-08, R-API-02): the versioned update of the party's name, organisation number as the command writes it,
+        // VAT number and keys; it always raises the version. 0 rows means the first read was stale.
+        PartyRow partyAfter = linked with { Name = legalName, OrganisationNumber = organisationNumber, VatNumber = vatNumber, Keys = keys, Version = partyVersion + 1 };
+        if (await PartyStore.LinkCompanyPartyAsync(unitOfWork, partyAfter, partyVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
+        {
+            return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Party {linked.PartyNumber} changed since version {partyVersion} was read.");
+        }
+
+        // R-MD-05: the company keys, then a party keeps to one company (D-64); the unique index ux_company_party stays the backstop.
+        if (await CompanyKeyViolationAsync(unitOfWork, command, organisationNumber, normalised, cancellationToken) is { } taken)
+        {
+            return taken;
+        }
+
+        if (await PartyStore.IsCompanyPartyAsync(unitOfWork, linked.Id, cancellationToken))
+        {
+            return Error.Rule(OrganisationErrors.RuleUnique, OrganisationErrors.PartyAlreadyCompanyParty, $"Party {linked.PartyNumber} is already a company's own party (D-64).");
+        }
+
+        // R-MD-01 (D-73, P8-10): every active key of the result, leaving out the linked party, so a party created with an override needs it again here.
+        Result<DuplicateCheckOutcome> check = await _check.RunAsync(context, keys, previous: null, exceptPartyId: linked.Id, command, cancellationToken);
+        if (check.IsFailure)
+        {
+            return Result<CompanyInfo>.Failure(check.Errors);
+        }
+
+        RoundingMode roundingMode = command.RoundingMode ?? await DefaultRoundingModeAsync(unitOfWork, cancellationToken);
+
+        await _seam.AfterDuplicateChecksAsync(OrganisationAudit.CompanyEntity, command.Code, cancellationToken);
+
+        CompanyInfo company = NewCompany(command, linked.Id, legalName, organisationNumber, vatNumber, roundingMode);
+        await OrganisationStore.InsertCompanyAsync(unitOfWork, company, normalised, context.Now, context.Principal.UserId, cancellationToken);
+
+        // R-AUD-01, D-44, D-50: the party's own audit event, with before references for the changed fields (D-66), and PARTY_UPDATED;
+        // an override is recorded on the Party entry (P8-15). Then the company's event.
+        Dictionary<string, FieldChange> partyChanges = new(OrganisationAudit.PartyChanges(linked, partyAfter), StringComparer.Ordinal);
+        check.Value.AddTo(partyChanges);
+        context.Audit.Record(OrganisationAudit.PartyEntity, partyAfter.Id, partyChanges);
+        context.Audit.Record(OrganisationAudit.CompanyEntity, company.Id, OrganisationAudit.CompanyChanges(null, company));
+        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, partyAfter.Id, companyId: null, PartyEventPayload.From(partyAfter));
+        context.Outbox.Publish(EventNames.Generated(OrganisationAudit.CompanyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.CompanyType, company.Id, company.Id, CompanyEventPayload.From(company));
+        return company;
+    }
+
+    /// <summary>R-MD-05 (D-64): the company code is unique per installation, and two companies never share an organisation number in one country, compared normalised like the duplicate key (RR-130).</summary>
+    private static async Task<Error?> CompanyKeyViolationAsync(IUnitOfWork unitOfWork, CreateCompany command, string organisationNumber, string normalised, CancellationToken cancellationToken)
+    {
+        if (await OrganisationStore.CompanyCodeExistsAsync(unitOfWork, command.Code, cancellationToken))
+        {
+            return Error.Rule(OrganisationErrors.RuleUnique, OrganisationErrors.CompanyCodeDuplicate, $"Company code {command.Code} already exists.");
+        }
+
+        if (await OrganisationStore.OrganisationNumberTakenAsync(unitOfWork, command.CountryCode, normalised, exceptCompanyId: null, cancellationToken))
+        {
+            return Error.Rule(OrganisationErrors.RuleUnique, OrganisationErrors.OrganisationNumberDuplicate, $"A company of {command.CountryCode} with organisation number {organisationNumber} already exists.");
+        }
+
+        return null;
+    }
+
+    private static CompanyInfo NewCompany(CreateCompany command, Guid partyId, string legalName, string organisationNumber, string? vatNumber, RoundingMode roundingMode) =>
+        new(EntityId.New(), command.Code, partyId, legalName, organisationNumber, vatNumber, command.CountryCode, command.BaseCurrency, command.TimeZone.Trim(),
+            command.FiscalYearStartMonth, command.ChartOfAccountsId, roundingMode, command.TaxRoundingLevel!.Value, CompanyStatus.Active, Version: 1);
 
     private async Task<RoundingMode> DefaultRoundingModeAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
     {
@@ -117,14 +242,19 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
 /// recomputed (D-73, P8-6), its audit event and PARTY_UPDATED only when one of them changed (D-64); since step 8b by an
 /// unconditional update that raises the party's version (P8-11). The VAT rounding level is
 /// fixed only from the first posted tax line, which milestone 2 never writes, so no check exists for it yet (D-65).
+/// Since step 8c (D-73, P8-8, P8-9): a change of one of those four fields, decided from the first read, takes the class 0 lock
+/// of the party duplicate check before the company row; the statement order is otherwise as before, with the R-MD-01 check on
+/// the party keys whose value changes, leaving out the company's own party, after the R-MD-06 checks and before the party write.
 /// </summary>
 internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, CompanyInfo>
 {
     private readonly ICompanyUpdateSeam _seam;
+    private readonly PartyDuplicateCheck _check;
 
-    public UpdateCompanyHandler(ICompanyUpdateSeam seam)
+    public UpdateCompanyHandler(ICompanyUpdateSeam seam, PartyDuplicateCheck check)
     {
         _seam = seam;
+        _check = check;
     }
 
     public async Task<Result<CompanyInfo>> HandleAsync(UpdateCompany command, ICommandContext context, CancellationToken cancellationToken)
@@ -154,6 +284,15 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         if (command.Code is { } code && code != before.Code)
         {
             return Error.Rule(OrganisationErrors.RuleFixed, OrganisationErrors.CompanyCodeFixed, $"The code of company {before.Code} never changes (R-MD-06).");
+        }
+
+        // P8-8, P8-9: whether a key field changes is decided from the first read; the versioned update below answers 412 if that read was stale.
+        bool keyFieldChanged = !string.Equals(before.LegalName, command.LegalName.Trim(), StringComparison.Ordinal) || !string.Equals(before.OrganisationNumber, command.OrganisationNumber.Trim(), StringComparison.Ordinal)
+            || !string.Equals(before.VatNumber, OrganisationValidation.Trimmed(command.VatNumber), StringComparison.Ordinal) || before.CountryCode != command.CountryCode;
+        if (keyFieldChanged)
+        {
+            // Lock order class 0 (R-LED-08, P8-8): the party duplicate check lock, before the company row (class 1).
+            await unitOfWork.LockPartyDuplicateCheckAsync(cancellationToken);
         }
 
         if (!await OrganisationStore.CurrencyExistsAsync(unitOfWork, command.BaseCurrency, cancellationToken))
@@ -210,6 +349,24 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
             return Result<CompanyInfo>.Failure(fixedAttributes);
         }
 
+        // The four before values of the party, read after the company row lock (P8-11): only company commands write them, and those are serialised by the company row.
+        PartyRow? partyRead = null;
+        DuplicateCheckOutcome outcome = DuplicateCheckOutcome.None;
+        if (keyFieldChanged)
+        {
+            partyRead = await OrganisationStore.FindPartyAsync(unitOfWork, before.PartyId, cancellationToken)
+                ?? throw new InvalidOperationException($"Company {before.Id} names party {before.PartyId}, which does not exist (D-64).");
+
+            // R-MD-01 (D-73, P8-9): the party keys whose value changes, leaving out the company's own party, with the same override as PARTY.UPDATE.
+            Result<DuplicateCheckOutcome> check = await _check.RunAsync(context, DuplicateKeys.ForParty(after.CountryCode, organisationNumber, vatNumber, legalName), partyRead.Keys, before.PartyId, command, cancellationToken);
+            if (check.IsFailure)
+            {
+                return Result<CompanyInfo>.Failure(check.Errors);
+            }
+
+            outcome = check.Value;
+        }
+
         if (after.ChartOfAccountsId != before.ChartOfAccountsId)
         {
             // R-MD-06 passed: the company has no posting profile rule and no posting, so no composite foreign key refers to the old chart.
@@ -217,13 +374,8 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         }
 
         // D-64: the company's own party follows the four fields it shares, in the same command, with its own audit event and event.
-        if (!string.Equals(before.LegalName, after.LegalName, StringComparison.Ordinal) || !string.Equals(before.OrganisationNumber, after.OrganisationNumber, StringComparison.Ordinal)
-            || !string.Equals(before.VatNumber, after.VatNumber, StringComparison.Ordinal) || before.CountryCode != after.CountryCode)
+        if (partyRead is not null)
         {
-            // The four before values, read after the company row lock (P8-11): only company commands write them, and those are serialised by the company row.
-            PartyRow partyRead = await OrganisationStore.FindPartyAsync(unitOfWork, before.PartyId, cancellationToken)
-                ?? throw new InvalidOperationException($"Company {before.Id} names party {before.PartyId}, which does not exist (D-64).");
-
             // Lock class 1 continues: the company row, then its party row (Lock order, 1b). Since step 8b the party write is unconditional and
             // raises the version (P8-11): a PARTY.UPDATE of the language or the sole trader flag that crossed it is kept, never a 500. The new
             // version comes from the update itself (RETURNING).
@@ -241,7 +393,10 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
                 Keys = partyRead.Keys,
                 Version = partyAfter.Version - 1,
             };
-            context.Audit.Record(OrganisationAudit.PartyEntity, partyAfter.Id, OrganisationAudit.PartyChanges(partyBefore, partyAfter));
+            // P8-15: an override is recorded on the Party entry.
+            Dictionary<string, FieldChange> partyChanges = new(OrganisationAudit.PartyChanges(partyBefore, partyAfter), StringComparer.Ordinal);
+            outcome.AddTo(partyChanges);
+            context.Audit.Record(OrganisationAudit.PartyEntity, partyAfter.Id, partyChanges);
             context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, partyAfter.Id, companyId: null, PartyEventPayload.From(partyAfter));
         }
 
@@ -321,6 +476,22 @@ internal sealed class CreateCompanyValidator : ICommandValidator<CreateCompany>
         {
             yield return error;
         }
+
+        // P8-10: a link names the party and the version it was read at; a version without a party has nothing to link.
+        if (command.PartyId is not null && command.PartyVersion is null)
+        {
+            yield return Error.Validation("party_version_required", "A link to an existing party names the party's version (partyVersion).", details: OrganisationValidation.Field("partyVersion"));
+        }
+        else if (command.PartyId is null && command.PartyVersion is not null)
+        {
+            yield return Error.Validation("party_version_without_party", "partyVersion is given without partyId.", details: OrganisationValidation.Field("partyVersion"));
+        }
+
+        // P8-15: the override fields' shape checks, as on the party commands.
+        foreach (Error error in DuplicateOverrideValidation.Validate(command))
+        {
+            yield return error;
+        }
     }
 }
 
@@ -337,6 +508,12 @@ internal sealed class UpdateCompanyValidator : ICommandValidator<UpdateCompany>
         if (command.RoundingMode is null)
         {
             yield return Error.Validation("rounding_mode_required", "The update names the rounding mode.", details: OrganisationValidation.Field("roundingMode"));
+        }
+
+        // P8-15: the override fields' shape checks, as on the party commands.
+        foreach (Error error in DuplicateOverrideValidation.Validate(command))
+        {
+            yield return error;
         }
     }
 }
