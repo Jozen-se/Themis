@@ -40,7 +40,15 @@ public sealed class PartyCommandTests : IAsyncLifetime
         _host = await PipelineTestHost.StartAsync(_db);
     }
 
-    public async ValueTask DisposeAsync() => await _host.DisposeAsync();
+    /// <summary>
+    /// The parties these tests create have no company, and OrganisationFixtureTests reads the fixture without truncating, so the
+    /// class wipes after itself as well; the wipe runs the leak guard on what the test wrote.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _host.DisposeAsync();
+        await _db.TruncateAsync(CancellationToken.None);
+    }
 
     // ---- create, read, events ---------------------------------------------------------------------------------------
 

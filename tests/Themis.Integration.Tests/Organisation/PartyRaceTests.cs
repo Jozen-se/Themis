@@ -41,6 +41,8 @@ public sealed class PartyRaceTests : IAsyncLifetime
         _host.PartySeam.AfterVersionedUpdate = null;
         _host.CompanyUpdateSeam.AfterVersionedUpdate = null;
         await _host.DisposeAsync();
+        // As PartyCommandTests: the class wipes after itself, so OrganisationFixtureTests never meets its parties; the wipe runs the leak guard.
+        await _db.TruncateAsync(CancellationToken.None);
     }
 
     [Fact]
