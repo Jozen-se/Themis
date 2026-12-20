@@ -544,7 +544,7 @@ internal static class CompanyValidation
         // without a number at a link and give the company no R-MD-05 key; it is refused with the other shape checks.
         if (!string.IsNullOrWhiteSpace(organisationNumber) && DuplicateKeys.Normalise(organisationNumber).Length == 0)
         {
-            yield return Error.Validation(OrganisationErrors.OrganisationNumberInvalid, "The organisation number holds no letter or digit.", details: OrganisationValidation.Field("organisationNumber"));
+            yield return Error.Validation(OrganisationErrors.OrganisationNumberInvalid, "The organisation number holds no letter or digit.", details: OrganisationValidation.Field("organisation_number"));
         }
 
         if (country.Value is null)

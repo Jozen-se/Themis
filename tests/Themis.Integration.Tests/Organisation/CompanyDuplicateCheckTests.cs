@@ -197,11 +197,11 @@ public sealed class CompanyDuplicateCheckTests : IAsyncLifetime
     {
         // (a) The shape check, before the transaction: 400 organisation_number_invalid naming the field.
         CommandReply create = await _host.PostAsync(OrganisationBodies.Companies, CompanyBodies.Create("EMP1", TestPersonalData.Name("Empty Number AB"), "--"), "p818-create", cancellationToken: Ct);
-        Assert.Equal((400, "organisation_number_invalid", "organisationNumber"), (create.Status, create.Code, create.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
+        Assert.Equal((400, "organisation_number_invalid", "organisation_number"), (create.Status, create.Code, create.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
 
         (Guid company, _) = await PartyBodies.CreateCompanyAsync(_host, "EMP2", "556900-0002", Ct);
         CommandReply update = await _host.PostAsync(OrganisationBodies.CompanyUpdate(company), CompanyBodies.Update(TestPersonalData.Name("Company EMP2"), " - / "), "p818-update", ifMatch: "\"1\"", cancellationToken: Ct);
-        Assert.Equal((400, "organisation_number_invalid", "organisationNumber"), (update.Status, update.Code, update.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
+        Assert.Equal((400, "organisation_number_invalid", "organisation_number"), (update.Status, update.Code, update.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
         Assert.Equal(1L, await _host.ScalarAsync("SELECT version FROM kernel.company WHERE id = @id", Ct, ("id", company)));
 
         // (b) A party without an organisation number is identity_mismatch, whatever number the command carries.
