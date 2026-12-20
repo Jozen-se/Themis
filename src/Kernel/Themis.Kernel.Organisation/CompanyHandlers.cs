@@ -147,7 +147,7 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
         string? notLinkable = linked.PartyType != PartyType.Organisation ? OrganisationErrors.LinkNotOrganisation
             : linked.AnonymisedAt is not null ? OrganisationErrors.LinkAnonymised
             : linked.Status != MasterDataStatus.Active ? OrganisationErrors.LinkNotActive
-            : linked.CountryCode != command.CountryCode || !string.Equals(DuplicateKeys.Normalise(linked.OrganisationNumber ?? string.Empty), normalised, StringComparison.Ordinal) ? OrganisationErrors.LinkIdentityMismatch
+            : IdentityMismatch(linked, command.CountryCode, normalised) ? OrganisationErrors.LinkIdentityMismatch
             : null;
         if (notLinkable is not null)
         {
@@ -201,6 +201,16 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, partyAfter.Id, companyId: null, PartyEventPayload.From(partyAfter));
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.CompanyType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.CompanyType, company.Id, company.Id, CompanyEventPayload.From(company));
         return company;
+    }
+
+    /// <summary>
+    /// The identity condition of a link (P8-10, as amended by P8-18): the same country and the same normalised organisation number. A party
+    /// whose normalised organisation number is empty never matches, whatever the command carries.
+    /// </summary>
+    private static bool IdentityMismatch(PartyRow party, CountryCode country, string normalised)
+    {
+        string partyNormalised = DuplicateKeys.Normalise(party.OrganisationNumber ?? string.Empty);
+        return party.CountryCode != country || partyNormalised.Length == 0 || !string.Equals(partyNormalised, normalised, StringComparison.Ordinal);
     }
 
     /// <summary>R-MD-05 (D-64): the company code is unique per installation, and two companies never share an organisation number in one country, compared normalised like the duplicate key (RR-130).</summary>
@@ -528,6 +538,13 @@ internal static class CompanyValidation
             .Concat(OrganisationValidation.TimeZone(timeZone, "time_zone", required: true)))
         {
             yield return error;
+        }
+
+        // P8-18 (amends P8-10): an organisation number without any letter or digit normalises to the empty string, which would match a party
+        // without a number at a link and give the company no R-MD-05 key; it is refused with the other shape checks.
+        if (!string.IsNullOrWhiteSpace(organisationNumber) && DuplicateKeys.Normalise(organisationNumber).Length == 0)
+        {
+            yield return Error.Validation(OrganisationErrors.OrganisationNumberInvalid, "The organisation number holds no letter or digit.", details: OrganisationValidation.Field("organisationNumber"));
         }
 
         if (country.Value is null)

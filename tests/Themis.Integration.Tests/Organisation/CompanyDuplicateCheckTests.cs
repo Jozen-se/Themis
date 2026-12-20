@@ -150,7 +150,7 @@ public sealed class CompanyDuplicateCheckTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task D_64_P8_10_each_party_not_linkable_reason_is_refused_in_order_a_stale_partyVersion_is_412_and_a_missing_party_is_party_not_found()
+    public async Task D_64_P8_10_each_party_not_linkable_reason_is_refused_in_order_a_stale_partyVersion_is_412_a_missing_party_is_party_not_found_and_the_link_fields_are_shape_checked()
     {
         string number = TestPersonalData.OrganisationNumber("556600-0001");
         // Each party fails one condition; the earlier conditions are checked first, so only the last party needs a differing number.
@@ -186,7 +186,33 @@ public sealed class CompanyDuplicateCheckTests : IAsyncLifetime
         CommandReply noVersion = await _host.PostAsync(OrganisationBodies.Companies, CompanyBodies.Create("NL02", TestPersonalData.Name("Link Company Two"), TestPersonalData.OrganisationNumber("556600-0002"), partyId: plain), "nl-no-version", cancellationToken: Ct);
         Assert.Equal((400, "party_version_required"), (noVersion.Status, noVersion.Code));
 
+        CommandReply noParty = await _host.PostAsync(OrganisationBodies.Companies, CompanyBodies.Create("NL02", TestPersonalData.Name("Link Company Two"), TestPersonalData.OrganisationNumber("556600-0002"), partyVersion: 1), "nl-no-party", cancellationToken: Ct);
+        Assert.Equal((400, "party_version_without_party"), (noParty.Status, noParty.Code));
+
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.company WHERE code LIKE 'NL%'", Ct));
+    }
+
+    [Fact]
+    public async Task P8_18_COMPANY_CREATE_and_COMPANY_UPDATE_refuse_an_organisation_number_without_a_letter_or_digit_and_a_party_without_an_organisation_number_cannot_be_linked()
+    {
+        // (a) The shape check, before the transaction: 400 organisation_number_invalid naming the field.
+        CommandReply create = await _host.PostAsync(OrganisationBodies.Companies, CompanyBodies.Create("EMP1", TestPersonalData.Name("Empty Number AB"), "--"), "p818-create", cancellationToken: Ct);
+        Assert.Equal((400, "organisation_number_invalid", "organisationNumber"), (create.Status, create.Code, create.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
+
+        (Guid company, _) = await PartyBodies.CreateCompanyAsync(_host, "EMP2", "556900-0002", Ct);
+        CommandReply update = await _host.PostAsync(OrganisationBodies.CompanyUpdate(company), CompanyBodies.Update(TestPersonalData.Name("Company EMP2"), " - / "), "p818-update", ifMatch: "\"1\"", cancellationToken: Ct);
+        Assert.Equal((400, "organisation_number_invalid", "organisationNumber"), (update.Status, update.Code, update.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT version FROM kernel.company WHERE id = @id", Ct, ("id", company)));
+
+        // (b) A party without an organisation number is identity_mismatch, whatever number the command carries.
+        string name = TestPersonalData.Name("Numberless Party AB");
+        (Guid numberless, _) = await PartyBodies.CreateAsync(_host, "p818-party", PartyBodies.Create(name), Ct);
+        CommandReply link = await _host.PostAsync(OrganisationBodies.Companies, CompanyBodies.Create("EMP3", TestPersonalData.Name("Numberless Company AB"), TestPersonalData.OrganisationNumber("556900-0003"), partyId: numberless, partyVersion: 1), "p818-link", cancellationToken: Ct);
+        Assert.Equal((422, "party_not_linkable", "identity_mismatch"), (link.Status, link.Code, link.Json!["errors"]![0]!["details"]!["reason"]!.GetValue<string>()));
+        Assert.Equal((name, 1L), (
+            (string)(await _host.ScalarAsync("SELECT name FROM kernel.party WHERE id = @id", Ct, ("id", numberless)))!,
+            (long)(await _host.ScalarAsync("SELECT version FROM kernel.party WHERE id = @id", Ct, ("id", numberless)))!));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.company WHERE code LIKE 'EMP%' AND code <> 'EMP2'", Ct));
     }
 
     [Fact]

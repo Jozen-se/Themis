@@ -72,6 +72,9 @@ internal static class OrganisationErrors
     public const string SiteUnknown = "site_unknown";
     public const string SiteOtherCompany = "site_other_company";
 
+    // 400 before the transaction, never stored (RR-51): an organisation number of COMPANY.CREATE or COMPANY.UPDATE with no letter or digit (P8-18).
+    public const string OrganisationNumberInvalid = "organisation_number_invalid";
+
     // 400 before the transaction, never stored (RR-51): ACCOUNT.BLOCK's reason (D-69).
     public const string ReasonRequired = "reason_required";
     public const string ReasonTooLong = "reason_too_long";
