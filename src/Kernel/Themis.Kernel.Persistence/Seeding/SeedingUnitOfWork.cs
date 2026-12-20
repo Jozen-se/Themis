@@ -65,6 +65,8 @@ internal sealed class SeedingUnitOfWork : IKernelUnitOfWork
 
     public Task<bool> TryAdvisoryLockAsync(long key, CancellationToken cancellationToken) => throw NotSeeding();
 
+    public Task LockPartyDuplicateCheckAsync(CancellationToken cancellationToken) => throw NotSeeding();
+
     public Task CommitAsync(CancellationToken cancellationToken) => throw NotSeeding();
 
     public Task RollbackAsync(CancellationToken cancellationToken) => throw NotSeeding();

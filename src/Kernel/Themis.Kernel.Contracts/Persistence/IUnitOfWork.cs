@@ -28,6 +28,14 @@ public interface IUnitOfWork
     Task<object?> ScalarAsync(DatabaseRole role, string sql, IReadOnlyDictionary<string, object?>? parameters, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<T>> QueryAsync<T>(DatabaseRole role, string sql, IReadOnlyDictionary<string, object?>? parameters, Func<DbDataReader, T> map, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Lock order class 0, the party duplicate check (R-LED-08, R-MD-01, D-73; milestone 2 step 8b, P8-8): one blocking
+    /// transaction-scoped advisory lock on a fixed pair in the two-integer key space, held to the end of the transaction.
+    /// A command that will create a party or company, or change a key field, takes it before any row lock, and reads the
+    /// check and its setting in statements after it. No handler asks for it while it holds a row lock.
+    /// </summary>
+    Task LockPartyDuplicateCheckAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>

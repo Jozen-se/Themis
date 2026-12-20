@@ -70,6 +70,12 @@ public static partial class EventNames
             // Milestone 2 step 7b (D-44, P7-9): ITEM.UPDATE writes ITEM_UPDATED only; ITEM_COMPANY.CREATE reuses ITEM_COMPANY_CREATED.
             Generated("ITEM", "UPDATE"),
             Generated("ITEM_COMPANY", "UPDATE"),
+            // Milestone 2 step 8b (D-44, P8-12): the party lifecycle and ANONYMISE; PARTY_CREATED and PARTY_UPDATED exist since step 3.
+            Generated("PARTY", "BLOCK"),
+            Generated("PARTY", "UNBLOCK"),
+            Generated("PARTY", "DEACTIVATE"),
+            Generated("PARTY", "REACTIVATE"),
+            Generated("PARTY", "ANONYMISE"),
         }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
         StringComparer.Ordinal));
 

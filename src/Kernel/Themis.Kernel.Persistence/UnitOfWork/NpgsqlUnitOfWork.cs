@@ -143,6 +143,15 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
         return acquired is true;
     }
 
+    /// <summary>
+    /// Lock order class 0 (R-LED-08, D-73, P8-8): the one place the blocking advisory lock of the party duplicate check is
+    /// taken. Its key is <see cref="PartyDuplicateCheckLockKey"/>, a fixed pair in the two-integer key space, which never
+    /// meets the single bigint keys of the dispatcher's idempotency lock (PostgreSQL keeps the two key spaces apart).
+    /// </summary>
+    public Task LockPartyDuplicateCheckAsync(CancellationToken cancellationToken) =>
+        ExecuteAsync(DatabaseRole.Kernel, "SELECT pg_advisory_xact_lock(@class, @object)",
+            new Dictionary<string, object?> { ["class"] = PartyDuplicateCheckLockKey.Class, ["object"] = PartyDuplicateCheckLockKey.Object }, cancellationToken);
+
     public async Task CommitAsync(CancellationToken cancellationToken)
     {
         // RR-47: a commit that fails (a deferred constraint trigger, a lost connection) ends the transaction on the server
@@ -195,4 +204,17 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
 
         return command;
     }
+}
+
+/// <summary>
+/// The fixed key pair of lock order class 0, the party duplicate check (R-LED-08, D-73, P8-8): one lock for the whole
+/// installation, in the two-integer advisory key space. Named once, here.
+/// </summary>
+internal static class PartyDuplicateCheckLockKey
+{
+    /// <summary>The class of the pair: 'THMS' as a 32-bit integer.</summary>
+    public const int Class = 0x54484D53;
+
+    /// <summary>The object of the pair: the party duplicate check.</summary>
+    public const int Object = 1;
 }

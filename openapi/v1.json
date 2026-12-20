@@ -3032,6 +3032,979 @@
         }
       }
     },
+    "/v1/kernel/parties": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.CREATE",
+        "operationId": "CreateParty",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateParty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.READ",
+        "operationId": "ListParties",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartyView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/parties/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.UPDATE",
+        "operationId": "UpdateParty",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateParty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/parties/{id}/block": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.BLOCK",
+        "operationId": "BlockParty",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockParty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/parties/{id}/unblock": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.UNBLOCK",
+        "operationId": "UnblockParty",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockParty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/parties/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.DEACTIVATE",
+        "operationId": "DeactivateParty",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivateParty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/parties/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.REACTIVATE",
+        "operationId": "ReactivateParty",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivateParty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/parties/{id}/anonymise": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.ANONYMISE",
+        "operationId": "AnonymiseParty",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnonymiseParty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/parties/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY.READ",
+        "operationId": "GetParty",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/items": {
       "post": {
         "tags": [
@@ -7305,6 +8278,10 @@
         },
         "description": "An account as the commands and queries return it: its chart, number, name, type, control flag, status and version (R-API-02)."
       },
+      "AnonymiseParty": {
+        "type": "object",
+        "description": "PARTY.ANONYMISE (milestone 2 step 8b; D-66, D-73, P8-13): erases a party's personal data. This cannot be undone. Sensitive.\nAllowed for a Person party and for an Organisation party marked as a sole trader (otherwise 422 under R-MD-03,\nparty_not_erasable), when the party is Inactive (transition_not_allowed), not yet anonymised (party_anonymised) and not\na company's own party (party_is_company_party). In one transaction the name becomes the fixed text \"Anonymised party\",\nthe organisation number, the VAT number and the three duplicate keys are emptied, anonymised_at is set, and every\nPersonalDataValue row of the party loses its value and gets erased_at. It takes no reason, writes no value rows, and\nleaves the insert-only audit trail as it is; a stored command response keeps the party's fields until it expires (P8-16)."
+      },
       "BlockAccount": {
         "required": [
           "reason"
@@ -7334,6 +8311,21 @@
           }
         },
         "description": "ITEM_COMPANY.BLOCK (milestone 2 step 7a; P7-1, P7-8, RR-67): Active to Blocked on the current version of the row, with a\nreason of at most 500 characters kept in the audit event's changes and the ITEM_COMPANY_BLOCKED payload (D-69). The\nplain versioned update of the row comes first, then the company row FOR UPDATE, so a posting in flight finishes first\nand a later one sees the block. Company scope."
+      },
+      "BlockParty": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "PARTY.BLOCK (milestone 2 step 8b; P8-11, P8-12, P8-15): Active to Blocked on the current version, with a reason of at\nmost 500 characters. The reason is classified: the audit event holds it as a reference to its PersonalDataValue row\n(D-66), and PARTY_BLOCKED carries none. A company's own party cannot be blocked (R-DOC-01, party_is_company_party)."
       },
       "BlockWarehouse": {
         "required": [
@@ -7989,6 +8981,65 @@
         },
         "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not\nnumbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from\nFISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series\nscope the series is Continuous (a PerFiscalYear NumberSeriesScope CreateNumberSeries.SeriesScope is invalid input), one per company and\ndocument type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 18 (E3) that the request always carries (400 padding_required when absent, the owner's\nanswer (b) extended to CREATE, 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters\n(number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
       },
+      "CreateParty": {
+        "required": [
+          "partyType",
+          "name",
+          "countryCode"
+        ],
+        "type": "object",
+        "properties": {
+          "partyType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyType"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "countryCode": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "organisationNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vatNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isSoleTrader": {
+            "type": "boolean",
+            "default": false
+          },
+          "overrideDuplicate": {
+            "type": "boolean",
+            "default": false
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "PARTY.CREATE (milestone 2 step 8b; D-73, P8-8, P8-12, P8-15): an Organisation or Person party, numbered from the\ninstallation-level PARTY series (D-61). Installation scope and Normal. The name holds 1 to 200 characters, the\norganisation number and the VAT number at most 50 each, the language at most 35 (the installation locale when left\nout). isSoleTrader marks an Organisation party that ANONYMISE may erase; true on a Person is 400. Before the insert the\ncommand takes the party duplicate check lock (Lock order, class 0) and compares the active keys of the setting\nmaster_data.duplicate_check_fields with every party that is not anonymised (R-MD-01): a match is 422 duplicate_party,\nnaming up to 10 matches by party number and id, unless the command carries overrideDuplicate with an overrideReason and\nthe caller holds PARTY.OVERRIDE_DUPLICATE (otherwise 403 override_not_permitted, R-SEC-01)."
+      },
       "CreatePostingProfileRule": {
         "required": [
           "companyId",
@@ -8143,6 +9194,10 @@
       "DeactivateItemCompany": {
         "type": "object",
         "description": "ITEM_COMPANY.DEACTIVATE (milestone 2 step 7a; P7-1, P7-5): Active or Blocked to Inactive on the current version. The\nversioned update first, then the company row FOR UPDATE, then the guards, each under R-DOC-01 and read after the lock:\nno stock on hand or reserved of the item in the company in any warehouse, status and lot (stock_on_hand), and no Draft\ninventory adjustment of the company with a line on the item (open_documents); each names at most 10 rows."
+      },
+      "DeactivateParty": {
+        "type": "object",
+        "description": "PARTY.DEACTIVATE (milestone 2 step 8b; P8-11, P8-12): Active or Blocked to Inactive on the current version; no further\nguard in Phase 0, except that a company's own party cannot be deactivated (R-DOC-01, party_is_company_party)."
       },
       "DeactivateWarehouse": {
         "type": "object",
@@ -9012,6 +10067,83 @@
           null
         ]
       },
+      "PartyType": {
+        "enum": [
+          "Organisation",
+          "Person"
+        ]
+      },
+      "PartyView": {
+        "required": [
+          "id",
+          "partyNumber",
+          "partyType",
+          "name",
+          "organisationNumber",
+          "vatNumber",
+          "countryCode",
+          "language",
+          "status",
+          "isSoleTrader",
+          "anonymisedAt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyNumber": {
+            "type": "string"
+          },
+          "partyType": {
+            "$ref": "#/components/schemas/PartyType"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organisationNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vatNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "countryCode": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/MasterDataStatus"
+          },
+          "isSoleTrader": {
+            "type": "boolean"
+          },
+          "anonymisedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A party as the commands and queries return it (milestone 2 step 8b): its number, type, name, numbers, country, language,\nstatus, sole trader flag, the time it was anonymised, and its version (R-API-02). An anonymised party shows the fixed\nname and no numbers."
+      },
       "PermissionCodePair": {
         "required": [
           "permissionA",
@@ -9337,6 +10469,10 @@
       "ReactivateItemCompany": {
         "type": "object",
         "description": "ITEM_COMPANY.REACTIVATE (milestone 2 step 7a; P7-2, RR-145): Inactive to Active on the current version, with the same\ncompleteness check as UNBLOCK after the company row FOR SHARE (R-PP-05, D-71)."
+      },
+      "ReactivateParty": {
+        "type": "object",
+        "description": "PARTY.REACTIVATE (milestone 2 step 8b, P8-12): Inactive to Active on the current version; an anonymised party cannot be reactivated (R-DOC-01, party_anonymised)."
       },
       "ReactivateWarehouse": {
         "type": "object",
@@ -9745,6 +10881,10 @@
       "UnblockItemCompany": {
         "type": "object",
         "description": "ITEM_COMPANY.UNBLOCK (milestone 2 step 7a; P7-2, RR-145): Blocked to Active on the current version. The row's group\nbecomes active again, so after the versioned update the command takes the company row FOR SHARE and runs the posting\nprofile completeness check (D-71) on the item type and group read after that lock; a gap is 422 under R-PP-05."
+      },
+      "UnblockParty": {
+        "type": "object",
+        "description": "PARTY.UNBLOCK (milestone 2 step 8b, P8-12): Blocked to Active on the current version; no guard."
       },
       "UnblockWarehouse": {
         "type": "object",
@@ -10230,6 +11370,57 @@
           }
         },
         "description": "NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-2, P6-6, P6-13): the format of a company series on its current version\n(R-API-02). The command carries the whole format, as COMPANY.UPDATE does (owner, 2026-12-18): an absent padding is a 400\n(padding_required).\nA Continuous series takes a prefix (absent means none) and no template (400 prefix_template_not_allowed); a gapless one keeps its\nprefix and padding once next_number is above 1 (422 under R-DOC-01, number_series_format_fixed), other series may change them\nat any time.\nA PerFiscalYear series (D3, owner 2026-12-18) takes its prefix only from its template: the request carries the template (400\nprefix_template_required when absent) and no prefix (400 number_series_field_fixed). While next_number is 1 its prefix is the\ntemplate expanded with its own fiscal year code; once a number is taken its prefix and padding stay (422 under R-DOC-01,\nnumber_series_format_fixed) and the template applies to later years only. A re-expanded prefix equal to another JOURNAL_ENTRY\nseries' prefix of the company is a 422 under R-DOC-01 (number_series_prefix_taken, E1, owner 2026-12-18). A new template is accepted only on the type's latest\nPerFiscalYear series, which the next FISCAL_YEAR.CREATE copies (400 prefix_template_not_allowed otherwise). A template contains\n{fiscal_year} exactly once and ends with a character that is not a digit (400 prefix_template_invalid).\nEvery format fits the number columns: the expanded prefix plus the wider of the padding and 19 digits is at most 40 characters\n(400 number_format_too_long, D1); a padding is 0 to 18 (400 padding_out_of_range, E3); a prefix over 40 characters is a 400 (prefix_too_long). The document type, scope, gapless\nflag and next_number never change by command (400, number_series_field_fixed). Takes the company row FOR UPDATE (class 1b),\nthen locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the series' company; an\ninstallation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE)."
+      },
+      "UpdateParty": {
+        "required": [
+          "name",
+          "countryCode",
+          "isSoleTrader"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "countryCode": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "isSoleTrader": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "organisationNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vatNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "overrideDuplicate": {
+            "type": "boolean",
+            "default": false
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "PARTY.UPDATE (milestone 2 step 8b; D-64, D-73, P8-8, P8-11, P8-12): the whole record without partyNumber and partyType\n(which never change), on the current version (R-API-02), from Active or Blocked (an Inactive party is 422 under R-DOC-01,\ntransition_not_allowed). A field counts as changed when its trimmed value differs from the stored one; the language is\nwritten as given, so an omitted language clears it. isSoleTrader is required, so an omitted flag is 400, never false.\nA change of name, organisation number, VAT number or country takes the party duplicate check lock first (class 0) and\nruns the R-MD-01 check on the keys whose value changes, leaving out the party itself, with the same override as\nPARTY.CREATE. On a company's own party those four fields belong to the company (R-DOC-01, party_field_owned_by_company);\nthe language and isSoleTrader may change."
       },
       "UpdatePostingProfileRule": {
         "required": [

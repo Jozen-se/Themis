@@ -114,7 +114,8 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
 /// R-MD-06 trigger checks run after it in their own statements, so they see a posting that committed meanwhile, and a
 /// blocked change is 422 with a code naming the attribute. The code never changes. The company's own party follows
 /// the legal name, organisation number, VAT number and country in the same command, with its duplicate keys
-/// recomputed (D-73, P8-6), its audit event and PARTY_UPDATED only when one of them changed (D-64). The VAT rounding level is
+/// recomputed (D-73, P8-6), its audit event and PARTY_UPDATED only when one of them changed (D-64); since step 8b by an
+/// unconditional update that raises the party's version (P8-11). The VAT rounding level is
 /// fixed only from the first posted tax line, which milestone 2 never writes, so no check exists for it yet (D-65).
 /// </summary>
 internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, CompanyInfo>
@@ -219,23 +220,27 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         if (!string.Equals(before.LegalName, after.LegalName, StringComparison.Ordinal) || !string.Equals(before.OrganisationNumber, after.OrganisationNumber, StringComparison.Ordinal)
             || !string.Equals(before.VatNumber, after.VatNumber, StringComparison.Ordinal) || before.CountryCode != after.CountryCode)
         {
-            PartyRow partyBefore = await OrganisationStore.FindPartyAsync(unitOfWork, before.PartyId, cancellationToken)
+            // The four before values, read after the company row lock (P8-11): only company commands write them, and those are serialised by the company row.
+            PartyRow partyRead = await OrganisationStore.FindPartyAsync(unitOfWork, before.PartyId, cancellationToken)
                 ?? throw new InvalidOperationException($"Company {before.Id} names party {before.PartyId}, which does not exist (D-64).");
-            PartyRow partyAfter = partyBefore with
-            {
-                Name = legalName,
-                OrganisationNumber = organisationNumber,
-                VatNumber = vatNumber,
-                CountryCode = after.CountryCode,
-                Keys = DuplicateKeys.ForParty(after.CountryCode, organisationNumber, vatNumber, legalName),
-                Version = partyBefore.Version + 1,
-            };
-            // Lock class 1 continues: the company row, then its party row (Lock order, 1b). Nothing else writes a company's party before step 8.
-            if (await OrganisationStore.UpdatePartyAsync(unitOfWork, partyAfter, partyBefore.Version, context.Now, context.Principal.UserId, cancellationToken) != 1)
-            {
-                throw new InvalidOperationException($"Party {partyBefore.Id} changed under COMPANY.UPDATE; no other command writes a company's own party before step 8 (D-64).");
-            }
 
+            // Lock class 1 continues: the company row, then its party row (Lock order, 1b). Since step 8b the party write is unconditional and
+            // raises the version (P8-11): a PARTY.UPDATE of the language or the sole trader flag that crossed it is kept, never a 500. The new
+            // version comes from the update itself (RETURNING).
+            PartyRow partyAfter = await PartyStore.UpdateCompanyPartyAsync(unitOfWork, before.PartyId, legalName, organisationNumber, vatNumber, after.CountryCode,
+                    DuplicateKeys.ForParty(after.CountryCode, organisationNumber, vatNumber, legalName), context.Now, context.Principal.UserId, cancellationToken)
+                ?? throw new InvalidOperationException($"Company {before.Id} names party {before.PartyId}, which does not exist (D-64).");
+
+            // R-AUD-01: the before row is the row as the update found it, with the four fields as read; so the entry holds those fields and the version.
+            PartyRow partyBefore = partyAfter with
+            {
+                Name = partyRead.Name,
+                OrganisationNumber = partyRead.OrganisationNumber,
+                VatNumber = partyRead.VatNumber,
+                CountryCode = partyRead.CountryCode,
+                Keys = partyRead.Keys,
+                Version = partyAfter.Version - 1,
+            };
             context.Audit.Record(OrganisationAudit.PartyEntity, partyAfter.Id, OrganisationAudit.PartyChanges(partyBefore, partyAfter));
             context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, partyAfter.Id, companyId: null, PartyEventPayload.From(partyAfter));
         }

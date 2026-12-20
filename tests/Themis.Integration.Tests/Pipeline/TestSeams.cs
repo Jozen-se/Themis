@@ -245,3 +245,20 @@ internal sealed class TestItemUpdateSeam : IItemUpdateSeam
     public Task AfterLocksAsync(Guid itemId, CancellationToken cancellationToken) =>
         AfterLocks?.Invoke(itemId, cancellationToken) ?? Task.CompletedTask;
 }
+
+/// <summary>
+/// Milestone 2 step 8b (P8-8): the test implementation of the party seam; runs whatever a test set right after the class 0
+/// advisory lock of the duplicate check and right after a party command's versioned update. Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestPartySeam : IPartySeam
+{
+    public Func<string, Guid?, CancellationToken, Task>? AfterAdvisoryLock { get; set; }
+
+    public Func<string, Guid, CancellationToken, Task>? AfterVersionedUpdate { get; set; }
+
+    public Task AfterAdvisoryLockAsync(string verb, Guid? partyId, CancellationToken cancellationToken) =>
+        AfterAdvisoryLock is { } hook ? hook(verb, partyId, cancellationToken) : Task.CompletedTask;
+
+    public Task AfterVersionedUpdateAsync(string verb, Guid partyId, CancellationToken cancellationToken) =>
+        AfterVersionedUpdate is { } hook ? hook(verb, partyId, cancellationToken) : Task.CompletedTask;
+}

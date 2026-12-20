@@ -38,6 +38,11 @@ internal static class SettingCatalog
         new(SettingKeys.CompanyTaxRoundingLevel, SettingValueType.Code, null, CompanyOnly, SettingBacking.Column, "R-MON-02",
             "Whether VAT rounds per line or per document total; Company.tax_rounding_level, required at COMPANY.CREATE and changed by COMPANY.UPDATE until the company's first posted tax line (R-MD-06, D-65). The default waits for D-10; Line is the test value.",
             DecisionId: "D-10", AllowedValues: ["Line", "Document"], ColumnName: "company.tax_rounding_level"),
+        // Milestone 2 step 8b (R-MD-01, D-73, P8-7): the active keys of the party duplicate check, installation-level, a Code with
+        // the seven non-empty combinations as its allowed values, so the check cannot be switched off (R-MD-01 is an invariant).
+        new(SettingKeys.MasterDataDuplicateCheckFields, SettingValueType.Code, DuplicateCheckFields.All, InstallationOnly, SettingBacking.Setting, "R-MD-01",
+            "The keys the party duplicate check compares: organisation_number, vat_number and name, any non-empty combination in that order, joined with a bar.",
+            DecisionId: "D-73", AllowedValues: DuplicateCheckFields.AllowedValues),
 
         // Data-backed: the default is rows of an entity, changed by that entity's commands; the definition holds no copy
         // of them and no validation, and SETTING.READ reads the rows (D-63, RR-98).
@@ -64,8 +69,6 @@ internal static class SettingCatalog
             "Over-delivery tolerance in percent, per customer; the limit itself is an invariant.", Phase: Phase1, PlannedLevels: "Customer"),
         new("document.discarded_draft_retention_days", null, null, CompanyOnly, SettingBacking.Planned, "R-DOC-06",
             "Days after which Discarded drafts that never received a number are purged; 0 keeps them. Cancelled documents are never purged.", Phase: Phase1),
-        new("master_data.duplicate_check_fields", null, null, CompanyOnly, SettingBacking.Planned, "R-MD-01",
-            "The fields and threshold of the party duplicate check.", Phase: "Phase 0, milestone 2 step 8 (parties)"),
         new("master_data.owner_roles", null, null, InstallationOnly, SettingBacking.Planned, "R-MD-04",
             "Which roles own which master data domain.", Phase: "Phase 0, milestone 2 step 13 (users and roles)"),
         new("tax.determination", null, null, CompanyOnly, SettingBacking.Planned, "R-TAX-01",

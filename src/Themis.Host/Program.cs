@@ -86,6 +86,10 @@ public sealed class Program
         app.MapQuery<ListSites, IReadOnlyList<SiteInfo>>(OrganisationRoutes.CompanySites);
         app.MapQuery<GetWarehouse, WarehouseView>(OrganisationRoutes.Warehouse);
         app.MapQuery<ListWarehouses, IReadOnlyList<WarehouseView>>(OrganisationRoutes.CompanyWarehouses);
+        // Milestone 2 step 8b (P8-12): the party commands and PARTY.READ.
+        app.MapCommandRoutes(PartyRoutes.Commands);
+        app.MapQuery<GetParty, PartyView>(PartyRoutes.Party);
+        app.MapQuery<ListParties, IReadOnlyList<PartyView>>(PartyRoutes.Parties);
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
