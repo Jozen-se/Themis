@@ -70,15 +70,15 @@ public static class NumberSeriesPrefix
     /// <summary>The length of every number column (document_number, entry_number, party_number: varchar(40)).</summary>
     public const int MaxNumberLength = 40;
 
-    /// <summary>The most digits a counter can have: next_number is a bigint, and a start number is below 10^18 (D2, owner 2026-12-18).</summary>
+    /// <summary>The most digits a counter can have: next_number is a bigint, and a start number is below 10^18 (P6-18).</summary>
     public const int MaxCounterDigits = 19;
 
-    /// <summary>A start number is at least 1 and below this (D2, owner 2026-12-18).</summary>
+    /// <summary>A start number is at least 1 and below this (P6-18).</summary>
     public const long StartNumberLimit = 1_000_000_000_000_000_000;
 
     /// <summary>
     /// True when the template contains the token exactly once, as the check ck_number_series_prefix_template requires, and ends with a
-    /// literal character that is not a digit (D3, owner 2026-12-18), so the year code is never followed directly by the counter and two
+    /// literal character that is not a digit (P6-19), so the year code is never followed directly by the counter and two
     /// years' numbers cannot run together.
     /// </summary>
     public static bool IsValidTemplate(string? template)
@@ -96,7 +96,7 @@ public static class NumberSeriesPrefix
     }
 
     /// <summary>
-    /// D1 (owner 2026-12-18): a format fits the number columns when its expanded prefix plus the wider of the padding and the counter's
+    /// P6-17: a format fits the number columns when its expanded prefix plus the wider of the padding and the counter's
     /// 19 digits holds at most 40 characters, so no number it gives can exceed its column.
     /// </summary>
     public static bool Fits(string? expandedPrefix, int padding) =>
@@ -114,12 +114,12 @@ public static class NumberSeriesPrefix
 public static class NumberFormat
 {
     /// <summary>
-    /// E3 (owner 2026-12-18): every command that sets a padding takes 0 to 18, so every number has at most 18 digits after its prefix
-    /// once the counter stays below 10^18 (D2), and the I-09 check parses every number.
+    /// P6-22: every command that sets a padding takes 0 to 18, so every number has at most 18 digits after its prefix
+    /// once the counter stays below 10^18 (P6-18), and the I-09 check parses every number.
     /// </summary>
     public const int MaxPadding = 18;
 
-    /// <summary>The widest padding the column allows (ck_number_series_padding, 0 to 20); a row stored before E3 still formats.</summary>
+    /// <summary>The widest padding the column allows (ck_number_series_padding, 0 to 20); a row stored before P6-22 still formats.</summary>
     public const int MaxStoredPadding = 20;
 
     public static string Format(string? prefix, int padding, long sequence)

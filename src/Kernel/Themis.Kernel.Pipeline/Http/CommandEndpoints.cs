@@ -40,6 +40,8 @@ internal static class CommandEndpoints
         ScopeSources.RequireDeclared(typeof(TCommand), routes.ServiceProvider);
         // D-58: every command stamps its idempotency record from the settings; a host without the settings reader fails to start, not with a 500 later.
         RequireSettingsReader(routes.ServiceProvider);
+        // A service the command's handler needs from another capability, as its module declares it: missing, the host fails to start.
+        RequireDeclaredServices(typeof(TCommand), routes.ServiceProvider);
         // Endpoint names are global and a permission can be shared (the fixture module's commands stand in with the real ones' permissions), so the command type names the endpoint.
         return routes.MapPost(pattern, (HttpContext http, CancellationToken cancellationToken) => HandleAsync<TCommand, TResult>(http, metadata, cancellationToken))
             .WithName(typeof(TCommand).Name)
@@ -60,6 +62,18 @@ internal static class CommandEndpoints
         if (!ScopeSources.IsRegistered(typeof(ISettingsReader), services))
         {
             throw new InvalidOperationException("A command is mapped but no ISettingsReader is registered: call AddKernelSettings() in the composition root; the pipeline reads idempotency.retention_days from it (D-58).");
+        }
+    }
+
+    /// <summary>Every <see cref="CommandServiceRequirement"/> declared for the command is registered; checked at mapping time, like the settings reader (D-58).</summary>
+    private static void RequireDeclaredServices(Type commandType, IServiceProvider services)
+    {
+        foreach (CommandServiceRequirement requirement in services.GetServices<CommandServiceRequirement>().Where(requirement => requirement.Command == commandType))
+        {
+            if (!ScopeSources.IsRegistered(requirement.Service, services))
+            {
+                throw new InvalidOperationException($"{commandType.Name} is mapped but no {requirement.Service.Name} is registered: call {requirement.Registration} in the composition root; the command's handler needs it.");
+            }
         }
     }
 

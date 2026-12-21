@@ -156,6 +156,12 @@ class ConvertTests(unittest.TestCase):
             with self.subTest(xml=xml), self.assertRaises(ValueError):
                 snapshot.convert(f"<doc node='n' rev='1'>{xml}</doc>")
 
+    def test_RR_149_an_inline_embed_is_refused_and_never_written_raw_while_a_block_embed_stays_a_diagram_line(self):
+        with self.assertRaisesRegex(ValueError, "inline embed .*kind=artifact"):
+            _convert_paragraph("<text>See </text><embed id='e.1' kind='artifact' name='Themis Atlas'/><text> here.</text>")
+        doc = snapshot.convert("<doc node='n' rev='1'><embed id='e.2' caption='Lock order'/></doc>")
+        self.assertEqual("*[Diagram in the live document: Lock order]*\n", doc)
+
 
     def test_RR_148_a_known_document_mention_is_written_with_its_mapped_name_whatever_title_the_read_carries(self):
         for title in ("Themis Foundation Design", "Jozen ERP Foundation Design", "Themis Found", ""):
@@ -387,6 +393,34 @@ class PagedReadTests(unittest.TestCase):
         self._refused("two gaps under one parent", first=two_under_one)
         nested = _with_xml(blocks, "</doc>", "<paragraph id='.99999'><gap blocks='1' cap='true' from='x.1'/></paragraph></doc>")
         self._refused("a gap of its own", [rows, nested])
+
+    def test_RR_149_a_page_that_does_not_start_at_the_gaps_from_id_is_refused(self):
+        first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='1' cap='true' from='a.2'/></doc>")
+        page = _page_of("<doc node='n' rev='1'><gap blocks='1'/><paragraph id='a.3'><text>C</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "does not start at 'a.2'"):
+            snapshot.merge_pages(first, [page])
+        first, rows, blocks = _spec_reads()
+        self._refused("does not start at 'mg02r038kzp.25606'", [_with_xml(rows, "<row id='.25606'", "<row id='.25607x'"), blocks])
+
+    def test_RR_149_a_page_that_names_a_parent_but_does_not_hold_it_alone_is_refused(self):
+        first, rows, blocks = _spec_reads()
+        beside = _with_xml(rows, "</table></doc>", "</table><paragraph id='.99998'><text>X</text></paragraph></doc>")
+        self._refused("names parent 'mg02r038kzp.25465' but does not hold it alone", [beside, blocks])
+        other = _with_xml(rows, "<table id='mg02r038kzp.25465'", "<table id='mg02r038kzp.99997'")
+        self._refused("does not hold it alone", [other, blocks])
+
+    def test_RR_149_a_short_id_with_no_full_id_above_it_is_refused_in_the_read_and_in_a_page(self):
+        first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='.1'><text>A</text></paragraph>"
+                         "<gap blocks='1' cap='true' from='a.2'/></doc>")
+        page = _page_of("<doc node='n' rev='1'><gap blocks='1'/><paragraph id='a.2'><text>B</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "short id '.1' has no full id above it"):
+            snapshot.merge_pages(first, [page])
+        first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
+                         "<gap blocks='1' cap='true' from='a.2'/></doc>")
+        page = _page_of("<doc node='n' rev='1'><gap blocks='1'/><paragraph id='.2'><text>B</text></paragraph></doc>")
+        with self.assertRaisesRegex(ValueError, "short id '.2' has no full id above it"):
+            snapshot.merge_pages(first, [page])
 
     def test_RR_148_the_command_line_merges_the_pages_in_order_and_checks_every_reads_revision(self):
         with tempfile.TemporaryDirectory() as directory:

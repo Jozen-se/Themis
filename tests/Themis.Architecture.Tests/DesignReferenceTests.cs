@@ -13,7 +13,9 @@ public sealed partial class DesignReferenceTests
     private static readonly string[] SourceRoots = ["src", "tests", "db", "eng"];
     private static readonly string[] SourceExtensions = [".cs", ".sql", ".txt", ".csproj", ".props", ".py"];
 
-    [GeneratedRegex(@"\b(?:R-[A-Z]{2,4}-\d{2}|[PDIE]-\d{2})\b")]
+    // The area part of a rule ID is letters with at most one digit among them after the first letter, such as R-LED or
+    // R-O2C (RR-149), so an R-O2C citation is checked like any other.
+    [GeneratedRegex(@"\b(?:R-[A-Z](?=[A-Z0-9]{1,3}-)[A-Z]*\d?[A-Z]*-\d{2}|[PDIE]-\d{2})\b")]
     private static partial Regex DesignId();
 
     [GeneratedRegex(@"^> \*\*Snapshot\*\* of the live document .+, revision \d+, taken \d{4}-\d{2}-\d{2}\.$", RegexOptions.Multiline)]
@@ -41,6 +43,21 @@ public sealed partial class DesignReferenceTests
 
         Assert.True(documented.Count > 100, "The snapshots under docs/design look empty.");
         Assert.True(unknown.Count == 0, $"IDs cited in code but absent from docs/design:{Environment.NewLine}{string.Join(Environment.NewLine, unknown.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))}");
+    }
+
+    [Theory]
+    [InlineData("R-LED-01", true)]
+    [InlineData("R-API-03", true)]
+    [InlineData("R-O2C-04", true)]
+    [InlineData("R-MD-06", true)]
+    [InlineData("D-68", true)]
+    [InlineData("R-O22C-01", false)]
+    [InlineData("R-2OC-01", false)]
+    [InlineData("R-ABCDE-01", false)]
+    public void RR_08_the_design_id_pattern_takes_rule_ids_with_a_digit_in_the_area_part(string id, bool matched)
+    {
+        // RR-149: before, R-[A-Z]{2,4} skipped R-O2C citations, so a cited O2C rule missing from the snapshots passed (RR-08).
+        Assert.Equal(matched, DesignId().Match(id) is { Success: true } match && match.Value == id);
     }
 
     [Fact]

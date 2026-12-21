@@ -1,7 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Identity;
@@ -288,6 +290,24 @@ public sealed class AccountCommandTests : IAsyncLifetime
         Assert.Equal(("Active", 4L), (unblocked.Json!["status"]!.GetValue<string>(), unblocked.Json["version"]!.GetValue<long>()));
         Assert.Equal(("R-DOC-01", "transition_not_allowed"), (again.RuleId, again.Code));
         Assert.Equal(("ACCOUNT_UNBLOCKED", "ACCOUNT", account, null, "ACCOUNT.UNBLOCK"), await EnvelopeAsync("ACCOUNT_UNBLOCKED"));
+    }
+
+    [Fact]
+    public async Task R_LED_08_D_69_a_rename_writes_only_the_name_so_it_never_undoes_a_status_change_it_did_not_read()
+    {
+        CommandReply created = await _host.PostAsync(Accounts, Create("6993"), "acc-rename-status", cancellationToken: Ct);
+        Assert.True(created.Status == 200, created.Body);
+        Guid account = created.Json!["id"]!.GetValue<Guid>();
+
+        // RR-149: the rename read the account Active at version 1. A status change it did not read is put in the row
+        // without a version bump, so the version check cannot hide what the rename writes: before, the update wrote back
+        // the status from that read and undid the Blocked.
+        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
+        await unitOfWork.ExecuteAsync(DatabaseRole.Kernel, "UPDATE kernel.account SET status = 'Blocked' WHERE id = @id", new Dictionary<string, object?> { ["id"] = account }, Ct);
+        Assert.Equal(1, await AccountStore.UpdateNameAsync(unitOfWork, account, "Renamed after the read", 2, 1, TimeProvider.System.GetUtcNow(), new UserId(TestUsers.OrganisationAdministrator), Ct));
+        IReadOnlyList<(string Status, string Name, long Version)> row = await unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT status, name, version FROM kernel.account WHERE id = @id", new Dictionary<string, object?> { ["id"] = account }, reader => (reader.GetString(0), reader.GetString(1), reader.GetInt64(2)), Ct);
+        Assert.Equal(("Blocked", "Renamed after the read", 2L), Assert.Single(row));
+        await unitOfWork.RollbackAsync(Ct);
     }
 
     [Fact]

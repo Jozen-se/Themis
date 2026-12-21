@@ -95,7 +95,7 @@ internal sealed class UpdateAccountHandler : ICommandHandler<UpdateAccount, Acco
         AccountView after = before with { Name = command.Name.Trim(), AccountType = command.AccountType!.Value, IsControl = command.IsControl!.Value, Version = before.Version + 1 };
 
         // Lock class 1 (R-LED-08): the versioned update, which waits behind a posting's FOR SHARE of the account (D-69).
-        if (await AccountStore.UpdateAsync(unitOfWork, before.Id, after.Name, before.Status, after.Version, command.ExpectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
+        if (await AccountStore.UpdateNameAsync(unitOfWork, before.Id, after.Name, after.Version, command.ExpectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Account {command.Id} changed since version {command.ExpectedVersion} was read.");
         }
@@ -275,7 +275,7 @@ internal static class AccountLifecycle
 
         // Lock class 1 (R-LED-08): the versioned update first, so no concurrent posting slips between the guard and the commit;
         // a rule insert takes only FOR KEY SHARE and does not wait, so rules are covered from step 5 (the rule commands' FOR SHARE, D-69).
-        if (await AccountStore.UpdateAsync(unitOfWork, before.Id, before.Name, to, after.Version, expectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
+        if (await AccountStore.UpdateStatusAsync(unitOfWork, before.Id, to, after.Version, expectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Account {id} changed since version {expectedVersion} was read.");
         }

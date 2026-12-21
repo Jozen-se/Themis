@@ -41,7 +41,7 @@ internal static class AccountResolver
     /// <summary>
     /// Steps 1 and 2 of resolution (R-PP-01, D-19): of the role's rules valid on the date whose keys all match, the one that ranks first
     /// in the key order, whatever its account's status; null when none matches. <see cref="Resolve"/> and the hidden-rule warning of
-    /// VALIDATE_POSTING_PROFILE (D4, owner 2026-12-18) share it, so the warning names the rule a posting would get.
+    /// VALIDATE_POSTING_PROFILE (P6-20) share it, so the warning names the rule a posting would get.
     /// </summary>
     public static PostingRuleCandidate? Winner(AccountRoleDefinition role, BusinessDate postingDate, PostingKeys keys, IEnumerable<PostingRuleCandidate> candidates)
     {

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
 
@@ -39,6 +40,10 @@ internal static class KernelOrganisationServices
         services.AddScoped<ICommandHandler<BlockAccount, AccountView>, BlockAccountHandler>();
         services.AddScoped<ICommandHandler<UnblockAccount, AccountView>, UnblockAccountHandler>();
         services.AddScoped<ICommandHandler<DeactivateAccount, AccountView>, DeactivateAccountHandler>();
+        // R-PP-05 (D-69): BLOCK and DEACTIVATE check the active rules through IPostingRuleActivity, which the posting
+        // capability registers; a host that maps them without it fails at start (RR-149).
+        services.AddSingleton(new CommandServiceRequirement(typeof(BlockAccount), typeof(IPostingRuleActivity), "AddKernelPosting()"));
+        services.AddSingleton(new CommandServiceRequirement(typeof(DeactivateAccount), typeof(IPostingRuleActivity), "AddKernelPosting()"));
         services.AddScoped<ICommandHandler<ReactivateAccount, AccountView>, ReactivateAccountHandler>();
         services.AddSingleton<ICommandValidator<CreateAccount>, CreateAccountValidator>();
         services.AddSingleton<ICommandValidator<UpdateAccount>, UpdateAccountValidator>();

@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Themis.Host;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Pipeline;
 using Themis.Kernel.Pipeline.Http;
+using Themis.Kernel.Posting;
 using Themis.Kernel.Settings;
 
 namespace Themis.Kernel.Tests.Identity;
@@ -114,6 +116,40 @@ public sealed class HostIdentityTests
         IEndpointConventionBuilder mapped = app.MapCommand<ScopedCommand, string>("/scoped");
 
         Assert.NotNull(mapped);
+    }
+
+    [Fact]
+    public void R_PP_05_ACCOUNT_BLOCK_and_DEACTIVATE_cannot_be_mapped_on_a_host_without_the_posting_rule_activity()
+    {
+        // RR-149: BLOCK and DEACTIVATE check the active rules (R-PP-05, D-69) through IPostingRuleActivity, which only
+        // AddKernelPosting registers; without it the host fails at start instead of answering the first BLOCK with a 500.
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.Services.AddKernelPipeline();
+        builder.Services.AddKernelOrganisation();
+        builder.Services.AddKernelSettings();
+        using WebApplication app = builder.Build();
+
+        InvalidOperationException block = Assert.Throws<InvalidOperationException>(() => app.MapCommand<BlockAccount, AccountView>(AccountRoutes.AccountBlock));
+        InvalidOperationException deactivate = Assert.Throws<InvalidOperationException>(() => app.MapCommand<DeactivateAccount, AccountView>(AccountRoutes.AccountDeactivate));
+        InvalidOperationException routes = Assert.Throws<InvalidOperationException>(() => app.MapCommandRoutes(AccountRoutes.Commands));
+
+        Assert.All([block, deactivate, routes], refused => Assert.Contains("IPostingRuleActivity", refused.Message, StringComparison.Ordinal));
+        Assert.All([block, deactivate, routes], refused => Assert.Contains("AddKernelPosting()", refused.Message, StringComparison.Ordinal));
+        // The other account commands need no posting capability and still map.
+        Assert.NotNull(app.MapCommand<UnblockAccount, AccountView>(AccountRoutes.AccountUnblock));
+    }
+
+    [Fact]
+    public void R_PP_05_the_account_commands_are_mapped_on_a_host_that_registers_the_posting_capability()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.Services.AddKernelPipeline();
+        builder.Services.AddKernelOrganisation();
+        builder.Services.AddKernelSettings();
+        builder.Services.AddKernelPosting();
+        using WebApplication app = builder.Build();
+
+        Assert.NotNull(app.MapCommandRoutes(AccountRoutes.Commands));
     }
 
     [Command("SCOPED.DO")]

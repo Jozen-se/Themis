@@ -7,21 +7,32 @@ using Themis.Kernel.Primitives;
 namespace Themis.Kernel.Posting;
 
 /// <summary>
-/// Raw SQL on the command's unit of work as themis_kernel (R-DB-01): the posting profile rules of a company and role
-/// with their account's status, for the resolver. The kernel data context stays in Themis.Kernel.Persistence; this
+/// Raw SQL on the command's unit of work as themis_kernel (R-DB-01): the posting profile rules of a company, of one role
+/// for the resolver or of every role for VALIDATE_POSTING_PROFILE (P6-4), with their account's status, through one column
+/// list and one reader so the two reads cannot drift. The kernel data context stays in Themis.Kernel.Persistence; this
 /// capability reaches the tables through the unit of work only (ARCH-08).
 /// </summary>
 internal static class PostingProfileStore
 {
+    private const string SelectRules =
+        """
+        SELECT r.id, r.account_role, r.item_posting_group, r.party_posting_group, r.ship_to_scope, r.tax_code_id, r.reason_code, r.account_id, a.status, r.valid_from, r.valid_to
+        FROM kernel.posting_profile_rule r
+        JOIN kernel.account a ON a.id = r.account_id
+        """;
+
     public static Task<IReadOnlyList<PostingRuleCandidate>> RulesAsync(IUnitOfWork unitOfWork, Guid companyId, string accountRole, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            """
-            SELECT r.id, r.account_role, r.item_posting_group, r.party_posting_group, r.ship_to_scope, r.tax_code_id, r.reason_code, r.account_id, a.status, r.valid_from, r.valid_to
-            FROM kernel.posting_profile_rule r
-            JOIN kernel.account a ON a.id = r.account_id
-            WHERE r.company_id = @company AND r.account_role = @role
-            """,
+            SelectRules + "\nWHERE r.company_id = @company AND r.account_role = @role",
             new Dictionary<string, object?> { ["company"] = companyId, ["role"] = accountRole },
+            Read,
+            cancellationToken);
+
+    /// <summary>Every rule of the company, of every role, ordered by role and id (VALIDATE_POSTING_PROFILE, P6-4).</summary>
+    public static Task<IReadOnlyList<PostingRuleCandidate>> CompanyRulesAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            SelectRules + "\nWHERE r.company_id = @company\nORDER BY r.account_role, r.id",
+            new Dictionary<string, object?> { ["company"] = companyId },
             Read,
             cancellationToken);
 

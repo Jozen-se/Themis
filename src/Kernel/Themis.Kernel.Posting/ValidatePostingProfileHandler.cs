@@ -1,7 +1,5 @@
-using System.Data.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
@@ -66,37 +64,9 @@ internal sealed class ValidatePostingProfileHandler : IQueryHandler<ValidatePost
         await _seam.AfterGapsAsync(query.CompanyId, cancellationToken);
 
         // P6-4: the hidden-rule warnings over every rule of the company, read in the same snapshot as the gaps (P6-3).
-        IReadOnlyList<PostingRuleCandidate> rules = await RulesAsync(unitOfWork, query.CompanyId, cancellationToken);
+        IReadOnlyList<PostingRuleCandidate> rules = await PostingProfileStore.CompanyRulesAsync(unitOfWork, query.CompanyId, cancellationToken);
         IReadOnlyList<HiddenRuleWarning> warnings = PostingProfileWarnings.Find(rules);
 
         return new PostingProfileValidation(query.CompanyId, gaps.Count == 0, gaps, Unbuilt, warnings);
     }
-
-    /// <summary>Every rule of the company, of every role, as the resolver sees it (PostingProfileStore reads one role at a time).</summary>
-    private static Task<IReadOnlyList<PostingRuleCandidate>> RulesAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
-        unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            """
-            SELECT r.id, r.account_role, r.item_posting_group, r.party_posting_group, r.ship_to_scope, r.tax_code_id, r.reason_code, r.account_id, a.status, r.valid_from, r.valid_to
-            FROM kernel.posting_profile_rule r
-            JOIN kernel.account a ON a.id = r.account_id
-            WHERE r.company_id = @company
-            ORDER BY r.account_role, r.id
-            """,
-            new Dictionary<string, object?> { ["company"] = companyId },
-            Read,
-            cancellationToken);
-
-    private static PostingRuleCandidate Read(DbDataReader reader) => new(
-        reader.GetGuid(0),
-        reader.GetString(1),
-        new PostingKeys(
-            reader.IsDBNull(2) ? null : Code.From(reader.GetString(2)),
-            reader.IsDBNull(3) ? null : Enum.Parse<PartyPostingGroup>(reader.GetString(3)),
-            reader.IsDBNull(4) ? null : Enum.Parse<ShipToScope>(reader.GetString(4)),
-            reader.IsDBNull(5) ? null : reader.GetGuid(5),
-            reader.IsDBNull(6) ? null : Enum.Parse<ReasonCode>(reader.GetString(6))),
-        reader.GetGuid(7),
-        Enum.Parse<MasterDataStatus>(reader.GetString(8)),
-        new BusinessDate(reader.GetFieldValue<DateOnly>(9)),
-        reader.IsDBNull(10) ? null : new BusinessDate(reader.GetFieldValue<DateOnly>(10)));
 }
