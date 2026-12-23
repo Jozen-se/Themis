@@ -8,7 +8,7 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Documents;
 
-/// <summary>A document header as stored, with its INVENTORY_ADJUSTMENT extension when it has one.</summary>
+/// <summary>A document header as stored, with the reason code of its INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE extension and that extension's version.</summary>
 internal sealed record DocumentRow(
     Guid Id,
     Guid CompanyId,
@@ -29,7 +29,8 @@ internal sealed record DocumentRow(
     string? Reason = null,
     DateTimeOffset? ReversedAt = null,
     Guid? ReversedBy = null,
-    DateOnly? ReversalPostingDate = null);
+    DateOnly? ReversalPostingDate = null,
+    StockStatusReasonCode? StatusReasonCode = null);
 
 /// <summary>An Item line as stored, with its unit's decimals for presentation (D-37).</summary>
 internal sealed record DocumentLineRow(
@@ -48,7 +49,8 @@ internal sealed record DocumentLineRow(
     decimal? UnitCost,
     decimal? CostAmount,
     long Version,
-    int UnitDecimals);
+    int UnitDecimals,
+    StockStatus? ToStockStatus = null);
 
 /// <summary>What a line takes from its item in the document's company (D-43): the description snapshot, the base unit and its decimals, and the ItemCompany status the draft commands check (milestone 2 step 7, P7-6).</summary>
 internal sealed record ItemSnapshot(string Description, string BaseUnit, int UnitDecimals, MasterDataStatus Status);
@@ -58,14 +60,14 @@ internal sealed record ItemPostingData(ItemType ItemType, LotTracking LotTrackin
 
 /// <summary>
 /// Raw SQL on the command's unit of work as themis_kernel (R-DB-01): reads and writes of document headers, lines
-/// and the INVENTORY_ADJUSTMENT extension, and the reference lookups the draft commands need. The kernel data
+/// and the INVENTORY_ADJUSTMENT and STOCK_STATUS_CHANGE extensions, and the reference lookups the draft commands need. The kernel data
 /// context stays in Themis.Kernel.Persistence; this capability reaches the tables through the unit of work only
 /// (ARCH-08). Nothing here deletes (R-DOC-06).
 /// </summary>
 internal static class DocumentStore
 {
-    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, a.version, d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date";
-    private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals";
+    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, coalesce(a.version, s.version), d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date, s.reason_code";
+    private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals, l.to_stock_status";
 
     public static async Task<DocumentRow?> FindAsync(IUnitOfWork unitOfWork, Guid id, Guid? companyId, CancellationToken cancellationToken)
     {
@@ -75,6 +77,7 @@ internal static class DocumentStore
             SELECT {DocumentColumns}
             FROM kernel.document d
             LEFT JOIN kernel.inventory_adjustment a ON a.id = d.id
+            LEFT JOIN kernel.stock_status_change s ON s.id = d.id
             WHERE {condition}
             """,
             new Dictionary<string, object?> { ["id"] = id, ["company"] = companyId },
@@ -212,11 +215,34 @@ internal static class DocumentStore
             },
             cancellationToken);
 
+    public static Task InsertStockStatusChangeAsync(IUnitOfWork unitOfWork, DocumentRow document, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            """
+            INSERT INTO kernel.stock_status_change (id, company_id, reason_code, created_at, created_by, updated_at, updated_by, version)
+            VALUES (@id, @company, @reason, @now, @by, @now, @by, @version)
+            """,
+            new Dictionary<string, object?>
+            {
+                ["id"] = document.Id,
+                ["company"] = document.CompanyId,
+                ["reason"] = document.StatusReasonCode?.ToString(),
+                ["now"] = now,
+                ["by"] = by.Value,
+                ["version"] = document.ExtensionVersion,
+            },
+            cancellationToken);
+
+    public static Task UpdateStockStatusChangeAsync(IUnitOfWork unitOfWork, DocumentRow document, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            "UPDATE kernel.stock_status_change SET reason_code = @reason, updated_at = @now, updated_by = @by, version = @version WHERE id = @id",
+            new Dictionary<string, object?> { ["id"] = document.Id, ["reason"] = document.StatusReasonCode?.ToString(), ["now"] = now, ["by"] = by.Value, ["version"] = document.ExtensionVersion },
+            cancellationToken);
+
     public static Task InsertLineAsync(IUnitOfWork unitOfWork, Guid companyId, DocumentLineRow line, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, entered_unit_cost, unit_cost, cost_amount, line_status, created_at, created_by, updated_at, updated_by, version)
-            VALUES (@id, @company, @document, @number, @lineType, @item, @description, @quantity, @unit, @quantityBase, @warehouse, @stockStatus, @enteredCost, @unitCost, @costAmount, @status, @now, @by, @now, @by, @version)
+            INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, to_stock_status, entered_unit_cost, unit_cost, cost_amount, line_status, created_at, created_by, updated_at, updated_by, version)
+            VALUES (@id, @company, @document, @number, @lineType, @item, @description, @quantity, @unit, @quantityBase, @warehouse, @stockStatus, @toStockStatus, @enteredCost, @unitCost, @costAmount, @status, @now, @by, @now, @by, @version)
             """,
             LineParameters(line, now, by, new Dictionary<string, object?> { ["company"] = companyId, ["document"] = line.DocumentId, ["lineType"] = DocumentLineType.Item.ToString() }),
             cancellationToken);
@@ -254,7 +280,7 @@ internal static class DocumentStore
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             UPDATE kernel.document_line
-            SET item_id = @item, description = @description, quantity = @quantity, unit_code = @unit, quantity_base = @quantityBase, warehouse_id = @warehouse, stock_status = @stockStatus, entered_unit_cost = @enteredCost, unit_cost = @unitCost, cost_amount = @costAmount, line_status = @status, updated_at = @now, updated_by = @by, version = @version
+            SET item_id = @item, description = @description, quantity = @quantity, unit_code = @unit, quantity_base = @quantityBase, warehouse_id = @warehouse, stock_status = @stockStatus, to_stock_status = @toStockStatus, entered_unit_cost = @enteredCost, unit_cost = @unitCost, cost_amount = @costAmount, line_status = @status, updated_at = @now, updated_by = @by, version = @version
             WHERE id = @id
             """,
             LineParameters(line, now, by, []),
@@ -271,6 +297,7 @@ internal static class DocumentStore
         parameters["quantityBase"] = line.QuantityBase;
         parameters["warehouse"] = line.WarehouseId;
         parameters["stockStatus"] = line.StockStatus.ToString();
+        parameters["toStockStatus"] = line.ToStockStatus?.ToString();
         parameters["enteredCost"] = line.EnteredUnitCost;
         parameters["unitCost"] = line.UnitCost;
         parameters["costAmount"] = line.CostAmount;
@@ -301,7 +328,8 @@ internal static class DocumentStore
         reader.IsDBNull(16) ? null : reader.GetString(16),
         reader.IsDBNull(17) ? null : reader.GetFieldValue<DateTimeOffset>(17),
         reader.IsDBNull(18) ? null : reader.GetGuid(18),
-        reader.IsDBNull(19) ? null : reader.GetFieldValue<DateOnly>(19));
+        reader.IsDBNull(19) ? null : reader.GetFieldValue<DateOnly>(19),
+        reader.IsDBNull(20) ? null : Enum.Parse<StockStatusReasonCode>(reader.GetString(20)));
 
     /// <summary>Quantities read back at the unit's decimals, costs without trailing zeros (D-37).</summary>
     private static DocumentLineRow ReadLine(DbDataReader reader)
@@ -323,6 +351,7 @@ internal static class DocumentStore
             reader.IsDBNull(12) ? null : DecimalRounding.Trim(reader.GetDecimal(12)),
             reader.IsDBNull(13) ? null : DecimalRounding.Trim(reader.GetDecimal(13)),
             reader.GetInt64(14),
-            decimals);
+            decimals,
+            reader.IsDBNull(16) ? null : Enum.Parse<StockStatus>(reader.GetString(16)));
     }
 }

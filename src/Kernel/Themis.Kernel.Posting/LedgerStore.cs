@@ -31,6 +31,18 @@ internal sealed record LedgerHeader(Guid DocumentId, Guid CompanyId, BusinessDat
 /// <summary>A stock line of a posting of either kind: the document line, its balance key and the signed quantity the posting moves.</summary>
 internal sealed record StockLine(Guid LineId, int LineNumber, BalanceKey Key, decimal QuantityBase);
 
+/// <summary>
+/// A move between two balance keys of one item and warehouse (milestone 2 step 10, P10-5; R-INV-08): the positive quantity leaves
+/// <see cref="From"/> and enters <see cref="To"/>. A reversal's move has the original's keys the other way round (P10-8).
+/// </summary>
+internal sealed record StatusMove(Guid LineId, int LineNumber, BalanceKey From, BalanceKey To, decimal Quantity)
+{
+    /// <summary>The leg that takes the stock out, on the key the stock check reads.</summary>
+    public StockLine Out => new(LineId, LineNumber, From, -Quantity);
+
+    public StockLine In => new(LineId, LineNumber, To, Quantity);
+}
+
 /// <summary>A journal entry to write, with its lines (R-LED-02: the amounts sum to 0) and, for a reversal, the entry it reverses (R-LED-01).</summary>
 internal sealed record JournalEntryRow(Guid Id, string EntryNumber, Guid FiscalPeriodId, string Description, Guid? ReversalOfEntryId, IReadOnlyList<JournalLineRow> Lines);
 

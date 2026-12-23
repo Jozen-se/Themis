@@ -13,7 +13,8 @@ namespace Themis.Integration.Tests.Invariants;
 /// Property-based runs through the real pipeline over HTTP (step 11 brief; D-27): random sequences of ITEM.CREATE and
 /// INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD, POST and, since milestone 2 step 9, REVERSE with random items, signed quantities, entered costs present
 /// or absent, stock statuses, reason codes (Scrap included), posting dates across the Open periods and the Closed
-/// period 1, two warehouses, the clerk and the preparer, interleaved with relay passes. A rejected command is a valid
+/// period 1, two warehouses, and since milestone 2 step 10 (D-75) STOCK_STATUS_CHANGE CREATE, POST and REVERSE between the two
+/// stock statuses, the clerk and the preparer, interleaved with relay passes. A rejected command is a valid
 /// outcome; an unhandled failure (500) is not. After every command every invariant query of db/invariants returns no
 /// rows (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15). Each sequence starts from a fresh database cloned from a
 /// migrated and seeded template with a second warehouse. A failing run shrinks to the smallest failing sequence and
@@ -28,6 +29,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 {
     private const string Items = "/v1/kernel/items";
     private const string Adjustments = "/v1/kernel/inventory-adjustments";
+    private const string StatusChanges = "/v1/kernel/stock-status-changes";
     private const int DefaultSequences = 200;
 
     private static readonly Guid Company = Milestone1OrganisationFixture.CompanyId;
@@ -89,6 +91,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Discard,
         Post,
         Reverse,
+        StatusCreate,
+        StatusPost,
+        StatusReverse,
         Relay,
     }
 
@@ -108,9 +113,22 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         public override string ToString() => $"reason={ReasonCode ?? "none"} posting={PostingDate ?? "none"} wh={(Warehouse is null ? "none" : Warehouse.ToString())} lines=[{string.Join(" | ", Lines)}]";
     }
 
-    /// <summary>A step; <paramref name="ReversalDate"/> is REVERSE's posting date, null for a missing one.</summary>
-    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null)
+    /// <summary>A line of a stock status change as generated; <paramref name="To"/> is the other status, but for a case that repeats <paramref name="From"/> (a 400).</summary>
+    private sealed record MoveSpec(int Item, decimal Quantity, int? Warehouse, string From, string To)
     {
+        public override string ToString() => $"item{Item} {Quantity.ToString(CultureInfo.InvariantCulture)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")} {From}->{To}";
+    }
+
+    private sealed record StatusSpec(string? ReasonCode, string? PostingDate, int? Warehouse, IReadOnlyList<MoveSpec> Lines)
+    {
+        public override string ToString() => $"reason={ReasonCode ?? "none"} posting={PostingDate ?? "none"} wh={(Warehouse is null ? "none" : Warehouse.ToString())} lines=[{string.Join(" | ", Lines)}]";
+    }
+
+    /// <summary>A step; <paramref name="ReversalDate"/> is REVERSE's posting date, null for a missing one; <paramref name="Status"/> is the draft of a status change.</summary>
+    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null)
+    {
+        public bool OnStatusChange => Kind is Kind.StatusCreate or Kind.StatusPost or Kind.StatusReverse;
+
         public override string ToString() => Kind switch
         {
             Kind.CreateItem => $"ITEM.CREATE item{Item}{(AsPreparer ? " as preparer" : string.Empty)}",
@@ -119,6 +137,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             Kind.Discard => $"INVENTORY_ADJUSTMENT.DISCARD slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}",
             Kind.Post => $"INVENTORY_ADJUSTMENT.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
             Kind.Reverse => $"INVENTORY_ADJUSTMENT.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.StatusCreate => $"STOCK_STATUS_CHANGE.CREATE slot{Slot} {Status}",
+            Kind.StatusPost => $"STOCK_STATUS_CHANGE.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.StatusReverse => $"STOCK_STATUS_CHANGE.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
             _ => "RELAY PASS",
         };
     }
@@ -183,6 +204,13 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private static readonly Gen<bool> Stale = Gen.Frequency((9, false), (1, true));
     private static readonly Gen<bool> Preparer = Gen.Frequency((9, false), (1, true));
 
+    /// <summary>Two lines in three move Available stock to Blocked, the rest back; one in twenty names the same status twice.</summary>
+    private static readonly Gen<MoveSpec> Move = Gen.Select(ItemIndex, Gen.Frequency((6, Gen.Int[1, 10].Select(q => (decimal)q)), (1, Gen.Int[40, 200].Select(q => (decimal)q))), LineWarehouse, Gen.Frequency((2, "Available"), (1, "Blocked")), Gen.Frequency((19, false), (1, true)),
+        (item, quantity, warehouse, from, same) => new MoveSpec(item, quantity, warehouse, from, same == (from == "Available") ? "Available" : "Blocked"));
+
+    private static readonly Gen<StatusSpec> StatusDraft = Gen.Select(Gen.Frequency((8, "QualityHold"), (3, "Damaged"), (3, "Release"), (1, "Other"), (1, (string?)null)), PostingDate, HeaderWarehouse, Move.List[1, 3],
+        (reason, date, warehouse, lines) => new StatusSpec(reason, date, warehouse, lines));
+
     private static readonly Gen<Step> StepGen = Gen.Frequency(
         (3, Gen.Select(ItemIndex, Preparer, (item, preparer) => new Step(Kind.CreateItem, item, 0, null, false, preparer))),
         (4, Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false))),
@@ -190,14 +218,33 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (1, Gen.Select(SlotIndex, Stale, (slot, stale) => new Step(Kind.Discard, 0, slot, null, stale, false))),
         (5, Gen.Select(SlotIndex, Stale, Preparer, (slot, stale, preparer) => new Step(Kind.Post, 0, slot, null, stale, preparer))),
         (4, Gen.Select(SlotIndex, Stale, Preparer, ReversalDate, (slot, stale, preparer, date) => new Step(Kind.Reverse, 0, slot, null, stale, preparer, date))),
+        (4, Gen.Select(SlotIndex, StatusDraft, (slot, draft) => new Step(Kind.StatusCreate, 0, slot, null, false, false, Status: draft))),
+        (4, Gen.Select(SlotIndex, Stale, Preparer, (slot, stale, preparer) => new Step(Kind.StatusPost, 0, slot, null, stale, preparer))),
+        (3, Gen.Select(SlotIndex, Stale, Preparer, ReversalDate, (slot, stale, preparer, date) => new Step(Kind.StatusReverse, 0, slot, null, stale, preparer, date))),
         (2, Gen.Const(new Step(Kind.Relay, 0, 0, null, false, false))));
 
-    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, and goes on with up to 22 random steps.</summary>
+    /// <summary>
+    /// One sequence in four stocks an item and posts a status change of it before its random steps (milestone 2 step 10): a move needs
+    /// stock of the same item in the same warehouse, which random drafts alone almost never line up, so REVERSE would find nothing Posted.
+    /// </summary>
+    private static readonly Gen<Step[]> StatusOpening = Gen.Frequency(
+        (3, Gen.Const(Array.Empty<Step>())),
+        (1, Gen.Select(ItemIndex, SlotIndex, Gen.Int[1, 10], Gen.Bool, (item, slot, quantity, andBack) => new[]
+        {
+            new Step(Kind.CreateItem, item, 0, null, false, false),
+            new Step(Kind.Create, 0, slot, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(item, false, 20m, null, "Available", 2.35m)]), false, false),
+            new Step(Kind.Post, 0, slot, null, false, false),
+            new Step(Kind.StatusCreate, 0, slot, null, false, false, Status: new StatusSpec("QualityHold", "2026-03-15", 0, andBack ? [new MoveSpec(item, quantity, null, "Available", "Blocked"), new MoveSpec(item, 1m, null, "Blocked", "Available")] : [new MoveSpec(item, quantity, null, "Available", "Blocked")])),
+            new Step(Kind.StatusPost, 0, slot, null, false, false),
+        })));
+
+    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, in one case of four with a posted status change, and goes on with up to 22 random steps.</summary>
     private static readonly Gen<Sequence> SequenceGen = Gen.Select(
         Gen.Select(ItemIndex, Preparer, (item, preparer) => new Step(Kind.CreateItem, item, 0, null, false, preparer)).List[1, 3],
         Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false)),
+        StatusOpening,
         StepGen.List[0, 22],
-        (items, draft, steps) => new Sequence([.. items, draft, .. steps]));
+        (items, draft, opening, steps) => new Sequence([.. items, draft, .. opening, .. steps]));
 
     // ---- the properties --------------------------------------------------------------------------------------------
 
@@ -248,6 +295,10 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("Post 422 ", StringComparison.Ordinal)), "No INVENTORY_ADJUSTMENT.POST was rejected by a guard in the run.");
         Assert.True(_outcomes.GetValueOrDefault("Reverse 200") > 0, "No INVENTORY_ADJUSTMENT.REVERSE succeeded in the run (D-74).");
         Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("Reverse 422 ", StringComparison.Ordinal)), "No INVENTORY_ADJUSTMENT.REVERSE was rejected by a guard in the run (D-74).");
+        Assert.True(_outcomes.GetValueOrDefault("StatusPost 200") > 0, "No STOCK_STATUS_CHANGE.POST succeeded in the run (D-75).");
+        Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("StatusPost 422 ", StringComparison.Ordinal)), "No STOCK_STATUS_CHANGE.POST was rejected by a guard in the run (D-75).");
+        Assert.True(_outcomes.GetValueOrDefault("StatusReverse 200") > 0, "No STOCK_STATUS_CHANGE.REVERSE succeeded in the run (D-75).");
+        Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("StatusReverse 422 ", StringComparison.Ordinal)), "No STOCK_STATUS_CHANGE.REVERSE was rejected by a guard in the run (D-75).");
     }
 
     [Fact]
@@ -259,6 +310,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         PCG pcg = PCG.Parse(seed);
         Gen<List<ConcurrentSpec>> listGen = ConcurrentStep.List[2, 8];
         ConcurrentDictionary<int, long> reversals = new();
+        ConcurrentDictionary<string, long> statusChanges = new(StringComparer.Ordinal);
         for (int pair = 1; pair <= pairs; pair++)
         {
             ulong state = pcg.State;
@@ -266,7 +318,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             List<ConcurrentSpec> second = listGen.Generate(pcg, null, out _);
             try
             {
-                await RunConcurrentPairAsync(first, second, reversals);
+                await RunConcurrentPairAsync(first, second, reversals, statusChanges);
             }
             catch (Exception exception)
             {
@@ -280,12 +332,20 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         TestContext.Current.TestOutputHelper?.WriteLine("Concurrent REVERSE per status: " + string.Join(", ", reversals.OrderBy(row => row.Key).Select(row => $"{row.Key}={row.Value}")));
         Assert.True(reversals.GetValueOrDefault(200) > 0, "No concurrent INVENTORY_ADJUSTMENT.REVERSE succeeded in the run (D-74).");
+        TestContext.Current.TestOutputHelper?.WriteLine("Concurrent STOCK_STATUS_CHANGE per command and status: " + string.Join(", ", statusChanges.OrderBy(row => row.Key, StringComparer.Ordinal).Select(row => $"{row.Key}={row.Value}")));
+        Assert.True(statusChanges.GetValueOrDefault("POST 200") > 0, "No concurrent STOCK_STATUS_CHANGE.POST succeeded in the run (D-75).");
+        Assert.True(statusChanges.GetValueOrDefault("REVERSE 200") > 0, "No concurrent STOCK_STATUS_CHANGE.REVERSE succeeded in the run (D-75).");
+        Assert.True(statusChanges.Any(row => row.Key.EndsWith(" 422", StringComparison.Ordinal)), "No concurrent STOCK_STATUS_CHANGE was refused in the run (D-75).");
     }
 
-    /// <summary>A step of a concurrent list: a draft to create and post, then, when <paramref name="Reverse"/> is set, the reversal of what the list posted that many documents back.</summary>
-    private sealed record ConcurrentSpec(DraftSpec Draft, int? Reverse)
+    /// <summary>
+    /// A step of a concurrent list: a draft to create and post, then, when <paramref name="Reverse"/> is set, the reversal of what the
+    /// list posted that many documents back; then a status change to create and post, when <paramref name="Status"/> is set, and to
+    /// reverse again when <paramref name="ReverseStatus"/> is (milestone 2 step 10).
+    /// </summary>
+    private sealed record ConcurrentSpec(DraftSpec Draft, int? Reverse, StatusSpec? Status, bool ReverseStatus)
     {
-        public override string ToString() => $"CREATE and POST {Draft}{(Reverse is null ? string.Empty : $", then REVERSE the document posted {Reverse} back")}";
+        public override string ToString() => $"CREATE and POST {Draft}{(Reverse is null ? string.Empty : $", then REVERSE the document posted {Reverse} back")}{(Status is null ? string.Empty : $", then STOCK_STATUS_CHANGE {Status}{(ReverseStatus ? " and its REVERSE" : string.Empty)}")}";
     }
 
     /// <summary>Posted drafts of the concurrent variant: small signed quantities over the shared items, mostly costed inbound and uncosted outbound, Open periods only.</summary>
@@ -294,8 +354,14 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Gen.Select(Gen.Int[0, 2], Gen.Frequency((1, Gen.Int[1, 20].Select(q => (decimal)q)), (1, Gen.Int[1, 20].Select(q => -(decimal)q))), Gen.Frequency((7, (decimal?)null), (3, 1.25m)), (item, quantity, cost) => new LineSpec(item, false, quantity, null, "Available", quantity > 0 ? cost : null)).List[1, 3],
         (date, lines) => new DraftSpec("CountDifference", date, 0, lines));
 
+    /// <summary>Status changes of the concurrent variant: one to three small moves over the shared items in the main warehouse, in either direction.</summary>
+    private static readonly Gen<StatusSpec> ConcurrentStatus = Gen.Select(
+        Gen.Select(Gen.Int[0, 2], Gen.Int[1, 20], Gen.Frequency((2, true), (1, false)), (item, quantity, block) => new MoveSpec(item, quantity, null, block ? "Available" : "Blocked", block ? "Blocked" : "Available")).List[1, 3],
+        lines => new StatusSpec("QualityHold", "2026-06-15", 0, lines));
+
     /// <summary>Half of the steps also reverse the list's last, second last or third last posted document (milestone 2 step 9).</summary>
-    private static readonly Gen<ConcurrentSpec> ConcurrentStep = Gen.Select(ConcurrentDraft, Gen.Frequency((1, Gen.Const((int?)null)), (1, Gen.Int[0, 2].Select(back => (int?)back))), (draft, reverse) => new ConcurrentSpec(draft, reverse));
+    private static readonly Gen<ConcurrentSpec> ConcurrentStep = Gen.Select(ConcurrentDraft, Gen.Frequency((1, Gen.Const((int?)null)), (1, Gen.Int[0, 2].Select(back => (int?)back))),
+        Gen.Frequency((1, Gen.Const((StatusSpec?)null)), (3, ConcurrentStatus.Select(status => (StatusSpec?)status))), Gen.Bool, (draft, reverse, status, reverseStatus) => new ConcurrentSpec(draft, reverse, status, reverseStatus));
 
     // ---- running a sequence ----------------------------------------------------------------------------------------
 
@@ -305,36 +371,41 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         public Dictionary<int, (Guid Id, long Version)> Slots { get; } = [];
 
+        /// <summary>The stock status changes by slot, apart from the adjustments.</summary>
+        public Dictionary<int, (Guid Id, long Version)> StatusSlots { get; } = [];
+
         /// <summary>The item of a line: the pool item by its index, another created item when that index was not created yet, an unknown id when none exists or the line asks for one.</summary>
-        public Guid ItemOf(LineSpec line)
+        public Guid ItemOf(LineSpec line) => line.UnknownItem ? Guid.NewGuid() : ItemAt(line.Item);
+
+        public Guid ItemAt(int index)
         {
-            if (line.UnknownItem || Items.Count == 0)
+            if (Items.Count == 0)
             {
                 return Guid.NewGuid();
             }
 
-            if (Items.TryGetValue(line.Item, out Guid item))
+            if (Items.TryGetValue(index, out Guid item))
             {
                 return item;
             }
 
-            return Items.OrderBy(pair => pair.Key).ElementAt(line.Item % Items.Count).Value;
+            return Items.OrderBy(pair => pair.Key).ElementAt(index % Items.Count).Value;
         }
 
         /// <summary>The draft a step targets: the slot's draft, another existing draft when the slot is empty, or an unknown id when no draft exists (a 404 is a valid outcome).</summary>
-        public (int Slot, Guid Id, long Version)? SlotOf(int slot)
+        public static (int Slot, Guid Id, long Version)? SlotOf(Dictionary<int, (Guid Id, long Version)> slots, int slot)
         {
-            if (Slots.TryGetValue(slot, out (Guid Id, long Version) exact))
+            if (slots.TryGetValue(slot, out (Guid Id, long Version) exact))
             {
                 return (slot, exact.Id, exact.Version);
             }
 
-            if (Slots.Count == 0)
+            if (slots.Count == 0)
             {
                 return null;
             }
 
-            KeyValuePair<int, (Guid Id, long Version)> other = Slots.OrderBy(pair => pair.Key).ElementAt(slot % Slots.Count);
+            KeyValuePair<int, (Guid Id, long Version)> other = slots.OrderBy(pair => pair.Key).ElementAt(slot % slots.Count);
             return (other.Key, other.Value.Id, other.Value.Version);
         }
     }
@@ -371,7 +442,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
     }
 
-    private async Task RunConcurrentPairAsync(IReadOnlyList<ConcurrentSpec> first, IReadOnlyList<ConcurrentSpec> second, ConcurrentDictionary<int, long> reversals)
+    private async Task RunConcurrentPairAsync(IReadOnlyList<ConcurrentSpec> first, IReadOnlyList<ConcurrentSpec> second, ConcurrentDictionary<int, long> reversals, ConcurrentDictionary<string, long> statusChanges)
     {
         string clone = await _db.CloneDatabaseAsync(_template, Ct);
         try
@@ -391,8 +462,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             }
 
             long deadlockRetriesBefore = host.RetriesBySqlState.GetValueOrDefault("40P01");
-            Task<List<CommandReply>> left = RunListAsync(host, state, first, "con-a", reversals);
-            Task<List<CommandReply>> right = RunListAsync(host, state, second, "con-b", reversals);
+            Task<List<CommandReply>> left = RunListAsync(host, state, first, "con-a", reversals, statusChanges);
+            Task<List<CommandReply>> right = RunListAsync(host, state, second, "con-b", reversals, statusChanges);
             await Task.WhenAll(left, right);
 
             foreach (CommandReply reply in left.Result.Concat(right.Result))
@@ -421,7 +492,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
     }
 
-    private static async Task<List<CommandReply>> RunListAsync(PipelineTestHost host, RunState state, IReadOnlyList<ConcurrentSpec> steps, string keyPrefix, ConcurrentDictionary<int, long> reversals)
+    private static async Task<List<CommandReply>> RunListAsync(PipelineTestHost host, RunState state, IReadOnlyList<ConcurrentSpec> steps, string keyPrefix, ConcurrentDictionary<int, long> reversals, ConcurrentDictionary<string, long> statusChanges)
     {
         List<CommandReply> replies = [];
         List<(Guid Id, string ETag)> posted = [];
@@ -444,6 +515,27 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 if (reversed.Status == 200)
                 {
                     posted.RemoveAt(posted.Count - 1 - back);
+                }
+            }
+
+            if (steps[i].Status is { } status)
+            {
+                CommandReply moved = await host.PostAsync(StatusChanges, StatusBody(state, status), $"{keyPrefix}-{i + 1}-status", cancellationToken: Ct);
+                replies.Add(moved);
+                if (moved.Status != 200)
+                {
+                    continue;
+                }
+
+                string route = $"{StatusChanges}/{moved.Json!["id"]!.GetValue<Guid>()}";
+                moved = await host.PostAsync($"{route}/post", null, $"{keyPrefix}-{i + 1}-status-post", ifMatch: moved.ETag, cancellationToken: Ct);
+                replies.Add(moved);
+                statusChanges.AddOrUpdate($"POST {moved.Status}", 1, (_, count) => count + 1);
+                if (moved.Status == 200 && steps[i].ReverseStatus)
+                {
+                    moved = await host.PostAsync($"{route}/reverse", new { postingDate = "2026-12-20", reason = "Property run" }, $"{keyPrefix}-{i + 1}-status-reverse", ifMatch: moved.ETag, cancellationToken: Ct);
+                    replies.Add(moved);
+                    statusChanges.AddOrUpdate($"REVERSE {moved.Status}", 1, (_, count) => count + 1);
                 }
             }
         }
@@ -525,6 +617,28 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                     return reply;
                 }
 
+            case Kind.StatusCreate:
+                {
+                    CommandReply reply = await host.PostAsync(StatusChanges, StatusBody(state, step.Status!), key, cancellationToken: Ct);
+                    if (reply.Status == 200)
+                    {
+                        state.StatusSlots[step.Slot] = (reply.Json!["id"]!.GetValue<Guid>(), 1);
+                    }
+
+                    return reply;
+                }
+
+            case Kind.StatusPost:
+            case Kind.StatusReverse:
+                {
+                    (Guid id, string ifMatch) = Target(state, step);
+                    CommandReply reply = step.Kind == Kind.StatusPost
+                        ? await host.PostAsync($"{StatusChanges}/{id}/post", null, key, ifMatch: ifMatch, subject: subject, cancellationToken: Ct)
+                        : await host.PostAsync($"{StatusChanges}/{id}/reverse", new { postingDate = step.ReversalDate, reason = "Property run" }, key, ifMatch: ifMatch, subject: subject, cancellationToken: Ct);
+                    Advance(state, step, reply);
+                    return reply;
+                }
+
             default:
                 await host.Relay.PublishPendingAsync(Ct);
                 return null;
@@ -534,7 +648,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>The draft a step targets with the If-Match it sends; a stale step sends the previous version (R-API-02 rejects it with 412).</summary>
     private static (Guid Id, string IfMatch) Target(RunState state, Step step)
     {
-        if (state.SlotOf(step.Slot) is not { } slot)
+        if (RunState.SlotOf(SlotsOf(state, step), step.Slot) is not { } slot)
         {
             return (Guid.NewGuid(), "\"1\"");
         }
@@ -545,11 +659,32 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
     private static void Advance(RunState state, Step step, CommandReply reply)
     {
-        if (reply.Status == 200 && reply.ETag is { } etag && state.SlotOf(step.Slot) is { } slot)
+        if (reply.Status == 200 && reply.ETag is { } etag && RunState.SlotOf(SlotsOf(state, step), step.Slot) is { } slot)
         {
-            state.Slots[slot.Slot] = (slot.Id, long.Parse(etag.Trim('"'), CultureInfo.InvariantCulture));
+            SlotsOf(state, step)[slot.Slot] = (slot.Id, long.Parse(etag.Trim('"'), CultureInfo.InvariantCulture));
         }
     }
+
+    private static Dictionary<int, (Guid Id, long Version)> SlotsOf(RunState state, Step step) => step.OnStatusChange ? state.StatusSlots : state.Slots;
+
+    private static object StatusBody(RunState state, StatusSpec draft) =>
+        new
+        {
+            companyId = Company,
+            documentDate = "2026-06-15",
+            reasonCode = draft.ReasonCode,
+            warehouseId = WarehouseOf(draft.Warehouse),
+            postingDate = draft.PostingDate,
+            lines = draft.Lines.Select((line, index) => new
+            {
+                lineNumber = index + 1,
+                itemId = state.ItemAt(line.Item),
+                quantity = line.Quantity.ToString(CultureInfo.InvariantCulture),
+                warehouseId = WarehouseOf(line.Warehouse),
+                stockStatus = line.From,
+                toStockStatus = line.To,
+            }).ToArray(),
+        };
 
     private static object DraftBody(RunState state, DraftSpec draft) =>
         new { companyId = Company, documentDate = "2026-06-15", reasonCode = draft.ReasonCode, warehouseId = WarehouseOf(draft.Warehouse), postingDate = draft.PostingDate, lines = Lines(state, draft) };

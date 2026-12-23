@@ -60,6 +60,7 @@ internal static class KernelPrivilegeMatrix
         TableGrant.Mutable(Kernel, "document", KernelRole),
         TableGrant.Mutable(Kernel, "document_line", KernelRole),
         TableGrant.Mutable(Kernel, "inventory_adjustment", KernelRole),
+        TableGrant.Mutable(Kernel, "stock_status_change", KernelRole),
         TableGrant.Mutable(Kernel, "number_series", KernelRole),
 
         // Ledgers and caches (milestone 1 step 8): the entries are append-only (R-LED-01, R-LED-06, I-11); the caches
@@ -103,7 +104,7 @@ internal static class KernelPrivilegeMatrix
 
     /// <summary>The tables the document framework migration creates, in dependency order.</summary>
     public static IReadOnlyList<string> DocumentTables { get; } =
-        ["document_type", "document_transition", "document", "document_line", "inventory_adjustment", "number_series"];
+        ["document_type", "document_transition", "document", "document_line", "inventory_adjustment", "stock_status_change", "number_series"];
 
     /// <summary>The views the reporting migration creates.</summary>
     public static IReadOnlyList<string> ReportingViews { get; } = ["stock_by_warehouse"];

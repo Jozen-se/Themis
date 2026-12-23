@@ -23,7 +23,30 @@ public enum MovementType
 public sealed record PostingRole(string AccountRole, ReasonCode? ReasonCode = null);
 
 /// <summary>
-/// One movement of a new posting (milestone 2 step 9, P9-12): the document line it comes from, its item, the stored
+/// A document line a new posting moves stock for, in one of two kinds (milestone 2 step 10, P10-5): <see cref="PostingMovement"/>,
+/// which has a cost and two accounts, and <see cref="StatusMovement"/>, which has neither (R-INV-08). One posting holds movements
+/// of one kind only. The stock status is the line's stored one: for a status move the status the stock leaves.
+/// </summary>
+public abstract record StockMovement(Guid LineId, int LineNumber, Guid ItemId, Guid WarehouseId, StockStatus StockStatus, UnitCode UnitCode, decimal QuantityBase);
+
+/// <summary>
+/// A move between two stock statuses of one item in one warehouse (milestone 2 step 10, P10-5; R-INV-08, D-75): the positive base
+/// quantity leaves <see cref="StockMovement.StockStatus"/> and enters <see cref="ToStockStatus"/>. The posting service writes a
+/// StatusOut and a StatusIn entry for it, both at cost 0, and no journal line.
+/// </summary>
+public sealed record StatusMovement(
+    Guid LineId,
+    int LineNumber,
+    Guid ItemId,
+    Guid WarehouseId,
+    StockStatus StockStatus,
+    StockStatus ToStockStatus,
+    UnitCode UnitCode,
+    decimal QuantityBase)
+    : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase);
+
+/// <summary>
+/// One costed movement of a new posting (milestone 2 step 9, P9-12): the document line it comes from, its item, the stored
 /// warehouse and stock status (never re-defaulted from the header, Specification DocumentLine.warehouse_id), the unit the
 /// line was entered in, the signed base quantity (positive adds stock, negative removes it) with its movement type, the
 /// entered unit cost of an inbound line, and the roles its cost is debited and credited to. The posting service takes the
@@ -40,7 +63,8 @@ public sealed record PostingMovement(
     MovementType MovementType,
     decimal? EnteredUnitCost,
     PostingRole Debit,
-    PostingRole Credit);
+    PostingRole Credit)
+    : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase);
 
 /// <summary>
 /// The rejection codes of the posting's master data guards (Specification, INVENTORY_ADJUSTMENT POST): guards without a
@@ -71,7 +95,7 @@ public abstract record PostingRequest(Guid DocumentId, Guid CompanyId, BusinessD
 /// <summary>
 /// A document's first posting: the document's currency (compared with the base currency the posting reads under lock class
 /// 1b, D-65; the minor units and the rounding mode come from that read too), its document date, the document type whose
-/// number series gives the document its number (R-DOC-07), and its movements. The number follows
+/// number series gives the document its number (R-DOC-07), and its movements, all costed or all status moves (P10-5). The number follows
 /// <see cref="PostingRequest.JournalDescription"/> in the journal entry's description, because it is taken by the posting.
 /// </summary>
 public sealed record NewPosting(
@@ -83,20 +107,21 @@ public sealed record NewPosting(
     bool MayPostSoftClosed,
     string DocumentNumberSeries,
     string JournalDescription,
-    IReadOnlyList<PostingMovement> Movements)
+    IReadOnlyList<StockMovement> Movements)
     : PostingRequest(DocumentId, CompanyId, PostingDate, MayPostSoftClosed, JournalDescription);
 
 /// <summary>
 /// The reversal of everything a posted document wrote (R-LED-01, D-56, D-74), dated <see cref="PostingRequest.PostingDate"/>.
-/// The posting service finds the original entries and journal lines itself, by the document's lines.
+/// The posting service finds the original entries and journal lines itself, by the document's lines, and tells a status change
+/// from a costed document by their to status (P10-8).
 /// </summary>
 public sealed record ReversalPosting(Guid DocumentId, Guid CompanyId, BusinessDate PostingDate, bool MayPostSoftClosed, string JournalDescription)
     : PostingRequest(DocumentId, CompanyId, PostingDate, MayPostSoftClosed, JournalDescription);
 
-/// <summary>A line after posting: its inventory entry, the signed cost and the unit cost of that entry; POST stores both on the line (R-DOC-05), a reversal leaves the line as it is.</summary>
+/// <summary>An inventory entry the posting wrote and the line it belongs to (a status move writes two for its line, P10-5): the signed cost and the unit cost of that entry; POST stores both on the line (R-DOC-05), a reversal leaves the line as it is.</summary>
 public sealed record PostedLine(Guid LineId, Guid InventoryEntryId, MovementType MovementType, decimal CostAmount, decimal UnitCost);
 
-/// <summary>The outcome of a posting: the document number when one was assigned (a reversal assigns none, D-74), the journal entry when one was written (I-08), and the costed lines.</summary>
+/// <summary>The outcome of a posting: the document number when one was assigned (a reversal assigns none, D-74), the journal entry when one was written (I-08), and every inventory entry of every line.</summary>
 public sealed record PostingOutcome(string? DocumentNumber, Guid? JournalEntryId, string? EntryNumber, IReadOnlyList<PostedLine> Lines);
 
 /// <summary>

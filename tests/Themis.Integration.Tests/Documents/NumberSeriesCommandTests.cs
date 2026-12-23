@@ -440,7 +440,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
         CommandReply one = await _host.GetAsync($"{Series}/{JeSeries}", cancellationToken: Ct);
 
         Assert.Equal(200, list.Status);
-        Assert.Equal(new[] { IaSeries, JeSeries, series2027 }, list.Json!.AsArray().Select(series => series!["id"]!.GetValue<Guid>()).ToArray());
+        Assert.Equal(new[] { IaSeries, JeSeries, series2027, Milestone1NumberSeriesFixture.StockStatusChangeSeriesId }, list.Json!.AsArray().Select(series => series!["id"]!.GetValue<Guid>()).ToArray());
         Assert.Equal(200, one.Status);
         Assert.Equal("\"1\"", one.ETag);
         Assert.Equal(("JOURNAL_ENTRY", "PerFiscalYear", Milestone1OrganisationFixture.FiscalYearId, "JE2026-", "JE{fiscal_year}-", true),

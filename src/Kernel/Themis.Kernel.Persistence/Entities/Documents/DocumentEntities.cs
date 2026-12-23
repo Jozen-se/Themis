@@ -97,6 +97,9 @@ internal sealed class DocumentLine : MasterDataRow
 
     public string? StockStatus { get; set; }
 
+    /// <summary>The status the stock enters, on a line of STOCK_STATUS_CHANGE only (D-75, P10-1).</summary>
+    public string? ToStockStatus { get; set; }
+
     public decimal? EnteredUnitCost { get; set; }
 
     public decimal? UnitCost { get; set; }
@@ -108,6 +111,14 @@ internal sealed class DocumentLine : MasterDataRow
 
 /// <summary>Phase 0 Specification, type-specific header extension of INVENTORY_ADJUSTMENT (D-16, D-39): one row per document, keyed by the document id.</summary>
 internal sealed class InventoryAdjustment : MasterDataRow
+{
+    public required Guid CompanyId { get; set; }
+
+    public string? ReasonCode { get; set; }
+}
+
+/// <summary>Phase 0 Specification, type-specific header extension of STOCK_STATUS_CHANGE (D-16, D-39, D-75): one row per document, keyed by the document id.</summary>
+internal sealed class StockStatusChange : MasterDataRow
 {
     public required Guid CompanyId { get; set; }
 

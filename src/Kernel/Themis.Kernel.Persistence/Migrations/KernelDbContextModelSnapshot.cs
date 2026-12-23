@@ -299,6 +299,11 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("stock_status");
 
+                    b.Property<string>("ToStockStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("to_stock_status");
+
                     b.Property<string>("UnitCode")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -359,6 +364,10 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_document_line_quantity", "quantity IS NULL OR quantity <> 0");
 
                             t.HasCheckConstraint("ck_document_line_stock_status", "stock_status IS NULL OR stock_status IN ('Available', 'Blocked')");
+
+                            t.HasCheckConstraint("ck_document_line_to_stock_status", "to_stock_status IS NULL OR to_stock_status IN ('Available', 'Blocked')");
+
+                            t.HasCheckConstraint("ck_document_line_to_stock_status_differs", "to_stock_status IS NULL OR to_stock_status IS DISTINCT FROM stock_status");
                         });
                 });
 
@@ -692,6 +701,62 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_number_series_prefix_template", "CASE WHEN scope = 'PerFiscalYear' THEN prefix_template IS NOT NULL AND length(prefix_template) - length(replace(prefix_template, '{fiscal_year}', '')) = 13 ELSE prefix_template IS NULL END");
 
                             t.HasCheckConstraint("ck_number_series_scope", "scope IN ('Continuous', 'PerFiscalYear')");
+                        });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.StockStatusChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason_code");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_status_change");
+
+                    b.HasIndex("Id", "CompanyId")
+                        .IsUnique();
+
+                    b.ToTable("stock_status_change", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_status_change_reason_code", "reason_code IS NULL OR reason_code IN ('QualityHold', 'Damaged', 'Release', 'Other')");
                         });
                 });
 
@@ -3425,6 +3490,17 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_number_series_fiscal_year_company");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.StockStatusChange", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.Document", null)
+                        .WithOne()
+                        .HasForeignKey("Themis.Kernel.Persistence.Entities.Documents.StockStatusChange", "Id", "CompanyId")
+                        .HasPrincipalKey("Themis.Kernel.Persistence.Entities.Documents.Document", "Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_status_change_document_company");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.IdempotencyRecord", b =>

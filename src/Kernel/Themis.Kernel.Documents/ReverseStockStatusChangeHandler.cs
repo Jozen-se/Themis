@@ -1,0 +1,126 @@
+using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Messaging;
+using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Posting;
+using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Primitives;
+
+namespace Themis.Kernel.Documents;
+
+/// <summary>
+/// STOCK_STATUS_CHANGE.REVERSE (milestone 2 step 10, P10-8; D-74, D-75), as INVENTORY_ADJUSTMENT.REVERSE: Posted and the listed
+/// transition (R-DOC-01), the version (R-API-02) and a posting date not before the original one (R-LED-04), then lock class 1 and the
+/// posting service, which holds every other guard. The document becomes Reversed with its reason and reversal fields and keeps its
+/// number; its lines are not touched. One audit event for the document row and STOCK_STATUS_CHANGE_REVERSED (D-44, D-51).
+/// </summary>
+internal sealed class ReverseStockStatusChangeHandler : ICommandHandler<ReverseStockStatusChange, StockStatusChangeView>
+{
+    private readonly IDocumentStateMachine _stateMachine;
+    private readonly IAccessControl _accessControl;
+    private readonly IPostingService _posting;
+
+    public ReverseStockStatusChangeHandler(IDocumentStateMachine stateMachine, IAccessControl accessControl, IPostingService posting)
+    {
+        _stateMachine = stateMachine;
+        _accessControl = accessControl;
+        _posting = posting;
+    }
+
+    public async Task<Result<StockStatusChangeView>> HandleAsync(ReverseStockStatusChange command, ICommandContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(context);
+        IUnitOfWork unitOfWork = context.UnitOfWork;
+
+        DocumentRow? before = await DocumentStore.FindAsync(unitOfWork, command.Id, null, cancellationToken);
+        if (before is null || before.DocumentType != DocumentTypes.StockStatusChange)
+        {
+            return StockStatusChangeDrafts.NotFoundError(command.Id);
+        }
+
+        // R-DOC-01: Posted and the listed REVERSE transition; the engine names the event (STOCK_STATUS_CHANGE_REVERSED, D-44).
+        Result<DocumentTransition> transition = await _stateMachine.ResolveAsync(unitOfWork, before.DocumentType, before.Status, DocumentTypes.ReverseVerb, cancellationToken);
+        if (transition.IsFailure)
+        {
+            return Result<StockStatusChangeView>.Failure(transition.Errors);
+        }
+
+        if (StockStatusChangeDrafts.VersionCheck(before, command.ExpectedVersion) is { } stale)
+        {
+            return stale;
+        }
+
+        // R-LED-04: the reversal's own posting date; its period is the posting service's to read and check (P6-1, P10-8).
+        if (command.PostingDate is not { } reversalDate)
+        {
+            return Error.Rule("R-LED-04", PostInventoryAdjustmentHandler.PostingDateRequired, "A reversal needs a posting date in an open period.");
+        }
+
+        if (before.PostingDate is not { } originalDate)
+        {
+            throw new InvalidOperationException($"Stock status change {before.Id} is {before.Status} without a posting date (R-LED-04).");
+        }
+
+        if (reversalDate.Value < originalDate)
+        {
+            return Error.Rule("R-LED-04", ReverseInventoryAdjustmentHandler.ReversalDateBeforeOriginal, $"The reversal's posting date {reversalDate} is before the original posting date {new BusinessDate(originalDate)}.");
+        }
+
+        DateTimeOffset now = context.Now;
+        UserId by = context.Principal.UserId;
+
+        // P6-8 (R-LED-04): evaluated in the document's company, never in another one the user holds it in.
+        Result mayPostSoftClosed = await _accessControl.AuthorizeAsync(unitOfWork, context.Principal, FiscalPeriodPermissions.PostSoftClosed, RequestScope.ForCompany(before.CompanyId), now, cancellationToken);
+
+        // R-LED-08, lock class 1: the document row by its versioned update, which increments the version once (R-API-02); a second REVERSE waits here and finds the version moved.
+        if (await DocumentStore.LockForPostingAsync(unitOfWork, before.Id, command.ExpectedVersion, now, by, cancellationToken) != 1)
+        {
+            return Error.PreconditionFailed(StockStatusChangeDrafts.VersionStale, $"Stock status change {command.Id} changed since version {command.ExpectedVersion} was read.");
+        }
+
+        // R-LED-01, R-LED-05: the posting service finds the entries and writes the opposite ones, or the whole command rolls back (P10-8).
+        ReversalPosting reversal = new(before.Id, before.CompanyId, reversalDate, mayPostSoftClosed.IsSuccess, $"Reversal of stock status change {before.DocumentNumber}");
+        Result<PostingOutcome> outcome = await _posting.PostAsync(reversal, context, cancellationToken);
+        if (outcome.IsFailure)
+        {
+            return Result<StockStatusChangeView>.Failure(outcome.Errors);
+        }
+
+        DocumentRow after = before with
+        {
+            Status = transition.Value.To,
+            Reason = command.Reason!.Trim(),
+            ReversedAt = now,
+            ReversedBy = by.Value,
+            ReversalPostingDate = reversalDate.Value,
+            Version = before.Version + 1,
+        };
+        await DocumentStore.MarkReversedAsync(unitOfWork, after, now, by, cancellationToken);
+        IReadOnlyDictionary<string, FieldChange> changes = DocumentAudit.DocumentChanges(before, after);
+        context.Audit.Record(DocumentAudit.DocumentEntity, after.Id, changes);
+        context.Outbox.Publish(transition.Value.EventName, EventNames.DefaultSchemaVersion, DocumentTypes.StockStatusChange, after.Id, after.CompanyId,
+            new DocumentEvent(after.Id, after.DocumentType, after.Status, after.Version, changes, []));
+        IReadOnlyList<DocumentLineRow> lines = await DocumentStore.LinesAsync(unitOfWork, after.Id, cancellationToken);
+        return StockStatusChangeDrafts.View(after, lines);
+    }
+}
+
+/// <summary>REVERSE's reason (D-74, P10-8): 1 to 500 characters after trimming, else 400 and nothing is stored, as ACCOUNT.BLOCK.</summary>
+internal sealed class ReverseStockStatusChangeValidator : ICommandValidator<ReverseStockStatusChange>
+{
+    public IEnumerable<Error> Validate(ReverseStockStatusChange command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        Dictionary<string, string> field = new(StringComparer.Ordinal) { ["field"] = "reason" };
+        if (string.IsNullOrWhiteSpace(command.Reason))
+        {
+            yield return Error.Validation("reason_required", "Reversing a stock status change needs a reason.", details: field);
+        }
+        else if (command.Reason.Trim().Length > ReverseInventoryAdjustmentValidator.ReasonMaxLength)
+        {
+            yield return Error.Validation("reason_too_long", $"The reason holds at most {ReverseInventoryAdjustmentValidator.ReasonMaxLength} characters.", details: field);
+        }
+    }
+}

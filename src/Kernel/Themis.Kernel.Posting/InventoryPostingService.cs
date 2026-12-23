@@ -25,7 +25,7 @@ namespace Themis.Kernel.Posting;
 /// builds the one journal entry in memory (D-15); locks the accounts it posts to FOR SHARE and decides on the status read there
 /// (the lock class just before the number series, D-69); takes the numbers as the last lock class, the journal entry series only
 /// when a journal entry is written (R-DOC-07, R-DOC-08, D-52); then writes the journal entry with its lines, the inventory entries
-/// (one per line, referencing the entry when the cost is not 0, R-INV-06; a zero-cost line writes no journal lines, I-02, I-08) and
+/// (one per costed line, referencing the entry when the cost is not 0, R-INV-06; a zero-cost line writes no journal lines, I-02, I-08) and
 /// the cache updates. Ledger rows carry the command id, time and user (D-51). Nothing on a ledger table is updated afterwards
 /// (R-LED-06).
 /// <para>
@@ -34,6 +34,12 @@ namespace Themis.Kernel.Posting;
 /// finds the original entries and journal lines itself after class 3, brings stock back at the amount copied from the original
 /// entry and then takes stock out at the algorithm's cost (P9-3, P9-6), copies account, role and rule from the original journal
 /// lines (R-PP-03) and may post to a Blocked account, never to an Inactive one.
+/// </para>
+/// <para>
+/// A status change (milestone 2 step 10; R-INV-08, D-75) takes the same guards and locks, with the balance rows of both keys of
+/// every line, and runs no costing: per line a StatusOut and a StatusIn entry at cost 0, no account, no journal entry and no
+/// JOURNAL_ENTRY number. The cost state rows are locked and not written (P10-6, P10-7). Its reversal works the lines in
+/// descending line number order with two linked entries per line (P10-8).
 /// </para>
 /// </summary>
 internal sealed class InventoryPostingService : IPostingService
@@ -98,6 +104,13 @@ internal sealed class InventoryPostingService : IPostingService
             throw new ArgumentException($"{request.GetType().Name} is not a kind of posting this service knows (P9-12).", nameof(request));
         }
 
+        // P10-5: a caller's mistake, not a rejection; checked before any lock.
+        if (posting is not null && posting.Movements.OfType<StatusMovement>().ToArray() is { Length: > 0 } statusMovements
+            && (statusMovements.Length != posting.Movements.Count || statusMovements.Any(movement => movement.QuantityBase <= 0 || movement.ToStockStatus == movement.StockStatus)))
+        {
+            throw new ArgumentException("A posting holds costed movements or status moves, never both, and a status move takes a positive quantity to another status (P10-5).", nameof(request));
+        }
+
         // R-LED-08, class 1b (D-65): the company row FOR SHARE, after the document row and before ItemCostState; the base
         // currency and the rounding mode come from that locked row and the minor units from the currency row read right
         // after it, never from an earlier read, so a COMPANY.UPDATE of them cannot cross this posting: its versioned
@@ -113,10 +126,17 @@ internal sealed class InventoryPostingService : IPostingService
         }
 
         // The movements in the order they are worked: a new posting's in line order, a reversal's from the document's posted lines (P9-3).
-        IReadOnlyList<PostingMovement> movements = posting is null ? [] : [.. posting.Movements.OrderBy(movement => movement.LineNumber)];
-        IReadOnlyList<StockLine> lines = posting is null
+        IReadOnlyList<StockMovement> movements = posting is null ? [] : [.. posting.Movements.OrderBy(movement => movement.LineNumber)];
+        (IReadOnlyList<StockLine> lines, IReadOnlyList<StatusMove> moves) = posting is null
             ? await ReversalStore.LinesAsync(unitOfWork, request.CompanyId, request.DocumentId, cancellationToken)
-            : [.. movements.Select(movement => new StockLine(movement.LineId, movement.LineNumber, new BalanceKey(movement.ItemId, movement.WarehouseId, movement.StockStatus), movement.QuantityBase))];
+            : new ReversalLines(
+                [.. movements.OfType<PostingMovement>().Select(movement => new StockLine(movement.LineId, movement.LineNumber, Key(movement), movement.QuantityBase))],
+                [.. movements.OfType<StatusMovement>().Select(movement => new StatusMove(movement.LineId, movement.LineNumber, Key(movement), Key(movement) with { StockStatus = movement.ToStockStatus }, movement.QuantityBase))]);
+        if (moves.Count > 0)
+        {
+            // One line per move for the guards and the item locks; both keys differ only in the status.
+            lines = [.. moves.Select(move => move.Out)];
+        }
 
         // RR-67 (P7-1, P7-6): every status, the item posting group and the base unit, read in the statement after the company row
         // lock; this read decides, whatever the document framework read before the lock.
@@ -149,12 +169,14 @@ internal sealed class InventoryPostingService : IPostingService
         PostingWork work = new(
             terms,
             await LedgerStore.LockCostStatesAsync(unitOfWork, request.CompanyId, [.. lines.Select(line => line.Key.ItemId)], now, by, cancellationToken),
-            await LedgerStore.LockBalancesAsync(unitOfWork, request.CompanyId, [.. lines.Select(line => line.Key)], now, by, cancellationToken));
+            await LedgerStore.LockBalancesAsync(unitOfWork, request.CompanyId, [.. lines.Select(line => line.Key), .. moves.Select(move => move.To)], now, by, cancellationToken));
 
         // One pass over the lines in their order, carrying the cost state and the stock from line to line (R-INV-09).
-        Result<PostingBasis> costed = posting is null
-            ? await CostReversalAsync(unitOfWork, request, lines, work, cancellationToken)
-            : await CostMovementsAsync(unitOfWork, posting, movements, lines, masterData, work, cancellationToken);
+        Result<PostingBasis> costed = moves.Count > 0
+            ? await MoveStatusesAsync(unitOfWork, request, posting, moves, work, cancellationToken)
+            : posting is null
+                ? await CostReversalAsync(unitOfWork, request, lines, work, cancellationToken)
+                : await CostMovementsAsync(unitOfWork, posting, [.. movements.Cast<PostingMovement>()], lines, masterData, work, cancellationToken);
         if (costed.IsFailure)
         {
             return Result<PostingOutcome>.Failure(costed.Errors);
@@ -319,8 +341,10 @@ internal sealed class InventoryPostingService : IPostingService
         foreach (StockLine line in lines)
         {
             OriginalPosting original = originals[line.LineId];
+            // Math.Abs, not a minus sign: the negation of a stored 0 is a decimal negative zero, which InboundAtAmount refuses. An
+            // outbound entry's cost is never above 0 (ck_inventory_entry_cost_sign).
             Result<InventoryEntryRow> entry = line.QuantityBase > 0
-                ? work.MoveIn(line, MovementType.AdjustmentIn, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, -original.Entry.CostAmount), original.Entry.Id)
+                ? work.MoveIn(line, MovementType.AdjustmentIn, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, Math.Abs(original.Entry.CostAmount)), original.Entry.Id)
                 : work.MoveOut(line, MovementType.AdjustmentOut, original.Entry.Id);
             if (entry.IsFailure)
             {
@@ -348,6 +372,31 @@ internal sealed class InventoryPostingService : IPostingService
         StoredInventoryEntry[] entries = [.. originals.Values.Select(original => original.Entry)];
         return new PostingBasis(entries[0].DocumentDate, entries.Select(original => original.JournalEntryId).FirstOrDefault(id => id is not null));
     }
+
+    /// <summary>
+    /// The moves of a status change or of its reversal, in their order on running balances (P10-6, P10-8): no costing, no account
+    /// and no journal line (R-INV-08). A reversal links each entry to the one it undoes: its StatusOut to the original StatusIn on
+    /// the same key, and its StatusIn to the original StatusOut.
+    /// </summary>
+    private static async Task<Result<PostingBasis>> MoveStatusesAsync(IUnitOfWork unitOfWork, PostingRequest request, NewPosting? posting, IReadOnlyList<StatusMove> moves, PostingWork work, CancellationToken cancellationToken)
+    {
+        // R-LED-08: read after class 3 and without a lock; ledger rows never change (R-LED-06).
+        IReadOnlyDictionary<Guid, OriginalStatusEntries>? originals = posting is null
+            ? await ReversalStore.StatusOriginalsAsync(unitOfWork, request.CompanyId, request.DocumentId, moves, cancellationToken)
+            : null;
+        foreach (StatusMove move in moves)
+        {
+            OriginalStatusEntries? original = originals?[move.LineId];
+            if (work.MoveStatus(move, original?.In.Id, original?.Out.Id) is { } refused)
+            {
+                return refused;
+            }
+        }
+
+        return new PostingBasis(posting?.DocumentDate ?? originals!.Values.First().Out.DocumentDate, null);
+    }
+
+    private static BalanceKey Key(StockMovement movement) => new(movement.ItemId, movement.WarehouseId, movement.StockStatus);
 
     /// <summary>
     /// D-69: the accounts of the journal lines, locked FOR SHARE in id order; the status in the locked rows decides. A new posting
@@ -394,11 +443,11 @@ internal sealed class InventoryPostingService : IPostingService
     /// order, each under R-DOC-01 with its own code: the item set up in the company and Stocked, its row Active, not lot-tracked
     /// (lots are not supported yet), the line's unit still the item's base unit, and the warehouse Active.
     /// </summary>
-    private static Error? NewPostingLineGuards(IReadOnlyList<PostingMovement> movements, IReadOnlyList<LineMasterData> read)
+    private static Error? NewPostingLineGuards(IReadOnlyList<StockMovement> movements, IReadOnlyList<LineMasterData> read)
     {
         for (int index = 0; index < movements.Count; index++)
         {
-            PostingMovement line = movements[index];
+            StockMovement line = movements[index];
             LineMasterData data = read[index];
             Dictionary<string, string> details = LineDetails(line.LineNumber);
             if (data.ItemType != ItemType.Stocked || data.ItemPostingGroup is null)
@@ -468,7 +517,12 @@ internal sealed class InventoryPostingService : IPostingService
         {
             // R-INV-06: an entry with a cost references the journal entry.
             await LedgerStore.InsertInventoryEntryAsync(unitOfWork, header, row, row.CostAmount == 0 ? null : entry!.Id, commandId, now, by, cancellationToken);
-            lastEntryByItem[row.Key.ItemId] = row.Id;
+            if (row.MovementType is not (MovementType.StatusOut or MovementType.StatusIn))
+            {
+                // P10-7 (D-75): a status entry leaves the locked cost state row as it is, its last entry reference included.
+                lastEntryByItem[row.Key.ItemId] = row.Id;
+            }
+
             lastEntryByKey[row.Key] = row.Id;
         }
 
@@ -534,27 +588,40 @@ internal sealed class InventoryPostingService : IPostingService
         }
 
         /// <summary>
-        /// An outbound movement at the algorithm's cost (step 3, R-INV-07). R-INV-03 and R-INV-04: the balance key may not go below 0;
-        /// Available stock is limited by its reservations (0 until reservations exist).
+        /// An outbound movement at the algorithm's cost (step 3, R-INV-07), after the stock check.
         /// </summary>
         public Result<InventoryEntryRow> MoveOut(StockLine line, MovementType movement, Guid? reversalOf)
         {
-            decimal quantity = -line.QuantityBase;
-            decimal available = OnHand[line.Key] - (line.Key.StockStatus == StockStatus.Available ? Balances[line.Key].Reserved : 0m);
-            if (quantity > available)
+            if (StockGuard(line) is { } insufficient)
             {
-                return Error.Rule("R-INV-03", StockInsufficient, $"Line {line.LineNumber}: {quantity} exceeds the {available} {line.Key.StockStatus} on hand of item {line.Key.ItemId} in warehouse {line.Key.WarehouseId}.", LineDetails(line));
+                return insufficient;
             }
 
             try
             {
-                return Add(line, movement, MovingAverageCost.Outbound(State[line.Key.ItemId], quantity, Terms.MinorUnits, Terms.RoundingMode), reversalOf);
+                return Add(line, movement, MovingAverageCost.Outbound(State[line.Key.ItemId], -line.QuantityBase, Terms.MinorUnits, Terms.RoundingMode), reversalOf);
             }
             catch (OverflowException)
             {
                 // P9-13, as above.
                 return OutOfRange(LineDetails(line));
             }
+        }
+
+        /// <summary>
+        /// A status move (R-INV-08, P10-7): the stock check on the key it takes from, then a StatusOut and a StatusIn entry at cost
+        /// 0. The cost state is neither read nor changed. A reversal names the original entry each of the two undoes.
+        /// </summary>
+        public Error? MoveStatus(StatusMove move, Guid? outReversalOf, Guid? inReversalOf)
+        {
+            if (StockGuard(move.Out) is { } insufficient)
+            {
+                return insufficient;
+            }
+
+            Record(move.Out, MovementType.StatusOut, costAmount: 0m, unitCost: 0m, outReversalOf);
+            Record(move.In, MovementType.StatusIn, costAmount: 0m, unitCost: 0m, inReversalOf);
+            return null;
         }
 
         public void AddJournalLine(StockLine line, Guid accountId, string accountRole, Guid postingRuleId, decimal amount, PostingKeys? keys)
@@ -567,11 +634,29 @@ internal sealed class InventoryPostingService : IPostingService
         private InventoryEntryRow Add(StockLine line, MovementType movement, Costing costing, Guid? reversalOf)
         {
             decimal unitCost = costing.CostAmount == 0 ? 0m : MovingAverageCost.UnitCost(costing.CostAmount, line.QuantityBase);
-            InventoryEntryRow entry = new(EntityId.New(), line.Key, movement, line.QuantityBase, costing.CostAmount, unitCost, line.LineId, reversalOf);
             State[line.Key.ItemId] = costing.Next;
+            return Record(line, movement, costing.CostAmount, unitCost, reversalOf);
+        }
+
+        private InventoryEntryRow Record(StockLine line, MovementType movement, decimal costAmount, decimal unitCost, Guid? reversalOf)
+        {
+            InventoryEntryRow entry = new(EntityId.New(), line.Key, movement, line.QuantityBase, costAmount, unitCost, line.LineId, reversalOf);
             OnHand[line.Key] += line.QuantityBase;
             Entries.Add(entry);
             return entry;
+        }
+
+        /// <summary>
+        /// R-INV-03 and R-INV-04: the stock a line takes is on its balance key; Available stock is limited by its reservations (0 until
+        /// reservations exist).
+        /// </summary>
+        private Error? StockGuard(StockLine line)
+        {
+            decimal quantity = -line.QuantityBase;
+            decimal available = OnHand[line.Key] - (line.Key.StockStatus == StockStatus.Available ? Balances[line.Key].Reserved : 0m);
+            return quantity > available
+                ? Error.Rule("R-INV-03", StockInsufficient, $"Line {line.LineNumber}: {quantity} exceeds the {available} {line.Key.StockStatus} on hand of item {line.Key.ItemId} in warehouse {line.Key.WarehouseId}.", LineDetails(line))
+                : null;
         }
     }
 
