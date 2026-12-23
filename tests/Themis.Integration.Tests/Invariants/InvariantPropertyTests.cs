@@ -51,6 +51,10 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private readonly PostgresFixture _db;
     private readonly ConcurrentDictionary<string, long> _outcomes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _checks = new(StringComparer.Ordinal);
+
+    /// <summary>The outcomes and checks of the fixed sequences, apart from those above, so that no bar on the random sequences is met by a fixed one.</summary>
+    private readonly ConcurrentDictionary<string, long> _fixedOutcomes = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, long> _fixedChecks = new(StringComparer.Ordinal);
     private string _template = string.Empty;
 
     public InvariantPropertyTests(PostgresFixture db)
@@ -415,7 +419,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         // MC-4, MC-5: one fixed sequence per company first, so that what the run must have exercised does not depend on the seed.
         foreach (PropertyCompany company in PropertyCompany.All)
         {
-            await RunSequenceAsync(new Sequence([.. EveryLifecycleStep.Select(step => step with { Company = company.Index })]));
+            await RunSequenceAsync(new Sequence([.. EveryLifecycleStep.Select(step => step with { Company = company.Index })]), _fixedOutcomes, _fixedChecks);
         }
 
         // The run is deterministic from its seed: the seed itself is the first sequence, every further sequence has a seed
@@ -449,9 +453,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
         finally
         {
-            TestContext.Current.TestOutputHelper?.WriteLine("Outcomes per command and status: " + string.Join(", ", _outcomes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")));
-            TestContext.Current.TestOutputHelper?.WriteLine("Checks made: " + string.Join(", ", _checks.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")));
+            TestContext.Current.TestOutputHelper?.WriteLine("Outcomes per command and status, random sequences: " + string.Join(", ", _outcomes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")));
+            TestContext.Current.TestOutputHelper?.WriteLine("Checks made, random sequences: " + string.Join(", ", _checks.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")));
         }
+
+        TestContext.Current.TestOutputHelper?.WriteLine("Checks made, fixed sequences: " + string.Join(", ", _fixedChecks.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")));
 
         // The property is not vacuous: postings succeeded, and rejections of every kind the guards produce occurred.
         Assert.True(_outcomes.GetValueOrDefault("Post 200") > 0, "No INVENTORY_ADJUSTMENT.POST succeeded in the run.");
@@ -462,9 +468,10 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("StatusPost 422 ", StringComparison.Ordinal)), "No STOCK_STATUS_CHANGE.POST was rejected by a guard in the run (D-75).");
         Assert.True(_outcomes.GetValueOrDefault("StatusReverse 200") > 0, "No STOCK_STATUS_CHANGE.REVERSE succeeded in the run (D-75).");
         Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("StatusReverse 422 ", StringComparison.Ordinal)), "No STOCK_STATUS_CHANGE.REVERSE was rejected by a guard in the run (D-75).");
-        // MC-5: these bars cannot fail by chance, because EveryLifecycleStep, whose answers are expected one by one, ran before the random sequences.
-        Assert.All(CommandOf.Keys.Where(kind => kind is >= Kind.ItemBlock and <= Kind.PeriodClose), kind => Assert.True(_outcomes.GetValueOrDefault($"{kind} 200") > 0, $"No {kind} succeeded in the run (MC-5)."));
-        Assert.All((string[])[StockWatch.ReversalChecked, StockWatch.QuantityCompared, StockWatch.StatusChangeChecked], check => Assert.True(_checks.GetValueOrDefault(check) > 0, $"The run never made the check '{check}' (MC-5)."));
+        // MC-5: these bars cannot fail by chance, because EveryLifecycleStep, whose answers are expected one by one, ran before the random
+        // sequences and is counted apart from them.
+        Assert.All(CommandOf.Keys.Where(kind => kind is >= Kind.ItemBlock and <= Kind.PeriodClose), kind => Assert.True(_fixedOutcomes.GetValueOrDefault($"{kind} 200") > 0, $"No {kind} succeeded in the run (MC-5)."));
+        Assert.All((string[])[StockWatch.ReversalChecked, StockWatch.QuantityCompared, StockWatch.StatusChangeChecked], check => Assert.True(_fixedChecks.GetValueOrDefault(check) > 0, $"The run never made the check '{check}' (MC-5)."));
     }
 
     [Fact]
@@ -603,7 +610,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
     }
 
-    private async Task RunSequenceAsync(Sequence sequence)
+    private Task RunSequenceAsync(Sequence sequence) => RunSequenceAsync(sequence, _outcomes, _checks);
+
+    private async Task RunSequenceAsync(Sequence sequence, ConcurrentDictionary<string, long> outcomes, ConcurrentDictionary<string, long> checks)
     {
         string clone = await _db.CloneDatabaseAsync(_template, Ct);
         try
@@ -612,12 +621,12 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             string migrator = new NpgsqlConnectionStringBuilder(clone) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
             await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, database);
             RunState state = new() { Company = PropertyCompany.All[sequence.Steps.Count == 0 ? 0 : sequence.Steps[0].Company ?? 0] };
-            StockWatch watch = new(migrator, _checks);
+            StockWatch watch = new(migrator, checks);
             for (int i = 0; i < sequence.Steps.Count; i++)
             {
                 Step step = sequence.Steps[i];
                 CommandReply? reply = await ExecuteStepAsync(host, state, step, $"seq-{i + 1}");
-                _outcomes.AddOrUpdate($"{step.Kind} {reply?.Status.ToString(CultureInfo.InvariantCulture) ?? "pass"}{(reply is { Status: not 200, Code: { } code } ? " " + code : string.Empty)}", 1, (_, count) => count + 1);
+                outcomes.AddOrUpdate($"{step.Kind} {reply?.Status.ToString(CultureInfo.InvariantCulture) ?? "pass"}{(reply is { Status: not 200, Code: { } code } ? " " + code : string.Empty)}", 1, (_, count) => count + 1);
                 if (reply is not null && !AllowedStatuses.Contains(reply.Status))
                 {
                     throw new InvalidOperationException($"Command {i + 1} ({step}) answered {reply.Status}: {reply.Body}");
