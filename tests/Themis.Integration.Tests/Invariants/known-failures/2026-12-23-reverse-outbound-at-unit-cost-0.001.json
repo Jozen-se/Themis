@@ -1,0 +1,8 @@
+[
+  {"Kind":"CreateItem","Item":0,"Slot":0,"StaleVersion":false,"AsPreparer":false,"Expect":200},
+  {"Kind":"Create","Item":0,"Slot":0,"Draft":{"ReasonCode":"CountDifference","PostingDate":"2026-02-15","Warehouse":0,"Lines":[{"Item":0,"UnknownItem":false,"Quantity":10,"StockStatus":"Available","EnteredUnitCost":0.001}]},"StaleVersion":false,"AsPreparer":false,"Expect":200},
+  {"Kind":"Post","Item":0,"Slot":0,"StaleVersion":false,"AsPreparer":false,"Expect":200},
+  {"Kind":"Create","Item":0,"Slot":1,"Draft":{"ReasonCode":"CountDifference","PostingDate":"2026-02-15","Warehouse":0,"Lines":[{"Item":0,"UnknownItem":false,"Quantity":-1,"StockStatus":"Available"}]},"StaleVersion":false,"AsPreparer":false,"Expect":200},
+  {"Kind":"Post","Item":0,"Slot":1,"StaleVersion":false,"AsPreparer":false,"Expect":200},
+  {"Kind":"Reverse","Item":0,"Slot":1,"StaleVersion":false,"AsPreparer":false,"ReversalDate":"2026-12-20","Expect":200}
+]

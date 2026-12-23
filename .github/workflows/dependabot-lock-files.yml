@@ -7,7 +7,8 @@
 # This workflow runs on Dependabot's own pushes, regenerates every lock file with the restore tooling, and commits the
 # result to the Dependabot branch when something changed. A push made with GITHUB_TOKEN starts only pull_request runs
 # that wait for approval, so the last steps dispatch the CI workflow and the DCO workflow (RR-134) on the new head;
-# their check runs attach to that commit and satisfy the ruleset ("Build and test", "License scan", "DCO sign-off"). The
+# their check runs attach to that commit and satisfy the ruleset ("Build and test", "License scan", "DCO sign-off"), and
+# dispatches the two merge controls on main (D-59), which set "Review verdict" and "Main is green" on that head. The
 # GITHUB_TOKEN is the only credential; no secret is stored anywhere.
 name: Dependabot lock files
 
@@ -106,3 +107,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: gh workflow run dco.yml --repo "$GITHUB_REPOSITORY" --ref "refs/heads/${HEAD_REF}"
+
+      # D-59 (MC-1, MC-2): dispatched on main, never on the branch, because the scripts are read from the dispatched ref.
+      # Each sets its status on every open pull request, so neither takes an input.
+      - name: Set the review verdict on the new head
+        if: ${{ !cancelled() && steps.head.outputs.own == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run review-verdict.yml --repo "$GITHUB_REPOSITORY" --ref "refs/heads/main"
+
+      - name: Set the state of main on the new head
+        if: ${{ !cancelled() && steps.head.outputs.own == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run main-is-green.yml --repo "$GITHUB_REPOSITORY" --ref "refs/heads/main"

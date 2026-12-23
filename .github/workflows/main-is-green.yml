@@ -1,0 +1,78 @@
+# The commit status "Main is green" and the alert about a failing run on main (D-59, MC-2). The status of every open pull
+# request follows the CI run of the commit at the tip of main; the label repairs-main lets a repairing pull request
+# through. The rules are in .github/scripts/main_is_green.py, proved by merge-controls-selftest.yml.
+#
+# It always runs main's copy of this file and of the script and never checks out or runs pull request code. The start of
+# the OpenAPI workflow stands for "opened, pushed to or labelled", as in review-verdict.yml, which says why. A CI run on
+# main sets the statuses again when it starts, so that no pull request keeps the state of an older main, and when it completes.
+name: Main is green
+
+on:
+  workflow_run:
+    workflows: [OpenAPI, CI, Invariants long run]
+    types: [requested, completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    name: Set the state of main
+    # The branch filter alone would admit a pull request from a fork's branch named main, hence the event.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.name == 'OpenAPI' && github.event.action == 'requested') ||
+      (github.event.workflow_run.name == 'CI' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      statuses: write
+    concurrency:
+      group: main-is-green
+      cancel-in-progress: false
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      - name: Set "Main is green" on the head of every open pull request (D-59)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/main_is_green.py status
+
+  alert:
+    name: Report a failing run on main
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.name != 'OpenAPI' &&
+      github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: main-alert-${{ github.event.workflow_run.name }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      # RR-85: event values reach the shell only through environment variables, quoted.
+      - name: Open, extend or close the issue about this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: python3 .github/scripts/main_is_green.py alert "${WORKFLOW}" "${CONCLUSION}" "${RUN_URL}"

@@ -155,12 +155,14 @@ public sealed partial class ReviewAndCiHygieneTests
         string directory = Path.Combine(RepositoryRoot(), ".github", "workflows");
         MatchCollection calls = WorkflowDispatchCall().Matches(File.ReadAllText(Path.Combine(directory, "dependabot-lock-files.yml")));
         // Every call is collected first, whatever its arguments, so a dispatch without --ref cannot escape the check.
-        Assert.Equal(["ci.yml", "dco.yml"], calls.Select(call => call.Groups["file"].Value).Order(StringComparer.Ordinal));
+        Assert.Equal(["ci.yml", "dco.yml", "main-is-green.yml", "review-verdict.yml"], calls.Select(call => call.Groups["file"].Value).Order(StringComparer.Ordinal));
         foreach (Match call in calls)
         {
             string file = call.Groups["file"].Value;
             Assert.True(WorkflowDispatchTrigger().IsMatch(File.ReadAllText(Path.Combine(directory, file))), $"{file} is dispatched by dependabot-lock-files.yml but declares no workflow_dispatch trigger (RR-134).");
-            Assert.Contains("--ref \"refs/heads/${HEAD_REF}\"", call.Value, StringComparison.Ordinal);
+            // D-59 (MC-1, MC-2): the merge controls read their scripts from the dispatched ref, so they run on main only.
+            string expected = file is "ci.yml" or "dco.yml" ? "--ref \"refs/heads/${HEAD_REF}\"" : "--ref \"refs/heads/main\"";
+            Assert.Contains(expected, call.Value, StringComparison.Ordinal);
         }
     }
 

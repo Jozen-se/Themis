@@ -12,6 +12,7 @@ projects_of() {
     Architecture) echo "Themis.Architecture.Tests" ;;
     Unit) echo "Themis.Kernel.Tests" ;;
     Integration) echo "Themis.Integration.Tests" ;;
+    Replay) echo "Themis.Integration.Tests" ;;
     Invariant) echo "Themis.Integration.Tests Themis.Invariants.Tests" ;;
     *) echo "::error title=Unknown test category::'$1' is not in the category map of require-tests.sh (RR-84)." >&2; return 1 ;;
   esac

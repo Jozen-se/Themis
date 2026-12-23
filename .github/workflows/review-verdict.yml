@@ -1,0 +1,49 @@
+# The commit status "Review verdict" (D-59, MC-1): a full tier pull request passes only when the newest "Themis review of
+# <head SHA>" summary of its head ends "No open Fail"; a light tier one passes by its file list. The rules are in
+# .github/scripts/review_verdict.py and review_tier.py, proved by merge-controls-selftest.yml.
+#
+# It always runs main's copy of this file and of the scripts, and reads pull requests only as data: it never checks out or
+# runs their code. GitHub blocks pull_request_target by default in public repositories since 2026-12-02, so the start of the OpenAPI
+# workflow, which runs when a pull request is opened, pushed to, reopened or (un)labelled, starts this one instead
+# (owner, 2026-12-23); a hygiene test pins that workflow's name and events. A summary comment starts it too, and the
+# Dependabot lock files workflow dispatches it. Every run sets the status of every open pull request, so a queued run
+# that a newer one replaces loses nothing.
+name: Review verdict
+
+on:
+  workflow_run:
+    workflows: [OpenAPI]
+    types: [requested]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  verdict:
+    name: Set the review verdict
+    # Main's copy only, also when dispatched; of the comments, those on a pull request by the account the reviewer posts through.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request && github.event.comment.user.login == 'SebastianHanssonPriv'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: review-verdict
+      cancel-in-progress: false
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      - name: Set "Review verdict" on the head of every open pull request (D-59)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/review_verdict.py

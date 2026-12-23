@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CsCheck;
 using Npgsql;
 using Themis.Integration.Tests.Pipeline;
@@ -21,7 +23,9 @@ namespace Themis.Integration.Tests.Invariants;
 /// prints its seed and commands; THEMIS_PROPERTY_SEED reproduces it. The concurrent variant runs two sequences on the
 /// same items at once: the invariants hold afterwards and no command retried after a deadlock (40P01), which R-LED-08
 /// forbids; on failure it logs the seed and both command lists and does not shrink. THEMIS_PROPERTY_SEQUENCES sets
-/// the number of sequences (200 on a pull request; the long run workflow passes more).
+/// the number of sequences (200 by default; ci.yml passes 2,000 when a pull request changes the posting, documents or
+/// primitives projects, and the long run workflow passes more). A failing sequence is also printed in the stored form
+/// that <see cref="KnownFailureReplayTests"/> replays (MC-3).
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Invariant")]
@@ -124,8 +128,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         public override string ToString() => $"reason={ReasonCode ?? "none"} posting={PostingDate ?? "none"} wh={(Warehouse is null ? "none" : Warehouse.ToString())} lines=[{string.Join(" | ", Lines)}]";
     }
 
-    /// <summary>A step; <paramref name="ReversalDate"/> is REVERSE's posting date, null for a missing one; <paramref name="Status"/> is the draft of a status change.</summary>
-    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null)
+    /// <summary>
+    /// A step; <paramref name="ReversalDate"/> is REVERSE's posting date, null for a missing one; <paramref name="Status"/> is the draft of a
+    /// status change. <paramref name="Expect"/> is written by hand in a stored list only: the HTTP status the command must answer (MC-3).
+    /// </summary>
+    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null)
     {
         public bool OnStatusChange => Kind is Kind.StatusCreate or Kind.StatusPost or Kind.StatusReverse;
 
@@ -146,6 +153,23 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
     private sealed record Sequence(IReadOnlyList<Step> Steps)
     {
+        /// <summary>One JSON object per command; a member the format does not know is refused, so a mistyped stored list fails.</summary>
+        private static readonly JsonSerializerOptions StoredForm = new()
+        {
+            Converters = { new JsonStringEnumConverter() },
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            IgnoreReadOnlyProperties = true,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        };
+
+        /// <summary>The list as a file of Invariants/known-failures holds it (MC-3): the commands themselves, not a seed, which a changed generator reads differently.</summary>
+        public string ToStoredForm() => $"[\n{string.Join(",\n", Steps.Select(step => "  " + JsonSerializer.Serialize(step, StoredForm)))}\n]\n";
+
+        public static Sequence FromStoredForm(string stored) => new(JsonSerializer.Deserialize<Step[]>(stored, StoredForm)!);
+
+        /// <summary>The report of a failure: the readable list, then the stored form ready to paste.</summary>
+        public string Report() => $"{this}{Environment.NewLine}Stored form for tests/Themis.Integration.Tests/Invariants/known-failures (MC-3):{Environment.NewLine}{ToStoredForm()}";
+
         public override string ToString()
         {
             StringBuilder text = new();
@@ -280,8 +304,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 catch (Exception first) when (first is not OperationCanceledException)
                 {
                     TestContext.Current.TestOutputHelper?.WriteLine($"Sequence with seed {caseSeed} failed; shrinking it over up to {ShrinkIterations} smaller sequences: {first.Message}");
-                    await Check.SampleAsync(SequenceGen, RunSequenceAsync, seed: caseSeed, iter: ShrinkIterations, threads: 1, print: shrunk => shrunk.ToString());
-                    throw;
+                    await Check.SampleAsync(SequenceGen, RunSequenceAsync, seed: caseSeed, iter: ShrinkIterations, threads: 1, print: shrunk => shrunk.Report());
+                    throw new InvalidOperationException($"The sequence with seed {caseSeed} failed and did not fail again while shrinking. {sequence.Report()}", first);
                 }
             });
         }
@@ -363,6 +387,23 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private static readonly Gen<ConcurrentSpec> ConcurrentStep = Gen.Select(ConcurrentDraft, Gen.Frequency((1, Gen.Const((int?)null)), (1, Gen.Int[0, 2].Select(back => (int?)back))),
         Gen.Frequency((1, Gen.Const((StatusSpec?)null)), (3, ConcurrentStatus.Select(status => (StatusSpec?)status))), Gen.Bool, (draft, reverse, status, reverseStatus) => new ConcurrentSpec(draft, reverse, status, reverseStatus));
 
+    // ---- known failures (MC-3) -------------------------------------------------------------------------------------
+
+    /// <summary>Runs one stored list as a random sequence runs: the same statuses are allowed and every invariant holds after every command.</summary>
+    internal Task ReplayAsync(string stored) => RunSequenceAsync(Sequence.FromStoredForm(stored));
+
+    /// <summary>Random sequences written in the stored form, read back and written again; the two texts and the two readable lists of each are equal.</summary>
+    internal static IEnumerable<(string Written, string Reread, string Readable, string ReadableReread)> StoredFormRoundTrips(int count)
+    {
+        PCG pcg = PCG.Parse(Seed);
+        for (int i = 0; i < count; i++)
+        {
+            Sequence sequence = SequenceGen.Generate(pcg, null, out _);
+            Sequence reread = Sequence.FromStoredForm(sequence.ToStoredForm());
+            yield return (sequence.ToStoredForm(), reread.ToStoredForm(), sequence.ToString(), reread.ToString());
+        }
+    }
+
     // ---- running a sequence ----------------------------------------------------------------------------------------
 
     private sealed class RunState
@@ -427,6 +468,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 if (reply is not null && !AllowedStatuses.Contains(reply.Status))
                 {
                     throw new InvalidOperationException($"Command {i + 1} ({step}) answered {reply.Status}: {reply.Body}");
+                }
+
+                if (step.Expect is { } expected && reply?.Status != expected)
+                {
+                    throw new InvalidOperationException($"Command {i + 1} ({step}) answered {reply?.Status}; the stored list expects {expected}: {reply?.Body}");
                 }
 
                 IReadOnlyList<InvariantViolation> violations = await InvariantQueries.ViolationsAsync(migrator, Ct);
