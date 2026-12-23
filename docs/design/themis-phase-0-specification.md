@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 433, taken 2026-12-23.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 435, taken 2026-12-23.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -1152,7 +1152,7 @@ These mappings are configuration data in a localisation package, not code. They 
 
 ## Invariants Claude Code must test
 
-Fifteen invariants define "the books are correct". Each is an automated test after every command in property-based test runs, and a nightly check in production; any failure stops period close: CLOSE checks I-06 and I-07 itself and, once the nightly check runs in production, refuses while its latest run has a failure for the company (milestone 2 step 6).
+Sixteen invariants define "the books are correct". Each is an automated test after every command in property-based test runs, and a nightly check in production; any failure stops period close: CLOSE checks I-06 and I-07 itself and, once the nightly check runs in production, refuses while its latest run has a failure for the company (milestone 2 step 6).
 
 | ID | Invariant | Protects |
 |---|---|---|
@@ -1171,6 +1171,7 @@ Fifteen invariants define "the books are correct". Each is an automated test aft
 | I-13 | A ROUNDING line never exceeds half a minor unit per converted line in its entry. Applies from the first posting in a foreign currency, Phase 1 at the earliest (D-55). | R-MON-02 |
 | I-14 | Each module role is refused every write outside its own schema, the login role is refused every table write, and no application role (the login role, a module role or the reporting role) can UPDATE or DELETE ledger or audit tables; from milestone 2 step 2b, the table owner is stopped by triggers that refuse UPDATE, DELETE and TRUNCATE on journal_entry, journal_line, inventory_entry, audit_event and setting_value, which only a reviewed migration disables (D-60). A superuser is outside this guarantee. An integration test attempts each forbidden write and expects a database error. | R-DB-01, R-LED-06, D-60 |
 | I-15 | The reported stock values per warehouse of an item sum to its ItemCostState value, per company and item, and so per company to the balance of the INVENTORY-role accounts; no reported warehouse value is negative, and a warehouse with no stock on hand reports none. | D-54, I-04, I-06 |
+| I-16 | A reversing entry (one that names the entry it reverses) names an entry of the same company and the same document that is not itself a reversing entry, and its document is Reversed. A reversing InventoryEntry also names an entry of the same document line, item, warehouse and stock status, and has the opposite quantity. | R-LED-01, D-74 |
 
 **Scenario catalogue** (RR-17, RR-20; D-73). One row per scenario; its step-by-step script is written when its phase is specified and becomes that phase’s acceptance test.
 

@@ -105,6 +105,67 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
         Assert.Contains(Check([typeof(MissingTransitionCommand)], tests), problem => problem.Contains("declares no [CommandTransition]", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void MC_6_every_error_code_a_command_declares_is_named_in_a_test_or_on_the_list_of_gaps_which_only_shrinks()
+    {
+        List<string> problems = CheckErrorCodes(DeclaredErrorCodes(ProductionCommands()), TestSources(), Gaps(File.ReadAllLines(Path.Combine(RepositoryRoot(), GapList))));
+
+        Assert.True(problems.Count == 0, $"The error codes and their tests differ from {GapList} (MC-6):{Environment.NewLine}{string.Join(Environment.NewLine, problems)}");
+    }
+
+    [Fact]
+    public void MC_6_the_check_fails_on_a_code_without_a_test_on_a_listed_code_with_a_test_and_on_a_listed_code_no_command_declares()
+    {
+        Dictionary<string, string> declared = new(StringComparer.Ordinal) { ["name_required"] = "SYNTHETIC.CREATE" };
+        const string Named = "Assert.Equal(\"name_required\", reply.Code); // a comment";
+
+        Assert.Empty(CheckErrorCodes(declared, [Named], []));
+        Assert.Empty(CheckErrorCodes(declared, [], ["name_required"]));
+        Assert.Contains(CheckErrorCodes(declared, [], []), problem => problem.Contains("name_required (SYNTHETIC.CREATE) is named in no test", StringComparison.Ordinal));
+        Assert.Contains(CheckErrorCodes(declared, [Named], ["name_required"]), problem => problem.Contains("name_required has a test; remove it", StringComparison.Ordinal));
+        Assert.Contains(CheckErrorCodes(declared, [Named], ["gone_code"]), problem => problem.Contains("gone_code is declared by no command", StringComparison.Ordinal));
+        // A comment, a longer code and a test method's name are no test of the code.
+        Assert.NotEmpty(CheckErrorCodes(declared, ["// \"name_required\"", "/// name_required", "\"legal_name_required\"", "public void R_MD_05_name_required_is_answered()"], []));
+        Assert.Equal(["a_code"], Gaps(["# why", "", "a_code"]));
+    }
+
+    /// <summary>The codes no test names, one a line; a line that starts with # is a comment. The list may only shrink (MC-6).</summary>
+    private const string GapList = "tests/Themis.Architecture.Tests/error-codes-without-a-test.txt";
+
+    [GeneratedRegex(@"^\s*//.*$|\s//\s.*$", RegexOptions.Multiline)]
+    private static partial Regex LineComment();
+
+    [GeneratedRegex(@"\b[a-z][a-z0-9_]*[a-z0-9]\b")]
+    private static partial Regex Word();
+
+    private static string[] Gaps(IEnumerable<string> lines) => [.. lines.Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#'))];
+
+    private static Dictionary<string, string> DeclaredErrorCodes(IEnumerable<Type> commands) =>
+        commands.SelectMany(type => type.GetCustomAttribute<CommandErrorsAttribute>(inherit: false)!.Codes.Select(code => (Code: code, Command: type.GetCustomAttribute<CommandAttribute>(inherit: false)!.PermissionCode)))
+            .GroupBy(pair => pair.Code, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => string.Join(", ", group.Select(pair => pair.Command)), StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every declared code is a word of some test source outside its comments, or is on the list, and never both. A naming bar, as the one
+    /// for rule IDs: it does not prove that the test runs the command, or every command, that declares the code.
+    /// </summary>
+    private static List<string> CheckErrorCodes(Dictionary<string, string> declared, IEnumerable<string> testSources, string[] gaps)
+    {
+        HashSet<string> named = testSources.SelectMany(source => Word().Matches(LineComment().Replace(source, string.Empty)).Select(match => match.Value)).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. declared.Where(pair => !named.Contains(pair.Key) && !gaps.Contains(pair.Key)).Select(pair => $"{pair.Key} ({pair.Value}) is named in no test; add the test, the list only shrinks."),
+            .. gaps.Where(code => declared.ContainsKey(code) && named.Contains(code)).Select(code => $"{code} has a test; remove it from the list."),
+            .. gaps.Where(code => !declared.ContainsKey(code)).Select(code => $"{code} is declared by no command; remove it from the list."),
+        ];
+    }
+
+    /// <summary>Every C# file under tests/ but this one, whose self-tests name codes, and build output.</summary>
+    private static IEnumerable<string> TestSources() =>
+        Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "tests"), "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj") && Path.GetFileName(path) != "CommandCatalogueTests.cs")
+            .Select(File.ReadAllText);
+
     /// <summary>Every command type of the production assemblies but the excluded ones, ordered by permission code.</summary>
     private IReadOnlyList<Type> ProductionCommands() =>
         [.. AppDomain.CurrentDomain.GetAssemblies()

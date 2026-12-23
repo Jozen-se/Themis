@@ -36,13 +36,13 @@ public sealed class ReversalCostingTests
     /// </summary>
     [Fact]
     public void P9_3_D_74_every_postable_document_reverses_from_the_stock_it_left_and_no_step_takes_quantity_or_value_below_0() =>
-        Gen.Select(Gen.Int[0, 50], Gen.Int[0, 500], Gen.Select(Gen.Int[-40, 40].Where(quantity => quantity != 0), Gen.Int[0, 500]).List[1, 6])
-            .Sample((opening, openingCost, moves) =>
+        Gen.Select(Terms, Gen.Int[0, 50], UnitCost, Gen.Select(Gen.Int[-40, 40].Where(quantity => quantity != 0), UnitCost).List[1, 6])
+            .Sample((terms, opening, openingCost, moves) =>
             {
-                CostState start = opening == 0 ? CostState.Empty : MovingAverageCost.Inbound(CostState.Empty, opening, openingCost / 100m, Minor, RoundingMode.HalfAwayFromZero).Value.Next;
+                CostState start = opening == 0 ? CostState.Empty : Stored(MovingAverageCost.Inbound(CostState.Empty, opening, openingCost, terms.MinorUnits, terms.Mode).Value.Next);
                 CostState state = start;
                 List<(StockLine Reversal, decimal Cost)> posted = [];
-                foreach ((int quantity, int cents) in moves)
+                foreach ((int quantity, decimal unitCost) in moves)
                 {
                     if (quantity < 0 && state.Quantity < -quantity)
                     {
@@ -51,24 +51,60 @@ public sealed class ReversalCostingTests
                     }
 
                     Costing costing = quantity > 0
-                        ? MovingAverageCost.Inbound(state, quantity, cents / 100m, Minor, RoundingMode.HalfAwayFromZero).Value
-                        : MovingAverageCost.Outbound(state, -quantity, Minor, RoundingMode.HalfAwayFromZero);
-                    state = costing.Next;
-                    posted.Add((Line(posted.Count + 1, -quantity), costing.CostAmount));
+                        ? MovingAverageCost.Inbound(state, quantity, unitCost, terms.MinorUnits, terms.Mode).Value
+                        : MovingAverageCost.Outbound(state, -quantity, terms.MinorUnits, terms.Mode);
+                    state = Stored(costing.Next);
+                    posted.Add((Line(posted.Count + 1, -quantity), Stored(costing.CostAmount)));
                 }
 
                 foreach (StockLine line in ReversalStore.Order(posted.Select(row => row.Reversal)))
                 {
                     decimal original = posted.Single(row => row.Reversal == line).Cost;
                     // Outbound throws when the quantity is above the stock, so reaching the end proves every line passed the stock check.
-                    state = line.QuantityBase > 0
-                        ? MovingAverageCost.InboundAtAmount(state, line.QuantityBase, -original).Next
-                        : MovingAverageCost.Outbound(state, -line.QuantityBase, Minor, RoundingMode.HalfAwayFromZero).Next;
+                    // The amount is taken as the posting service takes it (P9-6): the size of the stored cost, which may be 0.
+                    state = Stored(line.QuantityBase > 0
+                        ? MovingAverageCost.InboundAtAmount(state, line.QuantityBase, Math.Abs(original)).Next
+                        : MovingAverageCost.Outbound(state, -line.QuantityBase, terms.MinorUnits, terms.Mode).Next);
                     Assert.True(state.Quantity >= 0 && state.Value >= 0);
                 }
 
                 Assert.Equal(start.Quantity, state.Quantity);
             });
+
+    /// <summary>The currencies and rounding modes of the property: two decimals and none, both modes (MC-4, merge controls task).</summary>
+    private static readonly Gen<(int MinorUnits, RoundingMode Mode)> Terms = Gen.Select(Gen.Bool, Gen.Bool, (decimals, even) => (decimals ? Minor : 0, even ? RoundingMode.HalfEven : RoundingMode.HalfAwayFromZero));
+
+    /// <summary>
+    /// Ordinary unit costs and, in one case of three, an edge value (MC-4): 0, costs that round to 0, exact halves for either currency, the
+    /// smallest unit of the currency and of the cost scale, and a cost whose amounts reach the largest one of numeric(20,4).
+    /// </summary>
+    private static readonly Gen<decimal> UnitCost = Gen.Frequency(
+        (2, Gen.Int[0, 500].Select(cents => cents / 100m)),
+        (1, Gen.OneOf(new[] { 0m, 0.001m, 0.004m, 0.4m, 0.005m, 0.015m, 0.025m, 0.5m, 1.5m, 2.5m, 0.01m, 1m, 0.0000000001m, LargestAmount / 250 }.Select(cost => (IGen<decimal>)Gen.Const(cost)).ToArray())));
+
+    /// <summary>The largest amount of numeric(20,4), the ledger's money columns.</summary>
+    private const decimal LargestAmount = 9999999999999999.9999m;
+
+    /// <summary>An amount as the ledger gives it back: numeric(20,4), whose zero has no sign, unlike the zero of a negated decimal.</summary>
+    private static decimal Stored(decimal amount)
+    {
+        Assert.True(Math.Abs(amount) <= LargestAmount, "The sample left the range of the column, which POST refuses (amount_out_of_range).");
+        decimal stored = decimal.Round(amount, 4);
+        return stored == 0m ? 0.0000m : stored;
+    }
+
+    private static CostState Stored(CostState state) => state with { Value = Stored(state.Value) };
+
+    [Fact]
+    public void MC_4_the_zero_of_an_outbound_line_at_no_value_is_negative_in_memory_and_plain_as_stored()
+    {
+        Costing outbound = MovingAverageCost.Outbound(new CostState(10m, 0m, 0m), 10m, Minor, RoundingMode.HalfEven);
+
+        Assert.True(decimal.IsNegative(outbound.CostAmount));
+        Assert.False(decimal.IsNegative(Stored(outbound.CostAmount)));
+        // Negating the stored zero again gives the negative one that InboundAtAmount refuses: the defect of 2026-12-23 (R-LED-01).
+        Assert.Throws<ArgumentOutOfRangeException>(() => MovingAverageCost.InboundAtAmount(CostState.Empty, 10m, -Stored(outbound.CostAmount)));
+    }
 
     [Fact]
     public void P9_3_in_line_order_a_document_that_added_and_then_removed_the_same_stock_could_not_be_reversed()

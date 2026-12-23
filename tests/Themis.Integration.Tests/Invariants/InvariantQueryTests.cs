@@ -437,6 +437,127 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
 
     // ---- scaffolding: the parents a planted row needs, written as the table owner ------------------------------
 
+    // ---- I-16 (MC-5, merge controls task) -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task I_16_a_reversal_of_the_same_document_with_the_opposite_quantity_is_no_violation_whatever_its_cost() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Guid original = await JournalEntryAsync(connection, scaffold, "I16-1");
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "I16-2", reversalOf: original);
+            Guid line = await InventoryEntryAsync(connection, scaffold, "3", "30.00", original);
+            // P9-6: an inbound line is reversed at the moving average, so another cost is right.
+            await InventoryEntryAsync(connection, scaffold, "-3", "-27.50", reversing, line);
+            await ReversedAsync(connection, scaffold);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-16", Ct));
+        });
+
+    [Fact]
+    public async Task I_16_reports_every_broken_part_of_a_planted_reversing_journal_entry() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Guid original = await JournalEntryAsync(connection, scaffold, "I16-1");
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            await JournalEntryAsync(connection, scaffold, "I16-2", reversalOf: original);
+            await AssertPartAsync(connection, "reversing journal entry of a document that is not Reversed");
+
+            Scaffold other = await ScaffoldAsync(connection, "OTHER");
+            await ReversedAsync(connection, other);
+            await JournalEntryAsync(connection, other, "I16-2", reversalOf: original);
+            await AssertPartAsync(connection, "reversing journal entry of an entry of another document");
+
+            await ReversedAsync(connection, scaffold);
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "I16-2", reversalOf: original);
+            await JournalEntryAsync(connection, scaffold, "I16-3", reversalOf: reversing);
+            await AssertPartAsync(connection, "reversing journal entry of a reversing entry");
+
+            // A document, and so an entry of it, has one company (fk_journal_entry_source_document_company): another company is always another document too.
+            await InOtherCompanyAsync(connection, scaffold, original);
+            await AssertPartAsync(connection, "reversing journal entry of an entry of another company", "reversing journal entry of an entry of another document");
+        });
+
+    [Fact]
+    public async Task I_16_reports_every_broken_part_of_a_planted_reversing_inventory_entry() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Guid entry = await JournalEntryAsync(connection, scaffold, "I16-1");
+            Guid original = await InventoryEntryAsync(connection, scaffold, "3", "30.00", entry);
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            await InventoryEntryAsync(connection, scaffold, "-3", "-30.00", entry, original);
+            await AssertPartAsync(connection, "reversing inventory entry of a document that is not Reversed");
+
+            await ReversedAsync(connection, scaffold);
+            await InventoryEntryAsync(connection, scaffold, "-2", "-20.00", entry, original);
+            await AssertPartAsync(connection, "reversing inventory entry without the opposite quantity");
+
+            await ReversedAsync(connection, scaffold);
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "-3", "-30.00", June, entry, warehouse: scaffold.OtherWarehouse, reversalOf: original));
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another warehouse");
+
+            await ReversedAsync(connection, scaffold);
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "-3", "-30.00", June, entry, stockStatus: "Blocked", reversalOf: original));
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another stock status");
+
+            await ReversedAsync(connection, scaffold);
+            Scaffold otherItem = await ScaffoldAsync(connection, "ITEM");
+            await InventoryEntryAsync(connection, scaffold with { Item = otherItem.Item }, "-3", "-30.00", entry, original);
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another item");
+
+            await ReversedAsync(connection, scaffold);
+            Guid secondLine = Guid.NewGuid();
+            await ExecuteAsync(connection, $"INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, line_status, created_at, created_by, updated_at, updated_by) SELECT '{secondLine}', company_id, document_id, 2, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, line_status, {Audit} FROM kernel.document_line WHERE id = '{scaffold.Line}'");
+            await InventoryEntryAsync(connection, scaffold with { Line = secondLine }, "-3", "-30.00", entry, original);
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another document line");
+
+            Scaffold otherDocument = await ScaffoldAsync(connection, "DOC");
+            await ReversedAsync(connection, otherDocument);
+            await InventoryEntryAsync(connection, scaffold with { Line = otherDocument.Line }, "-3", "-30.00", entry, original);
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another document", "reversing inventory entry of an entry of another document line");
+
+            await ReversedAsync(connection, scaffold);
+            Guid reversing = await InventoryEntryAsync(connection, scaffold, "-3", "-30.00", entry, original);
+            await InventoryEntryAsync(connection, scaffold, "3", "30.00", entry, reversing);
+            await AssertPartAsync(connection, "reversing inventory entry of a reversing entry");
+
+            // The foreign keys give another company its own warehouse, document and line, so all four parts are reported.
+            (Scaffold other, Guid otherEntry) = await InOtherCompanyAsync(connection, scaffold, reversalOf: null);
+            await ExecuteAsync(connection, ForOtherCompany(InventoryEntrySql(other, "-3", "-30.00", June, otherEntry, reversalOf: original)));
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another company", "reversing inventory entry of an entry of another document",
+                "reversing inventory entry of an entry of another document line", "reversing inventory entry of an entry of another warehouse");
+        });
+
+    /// <summary>A second company, planted inside the transaction only.</summary>
+    private static readonly PropertyCompany OtherCompany = PropertyCompany.All[2];
+
+    /// <summary>Plants the other company with the scaffold's item, a Reversed document with one line, and a journal entry of that document.</summary>
+    private static async Task<(Scaffold Other, Guid JournalEntry)> InOtherCompanyAsync(NpgsqlConnection connection, Scaffold scaffold, Guid? reversalOf)
+    {
+        Scaffold other = scaffold with { Document = Guid.NewGuid(), Line = Guid.NewGuid() };
+        Guid entry = Guid.NewGuid();
+        await ExecuteAsync(connection, OtherCompany.CopySql());
+        await ExecuteAsync(connection, ForOtherCompany(ItemCompanySql(other)));
+        await ExecuteAsync(connection, ForOtherCompany(DocumentSql(other, "OTHER-COMPANY")));
+        await ReversedAsync(connection, other);
+        await ExecuteAsync(connection, ForOtherCompany(JournalEntrySql(entry, other, "I16-2", June, reversalOf)));
+        return (other, entry);
+    }
+
+    /// <summary>A planting statement with SE01, its warehouse and its June period exchanged for the other company's.</summary>
+    private static string ForOtherCompany(string sql) =>
+        sql.Replace(Company.ToString(), OtherCompany.Id.ToString(), StringComparison.Ordinal)
+            .Replace(Warehouse.ToString(), OtherCompany.Warehouse(0).ToString(), StringComparison.Ordinal)
+            .Replace(JunePeriod.ToString(), OtherCompany.Period(6).ToString(), StringComparison.Ordinal);
+
+    /// <summary>I-16 reports exactly these broken parts, one row each; then the plant is undone up to the savepoint, because a ledger row cannot be changed.</summary>
+    private static async Task AssertPartAsync(NpgsqlConnection connection, params string[] violations)
+    {
+        IReadOnlyList<string> rows = await InvariantQueries.RowsAsync(connection, "I-16", Ct);
+        Assert.Equal(violations.Order(StringComparer.Ordinal), rows.Select(row => row[(row.IndexOf("violation=", StringComparison.Ordinal) + "violation=".Length)..]).Order(StringComparer.Ordinal));
+        await ExecuteAsync(connection, "ROLLBACK TO SAVEPOINT part");
+    }
+
     private sealed record Scaffold(Guid Item, Guid Document, Guid Line, Guid OtherWarehouse);
 
     private async Task InTransactionAsync(Func<NpgsqlConnection, Scaffold, Task> body)
@@ -453,12 +574,19 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
         Scaffold scaffold = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         string number = $"{prefix}-{scaffold.Item.ToString("N")[..8].ToUpperInvariant()}";
         await ExecuteAsync(connection, $"INSERT INTO kernel.item (id, item_number, description, item_type, base_unit, lot_tracking, created_at, created_by, updated_at, updated_by) VALUES ('{scaffold.Item}', '{number}', 'Planted item', 'Stocked', 'H87', 'None', {Audit})");
-        await ExecuteAsync(connection, $"INSERT INTO kernel.item_company (id, item_id, company_id, status, item_posting_group, tax_class, costing_method, sales_allowed, purchase_allowed, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), '{scaffold.Item}', '{Company}', 'Active', 'TRADE_GOODS', 'Standard', 'MovingAverage', true, true, {Audit})");
+        await ExecuteAsync(connection, ItemCompanySql(scaffold));
         await ExecuteAsync(connection, $"INSERT INTO kernel.warehouse (id, site_id, company_id, code, name, is_default, status, created_at, created_by, updated_at, updated_by) VALUES ('{scaffold.OtherWarehouse}', '{Milestone1OrganisationFixture.SiteId}', '{Company}', '{number}', 'Planted warehouse', false, 'Active', {Audit})");
-        await ExecuteAsync(connection, $"INSERT INTO kernel.document (id, company_id, document_type, status, document_number, draft_reference, document_date, posting_date, currency, warehouse_id, posted_at, posted_by, created_at, created_by, updated_at, updated_by) VALUES ('{scaffold.Document}', '{Company}', 'INVENTORY_ADJUSTMENT', 'Posted', '{number}', '{scaffold.Document}', '{June}', '{June}', 'SEK', '{Warehouse}', now(), '{SystemUser}', {Audit})");
-        await ExecuteAsync(connection, $"INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, line_status, created_at, created_by, updated_at, updated_by) VALUES ('{scaffold.Line}', '{Company}', '{scaffold.Document}', 1, 'Item', '{scaffold.Item}', 'Planted line', 1, 'H87', 1, '{Warehouse}', 'Available', 'Open', {Audit})");
+        await ExecuteAsync(connection, DocumentSql(scaffold, number));
         return scaffold;
     }
+
+    private static string ItemCompanySql(Scaffold scaffold) =>
+        $"INSERT INTO kernel.item_company (id, item_id, company_id, status, item_posting_group, tax_class, costing_method, sales_allowed, purchase_allowed, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), '{scaffold.Item}', '{Company}', 'Active', 'TRADE_GOODS', 'Standard', 'MovingAverage', true, true, {Audit})";
+
+    /// <summary>A Posted adjustment with one line of the scaffold's item.</summary>
+    private static string DocumentSql(Scaffold scaffold, string number) =>
+        $"INSERT INTO kernel.document (id, company_id, document_type, status, document_number, draft_reference, document_date, posting_date, currency, warehouse_id, posted_at, posted_by, created_at, created_by, updated_at, updated_by) VALUES ('{scaffold.Document}', '{Company}', 'INVENTORY_ADJUSTMENT', 'Posted', '{number}', '{scaffold.Document}', '{June}', '{June}', 'SEK', '{Warehouse}', now(), '{SystemUser}', {Audit}); " +
+        $"INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, line_status, created_at, created_by, updated_at, updated_by) VALUES ('{scaffold.Line}', '{Company}', '{scaffold.Document}', 1, 'Item', '{scaffold.Item}', 'Planted line', 1, 'H87', 1, '{Warehouse}', 'Available', 'Open', {Audit})";
 
     private static string JournalEntrySql(Guid id, Scaffold scaffold, string number, string postingDate, Guid? reversalOf = null) =>
         $"INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, recorded_at, recorded_by, reversal_of_entry_id) " +
