@@ -416,7 +416,7 @@ public sealed class PostingProfileRaceTests : IAsyncLifetime
     /// <summary>
     /// P5-16 (D-71): every journal line lies inside its recorded rule's validity, carries its rule's account, and no other rule
     /// valid on the line's date matches the line's keys with strictly more of them (a rule that beats the recorded one). A
-    /// reversing entry's lines are left out: they copy the original's rule and may lie past its end (D-74, P9-10).
+    /// reversing entry's lines are left out of the date checks only: they copy the original's rule and may lie past its end (D-74, P9-10).
     /// </summary>
     private async Task AssertLinesInsideTheirRulesAsync()
     {
@@ -426,7 +426,7 @@ public sealed class PostingProfileRaceTests : IAsyncLifetime
             SELECT count(*) FROM kernel.journal_line l
             JOIN kernel.journal_entry e ON e.id = l.journal_entry_id
             JOIN kernel.posting_profile_rule r ON r.id = l.posting_rule_id
-            WHERE e.reversal_of_entry_id IS NULL AND (e.posting_date < r.valid_from OR (r.valid_to IS NOT NULL AND e.posting_date >= r.valid_to) OR l.account_id <> r.account_id)
+            WHERE l.account_id <> r.account_id OR (e.reversal_of_entry_id IS NULL AND (e.posting_date < r.valid_from OR (r.valid_to IS NOT NULL AND e.posting_date >= r.valid_to)))
             """, Ct));
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.journal_line WHERE posting_rule_id IS NULL", Ct));
         // Every line reaches its keys (the item's group and the document's reason code), so the next query sees every line.

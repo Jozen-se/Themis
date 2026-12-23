@@ -6,10 +6,10 @@ using Themis.Kernel.Primitives;
 namespace Themis.Kernel.Tests.Posting;
 
 /// <summary>
-/// The overflow-safe products of the costing algorithm (milestone 2 step 9, P9-13; R-MON-02, RR-83): every result the decimal
-/// expression gives stays as it is, a product beyond the decimal range no longer fails when the rounded result fits, and one
-/// that does not fit still throws, which the posting service answers as amount_out_of_range. The oracle is a scaled integer
-/// computation of its own.
+/// The cost expression of the costing algorithm (milestone 2 step 9, P9-13; R-MON-02, RR-75, RR-83): every cost is the exact
+/// value rounded once to the minor unit, also where the decimal type would round the product or quotient itself or overflow on
+/// it, and a result that does not fit throws, which the posting service answers as amount_out_of_range. The oracle is a scaled
+/// integer computation of its own.
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class OverflowSafeCostingTests
@@ -22,34 +22,29 @@ public sealed class OverflowSafeCostingTests
     private static readonly Gen<decimal> Amount = Gen.Select(Gen.Long[1, 999_999_999_999_999], Gen.Int[0, 10], (mantissa, scale) => new decimal((int)(mantissa & 0xFFFFFFFF), (int)(mantissa >> 32), 0, false, (byte)scale));
 
     [Fact]
-    public void P9_13_R_MON_02_every_result_the_decimal_expression_gives_is_unchanged_and_where_it_overflows_the_exact_one_takes_over() =>
+    public void P9_13_R_MON_02_every_cost_is_the_exact_value_rounded_once_in_the_companys_mode_or_throws_when_it_does_not_fit() =>
         Gen.Select(Amount, Amount, Amount, Mode).Sample((left, right, divisor, mode) =>
         {
-            decimal today;
-            try
+            BigInteger exact = Oracle(left, right, divisor, Minor, mode);
+            if (exact > Mantissa(decimal.MaxValue))
             {
-                today = Math.Round(left * right / divisor, Minor, mode == RoundingMode.HalfEven ? MidpointRounding.ToEven : MidpointRounding.AwayFromZero);
-            }
-            catch (OverflowException)
-            {
-                BigInteger exact = Oracle(left, right, divisor, Minor, mode);
-                if (exact > Mantissa(decimal.MaxValue))
-                {
-                    Assert.Throws<OverflowException>(() => DecimalRounding.MultiplyDivide(left, right, divisor, Minor, mode));
-                    return;
-                }
-
-                Assert.Equal(exact, Scaled(DecimalRounding.MultiplyDivide(left, right, divisor, Minor, mode), Minor));
+                Assert.Throws<OverflowException>(() => DecimalRounding.MultiplyDivide(left, right, divisor, Minor, mode));
                 return;
             }
 
-            Assert.Equal(today, DecimalRounding.MultiplyDivide(left, right, divisor, Minor, mode));
+            Assert.Equal(exact, Scaled(DecimalRounding.MultiplyDivide(left, right, divisor, Minor, mode), Minor));
         });
 
-    [Fact]
-    public void P9_13_R_MON_02_the_exact_path_rounds_the_exact_value_once_in_the_companys_mode() =>
-        Gen.Select(Amount, Amount, Amount, Mode).Where(sample => Oracle(sample.Item1, sample.Item2, sample.Item3, Minor, sample.Item4) <= Mantissa(decimal.MaxValue)).Sample((left, right, divisor, mode) =>
-            Scaled(DecimalRounding.ExactMultiplyDivide(left, right, divisor, Minor, mode), Minor) == Oracle(left, right, divisor, Minor, mode));
+    /// <summary>Exact values just below a half, which the decimal type first rounds up to the half: the first in the product (29 digits), the second in the quotient.</summary>
+    [Theory]
+    [InlineData("3000000000.000001", "3204999.9999995", "1", "9614999999998503.20", "9614999999998503.21")]
+    [InlineData("7000000000000", "9000142857142767.07", "99999999999999", "630009999999999.99", "630010000000000.00")]
+    public void P9_13_RR_75_a_cost_just_below_a_half_is_rounded_once_and_not_twice(string left, string right, string divisor, string expected, string roundedTwice)
+    {
+        Assert.Equal(D(roundedTwice), Math.Round(D(left) * D(right) / D(divisor), Minor, MidpointRounding.AwayFromZero));
+
+        Assert.Equal(D(expected), DecimalRounding.MultiplyDivide(D(left), D(right), D(divisor), Minor, RoundingMode.HalfAwayFromZero));
+    }
 
     [Theory]
     [InlineData("0.5", "0.01", "1", "0.01", "0.00")]
@@ -57,10 +52,8 @@ public sealed class OverflowSafeCostingTests
     [InlineData("2.5", "0.01", "1", "0.03", "0.02")]
     [InlineData("1", "6.03", "6", "1.01", "1.00")]
     [InlineData("1", "1", "3", "0.33", "0.33")]
-    public void P9_13_RR_74_the_exact_path_rounds_a_half_as_the_decimal_path_does(string left, string right, string divisor, string away, string even)
+    public void P9_13_RR_74_an_exact_half_follows_the_companys_rounding_mode(string left, string right, string divisor, string away, string even)
     {
-        Assert.Equal(D(away), DecimalRounding.ExactMultiplyDivide(D(left), D(right), D(divisor), Minor, RoundingMode.HalfAwayFromZero));
-        Assert.Equal(D(even), DecimalRounding.ExactMultiplyDivide(D(left), D(right), D(divisor), Minor, RoundingMode.HalfEven));
         Assert.Equal(D(away), DecimalRounding.MultiplyDivide(D(left), D(right), D(divisor), Minor, RoundingMode.HalfAwayFromZero));
         Assert.Equal(D(even), DecimalRounding.MultiplyDivide(D(left), D(right), D(divisor), Minor, RoundingMode.HalfEven));
     }
