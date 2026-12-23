@@ -1,0 +1,13 @@
+{
+ "verdict": "allow",
+ "rev": 420,
+ "data": {
+  "rev": 420,
+  "xml": "<doc node='a6a62da8-b8b5' rev='420' parent='mg02r038kzp.55769' complete='false'><table id='mg02r038kzp.55769' rev='36' h='0748ff1f'><gap blocks='1'/><row id='.55807' h='c45ec168'><cell id='.55808' h='0ff2ee6a'><paragraph id='.55809' h='13829ece'><text id='.55810'>OpenItem</text></paragraph></cell><cell id='.55818' h='d70e6920'><paragraph id='.55819' h='f8bb1b1f'><text id='.55820'><code>company_id</code></text><text id='.55830'>, </text><text id='.55832'><code>party_role_id</code></text></paragraph></cell><cell id='.55845' h='a9b5f446'><paragraph id='.55846' h='07a0b096'><text id='.55847'>references</text></paragraph></cell><cell id='.55857' h='0f5bf6db'><paragraph id='.55858' h='18f5384d'><text id='.55859'>Y</text></paragraph></cell><cell id='.55860' h='30fb159f'><paragraph id='.55861' h='e3b0c442'/></cell></row><row id='.55862' h='cc607e8a'><cell id='.55863' h='4968e6ac'><paragraph id='.55864' h='13829ece'><text id='.55865'>OpenItem</text></paragraph></cell><cell id='.55873' h='83e87863'><paragraph id='.55874' h='ea7bf4bb'><text id='.55875'><code>side</code></text></paragraph></cell><cell id='.55879' h='21456aeb'><paragraph id='.55880' h='7812d827'><text id='.55881'>Enum: Receivable, Payable</text></paragraph></cell><cell id='.55906' h='a3c21c09'><paragraph id='.55907' h='18f5384d'><text id='.55908'>Y</text></paragraph></cell><cell id='.55909' h='35cecdad'><paragraph id='.55910' h='12ebef40'><text id='.55911'>Payable from Phase 2.</text></paragraph></cell></row></table></doc>",
+  "complete": false,
+  "next": {
+   "kind": "view",
+   "from": "mg02r038kzp.57741"
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "verdict": "allow",
+ "rev": 420,
+ "data": {
+  "rev": 420,
+  "xml": "<doc node='a6a62da8-b8b5' rev='420' complete='false'><gap blocks='5'/><paragraph id='mg02r038kzp.57741' rev='36' h='ce606ef1'><text id='.57742'>A credit note uses the exchange rate of the invoice it credits, so crediting never creates an exchange difference.</text></paragraph><paragraph id='.25453' rev='9' h='b456e6d5'><text id='.25454'><bold>Reservation</bold></text></paragraph><paragraph id='.54513' rev='23' h='cfa6a08a'><text id='.54514'><bold>Decisions</bold></text></paragraph><table id='.52984' rev='254' h='fdb44e55'><row id='.52985' rev='20' h='5c752d18'><cell id='.52986' h='000c29c1' header='true'><paragraph id='.52987' h='3843971d'><text id='.52988'>ID</text></paragraph></cell><cell id='.52990' h='a51fb968' header='true'><paragraph id='.52991' h='640ae4ba'><text id='.52992'>Decision</text></paragraph></cell><cell id='.53000' h='d9737339' header='true'><paragraph id='.53001' h='920e413c'><text id='.53002'>Status</text></paragraph></cell></row><gap blocks='3' cap='true' from='mg02r038kzp.53008'/></table><gap blocks='2' cap='true' from='mg02r038kzp.53908'/></doc>",
+  "complete": false,
+  "next": {
+   "kind": "view",
+   "parentId": "mg02r038kzp.52984",
+   "from": "mg02r038kzp.53008",
+   "then": {
+    "from": "mg02r038kzp.53908"
+   }
+  }
+ }
+}

@@ -30,10 +30,13 @@ Specification rev 283, kept trimmed under eng/snapshots/fixtures):
 - Ids are printed in full once and short (".90") after, taking the prefix of the last full id above them.
 Give the first read as <read.json> and each follow-up page with --page, in the order the reads were made. The pages
 fill the read's gaps in document order, one page each, with exactly N children after a leading gap of exactly the
-count of children before the gap. Refused, so that a refresh stops rather than guesses: a page of another document or
+count of children before the gap. A follow-up page can itself be cut (Phase 0 Specification rev 420, five pages): it
+then leaves gaps as a first read does, and the pages after it fill them in document order, before any later gap. A gap
+left among the children a page brings counts for the N children it stands for.
+Refused, so that a refresh stops rather than guesses: a page of another document or
 revision, a gap with a missing or unknown attribute, a count that does not match, a page out of order, a gap left, a
 page not used, a gap that is not the last child of its parent, a page that repeats
-an id already read, and what the real reads have not shown (two gaps under one parent, a gap inside a page's blocks).
+an id already read, and what the real reads have not shown (two gaps under one parent).
 
 Mentions (RR-148). A person's mention is written from its label, then its name, without a leading "@". A mention of
 another document (ref project/<id>) is written with the document's name from eng/snapshots/documents.json, never from
@@ -295,6 +298,21 @@ def _gap_blocks(gap, attributes, where):
     return int(gap.get("blocks"))
 
 
+def _open_gaps(element, where):
+    """The gaps a read or a page leaves under element, in document order, each with its parent. A real read leaves at
+    most one under a parent, as its last child (RR-148)."""
+    parents = {child: parent for parent in element.iter() for child in parent}
+    opened = [(gap, parents[gap]) for gap in element.iter("gap")]
+    for gap, _ in opened:
+        _gap_blocks(gap, FILL_GAP, where)
+    if len({id(parent) for _, parent in opened}) != len(opened):
+        raise ValueError(f"{where} has two gaps under one parent, which no real read has shown; ask the planner")
+    for gap, parent in opened:
+        if list(parent)[-1] is not gap:
+            raise ValueError(f"the gap from {gap.get('from')!r} is not the last child of its parent, as a real read leaves it")
+    return opened
+
+
 def check_revision(data, revision, where):
     """A read must be of the revision named, in its "rev" field and in its XML root's rev attribute (RR-148)."""
     xml_revision = ET.fromstring(data["xml"]).get("rev")
@@ -313,28 +331,19 @@ def merge_pages(first, pages):
     node, revision = root.get("node"), first.get("rev")
     if not node:
         raise ValueError("the first read names no document node; a real read always does")
-    holders = {child: parent for parent in root.iter() for child in parent}
-    gaps = [gap for gap in root.iter("gap")]
-    for gap in gaps:
-        _gap_blocks(gap, FILL_GAP, "the first read")
-    parents = [holders[gap] for gap in gaps]
-    if len(set(map(id, parents))) != len(parents):
-        raise ValueError("the first read has two gaps under one parent, which no real read has shown; ask the planner")
-    for gap, holder in zip(gaps, parents):
-        if list(holder)[-1] is not gap:
-            raise ValueError(f"the gap from {gap.get('from')!r} is not the last child of its parent, as a real read leaves it")
+    opened = _open_gaps(root, "the first read")
 
     for number, page in enumerate(pages, start=2):
         where = f"page {number}"
         if page.get("rev") != revision or ET.fromstring(page["xml"]).get("rev") != str(revision):
             raise ValueError(f"{where} is of revision {page.get('rev')}, not {revision} as the first read")
-        if number - 2 >= len(gaps):
+        if number - 2 >= len(opened):
             raise ValueError(f"{where} fills no gap of the read")
         page_root = ET.fromstring(page["xml"])
         _resolve_ids(page_root)
         if not page_root.get("node") or page_root.get("node") != node:
             raise ValueError(f"{where} is of document node {page_root.get('node')!r}, not {node!r}")
-        gap, holder = gaps[number - 2], parents[number - 2]
+        gap, holder = opened[number - 2]
         parent = None if holder is root else holder.get("id")
         if page_root.get("parent") != parent:
             raise ValueError(f"{where} fills under {page_root.get('parent') or 'the document'}, but the next gap is "
@@ -350,8 +359,10 @@ def merge_pages(first, pages):
             raise ValueError(f"{where} does not open with the gap that counts the children read already")
         before = _gap_blocks(children[0], LEAD_GAP, where)
         blocks = children[1:]
-        if any(el.tag == "gap" for block in blocks for el in block.iter()):
-            raise ValueError(f"{where} holds a gap of its own, which no real read has shown; ask the planner")
+        # A page that is itself cut leaves gaps as a first read does; the pages after it fill them, in document order.
+        container.remove(children[0])
+        left_open = [(inner, holder if parent_of is container else parent_of)
+                     for inner, parent_of in _open_gaps(container, where)]
         if not blocks or blocks[0].get("id") != gap.get("from"):
             raise ValueError(f"{where} does not start at {gap.get('from')!r}, where the next gap resumes; give the "
                              "pages in the order they were read")
@@ -362,14 +373,16 @@ def merge_pages(first, pages):
         position = list(holder).index(gap)
         if before != position:
             raise ValueError(f"{where} counts {before} children before it, but its gap follows {position}")
-        if len(blocks) != _gap_blocks(gap, FILL_GAP, "the first read"):
-            raise ValueError(f"{where} fills the gap from {gap.get('from')!r} with {len(blocks)} children, "
+        filled = sum(_gap_blocks(block, FILL_GAP, where) if block.tag == "gap" else 1 for block in blocks)
+        if filled != _gap_blocks(gap, FILL_GAP, "the read"):
+            raise ValueError(f"{where} fills the gap from {gap.get('from')!r} with {filled} children, "
                              f"but the gap names {gap.get('blocks')}")
         holder.remove(gap)
         for offset, block in enumerate(blocks):
             holder.insert(position + offset, block)
-    if len(pages) < len(gaps):
-        left = gaps[len(pages)]
+        opened[number - 1:number - 1] = left_open
+    if len(pages) < len(opened):
+        left, _ = opened[len(pages)]
         raise ValueError(f"a gap of {left.get('blocks')} from {left.get('from')!r} is left; no page fills it")
     root.attrib.pop("complete", None)
     return ET.tostring(root, encoding="unicode")

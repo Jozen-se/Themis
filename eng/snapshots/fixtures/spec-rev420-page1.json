@@ -1,0 +1,17 @@
+{
+ "verdict": "allow",
+ "rev": 420,
+ "data": {
+  "rev": 420,
+  "xml": "<doc node='a6a62da8-b8b5' rev='420' complete='false'><paragraph id='mg02r038kzp.0' rev='2' h='91ba037c' heading='1'><text id='.1'>Themis Phase 0 Specification</text></paragraph><paragraph id='.29' h='588da410'><date id='.30' value='2026-10-08'/><text id='.31'> · </text><mention id='.34' user='u_IFlRamSil8BmAJaNXHF1yQ' name='Sebastian Hansson' self='true'/></paragraph><paragraph id='.35' rev='243' h='ea606075'><text id='.36'>This spec turns the kernel in </text><mention id='.66' ref='project/51f4caaa-2d53-4cc2-b486-0be0a7366534' title='Themis Foundation Design'/><text id='.67'> into buildable detail: the attributes of every kernel entity, a state machine for every </text><text id='.109581'>kernel and sales-side document type in Phases 0 to 2 (purchasing documents follow in the Phase 1 purchasing specification)</text><text id='.192'>, and the posting profile that maps each posting event to accounts. Claude Code builds the kernel from it. Rule IDs (P-, R-, D-) refer to the foundation doc unless this spec introduces them.</text></paragraph><paragraph id='.24323' h='a3420165'><text id='.24324'><bold>OpenItem</bold></text><text id='.24332'> and </text><text id='.24337'><bold>Settlement</bold></text></paragraph><table id='.55769' rev='36' h='0748ff1f'><row id='.55770' h='64854195'><cell id='.55771' h='b5f25114' header='true'><paragraph id='.55772' h='2ed3bb60'><text id='.55773'>Entity</text></paragraph></cell><cell id='.55779' h='c39fbc26' header='true'><paragraph id='.55780' h='1d289028'><text id='.55781'>Attribute</text></paragraph></cell><cell id='.55790' h='e489e7ac' header='true'><paragraph id='.55791' h='baaddf70'><text id='.55792'>Type</text></paragraph></cell><cell id='.55796' h='9378a832' header='true'><paragraph id='.55797' h='355fb7d6'><text id='.55798'>Req</text></paragraph></cell><cell id='.55801' h='c36d90d6' header='true'><paragraph id='.55802' h='62845f31'><text id='.55803'>Rule</text></paragraph></cell></row><gap blocks='2' cap='true' from='mg02r038kzp.55807'/></table><gap blocks='6' cap='true' from='mg02r038kzp.57741'/></doc>",
+  "complete": false,
+  "next": {
+   "kind": "view",
+   "parentId": "mg02r038kzp.55769",
+   "from": "mg02r038kzp.55807",
+   "then": {
+    "from": "mg02r038kzp.57741"
+   }
+  }
+ }
+}
