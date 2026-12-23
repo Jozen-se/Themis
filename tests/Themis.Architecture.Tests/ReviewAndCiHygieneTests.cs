@@ -165,6 +165,26 @@ public sealed partial class ReviewAndCiHygieneTests
     }
 
     [Fact]
+    public void RR_134_the_dispatched_DCO_run_checks_against_the_remote_main_ref_that_its_full_history_checkout_maps()
+    {
+        // RR-134: a workflow_dispatch run checks out the dispatched branch, so main exists there only as the remote ref
+        // refs/remotes/origin/main, mapped because the checkout fetches the full history. A dispatch on refs/heads/main,
+        // or on a mistyped ref, exits 2 at run time on the next lock-file head while every pull request check stays green.
+        string[] dco = File.ReadAllLines(Path.Combine(RepositoryRoot(), ".github", "workflows", "dco.yml"));
+        int[] calls = [.. dco.Select((line, index) => (line, index)).Where(entry => !entry.line.TrimStart().StartsWith('#') && entry.line.Contains("dco-dispatch.sh", StringComparison.Ordinal)).Select(entry => entry.index)];
+        Assert.True(calls.Length == 1, $"dco.yml calls dco-dispatch.sh {calls.Length} times; expected one call (RR-134).");
+        string[] arguments = dco[calls[0]].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.True(arguments is [".github/scripts/dco-dispatch.sh", _, "refs/remotes/origin/main"], $"dco.yml must call dco-dispatch.sh with refs/remotes/origin/main as the main ref, not: {dco[calls[0]].Trim()} (RR-134).");
+
+        int job = Array.FindLastIndex(dco, calls[0], line => JobKey().IsMatch(line));
+        Assert.True(job >= 0 && JobKey().Match(dco[job]).Groups["job"].Value == "dco", "dco-dispatch.sh is not called from the dco job (RR-134).");
+        int checkout = Array.FindIndex(dco, job, line => line.TrimStart().StartsWith("uses: actions/checkout@", StringComparison.Ordinal));
+        Assert.True(checkout > job && checkout < calls[0], "The dco job does not check out before it calls dco-dispatch.sh (RR-134).");
+        int nextStep = Array.FindIndex(dco, checkout + 1, line => line.StartsWith("      - ", StringComparison.Ordinal));
+        Assert.Contains("          fetch-depth: 0", dco[checkout..nextStep]);
+    }
+
+    [Fact]
     public void RR_85_the_invariant_long_run_is_scheduled_nightly_off_the_full_hour_with_5000_sequences_and_still_starts_by_hand()
     {
         string text = File.ReadAllText(Path.Combine(RepositoryRoot(), ".github", "workflows", "invariants-long-run.yml"));
@@ -252,12 +272,23 @@ public sealed partial class ReviewAndCiHygieneTests
         Assert.Contains("## Deviations and out-of-scope findings", template, StringComparison.Ordinal);
         Assert.Contains("## Owner checklist", template, StringComparison.Ordinal);
         Assert.Contains("- [ ] The required checks are green on the head commit", template, StringComparison.Ordinal);
-        // D-59 as amended 2026-10-24: review is tiered. D-68 (note of 2026-11-05, RR-139): the planner's conformance result
-        // names the head commit of every pull request, and full tier also needs the reviewer's summary of it.
+        // D-59 as amended 2026-10-24: review is tiered, and full tier needs the reviewer's summary of the head commit. The
+        // planner's conformance line for every pull request (D-68, RR-139) is proved by the D_68_RR_139 test below.
         Assert.Contains("- **Review tier (D-59):**", template, StringComparison.Ordinal);
         Assert.Contains("- [ ] Full tier: the reviewer's summary names that head commit", template, StringComparison.Ordinal);
-        Assert.Contains("- [ ] Every pull request: the planner's conformance result names that head commit", template, StringComparison.Ordinal);
         Assert.DoesNotContain("Light tier:", template, StringComparison.Ordinal);
+        Assert.Contains("- [ ] Every conversation is resolved", template, StringComparison.Ordinal);
+        Assert.DoesNotContain("Owner sign-off", template, StringComparison.Ordinal);
+        Assert.DoesNotContain("explicit review", template, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void D_68_RR_139_the_pull_request_template_and_CONTRIBUTING_md_send_rule_gaps_to_the_planner_and_link_the_issue_form()
+    {
+        string root = RepositoryRoot();
+        string template = File.ReadAllText(Path.Combine(root, ".github", "pull_request_template.md"));
+        // D-68 (note of 2026-11-05, RR-139): the planner's conformance result names the head commit of every pull request.
+        Assert.Contains("- [ ] Every pull request: the planner's conformance result names that head commit", template, StringComparison.Ordinal);
         // RR-139: a rule gap or a proposed change goes to the planner, who brings it to the owner (sessions, D-68); other
         // contributors open a Rule gap issue (owner-approved wording, 2026-11-05).
         Assert.Contains("goes to the planner, who brings it to the owner (sessions, D-68); other contributors open a Rule gap issue", template, StringComparison.Ordinal);
@@ -269,9 +300,6 @@ public sealed partial class ReviewAndCiHygieneTests
         Assert.Contains(".github/ISSUE_TEMPLATE/rule-gap.yml", contributing, StringComparison.Ordinal);
         Assert.Contains("the owner reads ledger, inventory, posting profile and migration changes himself (D-59)", contributing, StringComparison.Ordinal);
         Assert.DoesNotContain("explicit review", contributing, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("- [ ] Every conversation is resolved", template, StringComparison.Ordinal);
-        Assert.DoesNotContain("Owner sign-off", template, StringComparison.Ordinal);
-        Assert.DoesNotContain("explicit review", template, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

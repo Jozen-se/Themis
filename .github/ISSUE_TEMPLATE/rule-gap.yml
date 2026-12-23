@@ -1,5 +1,5 @@
 name: Rule gap
-description: The build session found a question the rules do not answer. Work stops until the decision log answers it.
+description: A contributor found a question the rules do not answer (the coder thread takes such a question to the planner instead, D-68). Work stops until the decision log answers it.
 title: "[Rule gap] "
 labels: []
 body:

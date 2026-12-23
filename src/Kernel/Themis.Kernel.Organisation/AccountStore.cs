@@ -55,21 +55,40 @@ internal static class AccountStore
             cancellationToken);
 
     /// <summary>
-    /// Lock class 1 (R-LED-08): the versioned update of the account row with the name and, for the lifecycle commands,
-    /// the status; 0 rows means the version is stale (R-API-02). It waits behind a posting's FOR SHARE of the account
-    /// (D-69), so the guards that run after it in their own statements see a posting that committed meanwhile. A rule
-    /// insert takes only FOR KEY SHARE through its foreign key and does not wait here; rules are covered from step 5,
-    /// when the rule commands read their account FOR SHARE.
-    /// The type and the control flag are not written here: they follow in <see cref="SetFixedAttributesAsync"/> once the
-    /// R-MD-06 checks passed, so a change the checks refuse never reaches fk_posting_profile_rule_account_control.
+    /// Lock class 1 (R-LED-08): the versioned update of the account row's name (ACCOUNT.UPDATE); 0 rows means the version
+    /// is stale (R-API-02). It waits behind a posting's FOR SHARE of the account (D-69), so the guards that run after it in
+    /// their own statements see a posting that committed meanwhile. A rule insert takes only FOR KEY SHARE through its
+    /// foreign key and does not wait here; rules are covered from step 5, when the rule commands read their account FOR
+    /// SHARE. The status is not written here, so a rename never writes back a status read before this lock (RR-149);
+    /// the lifecycle commands write the status alone through <see cref="UpdateStatusAsync"/>.
+    /// The type and the control flag are not written here either: they follow in <see cref="SetFixedAttributesAsync"/>
+    /// once the R-MD-06 checks passed, so a change the checks refuse never reaches fk_posting_profile_rule_account_control.
     /// </summary>
-    public static Task<int> UpdateAsync(IUnitOfWork unitOfWork, Guid id, string name, MasterDataStatus status, long version, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+    public static Task<int> UpdateNameAsync(IUnitOfWork unitOfWork, Guid id, string name, long version, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
-            "UPDATE kernel.account SET name = @name, status = @status, updated_at = @now, updated_by = @by, version = @version WHERE id = @id AND version = @expected",
+            "UPDATE kernel.account SET name = @name, updated_at = @now, updated_by = @by, version = @version WHERE id = @id AND version = @expected",
             new Dictionary<string, object?>
             {
                 ["id"] = id,
                 ["name"] = name,
+                ["now"] = now,
+                ["by"] = by.Value,
+                ["version"] = version,
+                ["expected"] = expectedVersion,
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Lock class 1 (R-LED-08): the versioned update of the account row's status for the lifecycle commands (BLOCK,
+    /// UNBLOCK, DEACTIVATE, REACTIVATE), with the same lock and stale-version answer as <see cref="UpdateNameAsync"/>.
+    /// The status written is the command's target, and the name is left as it is in the row (RR-149).
+    /// </summary>
+    public static Task<int> UpdateStatusAsync(IUnitOfWork unitOfWork, Guid id, MasterDataStatus status, long version, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            "UPDATE kernel.account SET status = @status, updated_at = @now, updated_by = @by, version = @version WHERE id = @id AND version = @expected",
+            new Dictionary<string, object?>
+            {
+                ["id"] = id,
                 ["status"] = status.ToString(),
                 ["now"] = now,
                 ["by"] = by.Value,

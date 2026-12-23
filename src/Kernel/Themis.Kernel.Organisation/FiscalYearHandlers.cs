@@ -164,7 +164,7 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
             invalid.AddRange(latestSeries.Where(series => NumberSeriesPrefix.Expand(series.PrefixTemplate, code.Value).Length > NumberSeriesPrefix.MaxPrefixLength)
                 .Select(series => Error.Validation(FiscalYears.PrefixTooLong, $"The {series.DocumentType} template {series.PrefixTemplate} expands to a prefix of more than {NumberSeriesPrefix.MaxPrefixLength} characters for year code {code}.", details: FiscalYears.Field("code"))));
 
-            // D1 (owner 2026-12-18): every copied series' format fits the number columns, its template expanded with the new year's code.
+            // P6-17: every copied series' format fits the number columns, its template expanded with the new year's code.
             if (invalid.Count == 0)
             {
                 invalid.AddRange(latestSeries.Where(series => !NumberSeriesPrefix.Fits(NumberSeriesPrefix.Expand(series.PrefixTemplate, code.Value), series.Padding))
@@ -207,10 +207,10 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["documentType"] = DocumentTypes.JournalEntry }));
         }
 
-        // E1 (owner 2026-12-18): the new year's JOURNAL_ENTRY prefix differs from every existing JOURNAL_ENTRY series' prefix of the
+        // P6-21: the new year's JOURNAL_ENTRY prefix differs from every existing JOURNAL_ENTRY series' prefix of the
         // company, or two years would give the same numbers (ux_journal_entry_company_number). Every prefix ends with a non-digit, so
         // equal prefixes are the only way two years' numbers meet. Read under the company row lock (class 1b). A duplicate code is
-        // answered by R-MD-05 alone: its expanded prefix is that year's own, so E1 would only restate it.
+        // answered by R-MD-05 alone: its expanded prefix is that year's own, so P6-21 would only restate it.
         string? journalEntryTemplate = codeExists ? null : latest is null
             ? command.JournalEntryPrefixTemplate
             : latestSeries.FirstOrDefault(series => string.Equals(series.DocumentType, DocumentTypes.JournalEntry, StringComparison.Ordinal))?.PrefixTemplate;
@@ -220,7 +220,7 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
             if (await FiscalYearStore.JournalEntryPrefixTakenAsync(unitOfWork, companyId, journalEntryPrefix, cancellationToken))
             {
                 errors.Add(Error.Rule(FiscalYears.RuleGuard, FiscalYears.PrefixTaken,
-                    $"The {DocumentTypes.JournalEntry} template {journalEntryTemplate} with year code {code} gives prefix {journalEntryPrefix}, which another {DocumentTypes.JournalEntry} series of company {companyId} already has; two fiscal years would give the same numbers (E1).",
+                    $"The {DocumentTypes.JournalEntry} template {journalEntryTemplate} with year code {code} gives prefix {journalEntryPrefix}, which another {DocumentTypes.JournalEntry} series of company {companyId} already has; two fiscal years would give the same numbers.",
                     FiscalYears.Field("code")));
             }
         }
@@ -284,16 +284,16 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
     private static NumberSeriesView Series(Guid companyId, string documentType, Guid yearId, Code code, string template, int padding, bool gapless) =>
         new(EntityId.New(), companyId, documentType, NumberSeriesScope.PerFiscalYear, yearId, NumberSeriesPrefix.Expand(template, code.Value), template, padding, NextNumber: 1, gapless, Version: 1);
 
-    /// <summary>D1 (owner 2026-12-18): the expanded prefix plus the wider of the padding and 19 digits holds at most 40 characters.</summary>
+    /// <summary>P6-17: the expanded prefix plus the wider of the padding and 19 digits holds at most 40 characters.</summary>
     private static Error FormatTooLong(string format, string field) =>
-        Error.Validation(FiscalYears.FormatTooLong, $"{format} gives numbers that can exceed the {NumberSeriesPrefix.MaxNumberLength} characters a number column holds: the prefix plus the wider of the padding and {NumberSeriesPrefix.MaxCounterDigits} digits (D1).", details: FiscalYears.Field(field));
+        Error.Validation(FiscalYears.FormatTooLong, $"{format} gives numbers that can exceed the {NumberSeriesPrefix.MaxNumberLength} characters a number column holds: the prefix plus the wider of the padding and {NumberSeriesPrefix.MaxCounterDigits} digits.", details: FiscalYears.Field(field));
 
     /// <summary>
     /// P6-5: a first year's arguments, checked here rather than in the validator, because only after the lock is it known that the year
     /// is a first year (a later year answers fiscal_year_argument_not_allowed for any of them, whatever its value). The start date is
     /// the first day of a month and the number of months is 1 to 18; a missing one is answered like a wrong one, 400
     /// fiscal_year_length_invalid, naming the field. A template given contains {fiscal_year} exactly once (prefix_template_invalid) and
-    /// expands with the code to at most 40 characters (prefix_too_long); a padding given is 0 to 18 (padding_out_of_range, E3). A missing
+    /// expands with the code to at most 40 characters (prefix_too_long); a padding given is 0 to 18 (padding_out_of_range, P6-22). A missing
     /// template or padding is R-DOC-08's 422 (D-52), checked with the rule errors. All 400s together.
     /// </summary>
     private static List<Error> FirstYearArguments(CreateFiscalYear command, Code code)
@@ -321,7 +321,7 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
         {
             if (!NumberSeriesPrefix.IsValidTemplate(template))
             {
-                errors.Add(Error.Validation(FiscalYears.TemplateInvalid, $"A prefix template contains {NumberSeriesPrefix.FiscalYearToken} exactly once and ends with a character that is not a digit (D3).", details: FiscalYears.Field("journalEntryPrefixTemplate")));
+                errors.Add(Error.Validation(FiscalYears.TemplateInvalid, $"A prefix template contains {NumberSeriesPrefix.FiscalYearToken} exactly once and ends with a character that is not a digit.", details: FiscalYears.Field("journalEntryPrefixTemplate")));
             }
             else if (NumberSeriesPrefix.Expand(template, code.Value).Length > NumberSeriesPrefix.MaxPrefixLength)
             {
@@ -330,7 +330,7 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
             else if (command.JournalEntryPadding is { } jePadding and >= 0 and <= NumberFormat.MaxPadding
                 && !NumberSeriesPrefix.Fits(NumberSeriesPrefix.Expand(template, code.Value), jePadding))
             {
-                // D1 (owner 2026-12-18): the journal entry format fits the number columns.
+                // P6-17: the journal entry format fits the number columns.
                 errors.Add(FormatTooLong($"The template {template} with year code {code} and padding {jePadding}", "journalEntryPrefixTemplate"));
             }
         }

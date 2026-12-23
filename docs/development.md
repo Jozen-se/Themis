@@ -72,7 +72,7 @@ handing over those values happens outside the coder's work (Build Brief, Secrets
 
 PostgreSQL runs the init scripts only on an empty volume. To reset the database, or to switch an existing local stack
 to this bootstrap (it used `/var/lib/postgresql/data` and mounted `db/bootstrap` directly before milestone 2 step 2a),
-run `docker compose down -v`; the next start re-runs the bootstrap.
+run `docker compose down`, then `docker volume rm themis_postgres-data` (above); the next start re-runs the bootstrap.
 
 ### Podman
 

@@ -19,6 +19,9 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <!-- Direct, as in Themis.Kernel.Persistence: the provider asks only for 10.0.15 or later, so without it the central
+         version is not applied and Relational resolves below the EF Core version beside it (RR-149). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 

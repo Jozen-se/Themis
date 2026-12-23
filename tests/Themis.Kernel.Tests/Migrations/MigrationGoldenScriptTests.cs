@@ -101,6 +101,13 @@ public sealed partial class MigrationGoldenScriptTests
             Assert.Equal(merged, ReadGolden(directory, "existing", newer, record: true));
             Assert.Equal(merged, File.ReadAllText(existing));
 
+            // RR-137: a generated script whose SQL differs from the existing file (not only in the masked version or the
+            // line endings) still leaves the file as merged, so "rewrite when the SQL differs" is caught too.
+            string changed = newer.TrimEnd() + "\r\nDROP TABLE kernel.company;\r\n";
+            Assert.NotEqual(Normalise(merged), Normalise(changed));
+            Assert.Equal(merged, ReadGolden(directory, "existing", changed, record: true));
+            Assert.Equal(merged, File.ReadAllText(existing));
+
             // Without record mode a missing file is not written; the theory fails on it instead.
             Assert.Throws<FileNotFoundException>(() => ReadGolden(directory, "missing", newer, record: false));
             Assert.False(File.Exists(Path.Combine(directory, "missing.sql")));

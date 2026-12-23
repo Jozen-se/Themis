@@ -32,7 +32,12 @@ public sealed class AccountResolutionTests : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync() => _host = await PipelineTestHost.StartAsync(_db);
+    public async ValueTask InitializeAsync()
+    {
+        // RR-149: the fixture is wiped and restored as seeded first, so the resolution does not depend on the class that ran before.
+        await _db.TruncateAsync(Ct);
+        _host = await PipelineTestHost.StartAsync(_db);
+    }
 
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
