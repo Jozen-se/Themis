@@ -1,0 +1,9 @@
+{
+ "verdict": "allow",
+ "rev": 420,
+ "data": {
+  "rev": 420,
+  "xml": "<doc node='a6a62da8-b8b5' rev='420'><gap blocks='9'/><paragraph id='mg02r038kzp.53908' rev='20' h='75dd25fa'><text id='.53909'><bold>Open questions for the next round</bold></text></paragraph><list id='.53942' rev='192' h='2f9b4d6b' kind='bullet'><listItem id='.53943' rev='20' h='e1bfb85f'><paragraph id='.53944' h='35fd9a16'><text id='.53945'>Price lookup when the order unit has no price line: convert from the base-unit price, or reject?</text></paragraph></listItem><listItem id='.54041' h='ca58185e'><paragraph id='.54042' h='d083a9e8'><text id='.54043'>Should receiving a return offer to create the credit note in the same step?</text></paragraph></listItem><listItem id='.54118' h='e5e89eb5'><paragraph id='.54119' h='eaa7999d'><text id='.54120'>VAT treatment of payment differences above a few kronor, if the tolerance is ever raised.</text></paragraph></listItem><listItem id='.54209' h='237d7c79'><paragraph id='.54210' h='fb43df92'><text id='.54211'>Year-end result transfer and opening balances for a new fiscal year (needed before the first year closes).</text></paragraph></listItem><listItem id='.89911' rev='192' h='6d31566a'><paragraph id='.89912' h='ea7d7d20'><text id='.89913'>Party numbers</text><text id='.93464'>, settled 2026-10-19: Party.party_number comes from an installation-level NumberSeries, one whose company is empty (see NumberSeries)</text><text id='.90316'>.</text></paragraph></listItem></list></doc>",
+  "complete": true
+ }
+}

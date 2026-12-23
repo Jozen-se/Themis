@@ -1,0 +1,13 @@
+{
+ "verdict": "allow",
+ "rev": 420,
+ "data": {
+  "rev": 420,
+  "xml": "<doc node='a6a62da8-b8b5' rev='420' parent='mg02r038kzp.52984' complete='false'><table id='mg02r038kzp.52984' rev='254' h='fdb44e55'><gap blocks='1'/><row id='.53008' h='c3b96d3d'><cell id='.53009' rev='20' h='04235715'><paragraph id='.53010' h='4ba2bc90'><text id='.53011'>D-14</text></paragraph></cell><cell id='.53015' h='de3b8871'><paragraph id='.53016' h='865e38e0'><text id='.53017'>Product name: Themis, with Jozen as the working brand</text></paragraph></cell><cell id='.53070' rev='254' h='803367c8'><paragraph id='.53071' h='2d5d664b'><text id='.53072'>Decided 2026-10-08; </text><text id='.110838'>no trademark check before going public (owner, 2026-10-18; foundation decision log)</text></paragraph></cell></row><row id='.53191' rev='111' h='db3b26d4'><cell id='.53192' rev='20' h='0c7eb2fd'><paragraph id='.53193' h='2ced7d74'><text id='.53194'>D-15</text></paragraph></cell><cell id='.53198' h='b763c660'><paragraph id='.53199' h='eaf96347'><text id='.53200'>Journal amounts are signed, debit positive, instead of separate debit and credit columns</text></paragraph></cell><cell id='.53288' rev='111' h='34b49902'><paragraph id='.53289' h='c9cf4f24'><text id='.66199'>Decided (foundation decision log)</text></paragraph></cell></row><row id='.53298' rev='112' h='9a9bdf08'><cell id='.53299' rev='20' h='db8bfc4b'><paragraph id='.53300' h='5c0fb332'><text id='.53301'>D-16</text></paragraph></cell><cell id='.53305' h='092c7b5d'><paragraph id='.53306' h='b072b42f'><text id='.53307'>Type-specific header fields live in one-to-one extension tables, not JSON</text></paragraph></cell><cell id='.53380' rev='112' h='ad7a4495'><paragraph id='.53381' h='c9cf4f24'><text id='.66232'>Decided (foundation decision log)</text></paragraph></cell></row></table></doc>",
+  "complete": false,
+  "next": {
+   "kind": "view",
+   "from": "mg02r038kzp.53908"
+  }
+ }
+}

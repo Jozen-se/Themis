@@ -255,6 +255,42 @@ class SnapshotTests(unittest.TestCase):
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 SPEC_PAGES = [os.path.join(FIXTURES, f"spec-rev283-page{n}.json") for n in (1, 2, 3)]
+SPEC_420_PAGES = [os.path.join(FIXTURES, f"spec-rev420-page{n}.json") for n in (1, 2, 3, 4, 5)]
+
+SPEC_420_MARKDOWN = "\n".join([
+    "# Themis Phase 0 Specification",
+    "",
+    "2026-10-08 · Sebastian Hansson",
+    "",
+    "This spec turns the kernel in Themis Foundation Design into buildable detail: the attributes of every kernel entity, a state machine for every kernel and sales-side document type in Phases 0 to 2 (purchasing documents follow in the Phase 1 purchasing specification), and the posting profile that maps each posting event to accounts. Claude Code builds the kernel from it. Rule IDs (P-, R-, D-) refer to the foundation doc unless this spec introduces them.",
+    "",
+    "**OpenItem** and **Settlement**",
+    "",
+    "| Entity | Attribute | Type | Req | Rule |",
+    "|---|---|---|---|---|",
+    "| OpenItem | `company_id`, `party_role_id` | references | Y |  |",
+    "| OpenItem | `side` | Enum: Receivable, Payable | Y | Payable from Phase 2. |",
+    "",
+    "A credit note uses the exchange rate of the invoice it credits, so crediting never creates an exchange difference.",
+    "",
+    "**Reservation**",
+    "",
+    "**Decisions**",
+    "",
+    "| ID | Decision | Status |",
+    "|---|---|---|",
+    "| D-14 | Product name: Themis, with Jozen as the working brand | Decided 2026-10-08; no trademark check before going public (owner, 2026-10-18; foundation decision log) |",
+    "| D-15 | Journal amounts are signed, debit positive, instead of separate debit and credit columns | Decided (foundation decision log) |",
+    "| D-16 | Type-specific header fields live in one-to-one extension tables, not JSON | Decided (foundation decision log) |",
+    "",
+    "**Open questions for the next round**",
+    "",
+    "- Price lookup when the order unit has no price line: convert from the base-unit price, or reject?",
+    "- Should receiving a return offer to create the credit note in the same step?",
+    "- VAT treatment of payment differences above a few kronor, if the tolerance is ever raised.",
+    "- Year-end result transfer and opening balances for a new fiscal year (needed before the first year closes).",
+    "- Party numbers, settled 2026-10-19: Party.party_number comes from an installation-level NumberSeries, one whose company is empty (see NumberSeries).",
+])
 
 
 def _claude_md_document_links():
@@ -391,8 +427,9 @@ class PagedReadTests(unittest.TestCase):
         first, rows, blocks = _spec_reads()
         two_under_one = _with_xml(first, "<gap blocks='7' ", "<gap blocks='1' cap='true' from='x.1'/><gap blocks='7' ")
         self._refused("two gaps under one parent", first=two_under_one)
-        nested = _with_xml(blocks, "</doc>", "<paragraph id='.99999'><gap blocks='1' cap='true' from='x.1'/></paragraph></doc>")
-        self._refused("a gap of its own", [rows, nested])
+        nested = _with_xml(blocks, "</doc>", "<paragraph id='.99999'><gap blocks='1' cap='true' from='x.1'/>"
+                                             "<gap blocks='1' cap='true' from='x.2'/></paragraph></doc>")
+        self._refused("page 3 has two gaps under one parent", [rows, nested])
 
     def test_RR_149_a_page_that_does_not_start_at_the_gaps_from_id_is_refused(self):
         first = _page_of("<doc node='n' rev='1' complete='false'><paragraph id='a.1'><text>A</text></paragraph>"
@@ -451,6 +488,69 @@ class PagedReadTests(unittest.TestCase):
                 json.dump({"data": {"rev": 9, "complete": True, "xml": FIXTURE_XML.replace("rev='9'", "rev='8'")}}, f)
             with self.assertRaisesRegex(ValueError, "XML 8"):
                 snapshot.main([read, target, "--revision", "9", "--date", "2026-12-16"])
+
+
+# The real paged read of Phase 0 Specification rev 420, trimmed (RR-148): five pages, since page 3, which fills the
+# document's end, is itself cut. It leaves one gap in a table (page 4 fills it) and one at the document's end (page 5).
+class CutPageTests(unittest.TestCase):
+    def _reads(self):
+        return [snapshot._load_data(path) for path in SPEC_420_PAGES]
+
+    def _refused(self, message, reads):
+        with self.assertRaisesRegex(ValueError, message):
+            snapshot.merge_pages(reads[0], reads[1:])
+
+    def test_RR_148_the_real_five_page_read_with_a_cut_page_is_merged_as_its_expected_markdown(self):
+        reads = self._reads()
+        merged = snapshot.merge_pages(reads[0], reads[1:])
+        self.assertIsNone(snapshot.ET.fromstring(merged).find(".//gap"))
+        self.assertEqual(SPEC_420_MARKDOWN, snapshot.convert(merged).rstrip("\n"))
+
+    def test_RR_148_the_command_line_writes_the_snapshot_from_a_read_with_a_cut_page(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, "snapshot.md")
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(HEADER + "\n# Themis Phase 0 Specification\n\nOld body\n")
+            args = [SPEC_420_PAGES[0], target, "--revision", "420", "--date", "2026-12-23"]
+            snapshot.main(args + [arg for page in SPEC_420_PAGES[1:] for arg in ("--page", page)])
+            with open(target, encoding="utf-8") as f:
+                self.assertTrue(f.read().endswith("\n" + SPEC_420_MARKDOWN + "\n"))
+
+    def test_RR_148_a_gap_a_cut_page_leaves_that_no_later_page_fills_is_refused(self):
+        reads = self._reads()
+        self._refused("a gap of 3 from 'mg02r038kzp.53008' is left", reads[:3])
+        self._refused("a gap of 2 from 'mg02r038kzp.53908' is left", reads[:4])
+
+    def test_RR_148_the_pages_after_a_cut_page_out_of_order_are_refused(self):
+        first, rows, cut, inner, end = self._reads()
+        self._refused("page 4 fills under the document.*give the pages in the order they were read", [first, rows, cut, end, inner])
+        self._refused("page 3 fills under mg02r038kzp.52984.*give the pages in the order", [first, rows, inner, cut, end])
+
+    def test_RR_148_a_page_after_a_cut_page_of_another_revision_is_refused(self):
+        first, rows, cut, inner, end = self._reads()
+        self._refused("page 4 is of revision 421", [first, rows, cut, dict(inner, rev=421), end])
+        self._refused("page 5 is of revision", [first, rows, cut, inner, _with_xml(end, "rev='420'", "rev='421'")])
+
+    def test_RR_148_a_page_left_over_after_a_cut_page_is_refused(self):
+        reads = self._reads()
+        self._refused("page 6 fills no gap", reads + reads[-1:])
+
+    def test_RR_148_the_counts_of_a_cut_page_must_add_up(self):
+        first, rows, cut, inner, end = self._reads()
+        self._refused("page 3 fills the gap .* with 7 children, but the gap names 6", [first, rows, _with_xml(
+            cut, "<gap blocks='2' cap", "<gap blocks='3' cap"), inner, end])
+        self._refused("page 4 fills the gap .* with 3 children, but the gap names 4", [first, rows, _with_xml(
+            cut, "<gap blocks='3' cap", "<gap blocks='4' cap"), inner, end])
+        self._refused("page 5 counts 8 children before it, but its gap follows 9", [first, rows, cut, inner, _with_xml(
+            end, "<gap blocks='9'/>", "<gap blocks='8'/>")])
+
+    def test_RR_148_a_gap_a_cut_page_leaves_must_look_like_a_first_reads_gap(self):
+        first, rows, cut, inner, end = self._reads()
+        self._refused("page 3 has a gap with attributes", [first, rows, _with_xml(
+            cut, "<gap blocks='3' cap='true' ", "<gap blocks='3' "), inner, end])
+        self._refused("not the last child", [first, rows, _with_xml(
+            cut, "from='mg02r038kzp.53908'/>", "from='mg02r038kzp.53908'/><paragraph id='.99999'/>"), inner, end])
+
 
 if __name__ == "__main__":
     unittest.main()
