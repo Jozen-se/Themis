@@ -341,8 +341,10 @@ internal sealed class InventoryPostingService : IPostingService
         foreach (StockLine line in lines)
         {
             OriginalPosting original = originals[line.LineId];
+            // Math.Abs, not a minus sign: the negation of a stored 0 is a decimal negative zero, which InboundAtAmount refuses. An
+            // outbound entry's cost is never above 0 (ck_inventory_entry_cost_sign).
             Result<InventoryEntryRow> entry = line.QuantityBase > 0
-                ? work.MoveIn(line, MovementType.AdjustmentIn, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, -original.Entry.CostAmount), original.Entry.Id)
+                ? work.MoveIn(line, MovementType.AdjustmentIn, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, Math.Abs(original.Entry.CostAmount)), original.Entry.Id)
                 : work.MoveOut(line, MovementType.AdjustmentOut, original.Entry.Id);
             if (entry.IsFailure)
             {

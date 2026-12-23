@@ -415,6 +415,33 @@ public sealed class InventoryAdjustmentReversalTests : IAsyncLifetime
         await _data.AssertInvariantsAsync();
     }
 
+    /// <summary>
+    /// Stock received at no cost, or at one that rounds to 0.00, leaves at cost 0. Negating that stored 0 gives a decimal negative zero,
+    /// which the costing refused as a negative amount, so the reversal answered 500 until milestone 2 step 10.
+    /// </summary>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("0.001")]
+    public async Task P9_6_I_08_an_outbound_original_with_cost_0_comes_back_at_cost_0_without_journal_lines(string enteredUnitCost)
+    {
+        Guid item = await _data.ItemAsync("FREE");
+        await _data.PostedAsync("free-in", Line(1, item, "10", enteredUnitCost));
+        Guid id = await _data.PostedAsync("free-out", Line(1, item, "-1"));
+        Assert.Equal(0m, Assert.Single(await _data.EntriesAsync(id)).Cost);
+        long nextNumber = await _data.NextJournalNumberAsync();
+        decimal value = (await _data.CostStateAsync(item)).Value;
+
+        await _data.ReversedAsync(id, "free");
+
+        IReadOnlyList<StoredEntry> entries = await _data.EntriesAsync(id);
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(("AdjustmentIn", 1m, 0m, 0m, (Guid?)null, (Guid?)entries[0].Id), (entries[1].MovementType, entries[1].Quantity, entries[1].Cost, entries[1].UnitCost, entries[1].JournalEntryId, entries[1].ReversalOf));
+        Assert.Empty(await _data.JournalAsync(id, reversing: true));
+        Assert.Equal(nextNumber, await _data.NextJournalNumberAsync());
+        Assert.Equal((10m, value), ((await _data.CostStateAsync(item)).Quantity, (await _data.CostStateAsync(item)).Value));
+        await _data.AssertInvariantsAsync();
+    }
+
     [Fact]
     public async Task R_INV_07_a_reversal_that_empties_the_item_takes_its_full_value_and_one_that_empties_only_one_of_two_warehouses_takes_its_share()
     {
