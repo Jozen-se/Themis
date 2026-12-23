@@ -1,8 +1,8 @@
 -- I-08: every InventoryEntry with cost not 0 links to a JournalEntry; every Posted or Reversed document whose type posts
 -- to the general ledger has exactly one original journal entry (one that is not a reversal) when one of its original
--- inventory entries has a cost, and none otherwise; a Reversed document has exactly one reversing journal entry when one
--- of its reversing inventory entries has a cost, and none otherwise; a Posted document has no reversing entry. A document
--- of a type that posts to the general ledger and not to inventory (MANUAL_JOURNAL, D-75) has no inventory entry to follow:
+-- inventory entries has a cost, and none otherwise; a Reversed document of a type with inventory entries has exactly one
+-- reversing journal entry when one of its reversing inventory entries has a cost, and none otherwise; a Posted document has
+-- no reversing entry. A document of a type that posts to the general ledger and not to inventory (MANUAL_JOURNAL, D-75):
 -- it has exactly one original journal entry once Posted and exactly one reversing one once Reversed (R-INV-06, R-LED-05,
 -- D-74, P11-10). The database refuses a costed entry without a journal entry (ck_inventory_entry_journal_entry); the
 -- document part is checked here. An entry is reversing when it names the entry it reverses in reversal_of_entry_id.

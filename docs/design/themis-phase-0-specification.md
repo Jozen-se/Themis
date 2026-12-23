@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 445, taken 2026-12-23.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 446, taken 2026-12-23.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -1165,7 +1165,7 @@ Seventeen invariants define "the books are correct". Each is an automated test a
 | I-05 | Active reservations per item and warehouse never exceed Available stock outside Blocked lots. | R-INV-04 |
 | I-06 | General ledger balance of INVENTORY-role accounts = sum of InventoryEntry cost, per company, at any date. | R-INV-06, R-ACC-01 |
 | I-07 | General ledger balance of RECEIVABLES-role accounts = sum of open receivable items in company currency, per company, at any date. | Sub-ledger integrity |
-| I-08 | Every InventoryEntry with cost not 0 links to a JournalEntry. A Posted or Reversed document whose type posts to the GL has exactly one journal entry that is not a reversal when it has at least one non-zero amount (for a type with inventory entries: when one of its original inventory entries has a cost), and none otherwise. A Reversed document has exactly one reversing journal entry when one of its reversing inventory entries has a cost, and none otherwise; a Posted document has no reversing entry. A document of a type that posts to the GL and not to inventory (MANUAL_JOURNAL) has exactly one journal entry that is not a reversal once Posted, and exactly one reversing journal entry once Reversed. | R-INV-06, R-LED-05 |
+| I-08 | Every InventoryEntry with cost not 0 links to a JournalEntry. A Posted or Reversed document whose type posts to the GL has exactly one journal entry that is not a reversal when it has at least one non-zero amount (for a type with inventory entries: when one of its original inventory entries has a cost), and none otherwise. A Reversed document of a type with inventory entries has exactly one reversing journal entry when one of its reversing inventory entries has a cost, and none otherwise; a Posted document has no reversing entry. A document of a type that posts to the GL and not to inventory (MANUAL_JOURNAL) has exactly one journal entry that is not a reversal once Posted, and exactly one reversing journal entry once Reversed. | R-INV-06, R-LED-05 |
 | I-09 | Gapless series (invoices, credit notes, manual journals, journal entries per fiscal year) have no gaps or duplicates. | R-DOC-04, R-DOC-07 |
 | I-10 | Linked follow-on quantity per source line never exceeds its quantity plus tolerance. | R-DOC-03 |
 | I-11 | The application's database role can only INSERT and SELECT on JournalEntry, JournalLine, InventoryEntry and AuditEvent. | R-LED-01, R-LED-06 |

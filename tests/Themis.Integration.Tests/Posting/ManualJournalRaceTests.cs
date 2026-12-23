@@ -42,6 +42,7 @@ public sealed class ManualJournalRaceTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         _host.PostingLockSeam.AfterCompanyLock = null;
+        _host.CompanyUpdateSeam.AfterVersionedUpdate = null;
         _host.OrganisationLifecycleSeam.AfterLocks = null;
         _host.FiscalPeriodSeam.AfterLocks = null;
         _host.PostingFailures.AfterLedgerWrites = null;
@@ -217,6 +218,38 @@ public sealed class ManualJournalRaceTests : IAsyncLifetime
         await AssertCleanAsync();
     }
 
+    /// <summary>
+    /// The first manual journal of a company without rules fixes its chart (R-MD-06), and the chart POST decides on comes from the
+    /// company row it locks (P11-7): the change that comes second is refused, and so is the POST that comes second.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R_MD_06_D_65_P11_7_R_LED_08_the_first_POST_of_a_company_against_COMPANY_UPDATE_of_its_chart_of_accounts(bool postFirst)
+    {
+        Guid company = await _data.CompanyWithoutRulesAsync();
+        Guid chart = await _data.OtherChartAsync();
+        (Guid debit, Guid credit) = await _data.AccountsAsync();
+        Guid id = Id(await _data.CreateAsync("chart", Pair(debit, credit), company: company));
+        Task<CommandReply> Post() => _data.PostAsync(id, "chart");
+        Task<CommandReply> Change() => _data.SetChartAsync(company, chart, "race");
+
+        (CommandReply first, CommandReply second) = await RaceAsync(postFirst ? HoldAfterCompanyLock : HoldCompanyUpdate, postFirst ? Post : Change, postFirst ? Change : Post);
+
+        Assert.True(first.Status == 200, first.Body);
+        if (postFirst)
+        {
+            Assert.Equal((422, "R-MD-06", "company_chart_of_accounts_fixed"), (second.Status, second.RuleId, second.Code));
+            Assert.Single(await _data.EntriesAsync(id));
+        }
+        else
+        {
+            await _data.AssertRefusedAsync(second, id, "R-DOC-01", "account_other_chart", line: 1);
+        }
+
+        await AssertCleanAsync();
+    }
+
     // ---- the number series -----------------------------------------------------------------------------------------
 
     [Fact]
@@ -352,6 +385,13 @@ public sealed class ManualJournalRaceTests : IAsyncLifetime
     {
         Gate gate = new();
         _host.OrganisationLifecycleSeam.AfterLocks = (_, _, _, ct) => gate.HoldAsync(ct);
+        return gate;
+    }
+
+    private Gate HoldCompanyUpdate()
+    {
+        Gate gate = new();
+        _host.CompanyUpdateSeam.AfterVersionedUpdate = (_, ct) => gate.HoldAsync(ct);
         return gate;
     }
 

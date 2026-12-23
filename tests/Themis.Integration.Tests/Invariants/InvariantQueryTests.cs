@@ -580,6 +580,33 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task I_09_D_75_P11_10_a_planted_duplicate_and_a_number_of_another_fiscal_years_series_of_the_manual_journals_are_reported()
+    {
+        await InTransactionAsync(async (connection, _) =>
+        {
+            Guid series = Themis.Kernel.Documents.Milestone1NumberSeriesFixture.ManualJournalSeriesId;
+            await ManualJournalAsync(connection, "MJ2026-000001", reversed: false);
+            await ExecuteAsync(connection, $"UPDATE kernel.number_series SET next_number = 2 WHERE id = '{series}'");
+            // The index refuses the same text; the same number with another padding passes it, so the query must report that one.
+            Scaffold padded = await ManualJournalAsync(connection, "MJ2026-1", reversed: false);
+            await AssertRejectedAsync(connection, UniqueViolation, "ux_document_company_type_number", $"UPDATE kernel.document SET document_number = 'MJ2026-000001' WHERE id = '{padded.Document}'");
+            Assert.Contains("document_type=MANUAL_JOURNAL; prefix=MJ2026-; number=1; violation=number taken more than once (duplicate)", Assert.Single(await InvariantQueries.RowsAsync(connection, "I-09", Ct)), StringComparison.Ordinal);
+            await ExecuteAsync(connection, $"DELETE FROM kernel.document WHERE id = '{padded.Document}'");
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-09", Ct));
+
+            // A series of fiscal year 2027 hands out MJ2027-; a journal posted in June 2026 must not carry its number.
+            Guid year = Guid.NewGuid();
+            await ExecuteAsync(connection, $"INSERT INTO kernel.fiscal_year (id, company_id, code, start_date, end_date, status, created_at, created_by, updated_at, updated_by) VALUES ('{year}', '{Company}', '2027', '2027-01-01', '2027-12-31', 'Open', {Audit})");
+            await ExecuteAsync(connection, $"INSERT INTO kernel.number_series (id, company_id, document_type, scope, fiscal_year_id, prefix, prefix_template, next_number, padding, gapless, type_requires_gapless, created_at, created_by, updated_at, updated_by) SELECT gen_random_uuid(), company_id, document_type, scope, '{year}', 'MJ2027-', prefix_template, 1, padding, gapless, type_requires_gapless, {Audit} FROM kernel.number_series WHERE id = '{series}'");
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-09", Ct));
+            Scaffold other = await ManualJournalAsync(connection, "MJ2027-000001", reversed: false);
+            string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-09", Ct));
+            Assert.Contains("violation=document number matches no gapless series of its type, company and fiscal year", row, StringComparison.Ordinal);
+            Assert.Contains($"document_id={other.Document}; document_number=MJ2027-000001", row, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task I_17_R_ACC_01_D_75_a_planted_journal_line_without_an_account_role_on_a_control_account_is_reported_and_one_with_a_role_or_on_another_account_is_not()
     {
         await InTransactionAsync(async (connection, _) =>

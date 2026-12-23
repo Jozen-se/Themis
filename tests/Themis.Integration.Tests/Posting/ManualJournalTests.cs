@@ -1,8 +1,19 @@
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Themis.FixtureModule.Contracts;
 using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Posting;
+using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Organisation;
+using Themis.Kernel.Persistence.UnitOfWork;
+using Themis.Kernel.Pipeline.Dispatch;
+using Themis.Kernel.Pipeline.Http;
 using Themis.Kernel.Posting;
+using Themis.Kernel.Primitives;
 using static Themis.Integration.Tests.MasterData.LifecycleTestData;
 using static Themis.Integration.Tests.Posting.ManualJournalTestData;
 
@@ -283,6 +294,71 @@ public sealed class ManualJournalTests : IAsyncLifetime
         Assert.Equal((1L, 1L), await _data.NextNumbersAsync());
     }
 
+    [Fact]
+    public async Task P11_5_R_MON_02_in_a_currency_without_decimals_POST_refuses_a_fraction_and_posts_whole_amounts()
+    {
+        (Guid debit, Guid credit) = await _data.AccountsAsync();
+        Guid fraction = await _data.DraftAsync("no-decimals", Pair(debit, credit, "100.5"));
+        Guid whole = await _data.DraftAsync("no-decimals-whole", Pair(debit, credit, "100"));
+        // Test data: every seeded currency has two decimals, so SEK loses its own for the two postings.
+        await _db.ExecuteAsMigratorAsync("UPDATE kernel.currency SET minor_units = 0 WHERE code = 'SEK'", Ct);
+        try
+        {
+            await _data.AssertRefusedAsync(await _data.PostAsync(fraction, "no-decimals"), fraction, "R-MON-02", "amount_precision_exceeded", line: 1);
+            CommandReply posted = await _data.PostAsync(whole, "no-decimals-whole");
+            Assert.True(posted.Status == 200, posted.Body);
+        }
+        finally
+        {
+            await _db.ExecuteAsMigratorAsync("UPDATE kernel.currency SET minor_units = 2 WHERE code = 'SEK'", CancellationToken.None);
+        }
+
+        Assert.Equal((2L, 2L), await _data.NextNumbersAsync());
+    }
+
+    [Fact]
+    public async Task P11_5_P11_7_D_65_POST_decides_on_the_chart_the_company_has_at_posting_and_not_at_the_draft()
+    {
+        Guid company = await _data.CompanyWithoutRulesAsync();
+        (Guid debit, Guid credit) = await _data.AccountsAsync();
+        Guid id = Id(await _data.CreateAsync("company-chart", Pair(debit, credit), company: company));
+        CommandReply changed = await _data.SetChartAsync(company, await _data.OtherChartAsync(), "away");
+        Assert.True(changed.Status == 200, changed.Body);
+
+        await _data.AssertRefusedAsync(await _data.PostAsync(id, "company-chart"), id, "R-DOC-01", "account_other_chart", line: 1);
+
+        CommandReply back = await _data.SetChartAsync(company, Milestone1OrganisationFixture.ChartOfAccountsId, "back", 2);
+        Assert.True(back.Status == 200, back.Body);
+        CommandReply posted = await _data.PostAsync(id, "company-chart-back");
+        Assert.True(posted.Status == 200, posted.Body);
+        await _data.AssertInvariantsAsync();
+    }
+
+    /// <summary>The caller's mistake that no command can make: the request kind does not fit the document type, so the service throws before any lock (P11-6).</summary>
+    [Theory]
+    [InlineData(DocumentTypes.ManualJournal, false)]
+    [InlineData(DocumentTypes.InventoryAdjustment, true)]
+    [InlineData(DocumentTypes.StockStatusChange, true)]
+    public async Task P11_6_R_LED_05_the_posting_service_throws_on_stock_movements_for_a_manual_journal_and_on_journal_lines_for_a_stock_document(string documentType, bool journalLines)
+    {
+        await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
+        await using NpgsqlDataSource dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
+        Result<Principal> principal = await scope.ServiceProvider.GetRequiredService<IAccessControl>().ResolvePrincipalAsync(unitOfWork, new AuthenticatedSubject(TestUsers.ClerkSubject), Ct);
+        Assert.True(IdempotencyKey.TryFrom("mj-kind", out IdempotencyKey key));
+        CommandContext context = new(CommandId.New(), CorrelationIds.Fresh(), principal.Value, key, TimeProvider.System.GetUtcNow(), unitOfWork);
+        BusinessDate june = BusinessDate.Parse(June);
+        PostingRequest request = journalLines
+            ? new JournalPosting(Guid.NewGuid(), Se01, CurrencyCode.From("SEK"), june, june, MayPostSoftClosed: false, documentType, Text, [])
+            : new NewPosting(Guid.NewGuid(), Se01, CurrencyCode.From("SEK"), june, june, MayPostSoftClosed: false, documentType, Text, []);
+
+        ArgumentException thrown = await Assert.ThrowsAsync<ArgumentException>(() => scope.ServiceProvider.GetRequiredService<IPostingService>().PostAsync(request, context, Ct));
+
+        Assert.Contains($"A {documentType} document is not posted by a {request.GetType().Name}", thrown.Message, StringComparison.Ordinal);
+        await unitOfWork.RollbackAsync(Ct);
+        Assert.Equal((1L, 1L), await _data.NextNumbersAsync());
+    }
+
     [Theory]
     [InlineData("control", "R-ACC-01", "control_account_not_allowed")]
     [InlineData("Blocked", "R-DOC-01", "account_not_active")]
@@ -505,6 +581,23 @@ public sealed class ManualJournalTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task P11_12_R_DOC_01_D_75_ACCOUNT_DEACTIVATE_is_refused_by_a_Draft_of_another_company_than_SE01_and_names_that_company()
+    {
+        Guid other = await _data.MasterData.SecondCompanyAsync();
+        await _data.GrantClerkAsync(other);
+        (Guid debit, Guid credit) = await _data.AccountsAsync();
+        Guid id = Id(await _data.CreateAsync("deact-other", Pair(debit, credit), company: other));
+
+        CommandReply refused = await _data.AccountCommandAsync(debit, "deactivate");
+
+        Assert.Equal((422, "R-DOC-01", "open_documents"), (refused.Status, refused.RuleId, refused.Code));
+        Assert.Contains("in company SE02", refused.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("SE01", refused.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(id.ToString(), refused.Body, StringComparison.Ordinal);
+        Assert.Equal("Active|1", await AccountAsync(debit));
+    }
+
+    [Fact]
     public async Task P11_12_D_69_an_account_with_a_posted_journal_is_held_by_its_balance_until_the_reversal_brings_it_back_to_zero()
     {
         (Guid debit, Guid credit) = await _data.AccountsAsync();
@@ -540,8 +633,7 @@ public sealed class ManualJournalTests : IAsyncLifetime
     /// <summary>An account of a chart SE01 does not use.</summary>
     private async Task<(Guid Id, CommandReply Reply)> ForeignAccountAsync()
     {
-        CommandReply chart = await _host.PostAsync("/v1/kernel/charts-of-accounts", new { code = "MJ2", name = "Another chart" }, "mj-chart", cancellationToken: Ct);
-        Assert.True(chart.Status == 200, chart.Body);
-        return await AccountTestData.CreateAccountAsync(_host, "5710", chart: chart.Json!["id"]!.GetValue<Guid>(), cancellationToken: Ct);
+        Guid chart = await _data.OtherChartAsync();
+        return await AccountTestData.CreateAccountAsync(_host, "5710", chart: chart, cancellationToken: Ct);
     }
 }

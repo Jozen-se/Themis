@@ -105,6 +105,33 @@ internal sealed class ManualJournalTestData
         await GrantAsync(TestUsers.ClerkSubject, Milestone1IdentityFixture.JournalPosterRoleId, company);
     }
 
+    /// <summary>
+    /// A company whose chart of accounts COMPANY.UPDATE may still change (R-MD-06): no posting profile rule and no posting. It is on the
+    /// fixture chart, with its fiscal year 2026, its MANUAL_JOURNAL series and the clerk's journal roles.
+    /// </summary>
+    public async Task<Guid> CompanyWithoutRulesAsync()
+    {
+        Guid company = await AccountTestData.CreateCompanyAsync(_host, "SE02", "556000-0002", chart: null, _ct);
+        CommandReply year = await _host.PostAsync(FiscalYearTestData.Years, new { companyId = company, code = "2026", startDate = "2026-01-01", months = 12, journalEntryPrefixTemplate = "SE02JE{fiscal_year}-", journalEntryPadding = 6 }, "mj-se02-year", cancellationToken: _ct);
+        Assert.True(year.Status == 200, year.Body);
+        CommandReply series = await CreateSeriesAsync(company, await FiscalYearAsync(company, "2026"), "se02", "SE02MJ{fiscal_year}-");
+        Assert.True(series.Status == 200, series.Body);
+        await GrantClerkAsync(company);
+        return company;
+    }
+
+    /// <summary>COMPANY.UPDATE of <see cref="CompanyWithoutRulesAsync"/>'s company that changes nothing but its chart of accounts.</summary>
+    public Task<CommandReply> SetChartAsync(Guid company, Guid chart, string key, long version = 1) =>
+        _host.PostAsync(OrganisationBodies.CompanyUpdate(company), OrganisationBodies.Se01Update(TestPersonalData.Name("Company SE02"), TestPersonalData.OrganisationNumber("556000-0002"), vatNumber: null, baseCurrency: "EUR", chartOfAccountsId: chart), "mj-chart-" + key, ifMatch: IfMatch(version), cancellationToken: _ct);
+
+    /// <summary>A chart of accounts that no company uses.</summary>
+    public async Task<Guid> OtherChartAsync()
+    {
+        CommandReply chart = await _host.PostAsync(OrganisationBodies.Charts, new { code = "MJ2", name = "Another chart" }, "mj-chart", cancellationToken: _ct);
+        Assert.True(chart.Status == 200, chart.Body);
+        return chart.Json!["id"]!.GetValue<Guid>();
+    }
+
     public Task<CommandReply> CreateSeriesAsync(Guid company, Guid fiscalYear, string key, string template = "MJ{fiscal_year}-") =>
         _host.PostAsync(NumberSeries, new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = fiscalYear, prefixTemplate = template, padding = 6 }, "mj-series-" + key, cancellationToken: _ct);
 
