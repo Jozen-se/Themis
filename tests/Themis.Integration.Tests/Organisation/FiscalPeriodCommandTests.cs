@@ -369,10 +369,10 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
         Assert.Equal("Late supplier invoice", await _host.ScalarAsync("SELECT payload->>'reason' FROM kernel.outbox_event WHERE event_type = 'FISCAL_PERIOD_REOPENED'", Ct));
         Assert.Equal("Open", await _host.ScalarAsync("SELECT payload->>'status' FROM kernel.outbox_event WHERE event_type = 'FISCAL_PERIOD_REOPENED'", Ct));
 
-        // R-SEC-02 (P6-12): FISCAL_PERIOD.REOPEN is a real, Sensitive permission whose pair with MANUAL_JOURNAL.POST stays name-only until step 11.
+        // R-SEC-02 (P6-12): FISCAL_PERIOD.REOPEN is a real, Sensitive permission, and since milestone 2 step 11 (P11-2) so is the other side of its pair, MANUAL_JOURNAL.POST.
         Assert.Equal("Sensitive", await _host.ScalarAsync("SELECT risk_level FROM kernel.permission WHERE code = 'FISCAL_PERIOD.REOPEN'", Ct));
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.sod_conflict WHERE permission_a = 'FISCAL_PERIOD.REOPEN' AND permission_b = 'MANUAL_JOURNAL.POST'", Ct));
-        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.permission WHERE code = 'MANUAL_JOURNAL.POST'", Ct));
+        Assert.Equal("Sensitive", await _host.ScalarAsync("SELECT risk_level FROM kernel.permission WHERE code = 'MANUAL_JOURNAL.POST'", Ct));
     }
 
     [Fact]

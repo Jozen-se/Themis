@@ -229,6 +229,14 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric(20,4)")
+                        .HasColumnName("amount");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
@@ -337,6 +345,8 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasAlternateKey("Id", "CompanyId")
                         .HasName("ak_document_line_id_company_id");
 
+                    b.HasIndex("AccountId");
+
                     b.HasIndex("UnitCode");
 
                     b.HasIndex("DocumentId", "CompanyId");
@@ -351,6 +361,10 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("document_line", "kernel", t =>
                         {
+                            t.HasCheckConstraint("ck_document_line_account_line", "(line_type = 'Account') = (account_id IS NOT NULL) AND (line_type = 'Account') = (amount IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_document_line_amount", "amount IS NULL OR amount <> 0");
+
                             t.HasCheckConstraint("ck_document_line_entered_unit_cost", "entered_unit_cost IS NULL OR entered_unit_cost >= 0");
 
                             t.HasCheckConstraint("ck_document_line_item_line", "line_type <> 'Item' OR (item_id IS NOT NULL AND quantity IS NOT NULL AND unit_code IS NOT NULL AND quantity_base IS NOT NULL AND warehouse_id IS NOT NULL AND stock_status IS NOT NULL)");
@@ -588,6 +602,60 @@ namespace Themis.Kernel.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_inventory_adjustment_reason_code", "reason_code IS NULL OR reason_code IN ('OpeningBalance', 'CountDifference', 'Scrap', 'Other')");
                         });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.ManualJournal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_manual_journal");
+
+                    b.HasIndex("Id", "CompanyId")
+                        .IsUnique();
+
+                    b.ToTable("manual_journal", "kernel");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.NumberSeries", b =>
@@ -3416,6 +3484,12 @@ namespace Themis.Kernel.Persistence.Migrations
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.DocumentLine", b =>
                 {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Posting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_document_line_account");
+
                     b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.UnitOfMeasure", null)
                         .WithMany()
                         .HasForeignKey("UnitCode")
@@ -3466,6 +3540,17 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_inventory_adjustment_document_company");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.ManualJournal", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.Document", null)
+                        .WithOne()
+                        .HasForeignKey("Themis.Kernel.Persistence.Entities.Documents.ManualJournal", "Id", "CompanyId")
+                        .HasPrincipalKey("Themis.Kernel.Persistence.Entities.Documents.Document", "Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_manual_journal_document_company");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.NumberSeries", b =>

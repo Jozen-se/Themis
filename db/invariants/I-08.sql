@@ -1,12 +1,15 @@
 -- I-08: every InventoryEntry with cost not 0 links to a JournalEntry; every Posted or Reversed document whose type posts
 -- to the general ledger has exactly one original journal entry (one that is not a reversal) when one of its original
 -- inventory entries has a cost, and none otherwise; a Reversed document has exactly one reversing journal entry when one
--- of its reversing inventory entries has a cost, and none otherwise; a Posted document has no reversing entry (R-INV-06,
--- R-LED-05, D-74). The database refuses a costed entry without a journal entry (ck_inventory_entry_journal_entry); the
+-- of its reversing inventory entries has a cost, and none otherwise; a Posted document has no reversing entry. A document
+-- of a type that posts to the general ledger and not to inventory (MANUAL_JOURNAL, D-75) has no inventory entry to follow:
+-- it has exactly one original journal entry once Posted and exactly one reversing one once Reversed (R-INV-06, R-LED-05,
+-- D-74, P11-10). The database refuses a costed entry without a journal entry (ck_inventory_entry_journal_entry); the
 -- document part is checked here. An entry is reversing when it names the entry it reverses in reversal_of_entry_id.
 WITH documents AS (SELECT d.company_id,
                           d.id,
                           d.status,
+                          t.posts_inventory,
                           j.original_journals,
                           j.reversing_journals,
                           c.original_costed,
@@ -36,21 +39,23 @@ UNION ALL
 SELECT d.company_id,
        d.id,
        'kernel.document',
-       CASE WHEN d.original_journals = 0 THEN 'posted document with a costed entry and no journal entry'
-            WHEN d.original_costed = 0 THEN 'posted document without a costed entry and a journal entry'
+       CASE WHEN d.original_journals = 0 AND NOT d.posts_inventory THEN 'posted document of a type that posts to the general ledger only and no journal entry'
+            WHEN d.original_journals = 0 THEN 'posted document with a costed entry and no journal entry'
+            WHEN d.posts_inventory AND d.original_costed = 0 THEN 'posted document without a costed entry and a journal entry'
             ELSE 'posted document with more than one journal entry' END
 FROM documents d
-WHERE d.original_journals <> CASE WHEN d.original_costed > 0 THEN 1 ELSE 0 END
+WHERE d.original_journals <> CASE WHEN NOT d.posts_inventory OR d.original_costed > 0 THEN 1 ELSE 0 END
 UNION ALL
 SELECT d.company_id,
        d.id,
        'kernel.document',
-       CASE WHEN d.reversing_journals = 0 THEN 'reversed document with a costed reversing entry and no reversing journal entry'
-            WHEN d.reversing_costed = 0 THEN 'reversed document without a costed reversing entry and a reversing journal entry'
+       CASE WHEN d.reversing_journals = 0 AND NOT d.posts_inventory THEN 'reversed document of a type that posts to the general ledger only and no reversing journal entry'
+            WHEN d.reversing_journals = 0 THEN 'reversed document with a costed reversing entry and no reversing journal entry'
+            WHEN d.posts_inventory AND d.reversing_costed = 0 THEN 'reversed document without a costed reversing entry and a reversing journal entry'
             ELSE 'reversed document with more than one reversing journal entry' END
 FROM documents d
 WHERE d.status = 'Reversed'
-  AND d.reversing_journals <> CASE WHEN d.reversing_costed > 0 THEN 1 ELSE 0 END
+  AND d.reversing_journals <> CASE WHEN NOT d.posts_inventory OR d.reversing_costed > 0 THEN 1 ELSE 0 END
 UNION ALL
 SELECT d.company_id,
        d.id,

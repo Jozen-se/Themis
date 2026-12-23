@@ -101,7 +101,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             // D-66, P8-4 (milestone 2 step 8a): the value rows of the test commands go before their audit events; the rows the seeded
             // (SYSTEM.%) audit events refer to stay. The trigger does not fire under the cleanup seam's replica mode.
             PersonalDataLeakGuard.ValueRowCleanupSql +
-            "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.document, kernel.item_company, kernel.item, fixture.counter; " +
+            "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, kernel.item_company, kernel.item, fixture.counter; " +
             "DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%'; " +
             OrganisationCleanupSql +
             // Since milestone 2 step 5: the item posting groups the group and rule tests create go (items and rules are gone by now), and
@@ -124,13 +124,14 @@ public sealed class PostgresFixture : IAsyncLifetime
             Guid company = Milestone1OrganisationFixture.CompanyId;
             Guid year = Milestone1OrganisationFixture.FiscalYearId;
             return
-                $"DELETE FROM kernel.number_series WHERE company_id = '{company}' AND id NOT IN ('{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}', '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}', '{Milestone1NumberSeriesFixture.StockStatusChangeSeriesId}'); " +
+                $"DELETE FROM kernel.number_series WHERE company_id = '{company}' AND id NOT IN ('{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}', '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}', '{Milestone1NumberSeriesFixture.StockStatusChangeSeriesId}', '{Milestone1NumberSeriesFixture.ManualJournalSeriesId}'); " +
                 $"DELETE FROM kernel.fiscal_period WHERE company_id = '{company}' AND fiscal_year_id <> '{year}'; " +
                 $"DELETE FROM kernel.fiscal_year WHERE company_id = '{company}' AND id <> '{year}'; " +
                 $"UPDATE kernel.fiscal_year SET status = 'Open', version = 1 WHERE id = '{year}'; " +
                 $"UPDATE kernel.fiscal_period SET status = CASE WHEN period_number = 1 THEN 'Closed' ELSE 'Open' END, version = 1 WHERE fiscal_year_id = '{year}'; " +
                 $"UPDATE kernel.number_series SET prefix = '{Milestone1NumberSeriesFixture.InventoryAdjustmentPrefix}', padding = {Milestone1NumberSeriesFixture.Padding} WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'; " +
                 $"UPDATE kernel.number_series SET prefix = '{Milestone1NumberSeriesFixture.JournalEntryPrefix}', prefix_template = '{Milestone1NumberSeriesFixture.JournalEntryPrefixTemplate}', padding = {Milestone1NumberSeriesFixture.Padding} WHERE id = '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}'; " +
+                $"UPDATE kernel.number_series SET prefix = '{Milestone1NumberSeriesFixture.ManualJournalPrefix}', prefix_template = '{Milestone1NumberSeriesFixture.ManualJournalPrefixTemplate}', padding = {Milestone1NumberSeriesFixture.Padding} WHERE id = '{Milestone1NumberSeriesFixture.ManualJournalSeriesId}'; " +
                 "UPDATE kernel.number_series SET prefix = 'P-', padding = 6 WHERE company_id IS NULL AND document_type = 'PARTY'; ";
         }
     }

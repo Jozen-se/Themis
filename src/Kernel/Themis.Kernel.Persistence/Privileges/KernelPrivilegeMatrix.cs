@@ -61,6 +61,7 @@ internal static class KernelPrivilegeMatrix
         TableGrant.Mutable(Kernel, "document_line", KernelRole),
         TableGrant.Mutable(Kernel, "inventory_adjustment", KernelRole),
         TableGrant.Mutable(Kernel, "stock_status_change", KernelRole),
+        TableGrant.Mutable(Kernel, "manual_journal", KernelRole),
         TableGrant.Mutable(Kernel, "number_series", KernelRole),
 
         // Ledgers and caches (milestone 1 step 8): the entries are append-only (R-LED-01, R-LED-06, I-11); the caches

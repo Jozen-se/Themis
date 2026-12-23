@@ -21,7 +21,7 @@ public enum LineStatus
     Cancelled,
 }
 
-/// <summary>Phase 0 Specification, DocumentLine.line_type. Milestone 1 writes Item lines only.</summary>
+/// <summary>Phase 0 Specification, DocumentLine.line_type. The stock documents write Item lines and MANUAL_JOURNAL Account lines (D-75).</summary>
 public enum DocumentLineType
 {
     Item,
@@ -204,6 +204,13 @@ public static class DocumentRoutes
     public const string StockStatusChangeReverse = "/v1/kernel/stock-status-changes/{id}/reverse";
     public const string StockStatusChange = "/v1/kernel/companies/{companyId}/stock-status-changes/{id}";
 
+    public const string ManualJournals = "/v1/kernel/manual-journals";
+    public const string ManualJournalUpdate = "/v1/kernel/manual-journals/{id}/update";
+    public const string ManualJournalDiscard = "/v1/kernel/manual-journals/{id}/discard";
+    public const string ManualJournalPost = "/v1/kernel/manual-journals/{id}/post";
+    public const string ManualJournalReverse = "/v1/kernel/manual-journals/{id}/reverse";
+    public const string ManualJournal = "/v1/kernel/companies/{companyId}/manual-journals/{id}";
+
     /// <summary>The command routes the composition root maps through the kernel pipeline (brief, API conventions).</summary>
     public static IReadOnlyList<ICommandRoute> Commands { get; } =
     [
@@ -217,5 +224,10 @@ public static class DocumentRoutes
         new CommandRoute<DiscardStockStatusChange, StockStatusChangeView>(StockStatusChangeDiscard),
         new CommandRoute<PostStockStatusChange, StockStatusChangeView>(StockStatusChangePost),
         new CommandRoute<ReverseStockStatusChange, StockStatusChangeView>(StockStatusChangeReverse),
+        new CommandRoute<CreateManualJournal, ManualJournalView>(ManualJournals),
+        new CommandRoute<UpdateManualJournal, ManualJournalView>(ManualJournalUpdate),
+        new CommandRoute<DiscardManualJournal, ManualJournalView>(ManualJournalDiscard),
+        new CommandRoute<PostManualJournal, ManualJournalView>(ManualJournalPost),
+        new CommandRoute<ReverseManualJournal, ManualJournalView>(ManualJournalReverse),
     ];
 }

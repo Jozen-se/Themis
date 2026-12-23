@@ -528,6 +528,96 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
                 "reversing inventory entry of an entry of another document line", "reversing inventory entry of an entry of another warehouse");
         });
 
+    // ---- manual journals (milestone 2 step 11, P11-10) --------------------------------------------------------------
+
+    [Fact]
+    public async Task I_08_D_75_P11_10_a_planted_manual_journal_without_its_one_original_or_its_one_reversing_journal_entry_is_reported()
+    {
+        await InTransactionAsync(async (connection, _) =>
+        {
+            Scaffold journal = await ManualJournalAsync(connection, "MJ2026-000001", reversed: false);
+            Assert.Equal(["posted document of a type that posts to the general ledger only and no journal entry"], await DocumentViolationsAsync(connection, "I-08", journal));
+
+            Guid original = await JournalEntryAsync(connection, journal, "JE2026-000001");
+            Assert.Empty(await DocumentViolationsAsync(connection, "I-08", journal));
+            await ReversedAsync(connection, journal);
+            Assert.Equal(["reversed document of a type that posts to the general ledger only and no reversing journal entry"], await DocumentViolationsAsync(connection, "I-08", journal));
+
+            await JournalEntryAsync(connection, journal, "JE2026-000002", reversalOf: original);
+            Assert.Empty(await DocumentViolationsAsync(connection, "I-08", journal));
+            await JournalEntryAsync(connection, journal, "JE2026-000003");
+            Assert.Equal(["posted document with more than one journal entry"], await DocumentViolationsAsync(connection, "I-08", journal));
+        });
+    }
+
+    [Fact]
+    public async Task I_09_D_75_P11_10_a_planted_gap_a_number_beyond_the_counter_and_a_number_of_no_series_of_the_manual_journals_are_reported()
+    {
+        await InTransactionAsync(async (connection, _) =>
+        {
+            Guid series = Themis.Kernel.Documents.Milestone1NumberSeriesFixture.ManualJournalSeriesId;
+            await ManualJournalAsync(connection, "MJ2026-000001", reversed: false);
+            // A reversal keeps the number, so a Reversed document counts as the Posted one it was (D-74).
+            await ManualJournalAsync(connection, "MJ2026-000003", reversed: true);
+            await ExecuteAsync(connection, $"UPDATE kernel.number_series SET next_number = 4 WHERE id = '{series}'");
+            string gap = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-09", Ct));
+            Assert.Contains("document_type=MANUAL_JOURNAL", gap, StringComparison.Ordinal);
+            Assert.Contains("number=2; violation=number missing (gap)", gap, StringComparison.Ordinal);
+
+            await ManualJournalAsync(connection, "MJ2026-000002", reversed: false);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-09", Ct));
+            await ExecuteAsync(connection, $"UPDATE kernel.number_series SET next_number = 3 WHERE id = '{series}'");
+            Assert.Contains("number=3; violation=number at or above next_number", Assert.Single(await InvariantQueries.RowsAsync(connection, "I-09", Ct)), StringComparison.Ordinal);
+
+            await ExecuteAsync(connection, $"UPDATE kernel.number_series SET next_number = 4 WHERE id = '{series}'");
+            Scaffold letters = await ManualJournalAsync(connection, "MJ2026-00A004", reversed: false);
+            Scaffold outside = await ManualJournalAsync(connection, "XX-000001", reversed: false);
+            IReadOnlyList<string> rows = await InvariantQueries.RowsAsync(connection, "I-09", Ct);
+            Assert.Equal(2, rows.Count);
+            Assert.Contains(rows, row => row.Contains("violation=number after the series prefix is not 1 to 18 digits", StringComparison.Ordinal) && row.Contains($"document_id={letters.Document}; document_number=MJ2026-00A004", StringComparison.Ordinal));
+            Assert.Contains(rows, row => row.Contains("violation=document number matches no gapless series of its type, company and fiscal year", StringComparison.Ordinal) && row.Contains($"document_id={outside.Document}; document_number=XX-000001", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public async Task I_17_R_ACC_01_D_75_a_planted_journal_line_without_an_account_role_on_a_control_account_is_reported_and_one_with_a_role_or_on_another_account_is_not()
+    {
+        await InTransactionAsync(async (connection, _) =>
+        {
+            Scaffold journal = await ManualJournalAsync(connection, "MJ2026-000001", reversed: false);
+            Guid entry = await JournalEntryAsync(connection, journal, "JE2026-000001");
+            string RolelessLineSql(int number, Guid account, string amount) => JournalLineSql(entry, number, account, "-", amount, amount).Replace("'-'", "NULL", StringComparison.Ordinal);
+            await ExecuteAsync(connection, JournalLineSql(entry, 1, Inventory, "INVENTORY", "10.00", "10.00"));
+            await ExecuteAsync(connection, RolelessLineSql(2, Adjustment, "-20.00"));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-17", Ct));
+
+            await ExecuteAsync(connection, RolelessLineSql(3, Inventory, "10.00"));
+
+            string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-17", Ct));
+            Assert.Contains($"journal_entry_id={entry}", row, StringComparison.Ordinal);
+            Assert.Contains($"account_id={Inventory}; violation=line without an account role on a control account", row, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>A Posted or Reversed manual journal of June with its number, planted as the table owner; the scaffold carries its document only.</summary>
+    private static async Task<Scaffold> ManualJournalAsync(NpgsqlConnection connection, string number, bool reversed)
+    {
+        Scaffold journal = new(Guid.Empty, Guid.NewGuid(), Guid.Empty, Guid.Empty);
+        await ExecuteAsync(connection, $"INSERT INTO kernel.document (id, company_id, document_type, status, document_number, draft_reference, document_date, posting_date, currency, posted_at, posted_by, created_at, created_by, updated_at, updated_by) VALUES ('{journal.Document}', '{Company}', 'MANUAL_JOURNAL', 'Posted', '{number}', '{journal.Document}', '{June}', '{June}', 'SEK', now(), '{SystemUser}', {Audit})");
+        if (reversed)
+        {
+            await ReversedAsync(connection, journal);
+        }
+
+        return journal;
+    }
+
+    /// <summary>What the query reports about the scaffold's document.</summary>
+    private static async Task<IReadOnlyList<string>> DocumentViolationsAsync(NpgsqlConnection connection, string invariant, Scaffold scaffold) =>
+        [.. (await InvariantQueries.RowsAsync(connection, invariant, Ct))
+            .Where(row => row.Contains($"entity_id={scaffold.Document}", StringComparison.Ordinal))
+            .Select(row => row[(row.IndexOf("violation=", StringComparison.Ordinal) + "violation=".Length)..])];
+
     /// <summary>A second company, planted inside the transaction only.</summary>
     private static readonly PropertyCompany OtherCompany = PropertyCompany.All[2];
 

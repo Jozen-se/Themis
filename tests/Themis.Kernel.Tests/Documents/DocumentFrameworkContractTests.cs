@@ -37,8 +37,8 @@ public sealed class DocumentFrameworkContractTests
         DocumentTypeDefinition journal = DocumentTypes.Get(DocumentTypes.JournalEntry);
         DocumentTypeDefinition party = DocumentTypes.Get(DocumentTypes.Party);
 
-        // STOCK_STATUS_CHANGE is the fourth type since milestone 2 step 10 (D-75).
-        Assert.Equal(4, DocumentTypes.All.Count);
+        // STOCK_STATUS_CHANGE is the fourth type since milestone 2 step 10, MANUAL_JOURNAL the fifth since step 11 (D-75).
+        Assert.Equal(5, DocumentTypes.All.Count);
         // D-64: party numbers are not legal document numbers, so the PARTY row is numbering only and not gapless (Specification, NumberSeries).
         Assert.True(party.IsNumberingOnly);
         Assert.False(party.Gapless);
@@ -99,8 +99,8 @@ public sealed class DocumentFrameworkContractTests
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(DiscardInventoryAdjustment)));
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(PostInventoryAdjustment)));
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(ReverseInventoryAdjustment)));
-        // Five inventory adjustment commands and, since milestone 2 step 10, five stock status change commands.
-        Assert.Equal(10, DocumentRoutes.Commands.Count);
+        // Five inventory adjustment commands and, since milestone 2 step 10, five stock status change commands, and since step 11 five manual journal ones.
+        Assert.Equal(15, DocumentRoutes.Commands.Count);
         Assert.Empty(new CreateInventoryAdjustmentValidator().Validate(Create(lines: [Line(1), Line(2, -3m, 2.5m)])));
         Assert.Empty(new CreateInventoryAdjustmentValidator().Validate(Create()));
     }
@@ -156,12 +156,14 @@ public sealed class DocumentFrameworkContractTests
         Guid fiscalYear = Guid.NewGuid();
         NumberSeriesFixtureDefinition fixture = Milestone1NumberSeriesFixture.For(Company, fiscalYear);
 
-        // The third is the STOCK_STATUS_CHANGE series of milestone 2 step 10 (P10-1).
-        Assert.Equal(3, fixture.Series.Count);
+        // The third is the STOCK_STATUS_CHANGE series of milestone 2 step 10 (P10-1), the fourth the MANUAL_JOURNAL series of step 11 (P11-1).
+        Assert.Equal(4, fixture.Series.Count);
         NumberSeriesDefinition adjustment = fixture.Series.Single(s => s.DocumentType == DocumentTypes.InventoryAdjustment);
         NumberSeriesDefinition journal = fixture.Series.Single(s => s.DocumentType == DocumentTypes.JournalEntry);
         Assert.Equal((NumberSeriesScope.Continuous, (Guid?)null, "IA-", 6, 1L, false), (adjustment.Scope, adjustment.FiscalYearId, adjustment.Prefix, adjustment.Padding, adjustment.NextNumber, adjustment.Gapless));
         Assert.Equal((NumberSeriesScope.PerFiscalYear, (Guid?)fiscalYear, "JE2026-", 6, 1L, true), (journal.Scope, journal.FiscalYearId, journal.Prefix, journal.Padding, journal.NextNumber, journal.Gapless));
+        NumberSeriesDefinition manual = fixture.Series.Single(s => s.DocumentType == DocumentTypes.ManualJournal);
+        Assert.Equal((NumberSeriesScope.PerFiscalYear, (Guid?)fiscalYear, "MJ2026-", 6, 1L, true), (manual.Scope, manual.FiscalYearId, manual.Prefix, manual.Padding, manual.NextNumber, manual.Gapless));
         Assert.All(fixture.Series, series => Assert.Equal(Company, series.CompanyId));
         Assert.Equal("IA-000001", NumberFormat.Format(adjustment.Prefix, adjustment.Padding, adjustment.NextNumber));
         Assert.Equal("JE2026-000001", NumberFormat.Format(journal.Prefix, journal.Padding, journal.NextNumber));

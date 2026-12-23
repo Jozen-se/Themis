@@ -31,6 +31,12 @@ internal static class PermissionCatalog
     public const string StockStatusChangePost = "STOCK_STATUS_CHANGE.POST";
     public const string StockStatusChangeReverse = "STOCK_STATUS_CHANGE.REVERSE";
     public const string StockStatusChangeRead = "STOCK_STATUS_CHANGE.READ";
+    public const string ManualJournalCreate = "MANUAL_JOURNAL.CREATE";
+    public const string ManualJournalUpdate = "MANUAL_JOURNAL.UPDATE";
+    public const string ManualJournalDiscard = "MANUAL_JOURNAL.DISCARD";
+    public const string ManualJournalPost = "MANUAL_JOURNAL.POST";
+    public const string ManualJournalReverse = "MANUAL_JOURNAL.REVERSE";
+    public const string ManualJournalRead = "MANUAL_JOURNAL.READ";
     public const string SettingSet = "SETTING.SET";
     public const string SettingClear = "SETTING.CLEAR";
     public const string SettingRead = "SETTING.READ";
@@ -97,9 +103,8 @@ internal static class PermissionCatalog
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
     public const string SalesOrderApproveCredit = "SALES_ORDER.APPROVE_CREDIT";
-    public const string ManualJournalPost = "MANUAL_JOURNAL.POST";
 
-    // Milestone 2 step 6 (P6-12): FISCAL_PERIOD.REOPEN is a real permission now; its pair with MANUAL_JOURNAL.POST stays name-only until step 11.
+    // Milestone 2 step 6 (P6-12): FISCAL_PERIOD.REOPEN; its pair with MANUAL_JOURNAL.POST takes effect with milestone 2 step 11 (P11-2).
     public const string FiscalPeriodReopen = "FISCAL_PERIOD.REOPEN";
 
     public static PermissionCatalogDefinition Definition { get; } = new(
@@ -122,6 +127,14 @@ internal static class PermissionCatalog
             new(StockStatusChangePost, PermissionRiskLevel.Normal),
             new(StockStatusChangeReverse, PermissionRiskLevel.Normal),
             new(StockStatusChangeRead, PermissionRiskLevel.Normal),
+            // Step 11 brief (milestone 2; D-75, P11-2): company scope; POST and REVERSE are Sensitive, the rest Normal. POST is in five
+            // conflict pairs below; REVERSE is in none (D-74), since a reversal chooses no account.
+            new(ManualJournalCreate, PermissionRiskLevel.Normal),
+            new(ManualJournalUpdate, PermissionRiskLevel.Normal),
+            new(ManualJournalDiscard, PermissionRiskLevel.Normal),
+            new(ManualJournalPost, PermissionRiskLevel.Sensitive),
+            new(ManualJournalReverse, PermissionRiskLevel.Sensitive),
+            new(ManualJournalRead, PermissionRiskLevel.Normal),
             // Step 2 brief (milestone 2): SETTING.SET and SETTING.CLEAR are Sensitive; an installation value is changed by a holder
             // with a company-wide assignment in any company (RR-52), so access reviews treat them as installation-wide.
             new(SettingSet, PermissionRiskLevel.Sensitive, InstallationScope: true),
@@ -243,7 +256,7 @@ internal static class PermissionCatalog
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> HandlerChecked { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
-        [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost, InventoryAdjustmentReverse, StockStatusChangePost, StockStatusChangeReverse],
+        [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost, InventoryAdjustmentReverse, StockStatusChangePost, StockStatusChangeReverse, ManualJournalPost, ManualJournalReverse],
         [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate, CompanyCreate, CompanyUpdate],
     };
 

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Themis.Kernel.Persistence.Entities.Documents;
 using Themis.Kernel.Persistence.Entities.MasterData;
 using Themis.Kernel.Persistence.Entities.Organisation;
+using Themis.Kernel.Persistence.Entities.Posting;
 
 namespace Themis.Kernel.Persistence;
 
@@ -10,8 +11,8 @@ namespace Themis.Kernel.Persistence;
 /// Maps the document framework of milestone 1 step 7 (Phase 0 Specification, Document framework entities; D-39,
 /// D-40) to schema "kernel": the registry tables document_type and document_transition (system-owned, SELECT only
 /// for the kernel role), document and document_line with their company scope enforced by composite foreign keys
-/// (warehouse, the line's document, the line's item through its ItemCompany row, D-43), the INVENTORY_ADJUSTMENT
-/// and STOCK_STATUS_CHANGE extensions, and number_series with the Specification's rules as constraints: the fiscal year exactly when the
+/// (warehouse, the line's document, the line's item through its ItemCompany row, D-43), the INVENTORY_ADJUSTMENT,
+/// STOCK_STATUS_CHANGE and MANUAL_JOURNAL extensions, and number_series with the Specification's rules as constraints: the fiscal year exactly when the
 /// scope is PerFiscalYear and of the series' company, one series per company, type and fiscal year, gapless where
 /// the type requires it (through the stored type_requires_gapless and its composite foreign key to the registry),
 /// JOURNAL_ENTRY series always gapless and PerFiscalYear.
@@ -119,6 +120,8 @@ internal static class DocumentModel
             entity.Property(e => e.EnteredUnitCost).HasColumnName("entered_unit_cost").HasColumnType("numeric(28,10)");
             entity.Property(e => e.UnitCost).HasColumnName("unit_cost").HasColumnType("numeric(28,10)");
             entity.Property(e => e.CostAmount).HasColumnName("cost_amount").HasColumnType("numeric(20,4)");
+            entity.Property(e => e.AccountId).HasColumnName("account_id");
+            entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(20,4)");
             entity.Property(e => e.LineStatus).HasColumnName("line_status").HasMaxLength(20);
             entity.HasAlternateKey(e => new { e.Id, e.CompanyId }).HasName("ak_document_line_id_company_id");
             // Shared rules for every document type: line numbers are unique within the document.
@@ -132,6 +135,7 @@ internal static class DocumentModel
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(e => new { e.WarehouseId, e.CompanyId }).HasPrincipalKey(w => new { w.Id, w.CompanyId })
                 .HasConstraintName("fk_document_line_warehouse_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(e => e.UnitCode).HasPrincipalKey(u => u.Code).HasConstraintName("fk_document_line_unit").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Account>().WithMany().HasForeignKey(e => e.AccountId).HasConstraintName("fk_document_line_account").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("ck_document_line_line_number", "line_number > 0");
@@ -145,6 +149,9 @@ internal static class DocumentModel
                 table.HasCheckConstraint("ck_document_line_item_line", "line_type <> 'Item' OR (item_id IS NOT NULL AND quantity IS NOT NULL AND unit_code IS NOT NULL AND quantity_base IS NOT NULL AND warehouse_id IS NOT NULL AND stock_status IS NOT NULL)");
                 table.HasCheckConstraint("ck_document_line_quantity", "quantity IS NULL OR quantity <> 0");
                 table.HasCheckConstraint("ck_document_line_entered_unit_cost", "entered_unit_cost IS NULL OR entered_unit_cost >= 0");
+                // D-75, D-15 (P11-1): an Account line has its account and its signed amount, a line of another type has neither, and an amount is never 0 (I-02).
+                table.HasCheckConstraint("ck_document_line_account_line", "(line_type = 'Account') = (account_id IS NOT NULL) AND (line_type = 'Account') = (amount IS NOT NULL)");
+                table.HasCheckConstraint("ck_document_line_amount", "amount IS NULL OR amount <> 0");
             });
         });
 
@@ -168,6 +175,16 @@ internal static class DocumentModel
             entity.HasOne<Document>().WithOne().HasForeignKey<StockStatusChange>(e => new { e.Id, e.CompanyId }).HasPrincipalKey<Document>(d => new { d.Id, d.CompanyId })
                 .HasConstraintName("fk_stock_status_change_document_company").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table => table.HasCheckConstraint("ck_stock_status_change_reason_code", "reason_code IS NULL OR reason_code IN ('QualityHold', 'Damaged', 'Release', 'Other')"));
+        });
+
+        modelBuilder.Entity<ManualJournal>(entity =>
+        {
+            Common(entity, "manual_journal");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.Description).HasColumnName("description").HasMaxLength(NameLength);
+            // D-16, D-75 (P11-1): as stock_status_change, a one-to-one extension keyed by the document id with its company.
+            entity.HasOne<Document>().WithOne().HasForeignKey<ManualJournal>(e => new { e.Id, e.CompanyId }).HasPrincipalKey<Document>(d => new { d.Id, d.CompanyId })
+                .HasConstraintName("fk_manual_journal_document_company").OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<NumberSeries>(entity =>

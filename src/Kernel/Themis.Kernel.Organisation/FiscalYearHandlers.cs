@@ -207,20 +207,21 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["documentType"] = DocumentTypes.JournalEntry }));
         }
 
-        // P6-21: the new year's JOURNAL_ENTRY prefix differs from every existing JOURNAL_ENTRY series' prefix of the
-        // company, or two years would give the same numbers (ux_journal_entry_company_number). Every prefix ends with a non-digit, so
-        // equal prefixes are the only way two years' numbers meet. Read under the company row lock (class 1b). A duplicate code is
-        // answered by R-MD-05 alone: its expanded prefix is that year's own, so P6-21 would only restate it.
-        string? journalEntryTemplate = codeExists ? null : latest is null
-            ? command.JournalEntryPrefixTemplate
-            : latestSeries.FirstOrDefault(series => string.Equals(series.DocumentType, DocumentTypes.JournalEntry, StringComparison.Ordinal))?.PrefixTemplate;
-        if (journalEntryTemplate is not null)
+        // P6-21, extended to every copied type in milestone 2 step 11 (P11-14, D-75): the new year's prefix of each series differs from
+        // every existing series' prefix of the same type of the company, or two years would give the same numbers
+        // (ux_journal_entry_company_number, ux_document_company_type_number). Every prefix ends with a non-digit, so equal prefixes are
+        // the only way two years' numbers meet. Read under the company row lock (class 1b). A duplicate code is answered by R-MD-05
+        // alone: its expanded prefix is that year's own, so P6-21 would only restate it.
+        IEnumerable<(string DocumentType, string Template)> templates = codeExists ? [] : latest is null
+            ? command.JournalEntryPrefixTemplate is { } first ? [(DocumentTypes.JournalEntry, first)] : []
+            : latestSeries.Select(series => (series.DocumentType, series.PrefixTemplate));
+        foreach ((string documentType, string template) in templates)
         {
-            string journalEntryPrefix = NumberSeriesPrefix.Expand(journalEntryTemplate, code.Value);
-            if (await FiscalYearStore.JournalEntryPrefixTakenAsync(unitOfWork, companyId, journalEntryPrefix, cancellationToken))
+            string prefix = NumberSeriesPrefix.Expand(template, code.Value);
+            if (await FiscalYearStore.PrefixTakenAsync(unitOfWork, companyId, documentType, prefix, cancellationToken))
             {
                 errors.Add(Error.Rule(FiscalYears.RuleGuard, FiscalYears.PrefixTaken,
-                    $"The {DocumentTypes.JournalEntry} template {journalEntryTemplate} with year code {code} gives prefix {journalEntryPrefix}, which another {DocumentTypes.JournalEntry} series of company {companyId} already has; two fiscal years would give the same numbers.",
+                    $"The {documentType} template {template} with year code {code} gives prefix {prefix}, which another {documentType} series of company {companyId} already has; two fiscal years would give the same numbers.",
                     FiscalYears.Field("code")));
             }
         }

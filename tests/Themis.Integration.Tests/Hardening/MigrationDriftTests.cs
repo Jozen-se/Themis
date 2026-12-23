@@ -123,6 +123,8 @@ public sealed partial class MigrationDriftTests
         try
         {
             Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", Migrator(database), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
+            // The fixture's MANUAL_JOURNAL series (milestone 2 step 11, P11-1) did not exist at that level, and the migration refuses its scope for every type but JOURNAL_ENTRY.
+            await ExecuteAsync(Migrator(database), $"DELETE FROM kernel.number_series WHERE id = '{Themis.Kernel.Documents.Milestone1NumberSeriesFixture.ManualJournalSeriesId}'");
             await KernelMigrations.ApplyUpToAsync(Migrator(database), MigrationBeforePrefixTemplate, Ct);
             Assert.Equal(0L, await ScalarAsync(database, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kernel' AND table_name = 'number_series' AND column_name = 'prefix_template'"));
             Guid series = Themis.Kernel.Documents.Milestone1NumberSeriesFixture.JournalEntrySeriesId;

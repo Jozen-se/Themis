@@ -56,7 +56,8 @@ public sealed record DocumentTypeDefinition(
 /// to kernel.document_type and kernel.document_transition by Themis.Migrator on every run; the state machine engine
 /// and event naming read the tables. INVENTORY_ADJUSTMENT has its five transitions (REVERSE since
 /// milestone 2 step 9, D-74), and so has STOCK_STATUS_CHANGE (milestone 2 step 10, D-75), which posts inventory and never
-/// the general ledger (R-INV-08); JOURNAL_ENTRY is a numbering-only row so that journal entry series can name
+/// the general ledger (R-INV-08), and MANUAL_JOURNAL (milestone 2 step 11, D-75), which posts the general ledger and never
+/// inventory and takes a gapless number (R-DOC-07); JOURNAL_ENTRY is a numbering-only row so that journal entry series can name
 /// it. The engine and every registry check skip numbering-only rows. PARTY (milestone 2 step 3, D-64) is the
 /// second numbering-only row, so the installation-level party series can name it; its row is inserted by the
 /// migration that seeds the series, because the migrator applies migrations before it writes the registry, and the
@@ -66,6 +67,7 @@ public static class DocumentTypes
 {
     public const string InventoryAdjustment = "INVENTORY_ADJUSTMENT";
     public const string StockStatusChange = "STOCK_STATUS_CHANGE";
+    public const string ManualJournal = "MANUAL_JOURNAL";
     public const string JournalEntry = "JOURNAL_ENTRY";
     public const string Party = "PARTY";
 
@@ -80,6 +82,9 @@ public static class DocumentTypes
 
     /// <summary>The business event name of STOCK_STATUS_CHANGE.POST (D-44, D-75).</summary>
     public const string StockStatusChangedEvent = "STOCK_STATUS_CHANGED";
+
+    /// <summary>The business event name of MANUAL_JOURNAL.POST (D-44, D-75).</summary>
+    public const string JournalPostedEvent = "JOURNAL_POSTED";
 
     public static IReadOnlyList<DocumentTypeDefinition> All { get; } =
     [
@@ -99,6 +104,15 @@ public static class DocumentTypes
             new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(StockStatusChange, DiscardVerb)),
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, StockStatusChangedEvent),
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(StockStatusChange, ReverseVerb)),
+        ]),
+        // D-75 (P11-1): the lines name accounts and amounts themselves, so posting event E-09 has no account roles.
+        new(ManualJournal, NumberAssignment.OnPost, Gapless: true, PostsInventory: false, PostsGeneralLedger: true, PartyRole: null,
+        [
+            new(CreateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(ManualJournal, CreateVerb)),
+            new(UpdateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(ManualJournal, UpdateVerb)),
+            new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(ManualJournal, DiscardVerb)),
+            new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, JournalPostedEvent),
+            new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(ManualJournal, ReverseVerb)),
         ]),
         new(JournalEntry, NumberAssignment.NumberingOnly, Gapless: true, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, []),
         // Specification, NumberSeries: party numbers are not legal document numbers, so the PARTY series is not gapless.

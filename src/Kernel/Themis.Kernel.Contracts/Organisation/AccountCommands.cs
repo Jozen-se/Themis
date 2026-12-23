@@ -64,12 +64,13 @@ public sealed record UnblockAccount(Guid Id, long ExpectedVersion) : ICommand<Ac
 /// <summary>
 /// ACCOUNT.DEACTIVATE (step 4 brief, item 2): Active or Blocked to Inactive on the current version. Rejected under
 /// R-PP-05 while an active posting profile rule references the account (D-56), and under R-DOC-01 while its lifetime
-/// balance is not zero in any company (D-69).
+/// balance is not zero in any company (D-69) or, since step 11, while an Open line of a Draft MANUAL_JOURNAL of any company names it
+/// (D-75, open_documents); the rejection names the companies, never a draft.
 /// </summary>
-[CommandRules("D-56", "D-69", "R-API-02", "R-DOC-01", "R-PP-05")]
+[CommandRules("D-56", "D-69", "D-75", "R-API-02", "R-DOC-01", "R-PP-05")]
 [CommandAudits("Account")]
 [CommandEvents("ACCOUNT_DEACTIVATED")]
-[CommandErrors("account_not_found", "version_stale", "transition_not_allowed", "account_used_by_posting_rule", "account_balance_not_zero")]
+[CommandErrors("account_not_found", "version_stale", "transition_not_allowed", "account_used_by_posting_rule", "account_balance_not_zero", "open_documents")]
 [Command("ACCOUNT.DEACTIVATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record DeactivateAccount(Guid Id, long ExpectedVersion) : ICommand<AccountView>, IVersionedCommand;

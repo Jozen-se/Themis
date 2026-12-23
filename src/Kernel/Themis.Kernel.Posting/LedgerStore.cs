@@ -9,9 +9,12 @@ namespace Themis.Kernel.Posting;
 
 /// <summary>
 /// The company attributes a posting uses, read under the FOR SHARE of lock class 1b (D-65): the base currency, its
-/// minor units (R-MON-02) and the rounding mode (RR-74). Nothing else may change them while the share lock is held.
+/// minor units (R-MON-02), the rounding mode (RR-74), the status and the chart of accounts (P11-7). Nothing else may change them while the share lock is held.
 /// </summary>
-internal sealed record CompanyTerms(string BaseCurrency, int MinorUnits, RoundingMode RoundingMode, CompanyStatus Status);
+internal sealed record CompanyTerms(string BaseCurrency, int MinorUnits, RoundingMode RoundingMode, CompanyStatus Status, Guid ChartOfAccountsId);
+
+/// <summary>An account row as the "Before last" lock class returned it (D-69, R-LED-08; the control flag, type and chart since milestone 2 step 11, P11-7).</summary>
+internal sealed record LockedJournalAccount(Guid Id, MasterDataStatus Status, bool IsControl, AccountType AccountType, Guid ChartId);
 
 /// <summary>What the posting reads of a line's master data after the company row lock (P7-1); null where the row is missing.</summary>
 internal sealed record LineMasterData(ItemType? ItemType, LotTracking? LotTracking, UnitCode? BaseUnit, MasterDataStatus? ItemStatus, Code? ItemPostingGroup, MasterDataStatus? WarehouseStatus);
@@ -46,7 +49,8 @@ internal sealed record StatusMove(Guid LineId, int LineNumber, BalanceKey From, 
 /// <summary>A journal entry to write, with its lines (R-LED-02: the amounts sum to 0) and, for a reversal, the entry it reverses (R-LED-01).</summary>
 internal sealed record JournalEntryRow(Guid Id, string EntryNumber, Guid FiscalPeriodId, string Description, Guid? ReversalOfEntryId, IReadOnlyList<JournalLineRow> Lines);
 
-internal sealed record JournalLineRow(Guid Id, int LineNumber, Guid AccountId, string AccountRole, Guid PostingRuleId, decimal Amount, Guid ItemId, Guid WarehouseId, Guid SourceLineId);
+/// <summary>A journal line to write; a manual journal's has no role, rule, item or warehouse (P11-6), a line of a stock document always has all four.</summary>
+internal sealed record JournalLineRow(Guid Id, int LineNumber, Guid AccountId, string? AccountRole, Guid? PostingRuleId, decimal Amount, Guid? ItemId, Guid? WarehouseId, Guid SourceLineId);
 
 /// <summary>An inventory entry to write (signed quantity and cost, R-INV-06 through the journal entry reference) and, for a reversal, the entry it reverses (R-LED-01).</summary>
 internal sealed record InventoryEntryRow(Guid Id, BalanceKey Key, MovementType MovementType, decimal QuantityBase, decimal CostAmount, decimal UnitCost, Guid SourceLineId, Guid? ReversalOfEntryId);
@@ -70,19 +74,20 @@ internal static class LedgerStore
     {
         // Milestone 2 step 7 (P7-7, R-DOC-01): the same locked statement returns the company status, so COMPANY.DEACTIVATE, whose
         // versioned update waits behind this FOR SHARE, cannot cross the posting.
-        IReadOnlyList<(string Currency, RoundingMode Mode, CompanyStatus Status)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            "SELECT base_currency, rounding_mode, status FROM kernel.company WHERE id = @company FOR SHARE",
+        // P11-7 (R-MD-06): so does the chart of accounts, which a COMPANY.UPDATE may change until the first rule or posting.
+        IReadOnlyList<(string Currency, RoundingMode Mode, CompanyStatus Status, Guid Chart)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT base_currency, rounding_mode, status, chart_of_accounts_id FROM kernel.company WHERE id = @company FOR SHARE",
             new Dictionary<string, object?> { ["company"] = companyId },
-            reader => (reader.GetString(0), Enum.Parse<RoundingMode>(reader.GetString(1)), Enum.Parse<CompanyStatus>(reader.GetString(2))),
+            reader => (reader.GetString(0), Enum.Parse<RoundingMode>(reader.GetString(1)), Enum.Parse<CompanyStatus>(reader.GetString(2)), reader.GetGuid(3)),
             cancellationToken);
         if (rows.Count != 1)
         {
             throw new InvalidOperationException($"Company {companyId} has no row to lock for posting (D-65).");
         }
 
-        (string currency, RoundingMode mode, CompanyStatus status) = rows[0];
+        (string currency, RoundingMode mode, CompanyStatus status, Guid chart) = rows[0];
         object? minorUnits = await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT minor_units FROM kernel.currency WHERE code = @code", new Dictionary<string, object?> { ["code"] = currency }, cancellationToken);
-        return minorUnits is int units ? new CompanyTerms(currency, units, mode, status) : throw new InvalidOperationException($"Currency {currency} of company {companyId} has no row (fk_company_base_currency).");
+        return minorUnits is int units ? new CompanyTerms(currency, units, mode, status, chart) : throw new InvalidOperationException($"Currency {currency} of company {companyId} has no row (fk_company_base_currency).");
     }
 
     /// <summary>
@@ -122,13 +127,14 @@ internal static class LedgerStore
     /// The account lock class (D-69, R-LED-08): after resolution and just before the number series, the accounts the
     /// posting resolved, FOR SHARE on the account table alone, in id order, in one statement. The status read from this
     /// locked result decides (R-PP-02): an ACCOUNT.BLOCK or DEACTIVATE that holds the row makes the posting wait and
-    /// then see its outcome, and one that comes later waits until the posting commits.
+    /// then see its outcome, and one that comes later waits until the posting commits. A manual journal also decides on the control
+    /// flag and the chart of these rows (R-ACC-01, P11-7), so an ACCOUNT.UPDATE cannot cross it.
     /// </summary>
-    public static Task<IReadOnlyList<(Guid Id, MasterDataStatus Status)>> LockAccountsAsync(IUnitOfWork unitOfWork, IReadOnlyList<Guid> accountIds, CancellationToken cancellationToken) =>
+    public static Task<IReadOnlyList<LockedJournalAccount>> LockAccountsAsync(IUnitOfWork unitOfWork, IReadOnlyList<Guid> accountIds, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            "SELECT id, status FROM kernel.account WHERE id = ANY(@ids) ORDER BY id FOR SHARE",
+            "SELECT id, status, is_control, account_type, chart_id FROM kernel.account WHERE id = ANY(@ids) ORDER BY id FOR SHARE",
             new Dictionary<string, object?> { ["ids"] = accountIds.Distinct().Order().ToArray() },
-            reader => (reader.GetGuid(0), Enum.Parse<MasterDataStatus>(reader.GetString(1))),
+            reader => new LockedJournalAccount(reader.GetGuid(0), Enum.Parse<MasterDataStatus>(reader.GetString(1)), reader.GetBoolean(2), Enum.Parse<AccountType>(reader.GetString(3)), reader.GetGuid(4)),
             cancellationToken);
 
     /// <summary>Lock class 2: insert the missing ItemCostState rows in one ordered statement, then lock them all in one SELECT ... ORDER BY item_id FOR UPDATE.</summary>

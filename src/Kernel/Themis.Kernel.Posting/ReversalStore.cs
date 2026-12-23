@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
@@ -26,12 +27,21 @@ internal sealed record StoredStatusEntry(Guid Id, Guid SourceLineId, BalanceKey 
 /// <summary>The two entries a status move wrote when it was posted (P10-8).</summary>
 internal sealed record OriginalStatusEntries(StoredStatusEntry Out, StoredStatusEntry In);
 
+/// <summary>An Open line of the manual journal to reverse, as stored on the document (P11-9).</summary>
+internal sealed record StoredAccountLine(Guid LineId, int LineNumber, Guid AccountId, decimal Amount);
+
+/// <summary>A journal entry that names the manual journal as its source, as stored.</summary>
+internal sealed record StoredJournalEntry(Guid Id, BusinessDate DocumentDate, Guid? ReversalOfEntryId);
+
+/// <summary>What a manual journal wrote when it was posted: its one journal entry and that entry's lines in the order of the document's lines (P11-9).</summary>
+internal sealed record OriginalJournal(StoredJournalEntry Entry, IReadOnlyList<JournalPostingLine> Lines);
+
 /// <summary>
 /// What a reversal reads (milestone 2 step 9, P9-12): the document's posted lines, before the locks of classes 2 and 3 so
 /// that their keys are known, and after class 3 the original inventory entries and journal lines, found by those lines and
 /// read without a lock, since ledger rows never change (R-LED-06). Every original is checked against its line, so no
 /// reversal can link an entry of another document or one that is itself a reversal; a mismatch is a broken ledger, not a
-/// rejection, and throws.
+/// rejection, and throws. A manual journal has no stock lines: its original journal entry is found by the document (P11-9).
 /// </summary>
 internal static class ReversalStore
 {
@@ -109,16 +119,7 @@ internal static class ReversalStore
             WHERE l.journal_entry_id = ANY(@entries) AND l.company_id = @company
             """,
             new Dictionary<string, object?> { ["entries"] = entries.Select(entry => entry.JournalEntryId).OfType<Guid>().Distinct().ToArray(), ["company"] = companyId },
-            reader => new StoredJournalLine(
-                reader.GetGuid(0),
-                reader.GetGuid(1),
-                reader.IsDBNull(2) ? null : reader.GetGuid(2),
-                reader.IsDBNull(3) ? null : reader.GetGuid(3),
-                reader.GetGuid(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5),
-                reader.IsDBNull(6) ? null : reader.GetGuid(6),
-                reader.GetDecimal(7),
-                reader.GetString(8)),
+            ReadJournalLine,
             cancellationToken);
         return Match(documentId, currency, lines, entries, journalLines);
     }
@@ -232,6 +233,98 @@ internal static class ReversalStore
 
         return originals;
     }
+
+    /// <summary>
+    /// P11-9: the type of the document to reverse, read after the company row lock and before any line read; the document row is
+    /// locked (class 1) and its type never changes.
+    /// </summary>
+    public static async Task<DocumentTypeDefinition> DocumentTypeAsync(IUnitOfWork unitOfWork, Guid companyId, Guid documentId, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
+            "SELECT document_type FROM kernel.document WHERE id = @document AND company_id = @company",
+            new Dictionary<string, object?> { ["document"] = documentId, ["company"] = companyId },
+            cancellationToken) is string type
+            ? DocumentTypes.Get(type)
+            : throw Broken(documentId, $"company {companyId} has no such document");
+
+    /// <summary>
+    /// The original journal entry of a manual journal, found by the document itself (P11-9), with the journal lines and the number of
+    /// inventory entries that name one of its lines, all read without a lock, since ledger rows never change (R-LED-06).
+    /// </summary>
+    public static async Task<OriginalJournal> JournalOriginalAsync(IUnitOfWork unitOfWork, Guid companyId, Guid documentId, string currency, CancellationToken cancellationToken)
+    {
+        Dictionary<string, object?> document = new() { ["document"] = documentId, ["company"] = companyId };
+        IReadOnlyList<StoredAccountLine> lines = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT id, line_number, account_id, amount
+            FROM kernel.document_line
+            WHERE document_id = @document AND company_id = @company AND line_status = 'Open'
+            ORDER BY line_number
+            """,
+            document,
+            reader => new StoredAccountLine(reader.GetGuid(0), reader.GetInt32(1), reader.GetGuid(2), reader.GetDecimal(3)),
+            cancellationToken);
+        IReadOnlyList<StoredJournalEntry> entries = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT id, document_date, reversal_of_entry_id FROM kernel.journal_entry WHERE source_document_id = @document AND company_id = @company",
+            document,
+            reader => new StoredJournalEntry(reader.GetGuid(0), new BusinessDate(reader.GetFieldValue<DateOnly>(1)), reader.IsDBNull(2) ? null : reader.GetGuid(2)),
+            cancellationToken);
+        IReadOnlyList<StoredJournalLine> journalLines = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT l.journal_entry_id, e.source_document_id, e.reversal_of_entry_id, l.source_line_id, l.account_id, l.account_role, l.posting_rule_id, l.amount, l.txn_currency
+            FROM kernel.journal_line l
+            JOIN kernel.journal_entry e ON e.id = l.journal_entry_id
+            WHERE e.source_document_id = @document AND e.company_id = @company
+            """,
+            document,
+            ReadJournalLine,
+            cancellationToken);
+        object? inventoryEntries = await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
+            "SELECT count(*) FROM kernel.inventory_entry e JOIN kernel.document_line l ON l.id = e.source_line_id WHERE l.document_id = @document AND l.company_id = @company",
+            document,
+            cancellationToken);
+        return MatchJournal(documentId, currency, lines, entries, journalLines, (long)inventoryEntries!);
+    }
+
+    /// <summary>
+    /// P11-9: the document has exactly one journal entry, not itself a reversal, no inventory entry, and one journal line per Open
+    /// line with that line's account and amount in the company's currency and no account role or posting rule.
+    /// </summary>
+    public static OriginalJournal MatchJournal(Guid documentId, string currency, IReadOnlyList<StoredAccountLine> lines, IReadOnlyList<StoredJournalEntry> entries, IReadOnlyList<StoredJournalLine> journalLines, long inventoryEntries)
+    {
+        if (inventoryEntries != 0)
+        {
+            throw Broken(documentId, "a manual journal has inventory entries");
+        }
+
+        if (entries is not [{ ReversalOfEntryId: null } entry])
+        {
+            throw Broken(documentId, "it does not have exactly one original journal entry and no reversing one");
+        }
+
+        ILookup<Guid?, StoredJournalLine> byLine = journalLines.ToLookup(line => line.SourceLineId);
+        foreach (StoredAccountLine line in lines)
+        {
+            if (byLine[line.LineId].ToArray() is not [{ AccountRole: null, PostingRuleId: null } own] || own.AccountId != line.AccountId || own.Amount != line.Amount || own.Currency != currency)
+            {
+                throw Broken(documentId, $"line {line.LineNumber} does not match exactly one original journal line");
+            }
+        }
+
+        return lines.Count == journalLines.Count && lines.Count > 0
+            ? new OriginalJournal(entry, [.. lines.OrderBy(line => line.LineNumber).Select(line => new JournalPostingLine(line.LineId, line.LineNumber, line.AccountId, line.Amount))])
+            : throw Broken(documentId, "its journal lines are not those of its Open lines");
+    }
+
+    private static StoredJournalLine ReadJournalLine(DbDataReader reader) => new(
+        reader.GetGuid(0),
+        reader.GetGuid(1),
+        reader.IsDBNull(2) ? null : reader.GetGuid(2),
+        reader.IsDBNull(3) ? null : reader.GetGuid(3),
+        reader.GetGuid(4),
+        reader.IsDBNull(5) ? null : reader.GetString(5),
+        reader.IsDBNull(6) ? null : reader.GetGuid(6),
+        reader.GetDecimal(7),
+        reader.GetString(8));
 
     private static InvalidOperationException Broken(Guid documentId, string what) =>
         new($"Document {documentId} cannot be reversed: {what} (R-LED-01, P9-12).");

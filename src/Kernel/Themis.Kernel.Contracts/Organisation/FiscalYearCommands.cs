@@ -16,8 +16,8 @@ namespace Themis.Kernel.Contracts.Organisation;
 /// padding and gapless flag, next_number 1). When the company had no period that is not Closed, the D-71 completeness check
 /// runs after the inserts (R-PP-05). Every series format, the first year's and each copied one, fits the number columns: the
 /// expanded prefix plus the wider of the padding and 19 digits is at most 40 characters (400 number_format_too_long, D1), and a
-/// first year's padding is 0 to 18 (400 padding_out_of_range, E3). The new JOURNAL_ENTRY prefix differs from every existing
-/// JOURNAL_ENTRY series' prefix of the company (422 under R-DOC-01, number_series_prefix_taken, E1, owner 2026-12-18).
+/// first year's padding is 0 to 18 (400 padding_out_of_range, E3). The new prefix of each copied series differs
+/// from every existing prefix of its document type in the company (P11-14; 422 under R-DOC-01, number_series_prefix_taken, E1, owner 2026-12-18).
 /// Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b) first, and reads fiscal_year_start_month and the
 /// latest year in statements after it.
 /// </summary>
@@ -56,7 +56,7 @@ public sealed record SoftCloseFiscalPeriod(Guid Id, long ExpectedVersion) : ICom
 /// FISCAL_PERIOD.REOPEN (step 6 brief, Build item 5; P6-10, P6-12): SoftClosed to Open on the current version, with a reason of at
 /// most 500 characters (400, reason_required and reason_too_long) kept in the audit event's changes and in the event. No R-PP-05
 /// check: it only leaves SoftClosed, and Closed periods are final in v1 (R-PER-01). Locks as SOFT_CLOSE. Company scope and
-/// Sensitive; its conflict pair with MANUAL_JOURNAL.POST takes effect when step 11 adds that permission (P6-12).
+/// Sensitive; its conflict pair with MANUAL_JOURNAL.POST is in effect since step 11 added that permission (P6-12, P11-2).
 /// </summary>
 [CommandRules("R-DOC-01", "R-API-02", "R-PER-01", "R-LED-08", "R-SEC-02")]
 [CommandAudits("FiscalPeriod")]

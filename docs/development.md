@@ -351,12 +351,13 @@ The milestone 1 fixture (`--fixture milestone-1`) adds two users, mapped to the 
 
 | User | Password (compose stack only) | Roles | May post | May create items |
 |---|---|---|---|---|
-| `clerk` | `clerk` | INVENTORY_PREPARER, INVENTORY_POSTER and ITEM_MAINTAINER | yes | yes |
-| `preparer` | `preparer` | INVENTORY_PREPARER | no | no |
+| `clerk` | `clerk` | INVENTORY_PREPARER, INVENTORY_POSTER, ITEM_MAINTAINER, JOURNAL_PREPARER and JOURNAL_POSTER | yes | yes |
+| `preparer` | `preparer` | INVENTORY_PREPARER and JOURNAL_PREPARER | no | no |
 
 INVENTORY_PREPARER grants COMPANY.READ, ITEM.READ and CREATE, UPDATE, DISCARD and READ of INVENTORY_ADJUSTMENT and,
 since milestone 2 step 10, of STOCK_STATUS_CHANGE;
-INVENTORY_POSTER grants POST and REVERSE of both document types; ITEM_MAINTAINER grants ITEM.CREATE and ITEM.READ (step 5
+INVENTORY_POSTER grants POST and REVERSE of both document types; since milestone 2 step 11 JOURNAL_PREPARER grants CREATE,
+UPDATE, DISCARD and READ of MANUAL_JOURNAL and JOURNAL_POSTER its POST, REVERSE and READ; ITEM_MAINTAINER grants ITEM.CREATE and ITEM.READ (step 5
 brief, acceptance 6: the preparer without ITEM.CREATE gets 403). The fixture seeder only inserts, so a development
 database seeded before ITEM.CREATE left INVENTORY_PREPARER keeps the old row; reset the stack (`docker compose down
 -v`) to get the current fixture. To call the API from the compose stack, take a token with the password grant and
@@ -458,7 +459,7 @@ Step 7 brings the document framework into the kernel (D-39, D-40): the registry 
 `document_link` and `attachment` wait for Phase 1. The registry is a catalogue in code (`DocumentTypes` in
 `Themis.Kernel.Contracts`) that `Themis.Migrator` writes to the two tables on every run under `SYSTEM.SEED_CATALOGUE`,
 inserting what is missing and aligning what differs, never removing: INVENTORY_ADJUSTMENT (number on post, not
-gapless, posts inventory and the general ledger), and since milestone 2 step 10 STOCK_STATUS_CHANGE (see Stock status change below), with the transitions CREATE, UPDATE, DISCARD and POST and their event
+gapless, posts inventory and the general ledger), and since milestone 2 step 10 STOCK_STATUS_CHANGE (see Stock status change below) and since step 11 MANUAL_JOURNAL (see Manual journals below), with the transitions CREATE, UPDATE, DISCARD and POST and their event
 names (`INVENTORY_ADJUSTMENT_CREATED`, `_UPDATED`, `_DISCARDED`, and the business name `INVENTORY_ADJUSTED` for POST,
 D-44), and JOURNAL_ENTRY as a numbering-only row so that journal entry series can name it. A numbering-only row posts
 nothing, names no party role and has no transitions; the catalogue check and the database check
@@ -524,10 +525,11 @@ date in a fiscal year without a JOURNAL_ENTRY series breaks is R-DOC-08 (D-52, s
 Specification's rules: `fiscal_year_id` exactly when the scope is PerFiscalYear and of the series' company, one series
 per company, type and fiscal year (`NULLS NOT DISTINCT`), gapless where the type requires it (the stored
 `type_requires_gapless` is tied to the registry by a composite foreign key), JOURNAL_ENTRY series always gapless and
-PerFiscalYear. `--fixture milestone-1` seeds three series for SE01 under `SYSTEM.SEED_FIXTURE`: INVENTORY_ADJUSTMENT
+PerFiscalYear. `--fixture milestone-1` seeds four series for SE01 under `SYSTEM.SEED_FIXTURE`: INVENTORY_ADJUSTMENT
 continuous, prefix `IA-`, padding 6, not gapless (`IA-000001` first), and JOURNAL_ENTRY per fiscal year 2026, prefix
 `JE2026-`, padding 6, gapless (`JE2026-000001` first), and since milestone 2 step 10 STOCK_STATUS_CHANGE continuous,
-prefix `SSC-`, padding 6, not gapless (`SSC-000001` first). Posting is the first caller (see Posting below). Since
+prefix `SSC-`, padding 6, not gapless (`SSC-000001` first), and since step 11 MANUAL_JOURNAL per fiscal year 2026, prefix `MJ2026-`, padding 6,
+gapless (`MJ2026-000001` first). Posting is the first caller (see Posting below). Since
 milestone 2 step 3 a series may belong to the installation instead of a company (`company_id` empty, Continuous only,
 `ck_number_series_installation_continuous`): the `OrganisationCommands` migration registers the numbering-only type
 PARTY and one installation-level PARTY series (prefix `P-`, padding 6, not gapless) with an audit event each under
@@ -680,6 +682,29 @@ and `READ`. A company needs a number series for the type (`NUMBER_SERIES.CREATE`
   refused when the stock has left the to key. It takes no number and leaves the lines as they are.
 - Deactivation (P10-13): a Draft status change counts as an open document for ITEM_COMPANY.DEACTIVATE, WAREHOUSE.DEACTIVATE and
   COMPANY.DEACTIVATE.
+
+### Manual journals
+
+Milestone 2 step 11 adds the document type MANUAL_JOURNAL (D-75, R-LED-07): it posts to the general ledger only. Its extension
+table `manual_journal` holds the description, and `document_line` gained `account_id` and the signed `amount`, debit positive (D-15),
+both set exactly on lines of type `Account`. The routes are those of the other documents under `/v1/kernel/manual-journals`, with
+the permissions `MANUAL_JOURNAL.CREATE`, `UPDATE`, `DISCARD`, `POST`, `REVERSE` and `READ`; POST and REVERSE are Sensitive, and POST
+conflicts with the four account commands CREATE, UPDATE, UNBLOCK and REACTIVATE and with FISCAL_PERIOD.REOPEN (R-SEC-02).
+
+- Draft (P11-4): a line names an account of the company's chart and an amount that is not 0 with at most 4 decimals. A draft may be
+  unbalanced, have fewer than two lines or have no posting date; POST decides. A line without a description takes the header's.
+- Number series (P11-3): one gapless series per fiscal year. `NUMBER_SERIES.CREATE` takes `seriesScope` PerFiscalYear,
+  `fiscalYearId`, `prefixTemplate` and `padding`, and no prefix; `FISCAL_YEAR.CREATE` copies the type's latest series, and a
+  company's first year gets none. A posting date in a year without one is `number_series_missing` (R-DOC-08).
+- Posting (P11-5 to P11-7): the handler hands the posting service a `JournalPosting`. After the company row lock the service checks
+  the number of lines, the period, the currency, the decimals and the sum (R-LED-02, R-MON-02), locks the accounts FOR SHARE in one
+  statement and refuses one that is of another chart, not Active or a control account (R-ACC-01), then takes both numbers in one
+  statement. It writes one journal line per Open line without account role or posting rule.
+- Reversal (P11-9): the original entry is found by the document and checked against its lines, then written with negated amounts and
+  linked. A Blocked account takes the reversal, an Inactive one does not (R-PP-03). It takes an entry number and no document number.
+- Deactivation (P11-12): a Draft journal with an Open line on the account counts as an open document for ACCOUNT.DEACTIVATE;
+  ACCOUNT.BLOCK does not look at drafts. An UPDATE of a draft can cross a deactivation; POST then refuses the account.
+- Known limit until step 13 (R-SEC-03): one person who holds both journal roles can create and post a journal alone.
 
 ## Outbox relay
 
@@ -1031,12 +1056,12 @@ fixture seeder: its number series, its fiscal years with their journal entry ser
 
 | Command | Route | Notes |
 |---|---|---|
-| `NUMBER_SERIES.CREATE` | `POST /v1/kernel/number-series` | `companyId`, `documentType` (not a numbering-only type: `JOURNAL_ENTRY` series come from `FISCAL_YEAR.CREATE`, `PARTY` is installation-level), `prefix` (absent means none), `padding` (required, `padding_required`; 0 to 18, E3) and `startNumber` (at least 1, below 10^18); the prefix plus the wider of the padding and 19 digits holds at most 40 characters, the width of every number column (`number_format_too_long`); Continuous only until Gate D2; one per company and type (`number_series_exists`, R-MD-05); company-scope, Sensitive |
-| `NUMBER_SERIES.UPDATE` | `POST /v1/kernel/number-series/{id}/update` | the whole format, as `COMPANY.UPDATE` restates a company: a Continuous series takes `prefix` (absent means none) and `padding` (required, `padding_required`); a PerFiscalYear (journal entry) series takes `prefixTemplate` and `padding`, both required, and no `prefix`: while it has given no number its prefix is the template expanded with its own year code, afterwards the template applies to later years only, and a new template is accepted only on the type's latest series; every format fits the number columns (`number_format_too_long`); a gapless series keeps its format once a number is taken (`number_series_format_fixed`); type, scope, gapless flag and next number never change (`number_series_field_fixed`); a padding is 0 to 18 (E3); a re-expanded journal entry prefix equal to another journal entry series' prefix of the company is refused (`number_series_prefix_taken`, E1) |
+| `NUMBER_SERIES.CREATE` | `POST /v1/kernel/number-series` | `companyId`, `documentType` (not a numbering-only type: `JOURNAL_ENTRY` series come from `FISCAL_YEAR.CREATE`, `PARTY` is installation-level), `prefix` (absent means none), `padding` (required, `padding_required`; 0 to 18, E3) and `startNumber` (at least 1, below 10^18); the prefix plus the wider of the padding and 19 digits holds at most 40 characters, the width of every number column (`number_format_too_long`); Continuous, except a `MANUAL_JOURNAL` series, which is PerFiscalYear (`number_series_scope_not_allowed`; milestone 2 step 11): it takes `fiscalYearId` (`fiscal_year_unknown`) and `prefixTemplate` instead of `prefix`, starts at 1, and its expanded prefix must differ from every other of the type (`number_series_prefix_taken`); one per company, type and, for `MANUAL_JOURNAL`, fiscal year (`number_series_exists`, R-MD-05); company-scope, Sensitive |
+| `NUMBER_SERIES.UPDATE` | `POST /v1/kernel/number-series/{id}/update` | the whole format, as `COMPANY.UPDATE` restates a company: a Continuous series takes `prefix` (absent means none) and `padding` (required, `padding_required`); a PerFiscalYear series (journal entry, and manual journal since step 11) takes `prefixTemplate` and `padding`, both required, and no `prefix`: while it has given no number its prefix is the template expanded with its own year code, afterwards the template applies to later years only, and a new template is accepted only on the type's latest series; every format fits the number columns (`number_format_too_long`); a gapless series keeps its format once a number is taken (`number_series_format_fixed`); type, scope, gapless flag and next number never change (`number_series_field_fixed`); a padding is 0 to 18 (E3); a re-expanded prefix equal to another prefix of the same type in the company is refused (`number_series_prefix_taken`, E1) |
 | `NUMBER_SERIES.READ` | `GET /v1/kernel/number-series/{id}`, `GET /v1/kernel/companies/{companyId}/number-series` | one company series, or the company's series |
 | `INSTALLATION_NUMBER_SERIES.UPDATE` | `POST /v1/kernel/installation-number-series/{id}/update` | the PARTY series' `prefix` and `padding` (required); installation-scope, Sensitive |
 | `INSTALLATION_NUMBER_SERIES.READ` | `GET /v1/kernel/installation-number-series/{id}`, `GET /v1/kernel/installation-number-series` | one installation-level series (read it for its version before an update), or all of them |
-| `FISCAL_YEAR.CREATE` | `POST /v1/kernel/fiscal-years` | `companyId`, `code`; for the first year only `startDate`, `months` (1 to 18), `journalEntryPrefixTemplate` (with `{fiscal_year}` exactly once and ending with a character that is not a digit, for example `JE{fiscal_year}-`) and `journalEntryPadding` (0 to 18, E3); a later year starts the day after the latest one and runs 12 months; the new journal entry prefix must differ from every existing journal entry series' prefix of the company (`number_series_prefix_taken`, E1); company-scope, Sensitive |
+| `FISCAL_YEAR.CREATE` | `POST /v1/kernel/fiscal-years` | `companyId`, `code`; for the first year only `startDate`, `months` (1 to 18), `journalEntryPrefixTemplate` (with `{fiscal_year}` exactly once and ending with a character that is not a digit, for example `JE{fiscal_year}-`) and `journalEntryPadding` (0 to 18, E3); a later year starts the day after the latest one and runs 12 months; every new prefix must differ from every existing prefix of its type in the company (`number_series_prefix_taken`, E1; since step 11 for every copied type); company-scope, Sensitive |
 | `FISCAL_YEAR.READ` | `GET /v1/kernel/fiscal-years/{id}`, `GET /v1/kernel/companies/{companyId}/fiscal-years` | a year with its periods (their versions are the ETags of the period commands) |
 | `FISCAL_PERIOD.SOFT_CLOSE` | `POST /v1/kernel/fiscal-periods/{id}/soft-close` | Open to SoftClosed; rejected with `posting_profile_incomplete` (R-PP-05) on a gap |
 | `FISCAL_PERIOD.REOPEN` | `POST /v1/kernel/fiscal-periods/{id}/reopen` | SoftClosed to Open, with a `reason` of at most 500 characters |
@@ -1046,7 +1071,8 @@ fixture seeder: its number series, its fiscal years with their journal entry ser
 A company is set up in this order:
 
 1. Its number series for the document types it uses, with `NUMBER_SERIES.CREATE` (for example `INVENTORY_ADJUSTMENT`,
-   prefix `IA-`, padding 6). Journal entry series are never created this way.
+   prefix `IA-`, padding 6). Journal entry series are never created this way. A
+   `MANUAL_JOURNAL` series names a fiscal year, so it comes after step 2.
 2. Its first fiscal year, with `FISCAL_YEAR.CREATE`, giving the start date, the number of months (the year must end on
    the last day before the company's fiscal year start month) and the journal entry template and padding. The command
    creates the periods, all Open, and the year's `JOURNAL_ENTRY` series; from then on the fiscal year start month is
@@ -1104,7 +1130,7 @@ step 10: the star schema, other KPI definitions, values at a past date, row-leve
 
 ## Invariant queries and property-based runs
 
-Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-16.sql`, named by ID;
+Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-17.sql`, named by ID;
 see the README there): each returns the violating rows, takes no parameters and runs as the table owner
 `themis_migrator`. The same files serve the tests now and the production nightly check later (built before Phase 0 is
 declared complete). `InvariantQueryTests` proves them: every invariant of the Specification has a query, is held by
@@ -1118,11 +1144,12 @@ a violating row with its parents inside a rolled-back transaction and the query 
 guaranteed by the view's definition and cannot be planted (the warehouse values always sum to the item value because
 the remainder goes to one warehouse; a warehouse without stock never has a row); `StockByWarehouseViewTests` proves
 them on real postings. I-16 (reversing entries, merge controls task) has a planted row for each of its parts; the foreign
-keys give another company its own document, line and warehouse, so that plant reports those parts too.
+keys give another company its own document, line and warehouse, so that plant reports those parts too. Since milestone 2 step 11 I-08 and I-09 cover manual journals and I-17 keeps
+journal lines without an account role off control accounts, each with a planted row.
 
 `InvariantPropertyTests` (trait `Category=Invariant`, in the integration test project because it needs the pipeline
 host and PostgreSQL) runs random command sequences through the real pipeline over HTTP with CsCheck: ITEM.CREATE and
-INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD and POST and (since milestone 2 step 10) STOCK_STATUS_CHANGE CREATE, POST and REVERSE with random items (also unknown ones), signed quantities, entered
+INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD and POST and (since milestone 2 step 10) STOCK_STATUS_CHANGE and (since step 11) MANUAL_JOURNAL CREATE, POST and REVERSE with random items (also unknown ones), signed quantities, entered
 costs present or absent, stock statuses, reason codes (Scrap included), posting dates across the Open periods, the
 Closed period 1, none and a date outside every fiscal year, two warehouses, stale versions, the clerk and the preparer,
 the four lifecycle commands of item company rows and warehouses, SOFT_CLOSE, REOPEN and CLOSE of periods, interleaved with relay
@@ -1134,7 +1161,7 @@ cloned with `CREATE DATABASE ... TEMPLATE` from a template that the test class m
 deterministic from its seed: the seed is the first sequence and every further sequence's seed is drawn from it. A
 failing sequence is shrunk by CsCheck to the smallest failing one and the failure names the shrunk sequence's seed
 and commands; setting `THEMIS_PROPERTY_SEED` to that seed reproduces it as the first sequence. The concurrent variant
-runs two random lists of posted adjustments and status changes on the same three items at once: the invariants hold afterwards and no
+runs two random lists of posted adjustments, status changes and manual journals on the same three items at once: the invariants hold afterwards and no
 command retried after a deadlock (SQLSTATE 40P01, R-LED-08); on failure it logs the seed and both lists and does not
 shrink. Settings, all environment variables: `THEMIS_PROPERTY_SEQUENCES` (200 by default, the pull request run),
 `THEMIS_PROPERTY_SEED`, `THEMIS_PROPERTY_THREADS` (2), `THEMIS_PROPERTY_SHRINK_ITERATIONS` (100). The test output

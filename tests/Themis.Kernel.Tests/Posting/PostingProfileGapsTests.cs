@@ -74,10 +74,11 @@ public sealed class PostingProfileGapsTests
             .Distinct(StringComparer.Ordinal)];
 
         Assert.Equal(expectedFromBuilt, PostingEvents.CountedRoles);
-        Assert.Equal(["INVENTORY_ADJUSTMENT"], PostingEvents.BuiltDocumentTypes.Order(StringComparer.Ordinal));
+        Assert.Equal(["INVENTORY_ADJUSTMENT", "MANUAL_JOURNAL"], PostingEvents.BuiltDocumentTypes.Order(StringComparer.Ordinal));
         Assert.Equal(new HashSet<string>(StringComparer.Ordinal) { AccountRoles.Inventory, AccountRoles.InventoryAdjustment }, PostingEvents.CountedRoles.ToHashSet(StringComparer.Ordinal));
         Assert.Equal(PostingEvents.CountedRoles.Count, PostingEvents.CountedRoles.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(["E-01", "E-02"], PostingEvents.Built.Select(posting => posting.Id));
+        // E-09 has no roles, so the manual journal adds none to the counted ones (D-75).
+        Assert.Equal(["E-01", "E-02", "E-09"], PostingEvents.Built.Select(posting => posting.Id));
         Assert.True(PostingEvents.IsCounted(AccountRoles.Inventory));
         Assert.True(PostingEvents.IsCounted(AccountRoles.InventoryAdjustment));
     }

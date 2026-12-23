@@ -31,7 +31,7 @@ internal static class NumberSeriesCommandServices
         services.AddScoped<IQueryHandler<GetInstallationNumberSeries, NumberSeriesView>, GetInstallationNumberSeriesHandler>();
         services.AddScoped<IQueryHandler<ListInstallationNumberSeries, IReadOnlyList<NumberSeriesView>>, ListInstallationNumberSeriesHandler>();
         // R-MD-05 (P6-6, RR-45): a second series of the company and type that only the unique index finds is the same 422 as the pre-check.
-        services.AddSingleton(new UniqueConstraintRule(NumberSeriesRules.UniqueIndex, "R-MD-05", NumberSeriesRules.Exists, "The company already has a number series of this document type."));
+        services.AddSingleton(new UniqueConstraintRule(NumberSeriesRules.UniqueIndex, "R-MD-05", NumberSeriesRules.Exists, "The company already has a number series of this document type and fiscal year."));
         return services;
     }
 }
@@ -55,6 +55,7 @@ internal static class NumberSeriesRules
     public const string FormatTooLong = "number_format_too_long";
     public const string StartNumberOutOfRange = "start_number_out_of_range";
     public const string PrefixTaken = "number_series_prefix_taken";
+    public const string FiscalYearUnknown = "fiscal_year_unknown";
     public const string UniqueIndex = "ux_number_series_company_type_year";
 
     public static Dictionary<string, string> Field(string name) => new(StringComparer.Ordinal) { ["field"] = name };
@@ -87,11 +88,11 @@ internal static class NumberSeriesRules
     }
 
     /// <summary>The prefix and padding shape checks shared by every number series command (Specification, NumberSeries): at most 40 characters, padding 0 to 18 (P6-22).</summary>
-    public static IEnumerable<Error> FormatShape(string? prefix, int padding)
+    public static IEnumerable<Error> FormatShape(string? prefix, int padding, string prefixField = "prefix")
     {
         if (prefix is { Length: > NumberSeriesPrefix.MaxPrefixLength })
         {
-            yield return Error.Validation(PrefixTooLong, $"A prefix holds at most {NumberSeriesPrefix.MaxPrefixLength} characters; this one has {prefix.Length}.", details: Field("prefix"));
+            yield return Error.Validation(PrefixTooLong, $"A prefix holds at most {NumberSeriesPrefix.MaxPrefixLength} characters; this one has {prefix.Length}.", details: Field(prefixField));
         }
 
         if (padding is < 0 or > NumberFormat.MaxPadding)
@@ -194,8 +195,9 @@ internal static class NumberSeriesRules
 /// <summary>
 /// NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): lock class 1b, the company row FOR UPDATE, then
 /// the duplicate pre-check in its own statement (422 under R-MD-05, number_series_exists; the unique index maps a race to the
-/// same answer, RR-45), then the insert of a Continuous series whose gapless flag comes from the document type and whose
-/// next_number is the start number (R-DOC-07). One audit event and NUMBER_SERIES_CREATED (P6-11).
+/// same answer, RR-45), then the insert of a series whose gapless flag comes from the document type and whose next_number is
+/// the start number (R-DOC-07). A MANUAL_JOURNAL series is PerFiscalYear (D-75, P11-3): its fiscal year is one of the company, its
+/// prefix the template expanded with that year's code, and no other series of the type has that prefix. One audit event and NUMBER_SERIES_CREATED (P6-11).
 /// </summary>
 internal sealed class CreateNumberSeriesHandler : ICommandHandler<CreateNumberSeries, NumberSeriesView>
 {
@@ -219,17 +221,47 @@ internal sealed class CreateNumberSeriesHandler : ICommandHandler<CreateNumberSe
             return Error.Validation("company_unknown", $"Company {command.CompanyId} does not exist.", details: NumberSeriesRules.Field("companyId"));
         }
 
-        // R-MD-05 (P6-6): until Gate D2 one series per company and document type; read after the company row lock.
-        if (await NumberSeriesStore.ExistsAsync(unitOfWork, command.CompanyId, type.Code, cancellationToken))
+        string? prefix = NumberSeriesRules.Normalise(command.Prefix);
+        if (command.FiscalYearId is { } fiscalYearId)
         {
-            return Error.Rule("R-MD-05", NumberSeriesRules.Exists, $"Company {command.CompanyId} already has a {type.Code} number series.", NumberSeriesRules.Field("documentType"));
+            // P11-3: an unknown year, or one of another company, is an unknown reference; the state of its periods does not matter.
+            if (await NumberSeriesStore.FiscalYearCodeAsync(unitOfWork, command.CompanyId, fiscalYearId, cancellationToken) is not { } yearCode)
+            {
+                return Error.Validation(NumberSeriesRules.FiscalYearUnknown, $"Fiscal year {fiscalYearId} does not exist in company {command.CompanyId}.", details: NumberSeriesRules.Field("fiscalYearId"));
+            }
+
+            // P6-17, P6-19: the prefix comes only from the template, and the expanded one fits the number columns.
+            prefix = NumberSeriesPrefix.Expand(command.PrefixTemplate!, yearCode);
+            List<Error> tooLong = [.. NumberSeriesRules.FormatShape(prefix, command.Padding!.Value, "prefixTemplate")];
+            if (tooLong.Count == 0 && NumberSeriesRules.FormatLength(prefix, command.Padding!.Value, "prefixTemplate") is { } format)
+            {
+                tooLong.Add(format);
+            }
+
+            if (tooLong.Count > 0)
+            {
+                return Result<NumberSeriesView>.Failure(tooLong);
+            }
+        }
+
+        // R-MD-05 (P6-6, P11-3): one series per company, document type and, for a PerFiscalYear series, fiscal year; read after the company row lock.
+        if (await NumberSeriesStore.ExistsAsync(unitOfWork, command.CompanyId, type.Code, command.FiscalYearId, cancellationToken))
+        {
+            string year = command.FiscalYearId is { } existing ? $" for fiscal year {existing}" : string.Empty;
+            return Error.Rule("R-MD-05", NumberSeriesRules.Exists, $"Company {command.CompanyId} already has a {type.Code} number series{year}.", NumberSeriesRules.Field(command.FiscalYearId is null ? "documentType" : "fiscalYearId"));
+        }
+
+        // P11-3, as P6-21: two years of the type with one prefix would give the same document number (ux_document_company_type_number).
+        if (command.FiscalYearId is not null && await NumberSeriesStore.PrefixTakenAsync(unitOfWork, command.CompanyId, type.Code, prefix, except: null, cancellationToken))
+        {
+            return Error.Rule("R-DOC-01", NumberSeriesRules.PrefixTaken, $"Prefix {prefix} is already the prefix of another {type.Code} series of company {command.CompanyId}; two fiscal years would give the same numbers.", NumberSeriesRules.Field("prefixTemplate"));
         }
 
         await _seam.AfterLocksAsync("CREATE", command.CompanyId, cancellationToken);
 
         // R-DOC-07 (P6-6): the gapless flag is copied from the document type, never chosen by the caller.
-        NumberSeriesView created = new(EntityId.New(), command.CompanyId, type.Code, NumberSeriesScope.Continuous, FiscalYearId: null, NumberSeriesRules.Normalise(command.Prefix),
-            PrefixTemplate: null, command.Padding!.Value, command.StartNumber, type.Gapless, Version: 1);
+        NumberSeriesView created = new(EntityId.New(), command.CompanyId, type.Code, command.SeriesScope, command.FiscalYearId, prefix,
+            command.PrefixTemplate, command.Padding!.Value, command.StartNumber, type.Gapless, Version: 1);
         await NumberSeriesStore.InsertAsync(unitOfWork, created, type.Gapless, context.Now, context.Principal.UserId, cancellationToken);
         context.Audit.Record(NumberSeriesRules.Entity, created.Id, NumberSeriesRules.Changes(null, created));
         context.Outbox.Publish(EventNames.Generated(NumberSeriesRules.AggregateType, "CREATE"), EventNames.DefaultSchemaVersion, NumberSeriesRules.AggregateType, created.Id, created.CompanyId, created);
@@ -309,7 +341,7 @@ internal sealed class UpdateNumberSeriesHandler : ICommandHandler<UpdateNumberSe
     }
 
     /// <summary>
-    /// P6-19: a PerFiscalYear series (in Phase 0 a JOURNAL_ENTRY series) takes its prefix only from its template. The
+    /// P6-19: a PerFiscalYear series (JOURNAL_ENTRY, and MANUAL_JOURNAL since step 11) takes its prefix only from its template. The
     /// request carries the template and the padding (400 when absent) and no prefix (400 number_series_field_fixed). While next_number is
     /// 1 the series' own prefix is the new template expanded with its own fiscal year code; once a number is taken its prefix and padding
     /// stay (422 R-DOC-01 number_series_format_fixed) and the template applies to later years only. A template on a series that is not
@@ -356,8 +388,8 @@ internal sealed class UpdateNumberSeriesHandler : ICommandHandler<UpdateNumberSe
             return Error.Rule("R-DOC-01", NumberSeriesRules.FormatFixed, $"Number series {before.Id} has given numbers up to {before.NextNumber - 1}; its prefix and padding are fixed and a new template applies to later years only.");
         }
 
-        // P6-21: a re-expanded prefix equal to another JOURNAL_ENTRY series' prefix of the company would let two years
-        // give the same number (ux_journal_entry_company_number). Every prefix ends with a non-digit, so equal prefixes are the only way.
+        // P6-21: a re-expanded prefix equal to another series' prefix of the same type of the company would let two years
+        // give the same number (ux_journal_entry_company_number, ux_document_company_type_number). Every prefix ends with a non-digit, so equal prefixes are the only way.
         // Read under the company row lock that FISCAL_YEAR.CREATE also takes, so no new prefix can appear meanwhile.
         if (!string.Equals(prefix, before.Prefix, StringComparison.Ordinal)
             && await NumberSeriesStore.PrefixTakenAsync(context.UnitOfWork, companyId, before.DocumentType, prefix, before.Id, cancellationToken))
@@ -410,8 +442,10 @@ internal sealed class UpdateInstallationNumberSeriesHandler : ICommandHandler<Up
 
 /// <summary>
 /// Shape checks of NUMBER_SERIES.CREATE before the transaction (RR-51), all together: a company; a known document type other than
-/// JOURNAL_ENTRY, whose series come only from FISCAL_YEAR.CREATE; a Continuous scope until Gate D2 (P6-6); a prefix of at most 40
-/// characters, a padding (required) of 0 to 18 and a start number of at least 1.
+/// JOURNAL_ENTRY, whose series come only from FISCAL_YEAR.CREATE; the scope of the type, PerFiscalYear for MANUAL_JOURNAL and
+/// Continuous for every other (D-75, P11-3), with a fiscal year and a prefix template and no prefix for the first and neither for
+/// the second; a prefix of at most 40 characters, a padding (required) of 0 to 18 and a start number of at least 1, exactly 1 for a
+/// PerFiscalYear series.
 /// </summary>
 internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumberSeries>
 {
@@ -438,10 +472,18 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
             yield return Error.Validation("number_series_type_not_allowed", $"{command.DocumentType} is a numbering-only type: JOURNAL_ENTRY series are created by FISCAL_YEAR.CREATE and the PARTY series is installation-level, so NUMBER_SERIES.CREATE takes neither (P6-6).", details: NumberSeriesRules.Field("documentType"));
         }
 
-        if (command.SeriesScope != NumberSeriesScope.Continuous)
+        bool perFiscalYear = command.SeriesScope == NumberSeriesScope.PerFiscalYear;
+        if (perFiscalYear != string.Equals(command.DocumentType, DocumentTypes.ManualJournal, StringComparison.Ordinal))
         {
-            // P6-6: until Gate D2 a company series of a type other than JOURNAL_ENTRY is Continuous; the posting asks for its number with no fiscal year.
-            yield return Error.Validation("number_series_scope_not_allowed", $"A {command.SeriesScope} series of a type other than JOURNAL_ENTRY is not allowed until Gate D2 (P6-6).", details: NumberSeriesRules.Field("seriesScope"));
+            // D-75 (P11-3): the posting asks for a manual journal's number in the posting date's fiscal year, and for every other document's without one.
+            yield return Error.Validation("number_series_scope_not_allowed", $"A {DocumentTypes.ManualJournal} series is PerFiscalYear and a company series of another type is Continuous; {command.DocumentType} with {command.SeriesScope} is not allowed (P11-3).", details: NumberSeriesRules.Field("seriesScope"));
+        }
+        else
+        {
+            foreach (Error error in perFiscalYear ? PerFiscalYearFields(command) : ContinuousFields(command))
+            {
+                yield return error;
+            }
         }
 
         // P6-15: the request carries the padding; an absent padding is invalid input,
@@ -468,6 +510,48 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
         if (command.StartNumber < 1 || command.StartNumber >= NumberSeriesPrefix.StartNumberLimit)
         {
             yield return Error.Validation(NumberSeriesRules.StartNumberOutOfRange, $"The start number is at least 1 and below 10^18; {command.StartNumber} is not.", details: NumberSeriesRules.Field("startNumber"));
+        }
+        else if (perFiscalYear && command.StartNumber != 1)
+        {
+            // P11-3: I-09 counts a gapless series from 1.
+            yield return Error.Validation(NumberSeriesRules.StartNumberOutOfRange, $"A PerFiscalYear series starts at 1, not at {command.StartNumber}.", details: NumberSeriesRules.Field("startNumber"));
+        }
+    }
+
+    /// <summary>P11-3, as P6-19: a PerFiscalYear series names its fiscal year and its prefix template, and takes its prefix only from the template.</summary>
+    private static IEnumerable<Error> PerFiscalYearFields(CreateNumberSeries command)
+    {
+        if (command.FiscalYearId is null)
+        {
+            yield return Error.Validation(NumberSeriesRules.FiscalYearUnknown, "A PerFiscalYear series names a fiscal year of the company.", details: NumberSeriesRules.Field("fiscalYearId"));
+        }
+
+        if (NumberSeriesRules.Normalise(command.Prefix) is not null)
+        {
+            yield return Error.Validation(NumberSeriesRules.FieldFixed, "The prefix of a PerFiscalYear series comes only from its template.", details: NumberSeriesRules.Field("prefix"));
+        }
+
+        if (command.PrefixTemplate is null)
+        {
+            yield return Error.Validation(NumberSeriesRules.TemplateRequired, "A PerFiscalYear series carries its prefix template.", details: NumberSeriesRules.Field("prefixTemplate"));
+        }
+        else if (!NumberSeriesPrefix.IsValidTemplate(command.PrefixTemplate))
+        {
+            yield return NumberSeriesRules.TemplateInvalidError("prefixTemplate");
+        }
+    }
+
+    /// <summary>P11-3: a Continuous series has no fiscal year and no template.</summary>
+    private static IEnumerable<Error> ContinuousFields(CreateNumberSeries command)
+    {
+        if (command.FiscalYearId is not null)
+        {
+            yield return Error.Validation(NumberSeriesRules.FieldFixed, "A Continuous series has no fiscal year.", details: NumberSeriesRules.Field("fiscalYearId"));
+        }
+
+        if (command.PrefixTemplate is not null)
+        {
+            yield return Error.Validation(NumberSeriesRules.TemplateNotAllowed, "A Continuous series takes no prefix template (P6-6).", details: NumberSeriesRules.Field("prefixTemplate"));
         }
     }
 }

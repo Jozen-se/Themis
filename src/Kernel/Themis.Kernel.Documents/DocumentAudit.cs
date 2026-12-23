@@ -32,6 +32,7 @@ internal static class DocumentAudit
     public const string LineEntity = "DocumentLine";
     public const string InventoryAdjustmentEntity = "InventoryAdjustment";
     public const string StockStatusChangeEntity = "StockStatusChange";
+    public const string ManualJournalEntity = "ManualJournal";
 
     public static IReadOnlyDictionary<string, FieldChange> DocumentChanges(DocumentRow? before, DocumentRow after)
     {
@@ -71,6 +72,29 @@ internal static class DocumentAudit
         Add(changes, "companyId", before?.CompanyId.ToString(), after.CompanyId.ToString());
         Add(changes, "reasonCode", before?.StatusReasonCode?.ToString(), after.StatusReasonCode?.ToString());
         Add(changes, "version", Text(before?.ExtensionVersion), Text(after.ExtensionVersion));
+        return changes;
+    }
+
+    public static IReadOnlyDictionary<string, FieldChange> ManualJournalChanges(DocumentRow? before, DocumentRow after)
+    {
+        Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
+        Add(changes, "companyId", before?.CompanyId.ToString(), after.CompanyId.ToString());
+        Add(changes, "description", before?.JournalDescription, after.JournalDescription);
+        Add(changes, "version", Text(before?.ExtensionVersion), Text(after.ExtensionVersion));
+        return changes;
+    }
+
+    /// <summary>The changed fields of a manual journal line (P11-4): an Account line has no item, quantity, unit, warehouse, stock status or cost.</summary>
+    public static IReadOnlyDictionary<string, FieldChange> LineChanges(AccountLineRow? before, AccountLineRow after)
+    {
+        Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
+        Add(changes, "documentId", before?.DocumentId.ToString(), after.DocumentId.ToString());
+        Add(changes, "lineNumber", Text(before?.LineNumber), Text(after.LineNumber));
+        Add(changes, "lineStatus", before?.LineStatus.ToString(), after.LineStatus.ToString());
+        Add(changes, "accountId", before?.AccountId.ToString(), after.AccountId.ToString());
+        Add(changes, "amount", Text(before?.Amount), Text(after.Amount));
+        Add(changes, "description", before?.Description, after.Description);
+        Add(changes, "version", Text(before?.Version), Text(after.Version));
         return changes;
     }
 

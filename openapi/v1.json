@@ -8561,6 +8561,602 @@
         }
       }
     },
+    "/v1/kernel/manual-journals": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MANUAL_JOURNAL.CREATE",
+        "operationId": "CreateManualJournal",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManualJournal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/manual-journals/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MANUAL_JOURNAL.UPDATE",
+        "operationId": "UpdateManualJournal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateManualJournal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/manual-journals/{id}/discard": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MANUAL_JOURNAL.DISCARD",
+        "operationId": "DiscardManualJournal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardManualJournal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/manual-journals/{id}/post": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MANUAL_JOURNAL.POST",
+        "operationId": "PostManualJournal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostManualJournal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/manual-journals/{id}/reverse": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MANUAL_JOURNAL.REVERSE",
+        "operationId": "ReverseManualJournal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseManualJournal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/companies/{companyId}/inventory-adjustments/{id}": {
       "get": {
         "tags": [
@@ -8672,6 +9268,85 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StockStatusChangeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/companies/{companyId}/manual-journals/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MANUAL_JOURNAL.READ",
+        "operationId": "GetManualJournal",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
                 }
               }
             }
@@ -9521,7 +10196,7 @@
             "format": "int32"
           }
         },
-        "description": "FISCAL_YEAR.CREATE, the Specification's CREATE_YEAR (milestone 2 step 6 brief, Build item 4; P6-1, P6-5, P6-11, P6-13):\nonly appends. The company's first year takes its start date (the first day of a month), its number of months (1 to 18)\nand the JOURNAL_ENTRY prefix template and padding, and must end on the last day before a month equal to\nfiscal_year_start_month; a later year starts the day after the company's latest year, runs 12 months and takes none of\nthose four (400, fiscal_year_argument_not_allowed). The code is unique per company (422 under R-MD-05,\nfiscal_year_code_exists). Creates the periods, all Open, and for each document type with a PerFiscalYear series in the\ncompany a series for the new year copied from that type's latest series (prefix from the template, same template,\npadding and gapless flag, next_number 1). When the company had no period that is not Closed, the D-71 completeness check\nruns after the inserts (R-PP-05). Every series format, the first year's and each copied one, fits the number columns: the\nexpanded prefix plus the wider of the padding and 19 digits is at most 40 characters (400 number_format_too_long, D1), and a\nfirst year's padding is 0 to 18 (400 padding_out_of_range, E3). The new JOURNAL_ENTRY prefix differs from every existing\nJOURNAL_ENTRY series' prefix of the company (422 under R-DOC-01, number_series_prefix_taken, E1, owner 2026-12-18).\nCompany scope and Sensitive. Takes the company row FOR UPDATE (class 1b) first, and reads fiscal_year_start_month and the\nlatest year in statements after it."
+        "description": "FISCAL_YEAR.CREATE, the Specification's CREATE_YEAR (milestone 2 step 6 brief, Build item 4; P6-1, P6-5, P6-11, P6-13):\nonly appends. The company's first year takes its start date (the first day of a month), its number of months (1 to 18)\nand the JOURNAL_ENTRY prefix template and padding, and must end on the last day before a month equal to\nfiscal_year_start_month; a later year starts the day after the company's latest year, runs 12 months and takes none of\nthose four (400, fiscal_year_argument_not_allowed). The code is unique per company (422 under R-MD-05,\nfiscal_year_code_exists). Creates the periods, all Open, and for each document type with a PerFiscalYear series in the\ncompany a series for the new year copied from that type's latest series (prefix from the template, same template,\npadding and gapless flag, next_number 1). When the company had no period that is not Closed, the D-71 completeness check\nruns after the inserts (R-PP-05). Every series format, the first year's and each copied one, fits the number columns: the\nexpanded prefix plus the wider of the padding and 19 digits is at most 40 characters (400 number_format_too_long, D1), and a\nfirst year's padding is 0 to 18 (400 padding_out_of_range, E3). The new prefix of each copied series differs\nfrom every existing prefix of its document type in the company (P11-14; 422 under R-DOC-01, number_series_prefix_taken, E1, owner 2026-12-18).\nCompany scope and Sensitive. Takes the company row FOR UPDATE (class 1b) first, and reads fiscal_year_start_month and the\nlatest year in statements after it."
       },
       "CreateInventoryAdjustment": {
         "required": [
@@ -9763,6 +10438,50 @@
         },
         "description": "ITEM_POSTING_GROUP.CREATE (milestone 2 step 5 brief, item 2; P5-7, D-71): an installation-wide item posting group with\na code unique in the installation (R-MD-05, 422 also under a race, RR-45) and a name of at most 200 characters.\nInstallation scope and Normal. No R-PP-05 guard: a new group is not active in any company until an Active\nItemCompany row uses it, so it cannot make a posting profile incomplete (P5-4)."
       },
+      "CreateManualJournal": {
+        "required": [
+          "companyId",
+          "documentDate"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "externalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postingDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ManualJournalLineInput"
+            }
+          }
+        },
+        "description": "MANUAL_JOURNAL.CREATE (milestone 2 step 11; D-75): a Draft for the company in the body, which is the command's scope (R-SEC-01).\nThe description holds 1 to 200 characters after trimming. The currency is the company's base currency, set by the system; the\ndraft reference is the document id. A draft may be unbalanced, may have fewer than two lines and may have no posting date: POST\ndecides all three."
+      },
       "CreateNumberSeries": {
         "required": [
           "companyId",
@@ -9799,9 +10518,22 @@
           },
           "seriesScope": {
             "$ref": "#/components/schemas/NumberSeriesScope"
+          },
+          "fiscalYearId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "prefixTemplate": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
-        "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not\nnumbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from\nFISCAL_YEAR.CREATE and the PARTY series is installation-level. Until Gate D2 settles the MANUAL_JOURNAL series\nscope the series is Continuous (a PerFiscalYear NumberSeriesScope CreateNumberSeries.SeriesScope is invalid input), one per company and\ndocument type (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 18 (E3) that the request always carries (400 padding_required when absent, the owner's\nanswer (b) extended to CREATE, 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters\n(number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
+        "description": "NUMBER_SERIES.CREATE (milestone 2 step 6 brief, Build item 2; P6-6, P6-13): a company series of a document type that is not\nnumbering-only (400 number_series_type_not_allowed, the owner's answer of 2026-12-18): JOURNAL_ENTRY series come only from\nFISCAL_YEAR.CREATE and the PARTY series is installation-level. A MANUAL_JOURNAL series is PerFiscalYear and a series of any\nother type Continuous (400 number_series_scope_not_allowed otherwise; D-75, step 11). A PerFiscalYear request names a fiscal\nyear of the company (400 fiscal_year_unknown) and a prefix template (400 prefix_template_required, prefix_template_invalid) and\nno prefix (400 number_series_field_fixed), and starts at 1; its prefix is the template expanded with that year's code, and one\nthat another series of the type already has is a 422 under R-DOC-01 (number_series_prefix_taken). A Continuous request names\nneither (400 number_series_field_fixed, prefix_template_not_allowed). There is one series per company, document type and fiscal\nyear (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of\nat most 40 characters, a padding of 0 to 18 (E3) that the request always carries (400 padding_required when absent, the owner's\nanswer (b) extended to CREATE, 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters\n(number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied\nfrom the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b)."
       },
       "CreateParty": {
         "required": [
@@ -10062,7 +10794,7 @@
       },
       "DeactivateAccount": {
         "type": "object",
-        "description": "ACCOUNT.DEACTIVATE (step 4 brief, item 2): Active or Blocked to Inactive on the current version. Rejected under\nR-PP-05 while an active posting profile rule references the account (D-56), and under R-DOC-01 while its lifetime\nbalance is not zero in any company (D-69)."
+        "description": "ACCOUNT.DEACTIVATE (step 4 brief, item 2): Active or Blocked to Inactive on the current version. Rejected under\nR-PP-05 while an active posting profile rule references the account (D-56), and under R-DOC-01 while its lifetime\nbalance is not zero in any company (D-69) or, since step 11, while an Open line of a Draft MANUAL_JOURNAL of any company names it\n(D-75, open_documents); the rejection names the companies, never a draft."
       },
       "DeactivateCompany": {
         "type": "object",
@@ -10083,6 +10815,10 @@
       "DiscardInventoryAdjustment": {
         "type": "object",
         "description": "INVENTORY_ADJUSTMENT.DISCARD (step 7 brief): Draft to Discarded on the current version; the row stays (R-DOC-06)."
+      },
+      "DiscardManualJournal": {
+        "type": "object",
+        "description": "MANUAL_JOURNAL.DISCARD (milestone 2 step 11): Draft to Discarded on the current version; the row stays (R-DOC-06)."
       },
       "DiscardStockStatusChange": {
         "type": "object",
@@ -10889,6 +11625,211 @@
         ],
         "description": "Phase 0 Specification, Item: immutable after the first inventory entry."
       },
+      "ManualJournalLineInput": {
+        "required": [
+          "lineNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "One line of a manual journal draft as the client sends it (milestone 2 step 11, P11-4): an account of the company's chart, a\nsigned amount that is not 0, debit positive (D-15), with at most 4 decimals, and an optional description of at most 200\ncharacters; a line without one stores the header's description as it is at that write. Lines are matched by line number,\npositive and unique in the request."
+      },
+      "ManualJournalLineView": {
+        "required": [
+          "id",
+          "lineNumber",
+          "lineStatus",
+          "accountId",
+          "amount",
+          "description",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lineStatus": {
+            "$ref": "#/components/schemas/LineStatus"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": "string",
+            "format": "decimal"
+          },
+          "description": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A line of a manual journal as the API returns it; the signed amount travels as a string (D-15, D-37)."
+      },
+      "ManualJournalView": {
+        "required": [
+          "id",
+          "companyId",
+          "documentType",
+          "status",
+          "documentNumber",
+          "draftReference",
+          "documentDate",
+          "postingDate",
+          "currency",
+          "description",
+          "externalReference",
+          "postedAt",
+          "postedBy",
+          "reason",
+          "reversedAt",
+          "reversedBy",
+          "reversalPostingDate",
+          "version",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "documentNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "draftReference": {
+            "type": "string"
+          },
+          "documentDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "postingDate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "currency": {
+            "$ref": "#/components/schemas/CurrencyCode"
+          },
+          "description": {
+            "type": "string"
+          },
+          "externalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "postedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reversedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reversedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reversalPostingDate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualJournalLineView"
+            }
+          }
+        },
+        "description": "A manual journal with its header, its description and its non-Cancelled lines, as every command and the read return it. The\ndocument number is empty until posting assigns it; the reason and the three reversal fields are empty until REVERSE sets them\n(D-74); the version is the ETag (R-API-02)."
+      },
       "MasterDataStatus": {
         "enum": [
           "Active",
@@ -11078,6 +12019,10 @@
       "PostInventoryAdjustment": {
         "type": "object",
         "description": "INVENTORY_ADJUSTMENT.POST (step 8 brief; Sensitive permission): Draft to Posted on the current version. In one\ntransaction the posting service writes the inventory entries, the balanced journal entry, the cache updates,\nthe audit events and INVENTORY_ADJUSTED, or nothing (R-LED-05, R-LED-07). The guards of the state machine run\nfirst (R-DOC-01, R-INV-05), the period check after the company row lock (R-LED-04, P6-1: Open posts, SoftClosed only\nwith FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are\nlocked (R-INV-03, R-LED-08)."
+      },
+      "PostManualJournal": {
+        "type": "object",
+        "description": "MANUAL_JOURNAL.POST (milestone 2 step 11; Sensitive permission; D-75): Draft to Posted on the current version. In one transaction\nthe posting service writes one journal entry with one line per Open line, in the base currency and without account roles, and\ntakes the gapless document number of the posting date's fiscal year and that year's journal entry number, or nothing happens\n(R-LED-05, R-LED-07, R-DOC-07). The Open lines are at least two and sum to 0 (R-LED-02), no amount has more decimals than the\ncurrency (R-MON-02), and every account is in the company's chart, Active and not a control account (R-ACC-01), decided on the\nlocked account rows (R-LED-08). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04)."
       },
       "PostStockStatusChange": {
         "type": "object",
@@ -11419,7 +12364,7 @@
             ]
           }
         },
-        "description": "FISCAL_PERIOD.REOPEN (step 6 brief, Build item 5; P6-10, P6-12): SoftClosed to Open on the current version, with a reason of at\nmost 500 characters (400, reason_required and reason_too_long) kept in the audit event's changes and in the event. No R-PP-05\ncheck: it only leaves SoftClosed, and Closed periods are final in v1 (R-PER-01). Locks as SOFT_CLOSE. Company scope and\nSensitive; its conflict pair with MANUAL_JOURNAL.POST takes effect when step 11 adds that permission (P6-12)."
+        "description": "FISCAL_PERIOD.REOPEN (step 6 brief, Build item 5; P6-10, P6-12): SoftClosed to Open on the current version, with a reason of at\nmost 500 characters (400, reason_required and reason_too_long) kept in the audit event's changes and in the event. No R-PP-05\ncheck: it only leaves SoftClosed, and Closed periods are final in v1 (R-PER-01). Locks as SOFT_CLOSE. Company scope and\nSensitive; its conflict pair with MANUAL_JOURNAL.POST is in effect since step 11 added that permission (P6-12, P11-2)."
       },
       "ReverseInventoryAdjustment": {
         "type": "object",
@@ -11438,6 +12383,24 @@
           }
         },
         "description": "INVENTORY_ADJUSTMENT.REVERSE (Sensitive permission; D-56, D-74): Posted to Reversed on the current version, the whole\ndocument and once. The posting date is the reversal's own: not before the original posting date and in a period that\ntakes postings (R-LED-04). In one transaction the posting service writes one opposite inventory entry per posted line and,\nwhen one of them has a cost, one reversing journal entry on the accounts of the original lines (R-LED-01, R-PP-03), or\nnothing. The document keeps its number and its lines keep their costs. The reason holds 1 to 500 characters after trimming."
+      },
+      "ReverseManualJournal": {
+        "type": "object",
+        "properties": {
+          "postingDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "MANUAL_JOURNAL.REVERSE (milestone 2 step 11; Sensitive permission; D-56, D-74, D-75): Posted to Reversed on the current version,\nthe whole document and once. The posting date is the reversal's own: not before the original posting date and in a period that\ntakes postings (R-LED-04). The posting service writes one reversing journal entry with the original lines and negated amounts\n(R-LED-01), numbered in the reversal date's fiscal year; the document keeps its number and takes no other. A Blocked account\ntakes the reversal, an Inactive one does not (R-PP-03). The reason holds 1 to 500 characters after trimming."
       },
       "ReverseStockStatusChange": {
         "type": "object",
@@ -12558,6 +13521,45 @@
         },
         "description": "ITEM_POSTING_GROUP.UPDATE (step 5 brief, item 2; P5-7): the name on the current version (R-API-02). The code is fixed\nfrom creation and the command takes none: a request carrying a code is invalid input (400,\nitem_posting_group_code_fixed). No R-PP-05 guard: renaming a group does not change which items use it (P5-4)."
       },
+      "UpdateManualJournal": {
+        "required": [
+          "documentDate"
+        ],
+        "type": "object",
+        "properties": {
+          "documentDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "externalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postingDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ManualJournalLineInput"
+            }
+          }
+        },
+        "description": "MANUAL_JOURNAL.UPDATE (milestone 2 step 11): the whole draft on its current version (R-DOC-02, R-API-02). Lines are matched by\nline number: a new number inserts, an existing one updates, a line left out becomes Cancelled, a cancelled number given again\nreopens the line with the new values; nothing is deleted. Id from the route; the scope from the record."
+      },
       "UpdateNumberSeries": {
         "required": [
           "prefix",
@@ -12614,7 +13616,7 @@
             "format": "int64"
           }
         },
-        "description": "NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-2, P6-6, P6-13): the format of a company series on its current version\n(R-API-02). The command carries the whole format, as COMPANY.UPDATE does (owner, 2026-12-18): an absent padding is a 400\n(padding_required).\nA Continuous series takes a prefix (absent means none) and no template (400 prefix_template_not_allowed); a gapless one keeps its\nprefix and padding once next_number is above 1 (422 under R-DOC-01, number_series_format_fixed), other series may change them\nat any time.\nA PerFiscalYear series (D3, owner 2026-12-18) takes its prefix only from its template: the request carries the template (400\nprefix_template_required when absent) and no prefix (400 number_series_field_fixed). While next_number is 1 its prefix is the\ntemplate expanded with its own fiscal year code; once a number is taken its prefix and padding stay (422 under R-DOC-01,\nnumber_series_format_fixed) and the template applies to later years only. A re-expanded prefix equal to another JOURNAL_ENTRY\nseries' prefix of the company is a 422 under R-DOC-01 (number_series_prefix_taken, E1, owner 2026-12-18). A new template is accepted only on the type's latest\nPerFiscalYear series, which the next FISCAL_YEAR.CREATE copies (400 prefix_template_not_allowed otherwise). A template contains\n{fiscal_year} exactly once and ends with a character that is not a digit (400 prefix_template_invalid).\nEvery format fits the number columns: the expanded prefix plus the wider of the padding and 19 digits is at most 40 characters\n(400 number_format_too_long, D1); a padding is 0 to 18 (400 padding_out_of_range, E3); a prefix over 40 characters is a 400 (prefix_too_long). The document type, scope, gapless\nflag and next_number never change by command (400, number_series_field_fixed). Takes the company row FOR UPDATE (class 1b),\nthen locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the series' company; an\ninstallation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE)."
+        "description": "NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-2, P6-6, P6-13): the format of a company series on its current version\n(R-API-02). The command carries the whole format, as COMPANY.UPDATE does (owner, 2026-12-18): an absent padding is a 400\n(padding_required).\nA Continuous series takes a prefix (absent means none) and no template (400 prefix_template_not_allowed); a gapless one keeps its\nprefix and padding once next_number is above 1 (422 under R-DOC-01, number_series_format_fixed), other series may change them\nat any time.\nA PerFiscalYear series (D3, owner 2026-12-18) takes its prefix only from its template: the request carries the template (400\nprefix_template_required when absent) and no prefix (400 number_series_field_fixed). While next_number is 1 its prefix is the\ntemplate expanded with its own fiscal year code; once a number is taken its prefix and padding stay (422 under R-DOC-01,\nnumber_series_format_fixed) and the template applies to later years only. A re-expanded prefix equal to the prefix of another\nseries of the same type of the company is a 422 under R-DOC-01 (number_series_prefix_taken, E1, owner 2026-12-18). A new template is accepted only on the type's latest\nPerFiscalYear series, which the next FISCAL_YEAR.CREATE copies (400 prefix_template_not_allowed otherwise). A template contains\n{fiscal_year} exactly once and ends with a character that is not a digit (400 prefix_template_invalid).\nEvery format fits the number columns: the expanded prefix plus the wider of the padding and 19 digits is at most 40 characters\n(400 number_format_too_long, D1); a padding is 0 to 18 (400 padding_out_of_range, E3); a prefix over 40 characters is a 400 (prefix_too_long). The document type, scope, gapless\nflag and next_number never change by command (400, number_series_field_fixed). Takes the company row FOR UPDATE (class 1b),\nthen locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the series' company; an\ninstallation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE)."
       },
       "UpdateParty": {
         "required": [
