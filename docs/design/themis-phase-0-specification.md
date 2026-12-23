@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 420, taken 2026-12-23.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 421, taken 2026-12-23.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -467,7 +467,7 @@ A gapless number is taken inside the posting transaction under a row lock on the
 | `warehouse_id` | → Warehouse | N | Default for lines. |
 | `total_net`, `total_tax`, `total_gross` | Money | D |  |
 | `posted_at`, `posted_by` | Timestamp, user | D |  |
-| reversed_at, reversed_by, reversal_posting_date | Timestamp, user, Date | D | Set together by REVERSE and only in status Reversed (D-74). |
+| `reversed_at`, `reversed_by`, `reversal_posting_date` | Timestamp, user, Date | D | Set together by REVERSE and only in status Reversed (D-74). |
 | `reason` | text | N | Required by cancel, close-short and reverse commands. Not classified: D-73 classifies only the reasons of party commands. |
 | `reversal_of_document_id` | → Document | N | Set on a reversal document. Unused in Phase 0: an inventory adjustment’s reversal is not a document of its own (D-74). |
 
@@ -664,7 +664,7 @@ Both rows are also the lock targets that serialise concurrent issues and reserva
 3. **Outbound** (Issue, AdjustmentOut): if the movement empties the stock, cost_amount = the full remaining value (R-INV-07). Otherwise cost_amount = q x value / quantity, computed exactly and then rounded. The stored average_cost is informational and never used for costing while quantity is above 0. Then value = value - cost_amount; quantity = quantity - q.
 4. **Return** (ReturnIn): cost_amount = q x the unit cost of the original issue (D-11), then as step 1.
 5. **Status change** (StatusOut, StatusIn): quantity moves between statuses; value and average are unchanged (R-INV-08).
-6. After every movement that leaves quantity above 0, average_cost = value / quantity, rounded half away from zero to 10 decimals (numeric(28,10)). The stored value is informational, except as the fallback in step 2 at zero stock. When quantity reaches 0, value is 0 (R-INV-07) and the last average_cost is kept for step 2. Each cost equals the exact value rounded once to the minor unit; the implementation orders its arithmetic so that no intermediate value overflows when the result fits its column, and an overflow answers amount_out_of_range (R-DOC-01) (RR-75, D-74).
+6. After every movement that leaves quantity above 0, average_cost = value / quantity, rounded half away from zero to 10 decimals (numeric(28,10)). The stored value is informational, except as the fallback in step 2 at zero stock. When quantity reaches 0, value is 0 (R-INV-07) and the last average_cost is kept for step 2. Each cost equals the exact value rounded once to the minor unit; it is computed exactly for every input, so no intermediate value is rounded or overflows (owner, 2026-12-23; step 9 brief, P9-13), and a cost that does not fit answers amount_out_of_range (R-DOC-01) (RR-75, D-74). Stated limit: the stored average cost and unit cost, at 10 decimals, are still divided in decimal arithmetic, so where the exact quotient needs more than 28 digits the last decimal can differ from the exact value rounded once.
 
 Costing follows recording order, not posting date. A back-dated posting in an open period takes the cost state at the moment it is recorded; there is no retroactive revaluation in v1 (R-INV-09).
 
