@@ -1,4 +1,5 @@
-# Continuous integration (D-42). Required status checks on main: "Build and test" and "License scan".
+# Continuous integration (D-42). Required status checks on main: "Build and test" and "License scan" from this workflow,
+# "DCO sign-off" (dco.yml), and "Review verdict" and "Main is green" (D-59) once the owner has added them to the ruleset.
 # Every pull request must be green here before review (CLAUDE.md, working model). Runners are pinned to
 # ubuntu-24.04; an upgrade is its own pull request (RR-104, Build Brief, CI runners). Actions are pinned by commit SHA
 # with the version as a comment, kept current by Dependabot (RR-50); each test category runs in the projects the
@@ -33,6 +34,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit of a pull request and its parents: the sequences step compares it with the base (MC-3).
+          fetch-depth: 2
 
       - name: Set up .NET (version from global.json)
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -137,9 +141,40 @@ jobs:
         if: always()
         run: .github/scripts/require-tests.sh Integration TestResults/integration
 
+      - name: Replay of known failures (MC-3)
+        # Every random sequence that once failed, from its stored commands, before the random sequences. Every test stage
+        # reports, as the architecture tests above (guards task, item 3).
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          status=0
+          for project in $(.github/scripts/require-tests.sh --projects Replay); do
+            dotnet test --project "tests/$project/$project.csproj" --configuration Release --no-build --filter-trait "Category=Replay" --ignore-exit-code 8 --report-xunit-trx --results-directory "TestResults/replay/$project" || status=1
+          done
+          exit "$status"
+
+      - name: The replay executed at least one test in every project of the category (RR-41, RR-84)
+        if: always()
+        run: .github/scripts/require-tests.sh Replay TestResults/replay
+
+      - name: Decide the number of random sequences from the changed paths (MC-3)
+        id: sequences
+        if: ${{ !cancelled() }}
+        run: |
+          count=200
+          # Any answer but "no difference", an error included, takes the larger run.
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && ! git diff --quiet HEAD^1 HEAD -- src/Kernel/Themis.Kernel.Posting src/Kernel/Themis.Kernel.Documents src/Kernel/Themis.Kernel.Primitives; then
+            count=2000
+          fi
+          echo "Random sequences: $count"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
       - name: Invariant tests (property-based, I-xx)
         # Every test stage reports, as the architecture tests above (guards task, item 3).
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          THEMIS_PROPERTY_SEQUENCES: ${{ steps.sequences.outputs.count }}
+          # Four at once (the runner's cores) keeps the 2,000 within the job's time; the seed alone decides the sequences.
+          THEMIS_PROPERTY_THREADS: "4"
         run: |
           status=0
           for project in $(.github/scripts/require-tests.sh --projects Invariant); do

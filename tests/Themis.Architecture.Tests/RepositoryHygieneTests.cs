@@ -69,7 +69,7 @@ public sealed partial class RepositoryHygieneTests
     {
         string root = RepositoryRoot();
         Dictionary<string, string[]> map = GuardMap(root);
-        Assert.Equal(["Architecture", "Integration", "Invariant", "Unit"], map.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["Architecture", "Integration", "Invariant", "Replay", "Unit"], map.Keys.Order(StringComparer.Ordinal));
 
         string[] projects = [.. SolutionTestProject().Matches(File.ReadAllText(Path.Combine(root, "Themis.sln"))).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal)];
         Assert.Equal(["Themis.Architecture.Tests", "Themis.Integration.Tests", "Themis.Invariants.Tests", "Themis.Kernel.Tests"], projects);

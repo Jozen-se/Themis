@@ -37,6 +37,7 @@
   <ItemGroup>
     <None Include="../../db/bootstrap/*.sql" Link="db/bootstrap/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../db/invariants/*.sql" Link="db/invariants/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Invariants/known-failures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docker/keycloak/themis-realm.json" Link="docker/keycloak/themis-realm.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

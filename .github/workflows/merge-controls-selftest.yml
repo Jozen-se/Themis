@@ -1,0 +1,29 @@
+# Self-tests of the merge controls (D-59, MC-1 and MC-2): proves .github/scripts/review_tier.py, review_verdict.py and
+# main_is_green.py on fixtures. The two workflows that use them run the copy on main, never a pull request's; this one
+# runs the pull request's own copy, so it holds a read-only token and sets no status. Python standard library only;
+# unittest exits non-zero when it finds no test, so a moved test file cannot pass silently.
+name: Merge controls self-test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-controls-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  self-test:
+    name: Merge controls self-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The review tier, the verdict, the state of main and the alert decide every fixture as D-59 says
+        run: python3 -m unittest discover --start-directory .github/scripts --pattern 'test_*.py' --verbose
