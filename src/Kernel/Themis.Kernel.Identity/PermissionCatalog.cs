@@ -22,6 +22,7 @@ internal static class PermissionCatalog
     public const string InventoryAdjustmentCreate = "INVENTORY_ADJUSTMENT.CREATE";
     public const string InventoryAdjustmentUpdate = "INVENTORY_ADJUSTMENT.UPDATE";
     public const string InventoryAdjustmentPost = "INVENTORY_ADJUSTMENT.POST";
+    public const string InventoryAdjustmentReverse = "INVENTORY_ADJUSTMENT.REVERSE";
     public const string InventoryAdjustmentDiscard = "INVENTORY_ADJUSTMENT.DISCARD";
     public const string InventoryAdjustmentRead = "INVENTORY_ADJUSTMENT.READ";
     public const string SettingSet = "SETTING.SET";
@@ -104,6 +105,8 @@ internal static class PermissionCatalog
             new(InventoryAdjustmentUpdate, PermissionRiskLevel.Normal),
             // Step 4 brief: INVENTORY_ADJUSTMENT.POST is Sensitive, the rest Normal.
             new(InventoryAdjustmentPost, PermissionRiskLevel.Sensitive),
+            // Step 9 brief (milestone 2; D-74, P9-9): Sensitive, company scope; no conflict pair of its own, since a reversal chooses no account.
+            new(InventoryAdjustmentReverse, PermissionRiskLevel.Sensitive),
             new(InventoryAdjustmentDiscard, PermissionRiskLevel.Normal),
             new(InventoryAdjustmentRead, PermissionRiskLevel.Normal),
             // Step 2 brief (milestone 2): SETTING.SET and SETTING.CLEAR are Sensitive; an installation value is changed by a holder
@@ -219,7 +222,7 @@ internal static class PermissionCatalog
     /// <summary>
     /// Permissions a command checks inside its handler, not commands of their own (Specification, Security entities, as amended in
     /// milestone 2 step 6; P6-8), each with the commands whose handlers check it. The catalogue test accepts them without a command.
-    /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04). Since milestone 2 step 8b a
+    /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04), the reversal of milestone 2 step 9 included (P9-9). Since milestone 2 step 8b a
     /// permission may be checked by several commands (P8-14): PARTY.OVERRIDE_DUPLICATE lets PARTY.CREATE and PARTY.UPDATE and, since
     /// step 8c, COMPANY.CREATE and COMPANY.UPDATE pass the R-MD-01 duplicate check on a match. A handler-checked permission may be
     /// installation scope while a command that checks it is company scope (COMPANY.UPDATE); it is then checked at installation scope
@@ -227,7 +230,7 @@ internal static class PermissionCatalog
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> HandlerChecked { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
-        [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost],
+        [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost, InventoryAdjustmentReverse],
         [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate, CompanyCreate, CompanyUpdate],
     };
 

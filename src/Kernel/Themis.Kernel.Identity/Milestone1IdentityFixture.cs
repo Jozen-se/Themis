@@ -56,7 +56,7 @@ internal static class Milestone1IdentityFixture
     /// <summary>Maintains items: ITEM.CREATE with its read, held by the clerk only (step 5 brief, acceptance 6).</summary>
     public const string ItemMaintainerRoleCode = "ITEM_MAINTAINER";
 
-    /// <summary>Posts adjustments: the Sensitive permission alone, so the two roles never collide (R-SEC-02).</summary>
+    /// <summary>Posts and, since milestone 2 step 9, reverses adjustments: the Sensitive permissions alone, so the two roles never collide (R-SEC-02).</summary>
     public const string PosterRoleCode = "INVENTORY_POSTER";
 
     /// <summary>Administers settings (milestone 2 step 2): SETTING.SET, SETTING.CLEAR and SETTING.READ, held by the settings administrator only (RR-101).</summary>
@@ -93,6 +93,8 @@ internal static class Milestone1IdentityFixture
             new RoleDefinition(PosterRoleId, Code.From(PosterRoleCode), "Inventory poster",
             [
                 PermissionCatalog.InventoryAdjustmentPost,
+                // Milestone 2 step 9 (P9-9): who posts an adjustment may reverse one.
+                PermissionCatalog.InventoryAdjustmentReverse,
             ]),
             new RoleDefinition(ItemMaintainerRoleId, Code.From(ItemMaintainerRoleCode), "Item maintainer",
             [

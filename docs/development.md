@@ -567,7 +567,8 @@ stored as the key's result (R-API-03); nothing of the posting exists after it, t
 
 Then the lock order (R-LED-08), at Read Committed and without statement-level retries (D-41): class 1, the document
 row by its versioned UPDATE, which is the one version increment of the command (R-API-02); the posting service
-(`IPostingService` in Contracts, `InventoryPostingService` in `Themis.Kernel.Posting`) takes class 2, the
+(`IPostingService.PostAsync` in Contracts with a `NewPosting` since milestone 2 step 9, `InventoryPostingService` in
+`Themis.Kernel.Posting`; see Reversal below) takes class 2, the
 `item_cost_state` rows of the lines' items, and class 3, the `stock_balance` rows of the lines' balance keys, each
 by one ordered `INSERT ... ON CONFLICT DO NOTHING` for the missing rows followed by one `SELECT ... ORDER BY ... FOR
 UPDATE` in key order; then one pass over the Open lines in line order carrying the cost state and the stock from
@@ -611,9 +612,50 @@ Brief run as unit tests of the algorithm (`MovingAverageCostTests`) and end to e
 (`InventoryAdjustmentPostingTests`), which also prove the guards, the transaction boundary, idempotency and versions,
 the lock order under concurrency (two adjustments on the same items in opposite line order, and two on new items racing
 the cache inserts), the audit and outbox convention, the role model on the new tables (I-14) and the invariants I-01,
-I-02, I-03, I-04, I-06, I-08 and I-09 after every posting. Not in step 8: REVERSE, lots, reservations, units other
+I-02, I-03, I-04, I-06, I-08 and I-09 after every posting. Not in step 8: REVERSE (milestone 2 step 9, below), lots, reservations, units other
 than the base unit, multi-currency and ROUNDING lines, the outbox relay, the reporting view, property-based runs and
 the fiscal year commands.
+
+### Reversal
+
+Milestone 2 step 9 adds `POST /v1/kernel/inventory-adjustments/{id}/reverse` with `If-Match` and the body
+`{postingDate, reason}` (permission `INVENTORY_ADJUSTMENT.REVERSE`, Sensitive, granted by the fixture to the role that
+holds POST; D-56, D-74). It turns a Posted adjustment into Reversed, whole and once, and writes nothing else to the
+original: the document keeps its number, its lines and their costs, and gains `reason`, `reversed_at`, `reversed_by` and
+`reversal_posting_date` (`ck_document_reversal` ties the last three to the status).
+
+The posting service has one method, `IPostingService.PostAsync`, with two kinds of request. A `NewPosting` names its
+movements, each with its movement type and the account roles of its debit and credit; a `ReversalPosting` names only the
+document, the date, the soft-closed flag and the description. The service derives its guards from the kind, and finds a
+reversal's originals itself after the locks (`ReversalStore`): every line must match exactly one original inventory entry
+of its own and, when that has a cost, exactly two original journal lines, or the command fails as a broken ledger. No
+caller can therefore link an entry of another document. The lock order is POST's (R-LED-08); the original ledger rows
+are read without a lock, since they never change (R-LED-06).
+
+- Order (P9-3, R-INV-09): first the lines that bring stock back, then the lines that take it out, each group in line
+  number order, so a document that added and removed the same stock can be reversed.
+- Cost (P9-6): an outbound original comes back at the amount copied from its entry; an inbound original goes out at the
+  moving average of that moment (R-INV-05, R-INV-07), so the reversal's cost can differ from the original's and the
+  difference stays in stock value (D-56).
+- Accounts (R-PP-03): account, role and rule are copied from the original journal lines and never resolved again. A Blocked
+  account passes, an Inactive one is refused (`account_inactive`). Known limit (P9-2): a line whose original had no cost has
+  no accounts to copy, so when its reversal has a cost the whole reversal is refused with
+  `reversal_without_original_accounts`; correct the document with a new adjustment.
+- Guards, in this order: `transition_not_allowed`, the version, `posting_date_required`, `reversal_date_before_original`;
+  then in the service `company_not_active`, `item_not_active` and `warehouse_not_active` (Inactive only; Blocked passes),
+  the period of the reversal date as for POST, `stock_insufficient`, the accounts, `number_series_missing`;
+  `amount_out_of_range` where an amount does not fit. The reason holds 1 to 500 characters after trimming (400).
+- Numbers (P9-5): only a JOURNAL_ENTRY number, from the fiscal year of the reversal date, and only when a line has a cost.
+- Trace (P9-8): one audit event for the document row, one `INVENTORY_ADJUSTMENT_REVERSED` event with the header changes and
+  no lines. The entries name what they reverse in `reversal_of_entry_id`, unique per original (`ux_inventory_entry_reversal_of`,
+  `ux_journal_entry_reversal_of`). I-08 checks the original and the reversing journal entry separately.
+- Posting profile rules (P9-10): a reversing line may be dated after the end of the rule it copies, so the check that a rule
+  change leaves no posted line behind (R-MD-02) counts only lines of entries that are not reversals.
+
+Costing overflow (P9-13): `DecimalRounding.MultiplyDivide` computes `q x value / quantity` as before and falls back to
+exact integers only where the product leaves the decimal range, so every earlier result is unchanged; an amount that does
+not fit at all is `amount_out_of_range`, no longer a 500. Within one posting each role with its keys is resolved once
+(P9-14).
 
 ## Outbox relay
 
@@ -835,7 +877,7 @@ the posting wait, and the posting then meets the new row. Costing rounds every m
 mode (RR-74; the unit cost itself stays at 10 decimals half away from zero), and a draft whose currency is no longer
 the company's base currency is rejected on POST with 422 `R-DOC-01` `document_currency_not_base_currency` (discard it
 and create it again); the POST handler no longer looks the currency up itself. `InventoryAdjustmentPosting` lost its
-`MinorUnits` for that reason. The `CompanyInfo` read gains `PartyId`, `OrganisationNumber`, `VatNumber` and
+`MinorUnits` for that reason (milestone 2 step 9 replaced that type by `NewPosting`). The `CompanyInfo` read gains `PartyId`, `OrganisationNumber`, `VatNumber` and
 `ChartOfAccountsId`; `SiteInfo` gains `Version`; the new `WarehouseView` and `ChartOfAccountsView` are what the
 commands and queries return.
 

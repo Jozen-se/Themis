@@ -249,6 +249,19 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Posted |
 
+## INVENTORY_ADJUSTMENT.REVERSE
+
+| Field | Value |
+|---|---|
+| Command type | `ReverseInventoryAdjustment` |
+| Permission | `INVENTORY_ADJUSTMENT.REVERSE` |
+| If-Match | required |
+| Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-07, R-INV-09, R-PP-03, R-DOC-01, R-DOC-07, R-DOC-08, D-56, D-74 |
+| Audits | Document |
+| Events | `INVENTORY_ADJUSTMENT_REVERSED` |
+| Errors | `reason_required`, `reason_too_long`, `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `reversal_without_original_accounts`, `account_inactive`, `number_series_missing`, `amount_out_of_range` |
+| Transition | INVENTORY_ADJUSTMENT: Posted to Reversed |
+
 ## INVENTORY_ADJUSTMENT.UPDATE
 
 | Field | Value |

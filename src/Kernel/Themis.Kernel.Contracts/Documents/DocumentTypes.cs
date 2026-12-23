@@ -54,8 +54,8 @@ public sealed record DocumentTypeDefinition(
 /// <summary>
 /// The document type registry of milestone 1 as a catalogue in code (D-40, step 7 brief): system-owned, written
 /// to kernel.document_type and kernel.document_transition by Themis.Migrator on every run; the state machine engine
-/// and event naming read the tables. INVENTORY_ADJUSTMENT has its four transitions (POST registered here, its
-/// command built in step 8, R-LED-05); JOURNAL_ENTRY is a numbering-only row so that journal entry series can name
+/// and event naming read the tables. INVENTORY_ADJUSTMENT has its five transitions (REVERSE since
+/// milestone 2 step 9, D-74); JOURNAL_ENTRY is a numbering-only row so that journal entry series can name
 /// it. The engine and every registry check skip numbering-only rows. PARTY (milestone 2 step 3, D-64) is the
 /// second numbering-only row, so the installation-level party series can name it; its row is inserted by the
 /// migration that seeds the series, because the migrator applies migrations before it writes the registry, and the
@@ -71,6 +71,7 @@ public static class DocumentTypes
     public const string UpdateVerb = "UPDATE";
     public const string DiscardVerb = "DISCARD";
     public const string PostVerb = "POST";
+    public const string ReverseVerb = "REVERSE";
 
     /// <summary>The business event name of INVENTORY_ADJUSTMENT.POST (D-44); the other transitions use the generated name.</summary>
     public const string InventoryAdjustedEvent = "INVENTORY_ADJUSTED";
@@ -83,6 +84,7 @@ public static class DocumentTypes
             new(UpdateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(InventoryAdjustment, UpdateVerb)),
             new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(InventoryAdjustment, DiscardVerb)),
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, InventoryAdjustedEvent),
+            new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(InventoryAdjustment, ReverseVerb)),
         ]),
         new(JournalEntry, NumberAssignment.NumberingOnly, Gapless: true, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, []),
         // Specification, NumberSeries: party numbers are not legal document numbers, so the PARTY series is not gapless.

@@ -1,8 +1,30 @@
--- I-08: every InventoryEntry with cost not 0 links to a JournalEntry; every posted document whose type posts to the
--- general ledger and that has at least one non-zero amount has one journal entry, and a document whose lines all have
--- zero cost writes none (R-INV-06, R-LED-05). The database refuses a costed entry without a journal entry
--- (ck_inventory_entry_journal_entry); the document part is checked here. Milestone 1 posts INVENTORY_ADJUSTMENT only;
--- REVERSE and the reversing entries come later, so the status checked is Posted.
+-- I-08: every InventoryEntry with cost not 0 links to a JournalEntry; every Posted or Reversed document whose type posts
+-- to the general ledger has exactly one original journal entry (one that is not a reversal) when one of its original
+-- inventory entries has a cost, and none otherwise; a Reversed document has exactly one reversing journal entry when one
+-- of its reversing inventory entries has a cost, and none otherwise; a Posted document has no reversing entry (R-INV-06,
+-- R-LED-05, D-74). The database refuses a costed entry without a journal entry (ck_inventory_entry_journal_entry); the
+-- document part is checked here. An entry is reversing when it names the entry it reverses in reversal_of_entry_id.
+WITH documents AS (SELECT d.company_id,
+                          d.id,
+                          d.status,
+                          j.original_journals,
+                          j.reversing_journals,
+                          c.original_costed,
+                          c.reversing_costed,
+                          c.reversing_entries
+                   FROM kernel.document d
+                            JOIN kernel.document_type t ON t.code = d.document_type AND t.posts_general_ledger
+                            CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE j.reversal_of_entry_id IS NULL) AS original_journals,
+                                                       count(*) FILTER (WHERE j.reversal_of_entry_id IS NOT NULL) AS reversing_journals
+                                                FROM kernel.journal_entry j
+                                                WHERE j.source_document_id = d.id) j
+                            CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE e.cost_amount <> 0 AND e.reversal_of_entry_id IS NULL) AS original_costed,
+                                                       count(*) FILTER (WHERE e.cost_amount <> 0 AND e.reversal_of_entry_id IS NOT NULL) AS reversing_costed,
+                                                       count(*) FILTER (WHERE e.reversal_of_entry_id IS NOT NULL) AS reversing_entries
+                                                FROM kernel.inventory_entry e
+                                                         JOIN kernel.document_line l ON l.id = e.source_line_id
+                                                WHERE l.document_id = d.id) c
+                   WHERE d.status IN ('Posted', 'Reversed'))
 SELECT e.company_id,
        e.id AS entity_id,
        'kernel.inventory_entry' AS table_name,
@@ -14,17 +36,27 @@ UNION ALL
 SELECT d.company_id,
        d.id,
        'kernel.document',
-       CASE WHEN j.entries = 0 THEN 'posted document with a costed entry and no journal entry'
-            WHEN c.costed = 0 THEN 'posted document without a costed entry and a journal entry'
+       CASE WHEN d.original_journals = 0 THEN 'posted document with a costed entry and no journal entry'
+            WHEN d.original_costed = 0 THEN 'posted document without a costed entry and a journal entry'
             ELSE 'posted document with more than one journal entry' END
-FROM kernel.document d
-         JOIN kernel.document_type t ON t.code = d.document_type AND t.posts_general_ledger
-         CROSS JOIN LATERAL (SELECT count(*) AS entries FROM kernel.journal_entry j WHERE j.source_document_id = d.id) j
-         CROSS JOIN LATERAL (SELECT count(*) AS costed
-                             FROM kernel.inventory_entry e
-                                      JOIN kernel.document_line l ON l.id = e.source_line_id
-                             WHERE l.document_id = d.id
-                               AND e.cost_amount <> 0) c
+FROM documents d
+WHERE d.original_journals <> CASE WHEN d.original_costed > 0 THEN 1 ELSE 0 END
+UNION ALL
+SELECT d.company_id,
+       d.id,
+       'kernel.document',
+       CASE WHEN d.reversing_journals = 0 THEN 'reversed document with a costed reversing entry and no reversing journal entry'
+            WHEN d.reversing_costed = 0 THEN 'reversed document without a costed reversing entry and a reversing journal entry'
+            ELSE 'reversed document with more than one reversing journal entry' END
+FROM documents d
+WHERE d.status = 'Reversed'
+  AND d.reversing_journals <> CASE WHEN d.reversing_costed > 0 THEN 1 ELSE 0 END
+UNION ALL
+SELECT d.company_id,
+       d.id,
+       'kernel.document',
+       'posted document with a reversing entry'
+FROM documents d
 WHERE d.status = 'Posted'
-  AND j.entries <> CASE WHEN c.costed > 0 THEN 1 ELSE 0 END
+  AND (d.reversing_journals > 0 OR d.reversing_entries > 0)
 ORDER BY 1, 2;

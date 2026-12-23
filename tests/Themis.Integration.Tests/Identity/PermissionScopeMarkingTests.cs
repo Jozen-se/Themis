@@ -208,6 +208,8 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(UpdateInventoryAdjustment)] = draft => [Sample<UpdateInventoryAdjustment>(("Id", draft))],
         [typeof(DiscardInventoryAdjustment)] = draft => [Sample<DiscardInventoryAdjustment>(("Id", draft))],
         [typeof(PostInventoryAdjustment)] = draft => [Sample<PostInventoryAdjustment>(("Id", draft))],
+        // Milestone 2 step 9 (P9-9): REVERSE, company scope from the document.
+        [typeof(ReverseInventoryAdjustment)] = draft => [Sample<ReverseInventoryAdjustment>(("Id", draft))],
         [typeof(GetInventoryAdjustment)] = draft => [Sample<GetInventoryAdjustment>(("CompanyId", Company), ("Id", draft))],
         // Milestone 2 step 7a: the warehouse lifecycle commands take the warehouse's site, the company commands the company, and the
         // ITEM_COMPANY commands and read the row's company (an id that names no row gives 404 in the resolver, so the read's own scope is sampled).

@@ -31,7 +31,7 @@ public sealed class DocumentFrameworkContractTests
         new(company ?? Company, BusinessDate.Parse("2026-06-15"), ReasonCode.CountDifference, Warehouse, externalReference, null, lines);
 
     [Fact]
-    public void D_40_D_64_the_registry_lists_INVENTORY_ADJUSTMENT_with_four_transitions_and_JOURNAL_ENTRY_and_PARTY_as_numbering_only()
+    public void D_40_D_64_the_registry_lists_INVENTORY_ADJUSTMENT_with_five_transitions_and_JOURNAL_ENTRY_and_PARTY_as_numbering_only()
     {
         DocumentTypeDefinition adjustment = DocumentTypes.Get(DocumentTypes.InventoryAdjustment);
         DocumentTypeDefinition journal = DocumentTypes.Get(DocumentTypes.JournalEntry);
@@ -48,12 +48,17 @@ public sealed class DocumentFrameworkContractTests
         Assert.True(adjustment.PostsGeneralLedger);
         Assert.Null(adjustment.PartyRole);
         Assert.Equal(
-            [("CREATE", DocumentStatus.Draft, DocumentStatus.Draft, "INVENTORY_ADJUSTMENT_CREATED"), ("UPDATE", DocumentStatus.Draft, DocumentStatus.Draft, "INVENTORY_ADJUSTMENT_UPDATED"), ("DISCARD", DocumentStatus.Draft, DocumentStatus.Discarded, "INVENTORY_ADJUSTMENT_DISCARDED"), ("POST", DocumentStatus.Draft, DocumentStatus.Posted, "INVENTORY_ADJUSTED")],
+            [("CREATE", DocumentStatus.Draft, DocumentStatus.Draft, "INVENTORY_ADJUSTMENT_CREATED"), ("UPDATE", DocumentStatus.Draft, DocumentStatus.Draft, "INVENTORY_ADJUSTMENT_UPDATED"), ("DISCARD", DocumentStatus.Draft, DocumentStatus.Discarded, "INVENTORY_ADJUSTMENT_DISCARDED"), ("POST", DocumentStatus.Draft, DocumentStatus.Posted, "INVENTORY_ADJUSTED"), ("REVERSE", DocumentStatus.Posted, DocumentStatus.Reversed, "INVENTORY_ADJUSTMENT_REVERSED")],
             adjustment.Transitions.Select(t => (t.Command, t.From, t.To, t.EventName)));
         // R-DOC-01: only listed transitions exist; a second DISCARD or an UPDATE on a Discarded draft finds none.
         Assert.NotNull(adjustment.FindTransition("DISCARD", DocumentStatus.Draft));
         Assert.Null(adjustment.FindTransition("DISCARD", DocumentStatus.Discarded));
         Assert.Null(adjustment.FindTransition("UPDATE", DocumentStatus.Posted));
+        // D-74: only a Posted document is reversed, and once.
+        Assert.NotNull(adjustment.FindTransition("REVERSE", DocumentStatus.Posted));
+        Assert.Null(adjustment.FindTransition("REVERSE", DocumentStatus.Draft));
+        Assert.Null(adjustment.FindTransition("REVERSE", DocumentStatus.Discarded));
+        Assert.Null(adjustment.FindTransition("REVERSE", DocumentStatus.Reversed));
 
         Assert.True(journal.IsNumberingOnly);
         Assert.True(journal.Gapless);
@@ -86,12 +91,14 @@ public sealed class DocumentFrameworkContractTests
         Assert.Equal("INVENTORY_ADJUSTMENT.UPDATE", typeof(UpdateInventoryAdjustment).GetCustomAttribute<CommandAttribute>()!.PermissionCode);
         Assert.Equal("INVENTORY_ADJUSTMENT.DISCARD", typeof(DiscardInventoryAdjustment).GetCustomAttribute<CommandAttribute>()!.PermissionCode);
         Assert.Equal("INVENTORY_ADJUSTMENT.POST", typeof(PostInventoryAdjustment).GetCustomAttribute<CommandAttribute>()!.PermissionCode);
+        Assert.Equal("INVENTORY_ADJUSTMENT.REVERSE", typeof(ReverseInventoryAdjustment).GetCustomAttribute<CommandAttribute>()!.PermissionCode);
         Assert.Equal("INVENTORY_ADJUSTMENT.READ", typeof(GetInventoryAdjustment).GetCustomAttribute<QueryAttribute>()!.PermissionCode);
         Assert.Equal(Company, Create(lines: Line()).Scope.CompanyId);
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(UpdateInventoryAdjustment)));
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(DiscardInventoryAdjustment)));
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(PostInventoryAdjustment)));
-        Assert.Equal(4, DocumentRoutes.Commands.Count);
+        Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(ReverseInventoryAdjustment)));
+        Assert.Equal(5, DocumentRoutes.Commands.Count);
         Assert.Empty(new CreateInventoryAdjustmentValidator().Validate(Create(lines: [Line(1), Line(2, -3m, 2.5m)])));
         Assert.Empty(new CreateInventoryAdjustmentValidator().Validate(Create()));
     }
@@ -190,7 +197,7 @@ public sealed class DocumentFrameworkContractTests
         Assert.Equal("INVENTORY_ADJUSTED", DocumentTypes.Get(DocumentTypes.InventoryAdjustment).FindTransition("POST", DocumentStatus.Draft)!.EventName);
 
         InventoryAdjustmentLineView lineView = new(Guid.NewGuid(), 1, LineStatus.Open, Item, "Hex bolt M8", -2.500m, UnitCode.From("KGM"), -2.500m, Warehouse, StockStatus.Blocked, 1.25m, null, null, 1);
-        InventoryAdjustmentView view = new(Guid.NewGuid(), Company, "INVENTORY_ADJUSTMENT", DocumentStatus.Draft, null, "ref", BusinessDate.Parse("2026-06-15"), null, CurrencyCode.From("SEK"), null, null, ReasonCode.Scrap, null, null, 1, [lineView]);
+        InventoryAdjustmentView view = new(Guid.NewGuid(), Company, "INVENTORY_ADJUSTMENT", DocumentStatus.Draft, null, "ref", BusinessDate.Parse("2026-06-15"), null, CurrencyCode.From("SEK"), null, null, ReasonCode.Scrap, null, null, null, null, null, null, 1, [lineView]);
 
         string json = JsonSerializer.Serialize(view, ThemisJson.Options);
         using JsonDocument document = JsonDocument.Parse(json);

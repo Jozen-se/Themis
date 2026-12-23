@@ -11,35 +11,39 @@ using Themis.Kernel.Primitives;
 namespace Themis.Kernel.Posting;
 
 /// <summary>
-/// The kernel posting service for INVENTORY_ADJUSTMENT.POST (R-LED-05, R-LED-07; step 8 brief): after the document
-/// framework ran the guards and locked the document row (class 1), it reads the company row FOR SHARE (class 1b,
-/// D-65), taking the base currency, its minor units, the rounding mode and, since milestone 2 step 7, the company status from
-/// that locked read, refusing an Inactive company (R-DOC-01, P7-7); reads in the next statement each line's ItemCompany status
-/// and item posting group, the item's type, lot tracking and base unit, and the warehouse status, and applies the master data
-/// guards there, the lines taking their group from that read (P7-1, P7-6, RR-67); resolves the posting
-/// date's fiscal period in its own statement right after that lock and applies R-LED-04 there (milestone 2 step 6, P6-1,
-/// P6-8): an Open period posts, a SoftClosed one only with FISCAL_PERIOD.POST_SOFT_CLOSED, a Closed one or a date in no
-/// period is rejected, and the journal entry takes its period and fiscal year from that read; no fiscal_period row is
-/// locked beyond the foreign key's KEY SHARE. It rejects a document whose currency is not the base currency, then takes the locks of classes 2 and 3 in the lock order
-/// (R-LED-08), so every stock and cost check runs on locked rows; costs the Open lines in line order with the moving
-/// average algorithm in the company's rounding mode (RR-74, R-MON-02), carrying the cost state and stock from line
-/// to line (R-INV-05, R-INV-07, R-INV-09);
-/// refuses an outbound line that would take its balance key below 0, Available stock less its reservations
-/// (R-INV-03, R-INV-04); resolves both accounts of every line with a non-zero cost (R-PP-01, R-PP-02, D-49) and
-/// builds the one journal entry of the document in memory (E-01, E-02; D-15); locks the resolved accounts FOR SHARE and
-/// rejects one that is no longer Active (lock class just before the number series, R-PP-02, D-69); takes the numbers as the last lock
-/// class, the journal entry series only when a journal entry is written (R-DOC-07, R-DOC-08, D-52); then writes the
-/// journal entry with its lines, the inventory entries (one per Open line, referencing the entry when the cost is
-/// not 0, R-INV-06; a zero-cost line writes no journal lines, I-02, I-08) and the cache updates. Ledger rows carry
-/// the command id, time and user (D-51). Nothing on a ledger table is updated afterwards (R-LED-06).
+/// The kernel posting service (R-LED-05, R-LED-07; milestone 1 step 8, made general in milestone 2 step 9, P9-12). It takes a
+/// <see cref="NewPosting"/> or a <see cref="ReversalPosting"/> after the document framework ran the guards and locked the document
+/// row (class 1), and derives its guards from that kind. For both, in this order: it reads the company row FOR SHARE (class 1b,
+/// D-65), taking the base currency, its minor units, the rounding mode and the company status from that locked read, and refuses
+/// an Inactive company (R-DOC-01, P7-7); reads the lines' master data in the next statement and applies the guards of the kind
+/// there (P7-1, P7-6, RR-67, P9-4); resolves the posting date's fiscal period in its own statement and applies R-LED-04 (P6-1,
+/// P6-8): an Open period posts, a SoftClosed one only with FISCAL_PERIOD.POST_SOFT_CLOSED, a Closed one or a date in no period is
+/// rejected; no fiscal_period row is locked beyond the foreign key's KEY SHARE. It then takes the locks of classes 2 and 3 in the
+/// lock order (R-LED-08), so every stock and cost check runs on locked rows; costs the lines with the moving average algorithm in
+/// the company's rounding mode (RR-74, R-MON-02), carrying the cost state and stock from line to line (R-INV-05, R-INV-07,
+/// R-INV-09); refuses a line that would take its balance key below 0, Available stock less its reservations (R-INV-03, R-INV-04);
+/// builds the one journal entry in memory (D-15); locks the accounts it posts to FOR SHARE and decides on the status read there
+/// (the lock class just before the number series, D-69); takes the numbers as the last lock class, the journal entry series only
+/// when a journal entry is written (R-DOC-07, R-DOC-08, D-52); then writes the journal entry with its lines, the inventory entries
+/// (one per line, referencing the entry when the cost is not 0, R-INV-06; a zero-cost line writes no journal lines, I-02, I-08) and
+/// the cache updates. Ledger rows carry the command id, time and user (D-51). Nothing on a ledger table is updated afterwards
+/// (R-LED-06).
+/// <para>
+/// A new posting works its movements in line order, resolves both accounts of every movement with a non-zero cost (R-PP-01, R-PP-02,
+/// D-49; each role and set of keys once per posting, P9-14; E-01, E-02) and posts to Active accounts only. A reversal (D-56, D-74)
+/// finds the original entries and journal lines itself after class 3, brings stock back at the amount copied from the original
+/// entry and then takes stock out at the algorithm's cost (P9-3, P9-6), copies account, role and rule from the original journal
+/// lines (R-PP-03) and may post to a Blocked account, never to an Inactive one.
+/// </para>
 /// </summary>
 internal sealed class InventoryPostingService : IPostingService
 {
     public const string StockInsufficient = "stock_insufficient";
     public const string SeriesMissing = "number_series_missing";
-    public const string JournalDescription = "Inventory adjustment";
     public const string AmountOutOfRange = "amount_out_of_range";
     public const string CurrencyNotBase = "document_currency_not_base_currency";
+    public const string ReversalWithoutOriginalAccounts = "reversal_without_original_accounts";
+    public const string AccountInactive = "account_inactive";
 
     private const string NumericValueOutOfRange = "22003";
 
@@ -58,21 +62,21 @@ internal sealed class InventoryPostingService : IPostingService
         _seam = seam;
     }
 
-    public async Task<Result<PostingOutcome>> PostInventoryAdjustmentAsync(InventoryAdjustmentPosting posting, ICommandContext context, CancellationToken cancellationToken)
+    public async Task<Result<PostingOutcome>> PostAsync(PostingRequest request, ICommandContext context, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(posting);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         Result<PostingOutcome> outcome;
         try
         {
-            outcome = await PostCoreAsync(posting, context, cancellationToken);
+            outcome = await PostCoreAsync(request, context, cancellationToken);
         }
         catch (LedgerOverflow)
         {
             // RR-83: an amount that overflows its ledger or cache column is the posting's rejection under R-DOC-01 (the
             // Specification's shared rule for guards without their own rule). The statement failed, so the transaction is
             // aborted: no role reset here (RR-62), and the dispatcher's rollback to its savepoint clears the state.
-            return Error.Rule("R-DOC-01", AmountOutOfRange, "An amount computed by the posting exceeds the range of the column that stores it.");
+            return OutOfRange();
         }
 
         // RR-62: hands the connection back as themis_app on successful return.
@@ -80,196 +84,130 @@ internal sealed class InventoryPostingService : IPostingService
         return outcome;
     }
 
-    private async Task<Result<PostingOutcome>> PostCoreAsync(InventoryAdjustmentPosting posting, ICommandContext context, CancellationToken cancellationToken)
+    private static Error OutOfRange(Dictionary<string, string>? details = null) =>
+        Error.Rule("R-DOC-01", AmountOutOfRange, "An amount computed by the posting exceeds the range of the column that stores it.", details);
+
+    private async Task<Result<PostingOutcome>> PostCoreAsync(PostingRequest request, ICommandContext context, CancellationToken cancellationToken)
     {
         IUnitOfWork unitOfWork = context.UnitOfWork;
         DateTimeOffset now = context.Now;
         UserId by = context.Principal.UserId;
-        Guid commandId = context.CommandId.Value;
-        IReadOnlyList<PostingLine> lines = [.. posting.Lines.OrderBy(line => line.LineNumber)];
+        NewPosting? posting = request as NewPosting;
+        if (posting is null && request is not ReversalPosting)
+        {
+            throw new ArgumentException($"{request.GetType().Name} is not a kind of posting this service knows (P9-12).", nameof(request));
+        }
 
         // R-LED-08, class 1b (D-65): the company row FOR SHARE, after the document row and before ItemCostState; the base
         // currency and the rounding mode come from that locked row and the minor units from the currency row read right
         // after it, never from an earlier read, so a COMPANY.UPDATE of them cannot cross this posting: its versioned
         // UPDATE waits behind the share lock, and its R-MD-06 checks then see these entries.
-        await _seam.BeforeCompanyLockAsync(posting.DocumentId, posting.CompanyId, cancellationToken);
-        CompanyTerms terms = await LedgerStore.LockCompanyTermsAsync(unitOfWork, posting.CompanyId, cancellationToken);
-        await _seam.AfterCompanyLockAsync(posting.DocumentId, posting.CompanyId, cancellationToken);
+        await _seam.BeforeCompanyLockAsync(request.DocumentId, request.CompanyId, cancellationToken);
+        CompanyTerms terms = await LedgerStore.LockCompanyTermsAsync(unitOfWork, request.CompanyId, cancellationToken);
+        await _seam.AfterCompanyLockAsync(request.DocumentId, request.CompanyId, cancellationToken);
 
         // R-DOC-01 (P7-7): an Inactive company posts nothing; the status comes from the class 1b statement itself.
         if (terms.Status != CompanyStatus.Active)
         {
-            return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.CompanyNotActive, $"Company {posting.CompanyId} is {terms.Status}; an Inactive company posts nothing until it is reactivated.");
+            return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.CompanyNotActive, $"Company {request.CompanyId} is {terms.Status}; an Inactive company posts nothing until it is reactivated.");
         }
+
+        // The movements in the order they are worked: a new posting's in line order, a reversal's from the document's posted lines (P9-3).
+        IReadOnlyList<PostingMovement> movements = posting is null ? [] : [.. posting.Movements.OrderBy(movement => movement.LineNumber)];
+        IReadOnlyList<StockLine> lines = posting is null
+            ? await ReversalStore.LinesAsync(unitOfWork, request.CompanyId, request.DocumentId, cancellationToken)
+            : [.. movements.Select(movement => new StockLine(movement.LineId, movement.LineNumber, new BalanceKey(movement.ItemId, movement.WarehouseId, movement.StockStatus), movement.QuantityBase))];
 
         // RR-67 (P7-1, P7-6): every status, the item posting group and the base unit, read in the statement after the company row
         // lock; this read decides, whatever the document framework read before the lock.
-        Result<IReadOnlyDictionary<Guid, Code>> groups = await LockedLineGuardsAsync(unitOfWork, posting, lines, cancellationToken);
-        if (groups.IsFailure)
+        IReadOnlyList<LineMasterData> masterData = await LedgerStore.ReadLineMasterDataAsync(unitOfWork, request.CompanyId, lines, cancellationToken);
+        if (masterData.Count != lines.Count)
         {
-            return Result<PostingOutcome>.Failure(groups.Errors);
+            throw new InvalidOperationException($"The locked read returned {masterData.Count} rows for {lines.Count} lines.");
         }
 
-        // R-LED-04 and P6-1 (milestone 2 step 6): the period of the posting date, read in its own statement after the company row
-        // lock, never as a join in the locking statement and never locked beyond the journal entry's foreign key (KEY SHARE).
-        // Every period command takes the company row FOR UPDATE, so the status read here cannot change before this posting
-        // commits, and a period command that came first has committed before this read.
-        Result<FiscalPeriodInfo> period = await _organisation.ResolveFiscalPeriodAsync(unitOfWork, posting.CompanyId, posting.PostingDate, cancellationToken);
+        Error? refused = posting is null ? ReversalLineGuards(lines, masterData) : NewPostingLineGuards(movements, masterData);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        Result<FiscalPeriodInfo> period = await PostingPeriodAsync(unitOfWork, request, cancellationToken);
         if (period.IsFailure)
         {
             return Result<PostingOutcome>.Failure(period.Errors);
         }
 
-        switch (period.Value.Status)
-        {
-            case FiscalPeriodStatus.Open:
-                break;
-            case FiscalPeriodStatus.SoftClosed when posting.MayPostSoftClosed:
-                // P6-8: the handler evaluated FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company.
-                break;
-            case FiscalPeriodStatus.SoftClosed:
-                return Error.Rule("R-LED-04", FiscalPeriodCodes.SoftClosed, $"Fiscal period {period.Value.PeriodNumber} of the posting date {posting.PostingDate} is SoftClosed; posting there needs {FiscalPeriodPermissions.PostSoftClosed} in the document's company.");
-            default:
-                return Error.Rule("R-LED-04", FiscalPeriodCodes.NotOpen, $"Fiscal period {period.Value.PeriodNumber} of the posting date {posting.PostingDate} is {period.Value.Status}; posting needs an Open period.");
-        }
-
-        if (terms.BaseCurrency != posting.Currency.Value)
+        // Not rechecked for a reversal (P9-4): the base currency cannot change once entries exist (R-MD-06, D-65).
+        if (posting is not null && terms.BaseCurrency != posting.Currency.Value)
         {
             // Specification, INVENTORY_ADJUSTMENT POST: a guard without a rule of its own, under R-DOC-01 with a code naming it.
             return Error.Rule("R-DOC-01", CurrencyNotBase, $"The document's currency {posting.Currency} is not the company's base currency {terms.BaseCurrency}; discard the draft and create it again.");
         }
 
         // R-LED-08, classes 2 and 3: every row the lines touch, inserted when missing and locked in key order, before any check reads it.
-        Dictionary<Guid, CostStateRow> costStates = (await LedgerStore.LockCostStatesAsync(unitOfWork, posting.CompanyId, [.. lines.Select(line => line.ItemId)], now, by, cancellationToken)).ToDictionary(row => row.ItemId);
-        Dictionary<BalanceKey, BalanceRow> balances = (await LedgerStore.LockBalancesAsync(unitOfWork, posting.CompanyId, [.. lines.Select(line => new BalanceKey(line.ItemId, line.WarehouseId, line.StockStatus))], now, by, cancellationToken)).ToDictionary(row => row.Key);
-        Dictionary<Guid, CostState> state = costStates.ToDictionary(pair => pair.Key, pair => pair.Value.State);
-        Dictionary<BalanceKey, decimal> onHand = balances.ToDictionary(pair => pair.Key, pair => pair.Value.OnHand);
+        PostingWork work = new(
+            terms,
+            await LedgerStore.LockCostStatesAsync(unitOfWork, request.CompanyId, [.. lines.Select(line => line.Key.ItemId)], now, by, cancellationToken),
+            await LedgerStore.LockBalancesAsync(unitOfWork, request.CompanyId, [.. lines.Select(line => line.Key)], now, by, cancellationToken));
 
-        // One pass over the Open lines in line order, carrying the cost state and the stock from line to line (R-INV-09).
-        List<(PostingLine Line, InventoryEntryRow Entry)> entries = [];
-        List<JournalLineRow> journalLines = [];
-        // R-PP-02: the keys each journal line resolved with, so a rejection from the account lock names them as the resolver does.
-        Dictionary<Guid, PostingKeys> keysByLine = [];
-        foreach (PostingLine line in lines)
+        // One pass over the lines in their order, carrying the cost state and the stock from line to line (R-INV-09).
+        Result<PostingBasis> costed = posting is null
+            ? await CostReversalAsync(unitOfWork, request, lines, work, cancellationToken)
+            : await CostMovementsAsync(unitOfWork, posting, movements, lines, masterData, work, cancellationToken);
+        if (costed.IsFailure)
         {
-            BalanceKey key = new(line.ItemId, line.WarehouseId, line.StockStatus);
-            Dictionary<string, string> details = new(StringComparer.Ordinal) { ["lineNumber"] = line.LineNumber.ToString(CultureInfo.InvariantCulture) };
-            Costing costing;
-            MovementType movement;
-            if (line.QuantityBase > 0)
-            {
-                movement = MovementType.AdjustmentIn;
-                Result<Costing> inbound = MovingAverageCost.Inbound(state[line.ItemId], line.QuantityBase, line.EnteredUnitCost, terms.MinorUnits, terms.RoundingMode);
-                if (inbound.IsFailure)
-                {
-                    return Result<PostingOutcome>.Failure(inbound.Errors.Select(error => Error.Rule(error.RuleId!, error.Code, $"Line {line.LineNumber}: {error.Message}", details)));
-                }
-
-                costing = inbound.Value;
-            }
-            else
-            {
-                movement = MovementType.AdjustmentOut;
-                decimal quantity = -line.QuantityBase;
-                // R-INV-03 and R-INV-04: the balance key may not go below 0; Available stock is limited by its reservations (0 in milestone 1).
-                BalanceRow balance = balances[key];
-                decimal available = onHand[key] - (line.StockStatus == StockStatus.Available ? balance.Reserved : 0m);
-                if (quantity > available)
-                {
-                    return Error.Rule("R-INV-03", StockInsufficient, $"Line {line.LineNumber}: {quantity} exceeds the {available} {line.StockStatus} on hand of item {line.ItemId} in warehouse {line.WarehouseId}.", details);
-                }
-
-                costing = MovingAverageCost.Outbound(state[line.ItemId], quantity, terms.MinorUnits, terms.RoundingMode);
-            }
-
-            state[line.ItemId] = costing.Next;
-            onHand[key] += line.QuantityBase;
-            decimal unitCost = costing.CostAmount == 0 ? 0m : MovingAverageCost.UnitCost(costing.CostAmount, line.QuantityBase);
-            entries.Add((line, new InventoryEntryRow(EntityId.New(), line.ItemId, line.WarehouseId, line.StockStatus, movement, line.QuantityBase, costing.CostAmount, unitCost, line.LineId, JournalEntryId: null)));
-
-            if (costing.CostAmount == 0)
-            {
-                // I-02, I-08: a zero-cost line writes its inventory entry and no journal lines.
-                continue;
-            }
-
-            // E-01 (inbound: debit INVENTORY, credit INVENTORY_ADJUSTMENT) and E-02 (outbound: the reverse), the debit line first (D-15).
-            // P7-1: the group from the read after the company row lock, never from the document framework's earlier read.
-            Code itemPostingGroup = groups.Value[line.LineId];
-            PostingKeys inventoryKeys = new(itemPostingGroup);
-            PostingKeys adjustmentKeys = new(itemPostingGroup, ReasonCode: posting.ReasonCode);
-            Result<AccountResolution> inventory = await _accounts.ResolveAsync(unitOfWork, posting.CompanyId, AccountRoles.Inventory, posting.PostingDate, inventoryKeys, cancellationToken);
-            if (inventory.IsFailure)
-            {
-                return Result<PostingOutcome>.Failure(inventory.Errors);
-            }
-
-            Result<AccountResolution> adjustment = await _accounts.ResolveAsync(unitOfWork, posting.CompanyId, AccountRoles.InventoryAdjustment, posting.PostingDate, adjustmentKeys, cancellationToken);
-            if (adjustment.IsFailure)
-            {
-                return Result<PostingOutcome>.Failure(adjustment.Errors);
-            }
-
-            JournalLineRow inventoryLine = new(EntityId.New(), 0, inventory.Value.AccountId, inventory.Value.AccountRole, inventory.Value.PostingRuleId, costing.CostAmount, line.ItemId, line.WarehouseId, line.LineId);
-            JournalLineRow adjustmentLine = new(EntityId.New(), 0, adjustment.Value.AccountId, adjustment.Value.AccountRole, adjustment.Value.PostingRuleId, -costing.CostAmount, line.ItemId, line.WarehouseId, line.LineId);
-            journalLines.AddRange(costing.CostAmount > 0 ? [inventoryLine, adjustmentLine] : [adjustmentLine, inventoryLine]);
-            keysByLine[inventoryLine.Id] = inventoryKeys;
-            keysByLine[adjustmentLine.Id] = adjustmentKeys;
+            return Result<PostingOutcome>.Failure(costed.Errors);
         }
 
-        // D-69, R-LED-08: the accounts the lines resolved, FOR SHARE on the account table alone, just before the number series;
-        // the status read from the lock decides (R-PP-02). Zero-cost lines resolved nothing, so they lock nothing.
-        if (journalLines.Count > 0)
+        // D-69, R-LED-08: the accounts the lines resolved or copied, FOR SHARE on the account table alone, just before the number
+        // series; the status read from the lock decides (R-PP-02, R-PP-03). Zero-cost lines have no account, so they lock nothing.
+        if (await LockedAccountGuardAsync(unitOfWork, posting is null, request.PostingDate, work, cancellationToken) is { } inactive)
         {
-            Guid[] resolved = [.. journalLines.Select(journalLine => journalLine.AccountId).Distinct()];
-            IReadOnlyList<(Guid Id, MasterDataStatus Status)> locked = await LedgerStore.LockAccountsAsync(unitOfWork, resolved, cancellationToken);
-            if (locked.Count != resolved.Length)
-            {
-                throw new InvalidOperationException("A resolved account has no row to lock; accounts are never deleted (R-MD-03).");
-            }
-
-            foreach ((Guid accountId, MasterDataStatus status) in locked)
-            {
-                if (status != MasterDataStatus.Active)
-                {
-                    JournalLineRow line = journalLines.First(journalLine => journalLine.AccountId == accountId);
-                    // R-PP-02 names the role and the keys, with the posting date, in the same shape as AccountResolver.
-                    return Error.Rule("R-PP-02", AccountResolver.AccountNotActive, $"no active account for {line.AccountRole}, {keysByLine[line.Id].Describe()}, posting date {posting.PostingDate}: rule {line.PostingRuleId} maps to account {accountId}, which is {status} (D-69)");
-                }
-            }
+            return inactive;
         }
 
-        // Last lock class: the series the command uses, the journal entry series only when a journal entry is written (D-52); the IA number first, the JE number last (R-DOC-07).
-        bool writesJournal = journalLines.Count > 0;
-        List<NumberRequest> requests = [new(DocumentTypes.InventoryAdjustment)];
-        if (writesJournal)
+        // Last lock class: the series the command uses, the journal entry series only when a journal entry is written (D-52); the
+        // document's number first, the JE number last (R-DOC-07). A reversal takes no document number (D-74, P9-5).
+        List<NumberRequest> requests = [];
+        if (posting is not null)
+        {
+            requests.Add(new NumberRequest(posting.DocumentNumberSeries));
+        }
+
+        if (work.JournalLines.Count > 0)
         {
             requests.Add(new NumberRequest(DocumentTypes.JournalEntry, period.Value.FiscalYearId));
         }
 
-        Result<IReadOnlyList<NumberTaken>> numbers = await _numbers.TakeAsync(unitOfWork, posting.CompanyId, requests, now, by, cancellationToken);
-        if (numbers.IsFailure)
+        IReadOnlyList<NumberTaken> taken = [];
+        if (requests.Count > 0)
         {
-            return Result<PostingOutcome>.Failure(numbers.Errors);
+            Result<IReadOnlyList<NumberTaken>> numbers = await _numbers.TakeAsync(unitOfWork, request.CompanyId, requests, now, by, cancellationToken);
+            if (numbers.IsFailure)
+            {
+                return Result<PostingOutcome>.Failure(numbers.Errors);
+            }
+
+            taken = numbers.Value;
         }
 
-        string documentNumber = numbers.Value[0].Number;
+        string? documentNumber = posting is null ? null : taken[0].Number;
         JournalEntryRow? entry = null;
-        if (writesJournal)
+        if (work.JournalLines.Count > 0)
         {
-            string entryNumber = numbers.Value[1].Number;
-            entry = new JournalEntryRow(EntityId.New(), entryNumber, period.Value.Id, $"{JournalDescription} {documentNumber}", [.. journalLines.Select((journalLine, index) => journalLine with { LineNumber = index + 1 })]);
+            string description = documentNumber is null ? request.JournalDescription : $"{request.JournalDescription} {documentNumber}";
+            entry = new JournalEntryRow(EntityId.New(), taken[^1].Number, period.Value.Id, description, costed.Value.ReversedJournalEntryId, [.. work.JournalLines.Select((journalLine, index) => journalLine with { LineNumber = index + 1 })]);
             // R-LED-02: the entry balances by construction; checked before anything is written.
             if (entry.Lines.Sum(journalLine => journalLine.Amount) != 0)
             {
-                throw new InvalidOperationException($"Journal entry {entryNumber} does not balance (R-LED-02).");
+                throw new InvalidOperationException($"Journal entry {entry.EntryNumber} does not balance (R-LED-02).");
             }
         }
 
-        List<PostedLine> posted = [];
         try
         {
-            await WriteAsync(unitOfWork, posting, entry, entries, costStates, state, balances, onHand, posted, commandId, now, by, cancellationToken);
+            await WriteAsync(unitOfWork, new LedgerHeader(request.DocumentId, request.CompanyId, request.PostingDate, costed.Value.DocumentDate, terms.BaseCurrency), entry, work, context.CommandId.Value, now, by, cancellationToken);
         }
         catch (DbException exception) when (exception.SqlState == NumericValueOutOfRange)
         {
@@ -277,31 +215,193 @@ internal sealed class InventoryPostingService : IPostingService
             throw new LedgerOverflow(exception);
         }
 
-        await _hook.AfterLedgerWritesAsync(unitOfWork, posting.DocumentId, context, cancellationToken);
-        return new PostingOutcome(documentNumber, entry?.Id, entry?.EntryNumber, posted);
+        await _hook.AfterLedgerWritesAsync(unitOfWork, request.DocumentId, context, cancellationToken);
+        return new PostingOutcome(documentNumber, entry?.Id, entry?.EntryNumber, [.. work.Entries.Select(row => new PostedLine(row.SourceLineId, row.Id, row.MovementType, row.CostAmount, row.UnitCost))]);
     }
 
     /// <summary>
-    /// The master data guards on the read after the company row lock (P7-1, P7-6; RR-67), line by line in line order, each
-    /// under R-DOC-01 with its own code: the item set up in the company and Stocked, its row Active, not lot-tracked (lots are
-    /// not supported yet), the line's unit still the item's base unit, and the warehouse Active. Returns each line's item
-    /// posting group from the same read.
+    /// R-LED-04 and P6-1 (milestone 2 step 6): the period of the posting date, read in its own statement after the company row
+    /// lock, never as a join in the locking statement and never locked beyond the journal entry's foreign key (KEY SHARE).
+    /// Every period command takes the company row FOR UPDATE, so the status read here cannot change before this posting
+    /// commits, and a period command that came first has committed before this read. The same for both kinds (P9-4).
     /// </summary>
-    private static async Task<Result<IReadOnlyDictionary<Guid, Code>>> LockedLineGuardsAsync(IUnitOfWork unitOfWork, InventoryAdjustmentPosting posting, IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken)
+    private async Task<Result<FiscalPeriodInfo>> PostingPeriodAsync(IUnitOfWork unitOfWork, PostingRequest request, CancellationToken cancellationToken)
     {
-        IReadOnlyList<LineMasterData> read = await LedgerStore.ReadLineMasterDataAsync(unitOfWork, posting.CompanyId, lines, cancellationToken);
-        if (read.Count != lines.Count)
+        Result<FiscalPeriodInfo> period = await _organisation.ResolveFiscalPeriodAsync(unitOfWork, request.CompanyId, request.PostingDate, cancellationToken);
+        if (period.IsFailure)
         {
-            throw new InvalidOperationException($"The locked read returned {read.Count} rows for {lines.Count} lines.");
+            return period;
         }
 
-        Dictionary<Guid, Code> groups = [];
-        for (int index = 0; index < lines.Count; index++)
+        switch (period.Value.Status)
         {
-            PostingLine line = lines[index];
+            case FiscalPeriodStatus.Open:
+                return period;
+            case FiscalPeriodStatus.SoftClosed when request.MayPostSoftClosed:
+                // P6-8: the handler evaluated FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company.
+                return period;
+            case FiscalPeriodStatus.SoftClosed:
+                return Error.Rule("R-LED-04", FiscalPeriodCodes.SoftClosed, $"Fiscal period {period.Value.PeriodNumber} of the posting date {request.PostingDate} is SoftClosed; posting there needs {FiscalPeriodPermissions.PostSoftClosed} in the document's company.");
+            default:
+                return Error.Rule("R-LED-04", FiscalPeriodCodes.NotOpen, $"Fiscal period {period.Value.PeriodNumber} of the posting date {request.PostingDate} is {period.Value.Status}; posting needs an Open period.");
+        }
+    }
+
+    /// <summary>
+    /// A new posting's movements in line order (R-INV-09): the cost, the stock check, and for every non-zero cost both accounts
+    /// by the roles the movement names (R-PP-01, R-PP-02, D-49), the debit line first (D-15): E-01 and E-02 for an adjustment.
+    /// </summary>
+    private async Task<Result<PostingBasis>> CostMovementsAsync(IUnitOfWork unitOfWork, NewPosting posting, IReadOnlyList<PostingMovement> movements, IReadOnlyList<StockLine> lines, IReadOnlyList<LineMasterData> masterData, PostingWork work, CancellationToken cancellationToken)
+    {
+        // P9-14: within one posting each role with its keys resolves once, on the one posting date; every line with them reuses it.
+        Dictionary<(string Role, PostingKeys Keys), AccountResolution> resolved = [];
+        for (int index = 0; index < movements.Count; index++)
+        {
+            PostingMovement movement = movements[index];
+            StockLine line = lines[index];
+            bool inbound = movement.QuantityBase > 0;
+            Result<InventoryEntryRow> entry = inbound
+                ? work.MoveIn(line, movement.MovementType, state => MovingAverageCost.Inbound(state, line.QuantityBase, movement.EnteredUnitCost, work.Terms.MinorUnits, work.Terms.RoundingMode), reversalOf: null)
+                : work.MoveOut(line, movement.MovementType, reversalOf: null);
+            if (entry.IsFailure)
+            {
+                return Result<PostingBasis>.Failure(entry.Errors);
+            }
+
+            decimal cost = Math.Abs(entry.Value.CostAmount);
+            if (cost == 0)
+            {
+                // I-02, I-08: a zero-cost line writes its inventory entry and no journal lines.
+                continue;
+            }
+
+            // P7-1: the group from the read after the company row lock, never from the document framework's earlier read. The role
+            // that carries the stock resolves first: the debit of an inbound movement, the credit of an outbound one.
+            Code group = masterData[index].ItemPostingGroup!.Value;
+            Dictionary<PostingRole, (AccountResolution Account, PostingKeys Keys)> sides = [];
+            foreach (PostingRole role in inbound ? new[] { movement.Debit, movement.Credit } : [movement.Credit, movement.Debit])
+            {
+                PostingKeys keys = new(group, ReasonCode: role.ReasonCode);
+                if (!resolved.TryGetValue((role.AccountRole, keys), out AccountResolution? account))
+                {
+                    Result<AccountResolution> resolution = await _accounts.ResolveAsync(unitOfWork, posting.CompanyId, role.AccountRole, posting.PostingDate, keys, cancellationToken);
+                    if (resolution.IsFailure)
+                    {
+                        return Result<PostingBasis>.Failure(resolution.Errors);
+                    }
+
+                    account = resolution.Value;
+                    resolved[(role.AccountRole, keys)] = account;
+                }
+
+                sides[role] = (account, keys);
+            }
+
+            (AccountResolution debit, PostingKeys debitKeys) = sides[movement.Debit];
+            (AccountResolution credit, PostingKeys creditKeys) = sides[movement.Credit];
+            work.AddJournalLine(line, debit.AccountId, debit.AccountRole, debit.PostingRuleId, cost, debitKeys);
+            work.AddJournalLine(line, credit.AccountId, credit.AccountRole, credit.PostingRuleId, -cost, creditKeys);
+        }
+
+        return new PostingBasis(posting.DocumentDate, null);
+    }
+
+    /// <summary>
+    /// A reversal's lines in their order (P9-3): stock comes back at the amount copied from the original entry with its sign
+    /// flipped, then stock goes out as an outbound movement of the algorithm (step 3 with R-INV-07), so stock value never turns
+    /// negative (D-56, P9-6). Each costed line copies account, role and rule of its two original journal lines with the opposite
+    /// sign and its own cost, the debit first (R-PP-03, D-15); it never resolves again.
+    /// </summary>
+    private static async Task<Result<PostingBasis>> CostReversalAsync(IUnitOfWork unitOfWork, PostingRequest request, IReadOnlyList<StockLine> lines, PostingWork work, CancellationToken cancellationToken)
+    {
+        // R-LED-08: read after class 3 and without a lock; ledger rows never change (R-LED-06).
+        IReadOnlyDictionary<Guid, OriginalPosting> originals = await ReversalStore.OriginalsAsync(unitOfWork, request.CompanyId, request.DocumentId, work.Terms.BaseCurrency, lines, cancellationToken);
+        foreach (StockLine line in lines)
+        {
+            OriginalPosting original = originals[line.LineId];
+            Result<InventoryEntryRow> entry = line.QuantityBase > 0
+                ? work.MoveIn(line, MovementType.AdjustmentIn, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, -original.Entry.CostAmount), original.Entry.Id)
+                : work.MoveOut(line, MovementType.AdjustmentOut, original.Entry.Id);
+            if (entry.IsFailure)
+            {
+                return Result<PostingBasis>.Failure(entry.Errors);
+            }
+
+            decimal cost = Math.Abs(entry.Value.CostAmount);
+            if (cost == 0)
+            {
+                // I-02, I-08: also when the original line had a cost; the reversal then writes fewer journal lines, or none (D-74).
+                continue;
+            }
+
+            if (original.Accounts is not { } accounts)
+            {
+                // R-PP-03 (P9-2): the known limit; the whole reversal is refused rather than resolving accounts the original never had.
+                return Error.Rule("R-PP-03", ReversalWithoutOriginalAccounts, $"Line {line.LineNumber}: the original line had no cost and wrote no journal lines, so its reversal with a cost of {cost} has no accounts to reuse; correct the document by a new adjustment.", LineDetails(line));
+            }
+
+            // The original credit account is debited and the original debit account credited.
+            work.AddJournalLine(line, accounts.Credit.AccountId, accounts.Credit.AccountRole!, accounts.Credit.PostingRuleId!.Value, cost, keys: null);
+            work.AddJournalLine(line, accounts.Debit.AccountId, accounts.Debit.AccountRole!, accounts.Debit.PostingRuleId!.Value, -cost, keys: null);
+        }
+
+        StoredInventoryEntry[] entries = [.. originals.Values.Select(original => original.Entry)];
+        return new PostingBasis(entries[0].DocumentDate, entries.Select(original => original.JournalEntryId).FirstOrDefault(id => id is not null));
+    }
+
+    /// <summary>
+    /// D-69: the accounts of the journal lines, locked FOR SHARE in id order; the status in the locked rows decides. A new posting
+    /// needs Active ones (R-PP-02, naming role, keys and date in the same shape as AccountResolver); a reversal passes Active and
+    /// Blocked and refuses Inactive, naming role, account, line and the original rule (R-PP-03, D-56, P9-4).
+    /// </summary>
+    private static async Task<Error?> LockedAccountGuardAsync(IUnitOfWork unitOfWork, bool reversal, BusinessDate postingDate, PostingWork work, CancellationToken cancellationToken)
+    {
+        if (work.JournalLines.Count == 0)
+        {
+            return null;
+        }
+
+        Guid[] accounts = [.. work.JournalLines.Select(journalLine => journalLine.AccountId).Distinct()];
+        IReadOnlyList<(Guid Id, MasterDataStatus Status)> locked = await LedgerStore.LockAccountsAsync(unitOfWork, accounts, cancellationToken);
+        if (locked.Count != accounts.Length)
+        {
+            throw new InvalidOperationException("An account of the posting has no row to lock; accounts are never deleted (R-MD-03).");
+        }
+
+        foreach ((Guid accountId, MasterDataStatus status) in locked)
+        {
+            if (status == MasterDataStatus.Active || (reversal && status == MasterDataStatus.Blocked))
+            {
+                continue;
+            }
+
+            JournalLineRow journalLine = work.JournalLines.First(candidate => candidate.AccountId == accountId);
+            (StockLine line, PostingKeys? keys) = work.Sources[journalLine.Id];
+            return reversal
+                ? Error.Rule("R-PP-03", AccountInactive, $"Line {line.LineNumber}: the reversal posts {journalLine.AccountRole} to account {accountId}, which posting rule {journalLine.PostingRuleId} gave the original line and which is {status}; reactivate the account first (a Blocked account takes a reversal, D-56).", LineDetails(line))
+                : Error.Rule("R-PP-02", AccountResolver.AccountNotActive, $"no active account for {journalLine.AccountRole}, {keys!.Describe()}, posting date {postingDate}: rule {journalLine.PostingRuleId} maps to account {accountId}, which is {status} (D-69)");
+        }
+
+        return null;
+    }
+
+    private static Dictionary<string, string> LineDetails(StockLine line) => LineDetails(line.LineNumber);
+
+    private static Dictionary<string, string> LineDetails(int lineNumber) => new(StringComparer.Ordinal) { ["lineNumber"] = lineNumber.ToString(CultureInfo.InvariantCulture) };
+
+    /// <summary>
+    /// The master data guards of a new posting on the read after the company row lock (P7-1, P7-6; RR-67), line by line in line
+    /// order, each under R-DOC-01 with its own code: the item set up in the company and Stocked, its row Active, not lot-tracked
+    /// (lots are not supported yet), the line's unit still the item's base unit, and the warehouse Active.
+    /// </summary>
+    private static Error? NewPostingLineGuards(IReadOnlyList<PostingMovement> movements, IReadOnlyList<LineMasterData> read)
+    {
+        for (int index = 0; index < movements.Count; index++)
+        {
+            PostingMovement line = movements[index];
             LineMasterData data = read[index];
-            Dictionary<string, string> details = new(StringComparer.Ordinal) { ["lineNumber"] = line.LineNumber.ToString(CultureInfo.InvariantCulture) };
-            if (data.ItemType != ItemType.Stocked || data.ItemPostingGroup is not { } group)
+            Dictionary<string, string> details = LineDetails(line.LineNumber);
+            if (data.ItemType != ItemType.Stocked || data.ItemPostingGroup is null)
             {
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotStocked, $"Line {line.LineNumber}: item {line.ItemId} is not a Stocked item.", details);
             }
@@ -326,58 +426,156 @@ internal sealed class InventoryPostingService : IPostingService
                 string status = data.WarehouseStatus?.ToString() ?? "not in the company";
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {line.LineNumber}: warehouse {line.WarehouseId} is {status}; only an Active warehouse takes postings.", details);
             }
-
-            groups[line.LineId] = group;
         }
 
-        return Result<IReadOnlyDictionary<Guid, Code>>.Success(groups);
+        return null;
     }
 
-    private static async Task WriteAsync(
-        IUnitOfWork unitOfWork,
-        InventoryAdjustmentPosting posting,
-        JournalEntryRow? entry,
-        List<(PostingLine Line, InventoryEntryRow Entry)> entries,
-        Dictionary<Guid, CostStateRow> costStates,
-        Dictionary<Guid, CostState> state,
-        Dictionary<BalanceKey, BalanceRow> balances,
-        Dictionary<BalanceKey, decimal> onHand,
-        List<PostedLine> posted,
-        Guid commandId,
-        DateTimeOffset now,
-        UserId by,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// The master data guards of a reversal on the same read (P9-4, D-74), in line number order: the item's row in the company and
+    /// the warehouse are not Inactive; Blocked is allowed, since a reversal takes back what was already posted. Item type, lot
+    /// tracking and unit are not checked again: they cannot change once entries exist (R-MD-06, D-72).
+    /// </summary>
+    private static Error? ReversalLineGuards(IReadOnlyList<StockLine> lines, IReadOnlyList<LineMasterData> read)
     {
-        // The writes, in this order: the journal entry with its lines, the inventory entries, the cache updates (R-LED-05).
+        foreach ((StockLine line, LineMasterData data) in lines.Zip(read).OrderBy(pair => pair.First.LineNumber))
+        {
+            if (data.ItemStatus is null or MasterDataStatus.Inactive)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {line.LineNumber}: item {line.Key.ItemId} is Inactive in the company; reactivate it before the reversal (a Blocked item can be reversed).", LineDetails(line));
+            }
+
+            if (data.WarehouseStatus is null or MasterDataStatus.Inactive)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {line.LineNumber}: warehouse {line.Key.WarehouseId} is Inactive; reactivate it before the reversal (a Blocked warehouse can be reversed).", LineDetails(line));
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The writes, in this order: the journal entry with its lines, the inventory entries, the cache updates (R-LED-05).</summary>
+    private static async Task WriteAsync(IUnitOfWork unitOfWork, LedgerHeader header, JournalEntryRow? entry, PostingWork work, Guid commandId, DateTimeOffset now, UserId by, CancellationToken cancellationToken)
+    {
         if (entry is not null)
         {
-            await LedgerStore.InsertJournalEntryAsync(unitOfWork, posting, entry, commandId, now, by, cancellationToken);
+            await LedgerStore.InsertJournalEntryAsync(unitOfWork, header, entry, commandId, now, by, cancellationToken);
         }
 
         Dictionary<Guid, Guid> lastEntryByItem = [];
         Dictionary<BalanceKey, Guid> lastEntryByKey = [];
-        foreach ((PostingLine line, InventoryEntryRow row) in entries)
+        foreach (InventoryEntryRow row in work.Entries)
         {
             // R-INV-06: an entry with a cost references the journal entry.
-            InventoryEntryRow written = row with { JournalEntryId = row.CostAmount == 0 ? null : entry!.Id };
-            await LedgerStore.InsertInventoryEntryAsync(unitOfWork, posting, written, commandId, now, by, cancellationToken);
-            lastEntryByItem[line.ItemId] = written.Id;
-            lastEntryByKey[new BalanceKey(line.ItemId, line.WarehouseId, line.StockStatus)] = written.Id;
-            posted.Add(new PostedLine(line.LineId, written.Id, written.MovementType, written.CostAmount, written.UnitCost));
+            await LedgerStore.InsertInventoryEntryAsync(unitOfWork, header, row, row.CostAmount == 0 ? null : entry!.Id, commandId, now, by, cancellationToken);
+            lastEntryByItem[row.Key.ItemId] = row.Id;
+            lastEntryByKey[row.Key] = row.Id;
         }
 
         foreach ((Guid itemId, Guid lastEntry) in lastEntryByItem)
         {
-            await LedgerStore.UpdateCostStateAsync(unitOfWork, costStates[itemId], state[itemId], lastEntry, now, by, cancellationToken);
+            await LedgerStore.UpdateCostStateAsync(unitOfWork, work.CostStates[itemId], work.State[itemId], lastEntry, now, by, cancellationToken);
         }
 
         foreach ((BalanceKey key, Guid lastEntry) in lastEntryByKey)
         {
-            await LedgerStore.UpdateBalanceAsync(unitOfWork, balances[key], onHand[key], lastEntry, now, by, cancellationToken);
+            await LedgerStore.UpdateBalanceAsync(unitOfWork, work.Balances[key], work.OnHand[key], lastEntry, now, by, cancellationToken);
         }
     }
 
-    /// <summary>A 22003 raised by the posting's own writes, carried to <see cref="PostInventoryAdjustmentAsync"/> (RR-83).</summary>
+    /// <summary>What the pass over the lines learned besides the rows: the document date of the entries and, for a reversal, the original journal entry when there was one.</summary>
+    private sealed record PostingBasis(BusinessDate DocumentDate, Guid? ReversedJournalEntryId);
+
+    /// <summary>The locked rows of classes 2 and 3, the cost state and stock carried from line to line, and the ledger rows built on the way (R-INV-09).</summary>
+    private sealed class PostingWork
+    {
+        public PostingWork(CompanyTerms terms, IReadOnlyList<CostStateRow> costStates, IReadOnlyList<BalanceRow> balances)
+        {
+            Terms = terms;
+            CostStates = costStates.ToDictionary(row => row.ItemId);
+            Balances = balances.ToDictionary(row => row.Key);
+            State = costStates.ToDictionary(row => row.ItemId, row => row.State);
+            OnHand = balances.ToDictionary(row => row.Key, row => row.OnHand);
+        }
+
+        public CompanyTerms Terms { get; }
+
+        public Dictionary<Guid, CostStateRow> CostStates { get; }
+
+        public Dictionary<BalanceKey, BalanceRow> Balances { get; }
+
+        public Dictionary<Guid, CostState> State { get; }
+
+        public Dictionary<BalanceKey, decimal> OnHand { get; }
+
+        public List<InventoryEntryRow> Entries { get; } = [];
+
+        public List<JournalLineRow> JournalLines { get; } = [];
+
+        /// <summary>The line each journal line belongs to and the keys it resolved with (none for a copied one), so a rejection from the account lock can name them.</summary>
+        public Dictionary<Guid, (StockLine Line, PostingKeys? Keys)> Sources { get; } = [];
+
+        /// <summary>An inbound movement at the cost the given step of the algorithm sets (R-INV-05).</summary>
+        public Result<InventoryEntryRow> MoveIn(StockLine line, MovementType movement, Func<CostState, Result<Costing>> cost, Guid? reversalOf)
+        {
+            try
+            {
+                Result<Costing> costing = cost(State[line.Key.ItemId]);
+                return costing.IsFailure
+                    ? Result<InventoryEntryRow>.Failure(costing.Errors.Select(error => Error.Rule(error.RuleId!, error.Code, $"Line {line.LineNumber}: {error.Message}", LineDetails(line))))
+                    : Add(line, movement, costing.Value, reversalOf);
+            }
+            catch (OverflowException)
+            {
+                // P9-13: a cost that does not even fit a decimal is the same rejection as one that does not fit its column. No
+                // statement failed, so the service returns normally and resets the role (RR-62).
+                return OutOfRange(LineDetails(line));
+            }
+        }
+
+        /// <summary>
+        /// An outbound movement at the algorithm's cost (step 3, R-INV-07). R-INV-03 and R-INV-04: the balance key may not go below 0;
+        /// Available stock is limited by its reservations (0 until reservations exist).
+        /// </summary>
+        public Result<InventoryEntryRow> MoveOut(StockLine line, MovementType movement, Guid? reversalOf)
+        {
+            decimal quantity = -line.QuantityBase;
+            decimal available = OnHand[line.Key] - (line.Key.StockStatus == StockStatus.Available ? Balances[line.Key].Reserved : 0m);
+            if (quantity > available)
+            {
+                return Error.Rule("R-INV-03", StockInsufficient, $"Line {line.LineNumber}: {quantity} exceeds the {available} {line.Key.StockStatus} on hand of item {line.Key.ItemId} in warehouse {line.Key.WarehouseId}.", LineDetails(line));
+            }
+
+            try
+            {
+                return Add(line, movement, MovingAverageCost.Outbound(State[line.Key.ItemId], quantity, Terms.MinorUnits, Terms.RoundingMode), reversalOf);
+            }
+            catch (OverflowException)
+            {
+                // P9-13, as above.
+                return OutOfRange(LineDetails(line));
+            }
+        }
+
+        public void AddJournalLine(StockLine line, Guid accountId, string accountRole, Guid postingRuleId, decimal amount, PostingKeys? keys)
+        {
+            JournalLineRow row = new(EntityId.New(), 0, accountId, accountRole, postingRuleId, amount, line.Key.ItemId, line.Key.WarehouseId, line.LineId);
+            JournalLines.Add(row);
+            Sources[row.Id] = (line, keys);
+        }
+
+        private InventoryEntryRow Add(StockLine line, MovementType movement, Costing costing, Guid? reversalOf)
+        {
+            decimal unitCost = costing.CostAmount == 0 ? 0m : MovingAverageCost.UnitCost(costing.CostAmount, line.QuantityBase);
+            InventoryEntryRow entry = new(EntityId.New(), line.Key, movement, line.QuantityBase, costing.CostAmount, unitCost, line.LineId, reversalOf);
+            State[line.Key.ItemId] = costing.Next;
+            OnHand[line.Key] += line.QuantityBase;
+            Entries.Add(entry);
+            return entry;
+        }
+    }
+
+    /// <summary>A 22003 raised by the posting's own writes, carried to <see cref="PostAsync"/> (RR-83).</summary>
     private sealed class LedgerOverflow : Exception
     {
         public LedgerOverflow(DbException inner)
