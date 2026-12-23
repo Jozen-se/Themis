@@ -358,6 +358,38 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (1, ItemIndex.Select(item => new[] { Kind.ItemBlock, Kind.ItemUnblock, Kind.ItemDeactivate, Kind.ItemReactivate }.Select(kind => new Step(kind, item, 0, null, false, false)).ToArray())),
         (1, Gen.Const(new[] { Kind.WarehouseBlock, Kind.WarehouseUnblock, Kind.WarehouseDeactivate, Kind.WarehouseReactivate }.Select(kind => new Step(kind, 0, 0, null, false, false, Warehouse: 1)).ToArray())));
 
+    /// <summary>
+    /// Every lifecycle command once with success and, for each kind of row, once refused, around a posting, a status change and their reversals
+    /// (MC-5). Each step expects its answer. The random run starts with it in every company.
+    /// </summary>
+    private static readonly Step[] EveryLifecycleStep =
+    [
+        new(Kind.CreateItem, 0, 0, null, false, false, Expect: 200),
+        new(Kind.ItemBlock, 0, 0, null, false, false, Expect: 200),
+        new(Kind.ItemBlock, 0, 0, null, false, false, Expect: 422),
+        new(Kind.ItemUnblock, 0, 0, null, false, false, Expect: 200),
+        new(Kind.ItemDeactivate, 0, 0, null, false, false, Expect: 200),
+        new(Kind.ItemReactivate, 0, 0, null, false, false, Expect: 200),
+        new(Kind.WarehouseBlock, 0, 0, null, false, false, Expect: 422, Warehouse: 0),
+        new(Kind.WarehouseBlock, 0, 0, null, false, false, Expect: 200, Warehouse: 1),
+        new(Kind.WarehouseUnblock, 0, 0, null, false, false, Expect: 200, Warehouse: 1),
+        new(Kind.WarehouseDeactivate, 0, 0, null, false, false, Expect: 200, Warehouse: 1),
+        new(Kind.WarehouseReactivate, 0, 0, null, false, false, Expect: 200, Warehouse: 1),
+        // 5 at 0.5 is an exact half without currency decimals (MC-4).
+        new(Kind.Create, 0, 0, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(0, false, 5m, null, "Available", 0.5m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 0, null, false, false, Expect: 200),
+        new(Kind.ItemDeactivate, 0, 0, null, false, false, Expect: 422),
+        new(Kind.StatusCreate, 0, 0, null, false, false, Status: new StatusSpec("QualityHold", "2026-03-15", 0, [new MoveSpec(0, 3m, null, "Available", "Blocked")]), Expect: 200),
+        new(Kind.StatusPost, 0, 0, null, false, false, Expect: 200),
+        new(Kind.PeriodSoftClose, 0, 0, null, false, false, Expect: 200, Period: 2),
+        new(Kind.PeriodReopen, 0, 0, null, false, false, Expect: 200, Period: 2),
+        new(Kind.PeriodSoftClose, 0, 0, null, false, false, Expect: 200, Period: 2),
+        new(Kind.PeriodSoftClose, 0, 0, null, false, false, Expect: 422, Period: 2),
+        new(Kind.PeriodClose, 0, 0, null, false, false, Expect: 200, Period: 2),
+        new(Kind.StatusReverse, 0, 0, null, false, false, "2026-12-20", Expect: 200),
+        new(Kind.Reverse, 0, 0, null, false, false, "2026-12-20", Expect: 200),
+    ];
+
     /// <summary>Half of the sequences run in SE01, a quarter each in the company without currency decimals and in the one that rounds halves away from zero (MC-4).</summary>
     private static readonly Gen<int?> CompanyIndex = Gen.Frequency((2, (int?)null), (1, 1), (1, 2));
 
@@ -373,12 +405,18 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     // ---- the properties --------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_and_I_15_true_after_every_command()
+    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_and_I_16_true_after_every_command()
     {
         string seed = Seed;
         int sequences = Sequences;
         int threads = Threads;
         TestContext.Current.TestOutputHelper?.WriteLine($"THEMIS_PROPERTY_SEED={seed} THEMIS_PROPERTY_SEQUENCES={sequences} THEMIS_PROPERTY_THREADS={threads}");
+
+        // MC-4, MC-5: one fixed sequence per company first, so that what the run must have exercised does not depend on the seed.
+        foreach (PropertyCompany company in PropertyCompany.All)
+        {
+            await RunSequenceAsync(new Sequence([.. EveryLifecycleStep.Select(step => step with { Company = company.Index })]));
+        }
 
         // The run is deterministic from its seed: the seed itself is the first sequence, every further sequence has a seed
         // drawn from it. A failing sequence is handed to CsCheck under its own seed, which regenerates it and shrinks it
@@ -424,14 +462,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("StatusPost 422 ", StringComparison.Ordinal)), "No STOCK_STATUS_CHANGE.POST was rejected by a guard in the run (D-75).");
         Assert.True(_outcomes.GetValueOrDefault("StatusReverse 200") > 0, "No STOCK_STATUS_CHANGE.REVERSE succeeded in the run (D-75).");
         Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("StatusReverse 422 ", StringComparison.Ordinal)), "No STOCK_STATUS_CHANGE.REVERSE was rejected by a guard in the run (D-75).");
-        // MC-5: every kind of lifecycle step succeeded, each kind of row refused one under a rule, and the three checks were made. A run
-        // shorter than the default is too small to hold every kind.
-        if (sequences >= DefaultSequences)
-        {
-            Assert.All(CommandOf.Keys.Where(kind => kind is >= Kind.ItemBlock and <= Kind.PeriodClose), kind => Assert.True(_outcomes.GetValueOrDefault($"{kind} 200") > 0, $"No {kind} succeeded in the run (MC-5)."));
-            Assert.All((string[])["Item", "Warehouse", "Period"], row => Assert.True(_outcomes.Any(pair => CommandOf.Keys.Any(kind => kind is >= Kind.ItemBlock and <= Kind.PeriodClose && kind.ToString().StartsWith(row, StringComparison.Ordinal) && pair.Key.StartsWith($"{kind} 422 ", StringComparison.Ordinal))), $"No {row} lifecycle step was refused by a rule in the run (MC-5)."));
-        }
-
+        // MC-5: these bars cannot fail by chance, because EveryLifecycleStep, whose answers are expected one by one, ran before the random sequences.
+        Assert.All(CommandOf.Keys.Where(kind => kind is >= Kind.ItemBlock and <= Kind.PeriodClose), kind => Assert.True(_outcomes.GetValueOrDefault($"{kind} 200") > 0, $"No {kind} succeeded in the run (MC-5)."));
         Assert.All((string[])[StockWatch.ReversalChecked, StockWatch.QuantityCompared, StockWatch.StatusChangeChecked], check => Assert.True(_checks.GetValueOrDefault(check) > 0, $"The run never made the check '{check}' (MC-5)."));
     }
 

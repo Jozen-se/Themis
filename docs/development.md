@@ -1144,7 +1144,8 @@ the same tests with many more sequences on manual start; a nightly schedule come
 Since the merge controls task (MC-4, MC-5) a sequence runs in one of three companies: SE01 (HalfEven, two decimals), one in a
 test currency without decimals and one that rounds halves away from zero. Costs and quantities are also drawn from a weighted
 set of edge values: cost 0, amounts that round to 0, exact halves, the smallest unit of the currency and of the cost scale,
-and the column limits. Some sequences open by emptying stock of zero value and reversing that, or by taking a period, an item
+and the column limits. The run starts with one fixed sequence per company, `EveryLifecycleStep`, which expects each answer and
+performs every lifecycle command, so what the run must have exercised does not depend on the seed. Some random sequences open by emptying stock of zero value and reversing that, or by taking a period, an item
 or a warehouse through its states. After every posting, reversal and status change `StockWatch` compares the stock:
 
 - After every reversal: per item, warehouse and stock status it moved exactly the opposite of what the document's posting

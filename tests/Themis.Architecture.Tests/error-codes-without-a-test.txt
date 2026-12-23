@@ -2,7 +2,5 @@
 # CommandCatalogueTests fails when a declared code is neither named in a test nor listed here, and when a listed code has a
 # test. The list only shrinks: a new code comes with its test.
 
-# COMPANY.CREATE with partyId: the checks before it (organisation_number_duplicate, party_not_linkable) answer first.
-party_already_company_party
-# WAREHOUSE.CREATE and UPDATE: the unique index's backstop when two commands cross.
+# WAREHOUSE.CREATE and UPDATE: the unique index's backstop; the commands hold the site's row, so two of them cannot cross to it.
 warehouse_default_taken

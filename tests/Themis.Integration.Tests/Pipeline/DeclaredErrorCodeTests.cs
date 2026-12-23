@@ -70,6 +70,39 @@ public sealed class DeclaredErrorCodeTests : IAsyncLifetime
         Assert.All(codes, code => Assert.Contains($"\"{code}\"", reply.Body, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The backstop of D-64: no command leaves a company with another organisation number than its party's, so the row is planted. Otherwise
+    /// the company's own number, or the party's identity, refuses the link first.
+    /// </summary>
+    [Fact]
+    public async Task R_MD_05_D_64_a_link_to_a_party_that_already_is_a_companys_own_answers_party_already_company_party()
+    {
+        Guid party = Guid.NewGuid();
+        string number = TestPersonalData.OrganisationNumber("555555-6100");
+        string other = TestPersonalData.OrganisationNumber("555555-6101");
+        string name = TestPersonalData.Name("Planted party");
+        await _db.CleanupAsync(
+            $"INSERT INTO kernel.party (id, party_number, party_type, name, organisation_number, country_code, language, status, created_at, created_by, updated_at, updated_by) SELECT '{party}', 'DEC-P', party_type, '{name}', '{number}', country_code, language, status, created_at, created_by, updated_at, updated_by FROM kernel.party WHERE id = '{Milestone1OrganisationFixture.CompanyPartyId}'; " +
+            $"INSERT INTO kernel.company (id, code, party_id, legal_name, organisation_number, organisation_number_normalised, country_code, base_currency, time_zone, fiscal_year_start_month, chart_of_accounts_id, rounding_mode, tax_rounding_level, status, created_at, created_by, updated_at, updated_by) SELECT gen_random_uuid(), 'DEC-C', '{party}', '{name}', '{other}', '{DuplicateKeys.Normalise(other)}', country_code, base_currency, time_zone, fiscal_year_start_month, chart_of_accounts_id, rounding_mode, tax_rounding_level, status, created_at, created_by, updated_at, updated_by FROM kernel.company WHERE id = '{Company}'", Ct);
+
+        CommandReply reply = await _host.PostAsync("/v1/kernel/companies", new
+        {
+            code = "DEC-2",
+            legalName = name,
+            organisationNumber = number,
+            countryCode = "SE",
+            baseCurrency = "SEK",
+            timeZone = "Europe/Stockholm",
+            fiscalYearStartMonth = 1,
+            chartOfAccountsId = Milestone1OrganisationFixture.ChartOfAccountsId,
+            taxRoundingLevel = "Line",
+            partyId = party,
+            partyVersion = 1,
+        }, "party-taken", cancellationToken: Ct);
+
+        Assert.Equal((422, "party_already_company_party"), (reply.Status, reply.Code));
+    }
+
     [Theory]
     [InlineData("block")]
     [InlineData("unblock")]
