@@ -19,7 +19,8 @@ internal sealed record Costing(decimal CostAmount, CostState Next);
 /// expression), and the average after every movement (step 6: value / quantity rounded half away from zero to 10
 /// decimals, kept at zero stock). Costs are rounded to the currency's minor unit at these points only, in the
 /// company's rounding mode (R-MON-02, RR-74); the informational average and unit cost keep the Specification's rule,
-/// half away from zero at 10 decimals.
+/// half away from zero at 10 decimals. Since milestone 2 step 9 no product overflows on the way to a cost that fits (P9-13),
+/// and a reversal brings stock back at the amount copied from the entry it reverses (step 1, D-56, D-74).
 /// </summary>
 internal static class MovingAverageCost
 {
@@ -35,17 +36,17 @@ internal static class MovingAverageCost
         if (enteredUnitCost is { } unitCost)
         {
             // Step 1: cost = q x entered unit cost, rounded to the currency's minor unit.
-            cost = DecimalRounding.Round(quantity * unitCost, minorUnits, mode);
+            cost = DecimalRounding.MultiplyDivide(quantity, unitCost, 1m, minorUnits, mode);
         }
         else if (state.Quantity > 0)
         {
             // Step 2: while stock is above 0, q x value / quantity, computed exactly and then rounded; never the stored average.
-            cost = DecimalRounding.Round(quantity * state.Value / state.Quantity, minorUnits, mode);
+            cost = DecimalRounding.MultiplyDivide(quantity, state.Value, state.Quantity, minorUnits, mode);
         }
         else if (state.AverageCost is { } average)
         {
             // Step 2 at zero stock: the stored average is the fallback.
-            cost = DecimalRounding.Round(quantity * average, minorUnits, mode);
+            cost = DecimalRounding.MultiplyDivide(quantity, average, 1m, minorUnits, mode);
         }
         else
         {
@@ -56,6 +57,18 @@ internal static class MovingAverageCost
         return new Costing(cost, After(state.Quantity + quantity, state.Value + cost, state.AverageCost));
     }
 
+    /// <summary>
+    /// Step 1 for a reversal's inbound movement (D-56, D-74; P9-6): the cost is the given amount, copied from the outbound entry it
+    /// reverses and never computed again from a unit cost, so it is not rounded either (R-MON-02).
+    /// </summary>
+    public static Costing InboundAtAmount(CostState state, decimal quantity, decimal costAmount)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(quantity, 0m);
+        ArgumentOutOfRangeException.ThrowIfNegative(costAmount);
+        return new Costing(costAmount, After(state.Quantity + quantity, state.Value + costAmount, state.AverageCost));
+    }
+
     /// <summary>Step 3: an outbound movement of a positive magnitude; the caller has checked the stock (R-INV-03). The cost amount is returned negative, signed like the quantity.</summary>
     public static Costing Outbound(CostState state, decimal quantity, int minorUnits, RoundingMode mode)
     {
@@ -63,7 +76,7 @@ internal static class MovingAverageCost
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(quantity, 0m);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(quantity, state.Quantity);
         // R-INV-07: emptying the stock takes the full remaining value, so stock value never turns negative.
-        decimal cost = quantity == state.Quantity ? state.Value : DecimalRounding.Round(quantity * state.Value / state.Quantity, minorUnits, mode);
+        decimal cost = quantity == state.Quantity ? state.Value : DecimalRounding.MultiplyDivide(quantity, state.Value, state.Quantity, minorUnits, mode);
         return new Costing(-cost, After(state.Quantity - quantity, state.Value - cost, state.AverageCost));
     }
 

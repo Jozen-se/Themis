@@ -53,6 +53,8 @@ internal static class LedgerModel
             // R-LED-03: every entry has a source document of the same company.
             entity.HasOne<Document>().WithMany().HasForeignKey(e => new { e.SourceDocumentId, e.CompanyId }).HasPrincipalKey(d => new { d.Id, d.CompanyId })
                 .HasConstraintName("fk_journal_entry_source_document_company").OnDelete(DeleteBehavior.Restrict);
+            // D-74 (P9-7, R-LED-01): at most one reversing entry per entry; the unique index is the backstop behind the document's status and version.
+            entity.HasIndex(e => e.ReversalOfEntryId).IsUnique().HasDatabaseName("ux_journal_entry_reversal_of").HasFilter("reversal_of_entry_id IS NOT NULL");
             entity.HasOne<JournalEntry>().WithMany().HasForeignKey(e => e.ReversalOfEntryId).HasConstraintName("fk_journal_entry_reversal_of").OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -129,6 +131,8 @@ internal static class LedgerModel
                 .HasConstraintName("fk_inventory_entry_source_line_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<JournalEntry>().WithMany().HasForeignKey(e => new { e.JournalEntryId, e.CompanyId }).HasPrincipalKey(j => new { j.Id, j.CompanyId })
                 .HasConstraintName("fk_inventory_entry_journal_entry_company").OnDelete(DeleteBehavior.Restrict);
+            // D-74 (P9-7, R-LED-01): at most one reversing entry per entry; the unique index is the backstop behind the document's status and version.
+            entity.HasIndex(e => e.ReversalOfEntryId).IsUnique().HasDatabaseName("ux_inventory_entry_reversal_of").HasFilter("reversal_of_entry_id IS NOT NULL");
             entity.HasOne<InventoryEntry>().WithMany().HasForeignKey(e => e.ReversalOfEntryId).HasConstraintName("fk_inventory_entry_reversal_of").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {

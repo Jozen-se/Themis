@@ -154,6 +154,22 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("posting_date");
 
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly?>("ReversalPostingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("reversal_posting_date");
+
+                    b.Property<DateTimeOffset?>("ReversedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reversed_at");
+
+                    b.Property<Guid?>("ReversedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversed_by");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -200,6 +216,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("document", "kernel", t =>
                         {
+                            t.HasCheckConstraint("ck_document_reversal", "(status = 'Reversed') = (reversed_at IS NOT NULL) AND (status = 'Reversed') = (reversed_by IS NOT NULL) AND (status = 'Reversed') = (reversal_posting_date IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_document_status", "status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
                         });
                 });
@@ -2567,7 +2585,10 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasIndex("JournalEntryId")
                         .HasDatabaseName("ix_inventory_entry_journal_entry");
 
-                    b.HasIndex("ReversalOfEntryId");
+                    b.HasIndex("ReversalOfEntryId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_inventory_entry_reversal_of")
+                        .HasFilter("reversal_of_entry_id IS NOT NULL");
 
                     b.HasIndex("ItemId", "CompanyId");
 
@@ -2745,7 +2766,10 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("FiscalPeriodId");
 
-                    b.HasIndex("ReversalOfEntryId");
+                    b.HasIndex("ReversalOfEntryId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_journal_entry_reversal_of")
+                        .HasFilter("reversal_of_entry_id IS NOT NULL");
 
                     b.HasIndex("CompanyId", "EntryNumber")
                         .IsUnique()

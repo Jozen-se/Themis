@@ -25,7 +25,11 @@ internal sealed record DocumentRow(
     Guid? PostedBy,
     long Version,
     ReasonCode? ReasonCode,
-    long ExtensionVersion);
+    long ExtensionVersion,
+    string? Reason = null,
+    DateTimeOffset? ReversedAt = null,
+    Guid? ReversedBy = null,
+    DateOnly? ReversalPostingDate = null);
 
 /// <summary>An Item line as stored, with its unit's decimals for presentation (D-37).</summary>
 internal sealed record DocumentLineRow(
@@ -60,7 +64,7 @@ internal sealed record ItemPostingData(ItemType ItemType, LotTracking LotTrackin
 /// </summary>
 internal static class DocumentStore
 {
-    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, a.version";
+    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, a.version, d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date";
     private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals";
 
     public static async Task<DocumentRow?> FindAsync(IUnitOfWork unitOfWork, Guid id, Guid? companyId, CancellationToken cancellationToken)
@@ -138,6 +142,13 @@ internal static class DocumentStore
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             "UPDATE kernel.document SET status = @status, document_number = @number, posted_at = @postedAt, posted_by = @postedBy, updated_at = @now, updated_by = @by WHERE id = @id",
             new Dictionary<string, object?> { ["id"] = document.Id, ["status"] = document.Status.ToString(), ["number"] = document.DocumentNumber, ["postedAt"] = document.PostedAt, ["postedBy"] = document.PostedBy, ["now"] = now, ["by"] = by.Value },
+            cancellationToken);
+
+    /// <summary>The reversal's document update (D-74, P9-1): status, reason and the three reversal fields; the number and the lines stay, and the version was taken by the lock.</summary>
+    public static Task MarkReversedAsync(IUnitOfWork unitOfWork, DocumentRow document, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            "UPDATE kernel.document SET status = @status, reason = @reason, reversed_at = @reversedAt, reversed_by = @reversedBy, reversal_posting_date = @reversalDate, updated_at = @now, updated_by = @by WHERE id = @id",
+            new Dictionary<string, object?> { ["id"] = document.Id, ["status"] = document.Status.ToString(), ["reason"] = document.Reason, ["reversedAt"] = document.ReversedAt, ["reversedBy"] = document.ReversedBy, ["reversalDate"] = document.ReversalPostingDate, ["now"] = now, ["by"] = by.Value },
             cancellationToken);
 
     /// <summary>The posting's line update: unit cost and cost amount as on the inventory entry (R-DOC-05), the version advanced.</summary>
@@ -286,7 +297,11 @@ internal static class DocumentStore
         reader.IsDBNull(12) ? null : reader.GetGuid(12),
         reader.GetInt64(13),
         reader.IsDBNull(14) ? null : Enum.Parse<ReasonCode>(reader.GetString(14)),
-        reader.IsDBNull(15) ? 0 : reader.GetInt64(15));
+        reader.IsDBNull(15) ? 0 : reader.GetInt64(15),
+        reader.IsDBNull(16) ? null : reader.GetString(16),
+        reader.IsDBNull(17) ? null : reader.GetFieldValue<DateTimeOffset>(17),
+        reader.IsDBNull(18) ? null : reader.GetGuid(18),
+        reader.IsDBNull(19) ? null : reader.GetFieldValue<DateOnly>(19));
 
     /// <summary>Quantities read back at the unit's decimals, costs without trailing zeros (D-37).</summary>
     private static DocumentLineRow ReadLine(DbDataReader reader)

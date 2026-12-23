@@ -231,6 +231,101 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task I_08_D_74_a_planted_Reversed_document_with_a_reversing_cost_and_no_reversing_journal_entry_and_the_other_way_round_and_a_Posted_one_with_a_reversing_entry_are_reported()
+    {
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            // Ledger rows never change (D-60), so each case plants its own rows and goes back to the savepoint.
+            Guid original = await JournalEntryAsync(connection, scaffold, "JE2026-000001");
+            Guid entry = await InventoryEntryAsync(connection, scaffold, "2", "4.00", original);
+            await ExecuteAsync(connection, "SAVEPOINT planted");
+
+            // The reversal at a cost, complete: reported while the document is still Posted, and not once it is Reversed.
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "JE2026-000002", reversalOf: original);
+            await InventoryEntryAsync(connection, scaffold, "-2", "-4.00", reversing, reversalOf: entry);
+            Assert.Contains($"entity_id={scaffold.Document}; table_name=kernel.document; violation=posted document with a reversing entry", await SingleRowAsync(), StringComparison.Ordinal);
+            await ReversedAsync(connection, scaffold);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-08", Ct));
+            await ExecuteAsync(connection, "ROLLBACK TO SAVEPOINT planted");
+
+            // A reversal without a cost needs no journal entry (D-74), and one that has it is reported.
+            await InventoryEntryAsync(connection, scaffold, "-2", "0", original, reversalOf: entry);
+            await ReversedAsync(connection, scaffold);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-08", Ct));
+            await JournalEntryAsync(connection, scaffold, "JE2026-000002", reversalOf: original);
+            Assert.Contains("violation=reversed document without a costed reversing entry and a reversing journal entry", await SingleRowAsync(), StringComparison.Ordinal);
+            await ExecuteAsync(connection, "ROLLBACK TO SAVEPOINT planted");
+
+            // A costed reversing entry that names the original journal entry: the reversing one is missing.
+            await InventoryEntryAsync(connection, scaffold, "-2", "-4.00", original, reversalOf: entry);
+            await ReversedAsync(connection, scaffold);
+            Assert.Contains("violation=reversed document with a costed reversing entry and no reversing journal entry", await SingleRowAsync(), StringComparison.Ordinal);
+
+            async Task<string> SingleRowAsync() => Assert.Single(await InvariantQueries.RowsAsync(connection, "I-08", Ct));
+        });
+    }
+
+    [Fact]
+    public async Task I_08_D_74_the_original_rule_counts_only_original_entries_so_a_Reversed_document_without_its_original_journal_entry_is_reported()
+    {
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Scaffold other = await ScaffoldAsync(connection, "OTHER");
+            Guid othersEntry = await JournalEntryAsync(connection, other, "JE2026-000001");
+            Guid entry = await InventoryEntryAsync(connection, scaffold, "2", "4.00", othersEntry);
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "JE2026-000002", reversalOf: othersEntry);
+            await InventoryEntryAsync(connection, scaffold, "-2", "-4.00", reversing, reversalOf: entry);
+            await ReversedAsync(connection, scaffold);
+
+            IReadOnlyList<string> rows = await InvariantQueries.RowsAsync(connection, "I-08", Ct);
+            Assert.Contains("violation=posted document with a costed entry and no journal entry", Assert.Single(rows, row => row.Contains($"entity_id={scaffold.Document}", StringComparison.Ordinal)), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task I_08_D_74_a_planted_Reversed_document_with_two_reversing_journal_entries_is_reported()
+    {
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Guid original = await JournalEntryAsync(connection, scaffold, "JE2026-000001");
+            Guid entry = await InventoryEntryAsync(connection, scaffold, "2", "4.00", original);
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "JE2026-000002", reversalOf: original);
+            await InventoryEntryAsync(connection, scaffold, "-2", "-4.00", reversing, reversalOf: entry);
+            // The unique index refuses a second reversal of the same entry, so the extra one names the first reversal.
+            await JournalEntryAsync(connection, scaffold, "JE2026-000003", reversalOf: reversing);
+            await ReversedAsync(connection, scaffold);
+
+            string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-08", Ct));
+            Assert.Contains("violation=reversed document with more than one reversing journal entry", row, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task R_LED_01_D_74_P9_7_the_database_refuses_a_second_reversing_entry_of_the_same_inventory_or_journal_entry_and_P9_1_a_status_that_does_not_match_the_reversal_fields()
+    {
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Guid original = await JournalEntryAsync(connection, scaffold, "JE2026-000001");
+            Guid entry = await InventoryEntryAsync(connection, scaffold, "2", "4.00", original);
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "JE2026-000002", reversalOf: original);
+            await InventoryEntryAsync(connection, scaffold, "-2", "-4.00", reversing, reversalOf: entry);
+
+            await AssertRejectedAsync(connection, UniqueViolation, "ux_journal_entry_reversal_of", JournalEntrySql(Guid.NewGuid(), scaffold, "JE2026-000003", June, original));
+            await AssertRejectedAsync(connection, UniqueViolation, "ux_inventory_entry_reversal_of", InventoryEntrySql(scaffold, "-2", "-4.00", June, reversing, reversalOf: entry));
+            // Entries that reverse nothing are not limited: the indexes are partial.
+            await InventoryEntryAsync(connection, scaffold, "1", "0", original);
+
+            const string setReversed = "UPDATE kernel.document SET status = 'Reversed'";
+            string where = $" WHERE id = '{scaffold.Document}'";
+            await AssertRejectedAsync(connection, CheckViolation, "ck_document_reversal", setReversed + where);
+            await AssertRejectedAsync(connection, CheckViolation, "ck_document_reversal", $"{setReversed}, reversed_at = now(), reversed_by = '{SystemUser}'{where}");
+            await AssertRejectedAsync(connection, CheckViolation, "ck_document_reversal", $"{setReversed}, reversed_at = now(), reversal_posting_date = '{June}'{where}");
+            await AssertRejectedAsync(connection, CheckViolation, "ck_document_reversal", $"UPDATE kernel.document SET reversal_posting_date = '{June}'{where}");
+            await ReversedAsync(connection, scaffold);
+        });
+    }
+
+    [Fact]
     public async Task I_09_a_planted_gap_a_number_beyond_the_series_counter_and_a_gapless_series_of_an_uncovered_type_are_reported()
     {
         await InTransactionAsync(async (connection, scaffold) =>
@@ -365,24 +460,34 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
         return scaffold;
     }
 
-    private static string JournalEntrySql(Guid id, Scaffold scaffold, string number, string postingDate) =>
-        $"INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, recorded_at, recorded_by) " +
-        $"VALUES ('{id}', '{Company}', '{number}', '{PeriodOf(postingDate)}', '{postingDate}', '{postingDate}', '{scaffold.Document}', gen_random_uuid(), 'Planted entry', now(), '{SystemUser}')";
+    private static string JournalEntrySql(Guid id, Scaffold scaffold, string number, string postingDate, Guid? reversalOf = null) =>
+        $"INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, recorded_at, recorded_by, reversal_of_entry_id) " +
+        $"VALUES ('{id}', '{Company}', '{number}', '{PeriodOf(postingDate)}', '{postingDate}', '{postingDate}', '{scaffold.Document}', gen_random_uuid(), 'Planted entry', now(), '{SystemUser}', {(reversalOf is null ? "NULL" : $"'{reversalOf}'")})";
 
-    private static async Task<Guid> JournalEntryAsync(NpgsqlConnection connection, Scaffold scaffold, string number, string postingDate = June)
+    private static async Task<Guid> JournalEntryAsync(NpgsqlConnection connection, Scaffold scaffold, string number, string postingDate = June, Guid? reversalOf = null)
     {
         Guid id = Guid.NewGuid();
-        await ExecuteAsync(connection, JournalEntrySql(id, scaffold, number, postingDate));
+        await ExecuteAsync(connection, JournalEntrySql(id, scaffold, number, postingDate, reversalOf));
         return id;
     }
+
+    private static async Task<Guid> InventoryEntryAsync(NpgsqlConnection connection, Scaffold scaffold, string quantity, string cost, Guid journalEntry, Guid? reversalOf = null)
+    {
+        Guid id = Guid.NewGuid();
+        await ExecuteAsync(connection, InventoryEntrySql(scaffold, quantity, cost, June, journalEntry, id: id, reversalOf: reversalOf));
+        return id;
+    }
+
+    private static Task ReversedAsync(NpgsqlConnection connection, Scaffold scaffold) =>
+        ExecuteAsync(connection, $"UPDATE kernel.document SET status = 'Reversed', reversed_at = now(), reversed_by = '{SystemUser}', reversal_posting_date = '{June}' WHERE id = '{scaffold.Document}'");
 
     private static string JournalLineSql(Guid entry, int lineNumber, Guid account, string role, string amount, string txnAmount) =>
         $"INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, amount, txn_currency, txn_amount) " +
         $"VALUES (gen_random_uuid(), '{entry}', '{Company}', {lineNumber}, '{account}', '{role}', {amount}, 'SEK', {txnAmount})";
 
-    private static string InventoryEntrySql(Scaffold scaffold, string quantity, string cost, string postingDate, Guid? journalEntry, string stockStatus = "Available", Guid? warehouse = null) =>
-        $"INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, command_id, recorded_at, recorded_by) " +
-        $"VALUES (gen_random_uuid(), '{Company}', '{scaffold.Item}', '{warehouse ?? Warehouse}', '{stockStatus}', 'AdjustmentIn', {quantity}, {cost}, 0, '{postingDate}', '{postingDate}', '{scaffold.Line}', {(journalEntry is null ? "NULL" : $"'{journalEntry}'")}, gen_random_uuid(), now(), '{SystemUser}')";
+    private static string InventoryEntrySql(Scaffold scaffold, string quantity, string cost, string postingDate, Guid? journalEntry, string stockStatus = "Available", Guid? warehouse = null, Guid? id = null, Guid? reversalOf = null) =>
+        $"INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, command_id, recorded_at, recorded_by, reversal_of_entry_id) " +
+        $"VALUES ('{id ?? Guid.NewGuid()}', '{Company}', '{scaffold.Item}', '{warehouse ?? Warehouse}', '{stockStatus}', 'AdjustmentIn', {quantity}, {cost}, 0, '{postingDate}', '{postingDate}', '{scaffold.Line}', {(journalEntry is null ? "NULL" : $"'{journalEntry}'")}, gen_random_uuid(), now(), '{SystemUser}', {(reversalOf is null ? "NULL" : $"'{reversalOf}'")})";
 
     private static string StockBalanceSql(Scaffold scaffold, Guid warehouse, string stockStatus, string onHand) =>
         $"INSERT INTO kernel.stock_balance (id, company_id, item_id, warehouse_id, stock_status, on_hand_base, reserved_base, created_at, created_by, updated_at, updated_by) " +

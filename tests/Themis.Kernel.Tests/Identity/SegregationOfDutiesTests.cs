@@ -108,8 +108,10 @@ public sealed class SegregationOfDutiesTests
         HashSet<string> preparer = [.. fixture.Assignments.Where(a => a.UserId == Milestone1IdentityFixture.PreparerId).SelectMany(a => roles[a.RoleId].Permissions)];
         HashSet<string> settingsAdministrator = [.. fixture.Assignments.Where(a => a.UserId == Milestone1IdentityFixture.SettingsAdministratorId).SelectMany(a => roles[a.RoleId].Permissions)];
 
-        Assert.Superset(new HashSet<string> { "ITEM.CREATE", "INVENTORY_ADJUSTMENT.CREATE", "INVENTORY_ADJUSTMENT.UPDATE", "INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.DISCARD" }, clerk);
+        Assert.Superset(new HashSet<string> { "ITEM.CREATE", "INVENTORY_ADJUSTMENT.CREATE", "INVENTORY_ADJUSTMENT.UPDATE", "INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.REVERSE", "INVENTORY_ADJUSTMENT.DISCARD" }, clerk);
         Assert.DoesNotContain("INVENTORY_ADJUSTMENT.POST", preparer);
+        // P9-9 (D-74): REVERSE goes with POST, to the role that holds it, and never to the preparer.
+        Assert.DoesNotContain("INVENTORY_ADJUSTMENT.REVERSE", preparer);
         Assert.DoesNotContain("ITEM.CREATE", preparer);
         Assert.Contains("ITEM.READ", preparer);
         // RR-101: the settings administrator holds the settings permissions and nothing else; the clerk is back to milestone 1.
@@ -133,7 +135,7 @@ public sealed class SegregationOfDutiesTests
             organisationAdministrator.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(clerk, p => p.StartsWith("COMPANY.", StringComparison.Ordinal) && p != "COMPANY.READ");
         Assert.DoesNotContain(clerk, p => p.StartsWith("SITE.", StringComparison.Ordinal) || p.StartsWith("WAREHOUSE.", StringComparison.Ordinal) || p.StartsWith("CHART_OF_ACCOUNTS.", StringComparison.Ordinal) || p.StartsWith("ACCOUNT.", StringComparison.Ordinal));
-        Assert.Equal(clerk.Where(p => p is not "INVENTORY_ADJUSTMENT.POST" and not "ITEM.CREATE").Order(), preparer.Order());
+        Assert.Equal(clerk.Where(p => p is not "INVENTORY_ADJUSTMENT.POST" and not "INVENTORY_ADJUSTMENT.REVERSE" and not "ITEM.CREATE").Order(), preparer.Order());
         Assert.All(fixture.Assignments, assignment => Assert.Null(assignment.SiteId));
         Assert.All(fixture.Assignments, assignment => Assert.Equal(Milestone1OrganisationFixture.CompanyId, assignment.CompanyId));
         Assert.All(fixture.Roles.SelectMany(role => role.Permissions), permission => Assert.True(PermissionCatalog.Contains(permission)));

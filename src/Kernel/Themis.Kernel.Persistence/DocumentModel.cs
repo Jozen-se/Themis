@@ -78,6 +78,10 @@ internal static class DocumentModel
             entity.Property(e => e.ExternalReference).HasColumnName("external_reference").HasMaxLength(NameLength);
             entity.Property(e => e.PostedAt).HasColumnName("posted_at");
             entity.Property(e => e.PostedBy).HasColumnName("posted_by");
+            entity.Property(e => e.Reason).HasColumnName("reason");
+            entity.Property(e => e.ReversedAt).HasColumnName("reversed_at");
+            entity.Property(e => e.ReversedBy).HasColumnName("reversed_by");
+            entity.Property(e => e.ReversalPostingDate).HasColumnName("reversal_posting_date");
             // Company scope: (id, company_id) is the target of the line's and the extension's composite foreign keys.
             entity.HasAlternateKey(e => new { e.Id, e.CompanyId }).HasName("ak_document_id_company_id");
             // Specification, Document: the number is unique per company and type once assigned.
@@ -89,7 +93,12 @@ internal static class DocumentModel
             // Company scope: the header's default warehouse belongs to the document's company.
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(e => new { e.WarehouseId, e.CompanyId }).HasPrincipalKey(w => new { w.Id, w.CompanyId })
                 .HasConstraintName("fk_document_warehouse_company").OnDelete(DeleteBehavior.Restrict);
-            entity.ToTable(table => table.HasCheckConstraint("ck_document_status", "status IN ('Draft', 'Posted', 'Discarded', 'Reversed')"));
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_document_status", "status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
+                // D-74 (P9-1): the three reversal fields are set together, exactly in status Reversed; reason is not part of it, since other commands will set it.
+                table.HasCheckConstraint("ck_document_reversal", "(status = 'Reversed') = (reversed_at IS NOT NULL) AND (status = 'Reversed') = (reversed_by IS NOT NULL) AND (status = 'Reversed') = (reversal_posting_date IS NOT NULL)");
+            });
         });
 
         modelBuilder.Entity<DocumentLine>(entity =>

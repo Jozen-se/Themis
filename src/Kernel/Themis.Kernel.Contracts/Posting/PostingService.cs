@@ -16,13 +16,31 @@ public enum MovementType
 }
 
 /// <summary>
-/// An Open line of an inventory adjustment as the posting service receives it: the stored warehouse and stock
-/// status (never re-defaulted from the header, Specification DocumentLine.warehouse_id), the unit the line was entered
-/// in, the signed base quantity (positive adds stock, negative removes it) and the entered unit cost of an inbound line.
-/// Since milestone 2 step 7 (P7-1, RR-67) the line carries no item posting group: the posting service takes it, with
-/// every status it relies on, from its own read after the company row lock.
+/// An account role a movement posts to, with the mapping key the document knows (R-PP-01): the reason code, where the role
+/// uses it. The item posting group is never handed over: the posting service adds it from its own read after the company
+/// row lock (milestone 2 step 7, P7-1, RR-67).
 /// </summary>
-public sealed record PostingLine(Guid LineId, int LineNumber, Guid ItemId, Guid WarehouseId, StockStatus StockStatus, UnitCode UnitCode, decimal QuantityBase, decimal? EnteredUnitCost);
+public sealed record PostingRole(string AccountRole, ReasonCode? ReasonCode = null);
+
+/// <summary>
+/// One movement of a new posting (milestone 2 step 9, P9-12): the document line it comes from, its item, the stored
+/// warehouse and stock status (never re-defaulted from the header, Specification DocumentLine.warehouse_id), the unit the
+/// line was entered in, the signed base quantity (positive adds stock, negative removes it) with its movement type, the
+/// entered unit cost of an inbound line, and the roles its cost is debited and credited to. The posting service takes the
+/// item posting group and every status it relies on from its own read after the company row lock (P7-1, RR-67).
+/// </summary>
+public sealed record PostingMovement(
+    Guid LineId,
+    int LineNumber,
+    Guid ItemId,
+    Guid WarehouseId,
+    StockStatus StockStatus,
+    UnitCode UnitCode,
+    decimal QuantityBase,
+    MovementType MovementType,
+    decimal? EnteredUnitCost,
+    PostingRole Debit,
+    PostingRole Credit);
 
 /// <summary>
 /// The rejection codes of the posting's master data guards (Specification, INVENTORY_ADJUSTMENT POST): guards without a
@@ -41,39 +59,56 @@ public static class PostingGuardCodes
 }
 
 /// <summary>
-/// What the document framework hands the posting service for INVENTORY_ADJUSTMENT.POST after the guards passed and
-/// the document row is locked (lock class 1): the document, its company and the document's currency (compared with
-/// the base currency the posting reads under lock class 1b, D-65; the minor units and the rounding mode come from
-/// that read too), the posting and document dates, the reason code, the Open lines in line number order and, since
-/// milestone 2 step 6, whether the user holds FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (P6-8). The
-/// fiscal period and year are no longer handed over: the posting service reads them itself right after its company row
-/// lock and applies R-LED-04 there (P6-1).
+/// What the document framework hands the posting service after the command's guards passed and the document row is locked
+/// (lock class 1), in one of two kinds (milestone 2 step 9, P9-12): <see cref="NewPosting"/> and <see cref="ReversalPosting"/>.
+/// Both name the document, its company, the date to post on and whether the user holds FISCAL_PERIOD.POST_SOFT_CLOSED in the
+/// document's company (P6-8). The posting service derives its guards from the kind; no caller passes an amount, an account, an
+/// entry id or a choice of guards. The fiscal period and year are read by the posting service right after its company row
+/// lock, where it applies R-LED-04 (P6-1).
 /// </summary>
-public sealed record InventoryAdjustmentPosting(
+public abstract record PostingRequest(Guid DocumentId, Guid CompanyId, BusinessDate PostingDate, bool MayPostSoftClosed, string JournalDescription);
+
+/// <summary>
+/// A document's first posting: the document's currency (compared with the base currency the posting reads under lock class
+/// 1b, D-65; the minor units and the rounding mode come from that read too), its document date, the document type whose
+/// number series gives the document its number (R-DOC-07), and its movements. The number follows
+/// <see cref="PostingRequest.JournalDescription"/> in the journal entry's description, because it is taken by the posting.
+/// </summary>
+public sealed record NewPosting(
     Guid DocumentId,
     Guid CompanyId,
     CurrencyCode Currency,
     BusinessDate PostingDate,
     BusinessDate DocumentDate,
-    ReasonCode ReasonCode,
-    IReadOnlyList<PostingLine> Lines,
-    bool MayPostSoftClosed);
+    bool MayPostSoftClosed,
+    string DocumentNumberSeries,
+    string JournalDescription,
+    IReadOnlyList<PostingMovement> Movements)
+    : PostingRequest(DocumentId, CompanyId, PostingDate, MayPostSoftClosed, JournalDescription);
 
-/// <summary>A line after posting: its inventory entry, the signed cost and the unit cost stored on the line as on the entry (R-DOC-05).</summary>
+/// <summary>
+/// The reversal of everything a posted document wrote (R-LED-01, D-56, D-74), dated <see cref="PostingRequest.PostingDate"/>.
+/// The posting service finds the original entries and journal lines itself, by the document's lines.
+/// </summary>
+public sealed record ReversalPosting(Guid DocumentId, Guid CompanyId, BusinessDate PostingDate, bool MayPostSoftClosed, string JournalDescription)
+    : PostingRequest(DocumentId, CompanyId, PostingDate, MayPostSoftClosed, JournalDescription);
+
+/// <summary>A line after posting: its inventory entry, the signed cost and the unit cost of that entry; POST stores both on the line (R-DOC-05), a reversal leaves the line as it is.</summary>
 public sealed record PostedLine(Guid LineId, Guid InventoryEntryId, MovementType MovementType, decimal CostAmount, decimal UnitCost);
 
-/// <summary>The outcome of a posting: the document number assigned, the journal entry when one was written (I-08), and the costed lines.</summary>
-public sealed record PostingOutcome(string DocumentNumber, Guid? JournalEntryId, string? EntryNumber, IReadOnlyList<PostedLine> Lines);
+/// <summary>The outcome of a posting: the document number when one was assigned (a reversal assigns none, D-74), the journal entry when one was written (I-08), and the costed lines.</summary>
+public sealed record PostingOutcome(string? DocumentNumber, Guid? JournalEntryId, string? EntryNumber, IReadOnlyList<PostedLine> Lines);
 
 /// <summary>
 /// The kernel posting service (R-LED-05, R-LED-07): the only writer of inventory and journal entries, in the
-/// command's single transaction. For an inventory adjustment it locks the cost states and stock balances in the
-/// lock order (R-LED-08), costs the lines with the moving average algorithm (R-INV-05, R-INV-07, R-INV-09), checks
-/// stock (R-INV-03, R-INV-04), resolves the accounts (R-PP-01, R-PP-02), takes the numbers as the last lock class
-/// (R-DOC-07, R-DOC-08) and writes the journal entry, the inventory entries and the cache updates. The document
-/// framework updates the document and its lines afterwards and writes the audit and outbox events.
+/// command's single transaction. It locks the company row, the cost states and the stock balances in the lock order
+/// (R-LED-08), costs the movements with the moving average algorithm (R-INV-05, R-INV-07, R-INV-09), checks stock
+/// (R-INV-03, R-INV-04), resolves the accounts of a new posting (R-PP-01, R-PP-02) or copies the original ones of a
+/// reversal (R-PP-03), takes the numbers as the last lock class (R-DOC-07, R-DOC-08) and writes the journal entry, the
+/// inventory entries and the cache updates. The document framework updates the document and its lines afterwards and
+/// writes the audit and outbox events.
 /// </summary>
 public interface IPostingService
 {
-    Task<Result<PostingOutcome>> PostInventoryAdjustmentAsync(InventoryAdjustmentPosting posting, ICommandContext context, CancellationToken cancellationToken);
+    Task<Result<PostingOutcome>> PostAsync(PostingRequest request, ICommandContext context, CancellationToken cancellationToken);
 }

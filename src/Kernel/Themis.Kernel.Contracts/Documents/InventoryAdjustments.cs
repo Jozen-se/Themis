@@ -120,6 +120,22 @@ public sealed record DiscardInventoryAdjustment(Guid Id, long ExpectedVersion) :
 [ScopeKinds(ScopeKind.Company)]
 public sealed record PostInventoryAdjustment(Guid Id, long ExpectedVersion) : ICommand<InventoryAdjustmentView>, IVersionedCommand;
 
+/// <summary>
+/// INVENTORY_ADJUSTMENT.REVERSE (Sensitive permission; D-56, D-74): Posted to Reversed on the current version, the whole
+/// document and once. The posting date is the reversal's own: not before the original posting date and in a period that
+/// takes postings (R-LED-04). In one transaction the posting service writes one opposite inventory entry per posted line and,
+/// when one of them has a cost, one reversing journal entry on the accounts of the original lines (R-LED-01, R-PP-03), or
+/// nothing. The document keeps its number and its lines keep their costs. The reason holds 1 to 500 characters after trimming.
+/// </summary>
+[CommandRules("R-LED-01", "R-LED-04", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-INV-07", "R-INV-09", "R-PP-03", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-56", "D-74")]
+[CommandAudits("Document")]
+[CommandEvents("INVENTORY_ADJUSTMENT_REVERSED")]
+[CommandErrors("reason_required", "reason_too_long", "inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "reversal_date_before_original", "company_not_active", "item_not_active", "warehouse_not_active", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "stock_insufficient", "reversal_without_original_accounts", "account_inactive", "number_series_missing", "amount_out_of_range")]
+[CommandTransition("INVENTORY_ADJUSTMENT", "Posted", "Reversed")]
+[Command("INVENTORY_ADJUSTMENT.REVERSE")]
+[ScopeKinds(ScopeKind.Company)]
+public sealed record ReverseInventoryAdjustment(Guid Id, long ExpectedVersion, BusinessDate? PostingDate = null, string? Reason = null) : ICommand<InventoryAdjustmentView>, IVersionedCommand;
+
 /// <summary>A line of an inventory adjustment as the API returns it; quantities and costs travel as strings (D-37).</summary>
 public sealed record InventoryAdjustmentLineView(
     Guid Id,
@@ -139,8 +155,8 @@ public sealed record InventoryAdjustmentLineView(
 
 /// <summary>
 /// An inventory adjustment with its header, its reason code and its non-Cancelled lines, as every command and the
-/// read return it. The document number is empty until posting assigns it (number on post); the version is the
-/// ETag (R-API-02).
+/// read return it. The document number is empty until posting assigns it (number on post); the reason and the three
+/// reversal fields are empty until REVERSE sets them (D-74); the version is the ETag (R-API-02).
 /// </summary>
 public sealed record InventoryAdjustmentView(
     Guid Id,
@@ -157,6 +173,10 @@ public sealed record InventoryAdjustmentView(
     ReasonCode? ReasonCode,
     DateTimeOffset? PostedAt,
     Guid? PostedBy,
+    string? Reason,
+    DateTimeOffset? ReversedAt,
+    Guid? ReversedBy,
+    BusinessDate? ReversalPostingDate,
     long Version,
     IReadOnlyList<InventoryAdjustmentLineView> Lines) : IVersionedResult;
 
@@ -174,6 +194,7 @@ public static class DocumentRoutes
     public const string InventoryAdjustmentUpdate = "/v1/kernel/inventory-adjustments/{id}/update";
     public const string InventoryAdjustmentDiscard = "/v1/kernel/inventory-adjustments/{id}/discard";
     public const string InventoryAdjustmentPost = "/v1/kernel/inventory-adjustments/{id}/post";
+    public const string InventoryAdjustmentReverse = "/v1/kernel/inventory-adjustments/{id}/reverse";
     public const string InventoryAdjustment = "/v1/kernel/companies/{companyId}/inventory-adjustments/{id}";
 
     /// <summary>The command routes the composition root maps through the kernel pipeline (brief, API conventions).</summary>
@@ -183,5 +204,6 @@ public static class DocumentRoutes
         new CommandRoute<UpdateInventoryAdjustment, InventoryAdjustmentView>(InventoryAdjustmentUpdate),
         new CommandRoute<DiscardInventoryAdjustment, InventoryAdjustmentView>(InventoryAdjustmentDiscard),
         new CommandRoute<PostInventoryAdjustment, InventoryAdjustmentView>(InventoryAdjustmentPost),
+        new CommandRoute<ReverseInventoryAdjustment, InventoryAdjustmentView>(InventoryAdjustmentReverse),
     ];
 }

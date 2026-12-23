@@ -84,6 +84,8 @@ public sealed class PermissionCatalogTests
             "AUDIT.READ_PERSONAL_DATA",
             // Milestone 2 step 8b (P8-12, P8-14): PARTY.ANONYMISE and the handler-checked PARTY.OVERRIDE_DUPLICATE.
             "PARTY.ANONYMISE", "PARTY.OVERRIDE_DUPLICATE",
+            // Milestone 2 step 9 (P9-9, D-74): INVENTORY_ADJUSTMENT.REVERSE, company scope and in no conflict pair.
+            "INVENTORY_ADJUSTMENT.REVERSE",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -111,6 +113,8 @@ public sealed class PermissionCatalogTests
                 ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.CREATE"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.END"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.UPDATE"),
             ],
             PermissionCatalog.Definition.Conflicts.Select(pair => (pair.PermissionA, pair.PermissionB)).Order());
+        // P9-9: POST_SOFT_CLOSED is checked by the handlers of POST and REVERSE.
+        Assert.Equal(["INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.REVERSE"], PermissionCatalog.HandlerChecked["FISCAL_PERIOD.POST_SOFT_CLOSED"]);
         Assert.Equal(PermissionCatalog.Pair("B.X", "A.Y"), PermissionCatalog.Pair("A.Y", "B.X"));
         Assert.Throws<ArgumentException>(() => PermissionCatalog.Pair("A.Y", "A.Y"));
     }

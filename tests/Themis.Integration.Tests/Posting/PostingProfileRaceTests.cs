@@ -415,7 +415,8 @@ public sealed class PostingProfileRaceTests : IAsyncLifetime
 
     /// <summary>
     /// P5-16 (D-71): every journal line lies inside its recorded rule's validity, carries its rule's account, and no other rule
-    /// valid on the line's date matches the line's keys with strictly more of them (a rule that beats the recorded one).
+    /// valid on the line's date matches the line's keys with strictly more of them (a rule that beats the recorded one). A
+    /// reversing entry's lines are left out: they copy the original's rule and may lie past its end (D-74, P9-10).
     /// </summary>
     private async Task AssertLinesInsideTheirRulesAsync()
     {
@@ -425,7 +426,7 @@ public sealed class PostingProfileRaceTests : IAsyncLifetime
             SELECT count(*) FROM kernel.journal_line l
             JOIN kernel.journal_entry e ON e.id = l.journal_entry_id
             JOIN kernel.posting_profile_rule r ON r.id = l.posting_rule_id
-            WHERE e.posting_date < r.valid_from OR (r.valid_to IS NOT NULL AND e.posting_date >= r.valid_to) OR l.account_id <> r.account_id
+            WHERE e.reversal_of_entry_id IS NULL AND (e.posting_date < r.valid_from OR (r.valid_to IS NOT NULL AND e.posting_date >= r.valid_to) OR l.account_id <> r.account_id)
             """, Ct));
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.journal_line WHERE posting_rule_id IS NULL", Ct));
         // Every line reaches its keys (the item's group and the document's reason code), so the next query sees every line.
@@ -443,7 +444,7 @@ public sealed class PostingProfileRaceTests : IAsyncLifetime
             JOIN kernel.posting_profile_rule r ON r.id = l.posting_rule_id
             JOIN kernel.item_company ic ON ic.item_id = l.item_id AND ic.company_id = l.company_id
             JOIN kernel.inventory_adjustment a ON a.id = e.source_document_id
-            WHERE EXISTS (
+            WHERE e.reversal_of_entry_id IS NULL AND EXISTS (
                 SELECT 1 FROM kernel.posting_profile_rule b
                 WHERE b.company_id = r.company_id AND b.account_role = r.account_role AND b.id <> r.id
                   AND b.valid_from <= e.posting_date AND (b.valid_to IS NULL OR e.posting_date < b.valid_to)

@@ -143,10 +143,10 @@ public sealed class RolePerStatementTests : IAsyncLifetime
         {
             Assert.True(IdempotencyKey.TryFrom("rr62-posting", out IdempotencyKey key));
             CommandContext context = new(CommandId.New(), CorrelationIds.Fresh(), principal.Value, key, TimeProvider.System.GetUtcNow(), unitOfWork);
-            InventoryAdjustmentPosting posting = new(Guid.NewGuid(), Company, CurrencyCode.From("SEK"), june, june, ReasonCode.CountDifference, [], MayPostSoftClosed: false);
-            Result<PostingOutcome> posted = await services.GetRequiredService<IPostingService>().PostInventoryAdjustmentAsync(posting, context, Ct);
+            NewPosting posting = new(Guid.NewGuid(), Company, CurrencyCode.From("SEK"), june, june, MayPostSoftClosed: false, DocumentTypes.InventoryAdjustment, "Inventory adjustment", []);
+            Result<PostingOutcome> posted = await services.GetRequiredService<IPostingService>().PostAsync(posting, context, Ct);
             Assert.True(posted.IsSuccess);
-            await After("IPostingService.PostInventoryAdjustmentAsync");
+            await After("IPostingService.PostAsync");
         }
         finally
         {

@@ -105,7 +105,8 @@ internal static class PostingProfileRuleStore
 
     /// <summary>
     /// The latest posting date of the journal lines that recorded one of the rules, or null when none did (R-MD-02, P5-8,
-    /// P5-18). Read in its own statement after the company row lock, so postings in flight have committed (D-71).
+    /// P5-18). The lines of a reversing entry are left out (D-74, P9-10): they copy the original's rule and may be dated after its
+    /// end, because a reversal never resolves again (R-PP-03). Read in its own statement after the company row lock, so postings in flight have committed (D-71).
     /// </summary>
     public static async Task<BusinessDate?> LatestPostingDateAsync(IUnitOfWork unitOfWork, IReadOnlyList<Guid> ruleIds, CancellationToken cancellationToken)
     {
@@ -115,7 +116,7 @@ internal static class PostingProfileRuleStore
         }
 
         object? value = await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
-            "SELECT max(e.posting_date) FROM kernel.journal_line l JOIN kernel.journal_entry e ON e.id = l.journal_entry_id WHERE l.posting_rule_id = ANY(@ids)",
+            "SELECT max(e.posting_date) FROM kernel.journal_line l JOIN kernel.journal_entry e ON e.id = l.journal_entry_id WHERE l.posting_rule_id = ANY(@ids) AND e.reversal_of_entry_id IS NULL",
             new Dictionary<string, object?> { ["ids"] = ruleIds.ToArray() },
             cancellationToken);
         return value is DateOnly date ? new BusinessDate(date) : null;

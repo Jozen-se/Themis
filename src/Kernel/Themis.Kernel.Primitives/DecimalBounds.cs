@@ -26,7 +26,7 @@ public static class DecimalBounds
     }
 
     /// <summary>The absolute mantissa and the scale of a decimal: |value| = mantissa / 10^scale.</summary>
-    private static (BigInteger Mantissa, int Scale) Decompose(decimal value)
+    internal static (BigInteger Mantissa, int Scale) Decompose(decimal value)
     {
         int[] bits = decimal.GetBits(value);
         BigInteger mantissa = ((BigInteger)(uint)bits[2] << 64) | ((BigInteger)(uint)bits[1] << 32) | (uint)bits[0];

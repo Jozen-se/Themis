@@ -25,13 +25,19 @@ internal sealed record BalanceKey(Guid ItemId, Guid WarehouseId, StockStatus Sto
 /// <summary>A locked StockBalance row (lock class 3).</summary>
 internal sealed record BalanceRow(Guid Id, BalanceKey Key, decimal OnHand, decimal Reserved, long Version);
 
-/// <summary>A journal entry to write, with its lines (R-LED-02: the amounts sum to 0).</summary>
-internal sealed record JournalEntryRow(Guid Id, string EntryNumber, Guid FiscalPeriodId, string Description, IReadOnlyList<JournalLineRow> Lines);
+/// <summary>What every ledger row of one posting shares: its source document, the company, the two dates and the currency of its amounts (R-MON-03).</summary>
+internal sealed record LedgerHeader(Guid DocumentId, Guid CompanyId, BusinessDate PostingDate, BusinessDate DocumentDate, string Currency);
+
+/// <summary>A stock line of a posting of either kind: the document line, its balance key and the signed quantity the posting moves.</summary>
+internal sealed record StockLine(Guid LineId, int LineNumber, BalanceKey Key, decimal QuantityBase);
+
+/// <summary>A journal entry to write, with its lines (R-LED-02: the amounts sum to 0) and, for a reversal, the entry it reverses (R-LED-01).</summary>
+internal sealed record JournalEntryRow(Guid Id, string EntryNumber, Guid FiscalPeriodId, string Description, Guid? ReversalOfEntryId, IReadOnlyList<JournalLineRow> Lines);
 
 internal sealed record JournalLineRow(Guid Id, int LineNumber, Guid AccountId, string AccountRole, Guid PostingRuleId, decimal Amount, Guid ItemId, Guid WarehouseId, Guid SourceLineId);
 
-/// <summary>An inventory entry to write (signed quantity and cost, R-INV-06 through the journal entry reference).</summary>
-internal sealed record InventoryEntryRow(Guid Id, Guid ItemId, Guid WarehouseId, StockStatus StockStatus, MovementType MovementType, decimal QuantityBase, decimal CostAmount, decimal UnitCost, Guid SourceLineId, Guid? JournalEntryId);
+/// <summary>An inventory entry to write (signed quantity and cost, R-INV-06 through the journal entry reference) and, for a reversal, the entry it reverses (R-LED-01).</summary>
+internal sealed record InventoryEntryRow(Guid Id, BalanceKey Key, MovementType MovementType, decimal QuantityBase, decimal CostAmount, decimal UnitCost, Guid SourceLineId, Guid? ReversalOfEntryId);
 
 /// <summary>
 /// Raw SQL on the command's unit of work as themis_kernel (R-DB-01): the locks of classes 2 and 3 in the lock order
@@ -75,7 +81,7 @@ internal static class LedgerStore
     /// locked beyond the foreign keys' KEY SHARE of the writes that follow. A line whose item has no row in the company, or whose
     /// warehouse is not in it, reads nulls.
     /// </summary>
-    public static Task<IReadOnlyList<LineMasterData>> ReadLineMasterDataAsync(IUnitOfWork unitOfWork, Guid companyId, IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken) =>
+    public static Task<IReadOnlyList<LineMasterData>> ReadLineMasterDataAsync(IUnitOfWork unitOfWork, Guid companyId, IReadOnlyList<StockLine> lines, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
             SELECT l.ord, i.item_type, i.lot_tracking, i.base_unit, c.status, c.item_posting_group, w.status
@@ -88,8 +94,8 @@ internal static class LedgerStore
             new Dictionary<string, object?>
             {
                 ["company"] = companyId,
-                ["items"] = lines.Select(line => line.ItemId).ToArray(),
-                ["warehouses"] = lines.Select(line => line.WarehouseId).ToArray(),
+                ["items"] = lines.Select(line => line.Key.ItemId).ToArray(),
+                ["warehouses"] = lines.Select(line => line.Key.WarehouseId).ToArray(),
             },
             reader => new LineMasterData(
                 reader.IsDBNull(1) ? null : Enum.Parse<ItemType>(reader.GetString(1)),
@@ -174,24 +180,25 @@ internal static class LedgerStore
             cancellationToken);
     }
 
-    public static async Task InsertJournalEntryAsync(IUnitOfWork unitOfWork, InventoryAdjustmentPosting posting, JournalEntryRow entry, Guid commandId, DateTimeOffset recordedAt, UserId recordedBy, CancellationToken cancellationToken)
+    public static async Task InsertJournalEntryAsync(IUnitOfWork unitOfWork, LedgerHeader header, JournalEntryRow entry, Guid commandId, DateTimeOffset recordedAt, UserId recordedBy, CancellationToken cancellationToken)
     {
         await unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, recorded_at, recorded_by)
-            VALUES (@id, @company, @number, @period, @postingDate, @documentDate, @document, @command, @description, @at, @by)
+            INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, reversal_of_entry_id, recorded_at, recorded_by)
+            VALUES (@id, @company, @number, @period, @postingDate, @documentDate, @document, @command, @description, @reversalOf, @at, @by)
             """,
             new Dictionary<string, object?>
             {
                 ["id"] = entry.Id,
-                ["company"] = posting.CompanyId,
+                ["company"] = header.CompanyId,
                 ["number"] = entry.EntryNumber,
                 ["period"] = entry.FiscalPeriodId,
-                ["postingDate"] = posting.PostingDate.Value,
-                ["documentDate"] = posting.DocumentDate.Value,
-                ["document"] = posting.DocumentId,
+                ["postingDate"] = header.PostingDate.Value,
+                ["documentDate"] = header.DocumentDate.Value,
+                ["document"] = header.DocumentId,
                 ["command"] = commandId,
                 ["description"] = entry.Description,
+                ["reversalOf"] = entry.ReversalOfEntryId,
                 ["at"] = recordedAt,
                 ["by"] = recordedBy.Value,
             },
@@ -208,13 +215,13 @@ internal static class LedgerStore
                 {
                     ["id"] = line.Id,
                     ["entry"] = entry.Id,
-                    ["company"] = posting.CompanyId,
+                    ["company"] = header.CompanyId,
                     ["number"] = line.LineNumber,
                     ["account"] = line.AccountId,
                     ["role"] = line.AccountRole,
                     ["rule"] = line.PostingRuleId,
                     ["amount"] = line.Amount,
-                    ["currency"] = posting.Currency.Value,
+                    ["currency"] = header.Currency,
                     ["item"] = line.ItemId,
                     ["warehouse"] = line.WarehouseId,
                     ["line"] = line.SourceLineId,
@@ -223,27 +230,28 @@ internal static class LedgerStore
         }
     }
 
-    public static Task InsertInventoryEntryAsync(IUnitOfWork unitOfWork, InventoryAdjustmentPosting posting, InventoryEntryRow entry, Guid commandId, DateTimeOffset recordedAt, UserId recordedBy, CancellationToken cancellationToken) =>
+    public static Task InsertInventoryEntryAsync(IUnitOfWork unitOfWork, LedgerHeader header, InventoryEntryRow entry, Guid? journalEntryId, Guid commandId, DateTimeOffset recordedAt, UserId recordedBy, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, lot_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, command_id, recorded_at, recorded_by)
-            VALUES (@id, @company, @item, @warehouse, NULL, @status, @movement, @quantity, @cost, @unitCost, @postingDate, @documentDate, @line, @journal, @command, @at, @by)
+            INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, lot_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, reversal_of_entry_id, command_id, recorded_at, recorded_by)
+            VALUES (@id, @company, @item, @warehouse, NULL, @status, @movement, @quantity, @cost, @unitCost, @postingDate, @documentDate, @line, @journal, @reversalOf, @command, @at, @by)
             """,
             new Dictionary<string, object?>
             {
                 ["id"] = entry.Id,
-                ["company"] = posting.CompanyId,
-                ["item"] = entry.ItemId,
-                ["warehouse"] = entry.WarehouseId,
-                ["status"] = entry.StockStatus.ToString(),
+                ["company"] = header.CompanyId,
+                ["item"] = entry.Key.ItemId,
+                ["warehouse"] = entry.Key.WarehouseId,
+                ["status"] = entry.Key.StockStatus.ToString(),
                 ["movement"] = entry.MovementType.ToString(),
                 ["quantity"] = entry.QuantityBase,
                 ["cost"] = entry.CostAmount,
                 ["unitCost"] = entry.UnitCost,
-                ["postingDate"] = posting.PostingDate.Value,
-                ["documentDate"] = posting.DocumentDate.Value,
+                ["postingDate"] = header.PostingDate.Value,
+                ["documentDate"] = header.DocumentDate.Value,
                 ["line"] = entry.SourceLineId,
-                ["journal"] = entry.JournalEntryId,
+                ["journal"] = journalEntryId,
+                ["reversalOf"] = entry.ReversalOfEntryId,
                 ["command"] = commandId,
                 ["at"] = recordedAt,
                 ["by"] = recordedBy.Value,

@@ -47,6 +47,10 @@ internal static class DocumentAudit
         Add(changes, "externalReference", before?.ExternalReference, after.ExternalReference);
         Add(changes, "postedAt", Text(before?.PostedAt), Text(after.PostedAt));
         Add(changes, "postedBy", before?.PostedBy?.ToString(), after.PostedBy?.ToString());
+        Add(changes, "reason", before?.Reason, after.Reason);
+        Add(changes, "reversedAt", Text(before?.ReversedAt), Text(after.ReversedAt));
+        Add(changes, "reversedBy", before?.ReversedBy?.ToString(), after.ReversedBy?.ToString());
+        Add(changes, "reversalPostingDate", Text(before?.ReversalPostingDate), Text(after.ReversalPostingDate));
         Add(changes, "version", Text(before?.Version), Text(after.Version));
         return changes;
     }

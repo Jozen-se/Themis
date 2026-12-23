@@ -34,6 +34,9 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
     public const string LotRequired = PostingGuardCodes.LotRequired;
     public const string EnteredCostOnOutbound = "entered_unit_cost_on_outbound";
 
+    /// <summary>The journal entry's description, before the document number the posting takes.</summary>
+    private const string JournalDescription = "Inventory adjustment";
+
     private readonly IDocumentStateMachine _stateMachine;
     private readonly IAccessControl _accessControl;
     private readonly IPostingService _posting;
@@ -88,7 +91,9 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
             return Error.Rule("R-DOC-01", ReasonCodeRequired, "Posting needs a reason code.");
         }
 
-        List<PostingLine> postingLines = [];
+        PostingRole stock = new(AccountRoles.Inventory);
+        PostingRole adjustment = new(AccountRoles.InventoryAdjustment, reasonCode);
+        List<PostingMovement> movements = [];
         foreach (DocumentLineRow line in open)
         {
             Dictionary<string, string> details = new(StringComparer.Ordinal) { ["lineNumber"] = line.LineNumber.ToString(CultureInfo.InvariantCulture) };
@@ -118,7 +123,10 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
             // The line's stored warehouse, stock status and unit, never re-defaulted from the header (Specification, DocumentLine.warehouse_id).
             // P7-1 (RR-67): these checks are early ones on a read before any lock; the posting service decides on its read after the
             // company row lock, where it also checks the unit against the base unit and the warehouse status, and takes the group.
-            postingLines.Add(new PostingLine(line.Id, line.LineNumber, line.ItemId, line.WarehouseId, line.StockStatus, UnitCode.From(line.UnitCode), line.QuantityBase, line.EnteredUnitCost));
+            // E-01 (inbound: debit INVENTORY, credit INVENTORY_ADJUSTMENT) and E-02 (outbound: the reverse).
+            bool inbound = line.QuantityBase > 0;
+            movements.Add(new PostingMovement(line.Id, line.LineNumber, line.ItemId, line.WarehouseId, line.StockStatus, UnitCode.From(line.UnitCode), line.QuantityBase,
+                inbound ? MovementType.AdjustmentIn : MovementType.AdjustmentOut, line.EnteredUnitCost, Debit: inbound ? stock : adjustment, Credit: inbound ? adjustment : stock));
         }
 
         DateTimeOffset now = context.Now;
@@ -136,8 +144,9 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
 
         // R-LED-05, R-LED-07: the posting service writes the ledgers and caches, or the whole command rolls back.
         // D-65: the currency's minor units and the rounding mode are the posting service's to read, under its lock of the company row.
-        InventoryAdjustmentPosting posting = new(before.Id, before.CompanyId, CurrencyCode.From(before.Currency), new BusinessDate(postingDate), new BusinessDate(before.DocumentDate), reasonCode, postingLines, mayPostSoftClosed.IsSuccess);
-        Result<PostingOutcome> outcome = await _posting.PostInventoryAdjustmentAsync(posting, context, cancellationToken);
+        NewPosting posting = new(before.Id, before.CompanyId, CurrencyCode.From(before.Currency), new BusinessDate(postingDate), new BusinessDate(before.DocumentDate), mayPostSoftClosed.IsSuccess,
+            DocumentTypes.InventoryAdjustment, JournalDescription, movements);
+        Result<PostingOutcome> outcome = await _posting.PostAsync(posting, context, cancellationToken);
         if (outcome.IsFailure)
         {
             return Result<InventoryAdjustmentView>.Failure(outcome.Errors);

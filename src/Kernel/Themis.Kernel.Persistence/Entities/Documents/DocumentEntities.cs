@@ -60,6 +60,16 @@ internal sealed class Document : MasterDataRow
     public DateTimeOffset? PostedAt { get; set; }
 
     public Guid? PostedBy { get; set; }
+
+    /// <summary>The reason given to REVERSE (D-74); later cancel and close-short commands use it too, so it is not tied to Reversed.</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>Set with ReversedBy and ReversalPostingDate by REVERSE, and only in status Reversed (D-74).</summary>
+    public DateTimeOffset? ReversedAt { get; set; }
+
+    public Guid? ReversedBy { get; set; }
+
+    public DateOnly? ReversalPostingDate { get; set; }
 }
 
 /// <summary>Phase 0 Specification, DocumentLine: the company is stored and tied to the document's by a composite foreign key (Company scope convention).</summary>
