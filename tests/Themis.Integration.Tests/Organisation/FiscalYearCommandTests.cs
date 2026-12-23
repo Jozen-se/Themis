@@ -118,15 +118,15 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_API_03_D1_D3_E3_a_first_year_template_and_every_copied_series_must_fit_the_number_column_at_the_boundary_and_a_template_ends_with_a_non_digit()
+    public async Task R_API_03_P6_17_P6_19_P6_22_a_first_year_template_and_every_copied_series_must_fit_the_number_column_at_the_boundary_and_a_template_ends_with_a_non_digit()
     {
         Guid company = await FiscalYearTestData.CreateCompanyAsync(_host, "FYFIT", "556100-0202", Ct);
 
-        // D1 (owner 2026-12-18): the expanded prefix plus max(padding, 19) holds at most 40 characters. With code 2027, 16 Js and
-        // "2027-" make 21 characters (fits); 17 Js make 22 (one over). E3: a padding is 0 to 18, so 19 is refused.
+        // P6-17: the expanded prefix plus max(padding, 19) holds at most 40 characters. With code 2027, 16 Js and
+        // "2027-" make 21 characters (fits); 17 Js make 22 (one over). P6-22: a padding is 0 to 18, so 19 is refused.
         CommandReply over = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 17) + "{fiscal_year}-", 6, "fy-fit-over");
         CommandReply paddingOver = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 19, "fy-fit-padding");
-        // D3: a template ends with a literal character that is not a digit.
+        // P6-19: a template ends with a literal character that is not a digit.
         CommandReply digitEnd = await FirstYearAsync(company, "2027", "2027-01-01", 12, "JE{fiscal_year}-1", 6, "fy-fit-digit");
         CommandReply tokenEnd = await FirstYearAsync(company, "2027", "2027-01-01", 12, "JE{fiscal_year}", 6, "fy-fit-token");
         CommandReply fits = await FirstYearAsync(company, "2027", "2027-01-01", 12, new string('J', 16) + "{fiscal_year}-", 18, "fy-fit-exact");
@@ -150,9 +150,9 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_DOC_01_E1_a_new_year_whose_JOURNAL_ENTRY_prefix_equals_an_existing_one_after_a_template_change_is_422_number_series_prefix_taken_and_a_different_prefix_is_accepted()
+    public async Task R_DOC_01_P6_21_a_new_year_whose_JOURNAL_ENTRY_prefix_equals_an_existing_one_after_a_template_change_is_422_number_series_prefix_taken_and_a_different_prefix_is_accepted()
     {
-        // E1 (owner 2026-12-18), the reviewer's first case: year codes that are prefixes of one another. SE01's 2026 series takes the
+        // P6-21, the reviewer's first case: year codes that are prefixes of one another. SE01's 2026 series takes the
         // template JE{fiscal_year}1- (prefix JE20261-) and gives a number; then its template becomes JE{fiscal_year}- for later years.
         Guid series2026 = Milestone1NumberSeriesFixture.JournalEntrySeriesId;
         CommandReply nested = await _host.PostAsync($"/v1/kernel/number-series/{series2026}/update", new { prefixTemplate = "JE{fiscal_year}1-", padding = 6 }, "fy-e1-nested", ifMatch: "\"1\"", cancellationToken: Ct);
@@ -226,7 +226,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         CommandReply otherCompany = await FirstYearAsync(other, "2026", "2026-01-01", 12, "JE{fiscal_year}-", 6, "fy-dup-other");
 
         FiscalYearTestData.AssertRejected(duplicate, "R-MD-05", "fiscal_year_code_exists");
-        // The duplicate code is the one cause: E1's prefix check does not restate it (its prefix is the existing year's own).
+        // The duplicate code is the one cause: P6-21's prefix check does not restate it (its prefix is the existing year's own).
         Assert.Single(duplicate.Json!["errors"]!.AsArray());
         Assert.True(otherCompany.Status == 200, otherCompany.Body);
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_year WHERE company_id = @id", Ct, ("id", Se01)));

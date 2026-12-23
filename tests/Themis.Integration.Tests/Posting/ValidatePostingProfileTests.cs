@@ -116,7 +116,7 @@ public sealed class ValidatePostingProfileTests : IAsyncLifetime
     // ---- P6-4: the hidden-rule warning --------------------------------------------------------------------------------
 
     [Fact]
-    public async Task P6_4_R_PP_01_a_partly_hidden_rule_pair_is_a_warning_naming_both_rules_the_shared_keys_the_dates_and_D4_the_winner_resolution_picks()
+    public async Task P6_4_R_PP_01_a_partly_hidden_rule_pair_is_a_warning_naming_both_rules_the_shared_keys_the_dates_and_P6_20_the_winner_resolution_picks()
     {
         await CreateItemAsync("VPP-WARN");
         // (TRADE_GOODS, any reason) and (any group, Scrap): neither specialises the other and both match (TRADE_GOODS, Scrap),
@@ -128,7 +128,7 @@ public sealed class ValidatePostingProfileTests : IAsyncLifetime
 
         Assert.True(validation["complete"]!.GetValue<bool>());
         JsonNode warning = Assert.Single(validation["warnings"]!.AsArray())!;
-        // D4 (owner 2026-12-18): the winner is the rule resolution picks for (TRADE_GOODS, Scrap). The fixture's own (TRADE_GOODS, Scrap)
+        // P6-20: the winner is the rule resolution picks for (TRADE_GOODS, Scrap). The fixture's own (TRADE_GOODS, Scrap)
         // rule matches it more specifically than either rule of the pair, so it is named; the pair's lower-ranking rule is the hidden one.
         Assert.Equal(("INVENTORY_ADJUSTMENT", Milestone1GeneralLedgerFixture.ScrapRuleId, scrapRule), (warning["accountRole"]!.GetValue<string>(), warning["winnerRuleId"]!.GetValue<Guid>(), warning["hiddenRuleId"]!.GetValue<Guid>()));
         Assert.NotEqual(groupRule, warning["winnerRuleId"]!.GetValue<Guid>());
@@ -195,7 +195,7 @@ public sealed class ValidatePostingProfileTests : IAsyncLifetime
 
         JsonNode after = await ValidateAsync();
         JsonNode warning = Assert.Single(after["warnings"]!.AsArray())!;
-        // D4: the fixture's (TRADE_GOODS, Scrap) rule is what resolution picks for the shared pattern, so it is the named winner.
+        // P6-20: the fixture's (TRADE_GOODS, Scrap) rule is what resolution picks for the shared pattern, so it is the named winner.
         Assert.Equal((Milestone1GeneralLedgerFixture.ScrapRuleId, scrapRule, "2026-09-01"), (warning["winnerRuleId"]!.GetValue<Guid>(), warning["hiddenRuleId"]!.GetValue<Guid>(), warning["to"]!.GetValue<string>()));
         Assert.NotEqual(groupRule, warning["winnerRuleId"]!.GetValue<Guid>());
     }

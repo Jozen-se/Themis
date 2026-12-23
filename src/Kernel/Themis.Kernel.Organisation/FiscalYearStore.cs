@@ -79,7 +79,7 @@ internal static class FiscalYearStore
             reader => new LatestYearSeries(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetBoolean(4), reader.GetBoolean(5)),
             cancellationToken);
 
-    /// <summary>E1: whether a JOURNAL_ENTRY series of the company already has the prefix.</summary>
+    /// <summary>P6-21: whether a JOURNAL_ENTRY series of the company already has the prefix.</summary>
     public static async Task<bool> JournalEntryPrefixTakenAsync(IUnitOfWork unitOfWork, Guid companyId, string prefix, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
             """

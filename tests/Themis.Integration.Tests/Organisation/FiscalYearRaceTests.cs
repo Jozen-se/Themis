@@ -1,6 +1,7 @@
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Posting;
+using Themis.Kernel.Documents;
 using Themis.Kernel.Posting;
 
 namespace Themis.Integration.Tests.Organisation;
@@ -40,6 +41,7 @@ public sealed class FiscalYearRaceTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         _host.FiscalYearSeam.AfterCompanyLock = null;
+        _host.NumberSeriesCommandSeam.AfterLocks = null;
         _host.PostingLockSeam.AfterCompanyLock = null;
         _host.PostingProfileRuleSeam.AfterLocks = null;
         _host.ItemCreateSeam.AfterProfileCheck = null;
@@ -195,6 +197,66 @@ public sealed class FiscalYearRaceTests : IAsyncLifetime
         Assert.Equal(0L, _host.Retries);
     }
 
+    // ---- P6-21: the equal-prefix check of FISCAL_YEAR.CREATE against a JOURNAL_ENTRY template change ----------------------
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task P6_21_R_DOC_01_R_LED_08_FISCAL_YEAR_CREATE_against_a_template_change_that_makes_its_prefix_equal_an_existing_one_exactly_one_succeeds_and_no_two_series_share_a_prefix(bool yearFirst)
+    {
+        // SE01's 2026 series has given a number (the counter as a posting leaves it; taking a number does not change the version,
+        // P6-2), so its prefix JE2026- stays and a new template applies to later years only. The template JE20{fiscal_year}- with
+        // year code 26 gives JE2026- again: the year sees the change only if it reads the template and the prefixes after the
+        // company row lock that the template change also holds (RR-149).
+        Guid series2026 = Milestone1NumberSeriesFixture.JournalEntrySeriesId;
+        await _db.CleanupAsync($"UPDATE kernel.number_series SET next_number = 2 WHERE id = '{series2026}'", Ct);
+        Gate gate = new();
+
+        Task<CommandReply> create;
+        Task<CommandReply> update;
+        if (yearFirst)
+        {
+            _host.FiscalYearSeam.AfterCompanyLock = (_, ct) => gate.HoldOnceAsync(ct);
+            create = CreateAsync("26", "fyr-prefix-year");
+            await gate.WaitPausedAsync(Ct);
+            // The template change's company row FOR UPDATE (class 1b) waits behind FISCAL_YEAR.CREATE's.
+            update = TemplateAsync(series2026, "fyr-prefix-template");
+            await _host.WaitForLockWaiterAsync(Ct);
+            Assert.False(update.IsCompleted);
+        }
+        else
+        {
+            _host.NumberSeriesCommandSeam.AfterLocks = (verb, _, ct) => verb == "UPDATE" ? gate.HoldOnceAsync(ct) : Task.CompletedTask;
+            update = TemplateAsync(series2026, "fyr-prefix-template");
+            await gate.WaitPausedAsync(Ct);
+            create = CreateAsync("26", "fyr-prefix-year");
+            await _host.WaitForLockWaiterAsync(Ct);
+            Assert.False(create.IsCompleted);
+        }
+
+        gate.Release();
+        CommandReply created = await create.WaitAsync(Patience, Ct);
+        CommandReply changed = await update.WaitAsync(Patience, Ct);
+
+        if (yearFirst)
+        {
+            // The year copies the old template (JE26-); the 2026 series is then no longer the latest and keeps its template (P6-6).
+            Assert.True(created.Status == 200, created.Body);
+            FiscalYearTestData.AssertInvalid(changed, "prefix_template_not_allowed", "prefixTemplate");
+            Assert.Equal("JE26-", await _host.ScalarAsync("SELECT s.prefix FROM kernel.number_series s JOIN kernel.fiscal_year y ON y.id = s.fiscal_year_id WHERE y.company_id = @id AND y.code = '26'", Ct, ("id", Se01)));
+        }
+        else
+        {
+            // The template change commits first; the year then reads JE20{fiscal_year}- and its prefix JE2026- is taken.
+            Assert.True(changed.Status == 200, changed.Body);
+            FiscalYearTestData.AssertRejected(created, "R-DOC-01", "number_series_prefix_taken");
+            Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_year WHERE company_id = @id", Ct, ("id", Se01)));
+        }
+
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM (SELECT prefix FROM kernel.number_series WHERE company_id = @id AND document_type = 'JOURNAL_ENTRY' GROUP BY prefix HAVING count(*) > 1) shared", Ct, ("id", Se01)));
+        Assert.Equal(0L, _host.Retries);
+    }
+
     // ---- R-MD-06: FISCAL_YEAR.CREATE racing COMPANY.UPDATE of fiscal_year_start_month ----------------------------------------
 
     [Theory]
@@ -258,6 +320,9 @@ public sealed class FiscalYearRaceTests : IAsyncLifetime
     /// <summary>A calendar first year 2027, aligned with fiscal_year_start_month 1.</summary>
     private Task<CommandReply> FirstYearAsync(Guid company, string key) =>
         _host.PostAsync(FiscalYearTestData.Years, new { companyId = company, code = "2027", startDate = "2027-01-01", months = 12, journalEntryPrefixTemplate = "JE{fiscal_year}-", journalEntryPadding = 6 }, key, cancellationToken: Ct);
+
+    private Task<CommandReply> TemplateAsync(Guid series, string key) =>
+        _host.PostAsync($"/v1/kernel/number-series/{series}/update", new { prefixTemplate = "JE20{fiscal_year}-", padding = 6 }, key, ifMatch: "\"1\"", cancellationToken: Ct);
 
     private Task<CommandReply> EndAsync(Guid rule, string validTo, string key) =>
         _host.PostAsync($"/v1/kernel/posting-profile-rules/{rule}/end", new { validTo }, key, ifMatch: "\"1\"", cancellationToken: Ct);

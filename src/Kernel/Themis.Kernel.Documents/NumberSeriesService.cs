@@ -93,7 +93,7 @@ internal sealed class NumberSeriesService : INumberSeriesService
             SeriesRow series = bySeries[request];
             long sequence = series.NextNumber;
             taken.Add(new NumberTaken(request, series.Id, NumberFormat.Format(series.Prefix, series.Padding, sequence), sequence));
-            // D2 (owner 2026-12-18): checked, so an overflow fails loudly; a start number below 10^18 keeps it unreachable.
+            // P6-18: checked, so an overflow fails loudly; a start number below 10^18 keeps it unreachable.
             bySeries[request] = series with { NextNumber = checked(sequence + 1) };
         }
 

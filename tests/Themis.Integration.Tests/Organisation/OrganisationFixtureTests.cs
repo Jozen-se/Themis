@@ -11,7 +11,7 @@ namespace Themis.Integration.Tests.Organisation;
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
-public sealed class OrganisationFixtureTests
+public sealed class OrganisationFixtureTests : IAsyncLifetime
 {
     private const string InsufficientPrivilege = "42501";
     private const string ForeignKeyViolation = "23503";
@@ -26,6 +26,11 @@ public sealed class OrganisationFixtureTests
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // RR-149: the fixture is wiped and restored as seeded first, so these reads do not depend on the class that ran before.
+    public async ValueTask InitializeAsync() => await _db.TruncateAsync(Ct);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task The_fixture_holds_one_installation_party_chart_company_site_warehouse_and_fiscal_year_2026_and_D_64_numbers_the_party_from_the_PARTY_series()

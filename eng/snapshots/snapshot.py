@@ -42,6 +42,9 @@ snapshot pinned to a revision would change whenever a document is renamed. The m
 lists under "Live planning documents" and "Reference only", with CLAUDE.md's names; a test keeps the two in step. A
 project ref the map does not hold, or any other ref without a label or name, is refused with an error naming the ref.
 
+Embeds (RR-149). A block embed is written as a diagram line with its caption. An embed inside a line has no Markdown
+form, and its attributes carry the name the read gives at read time, so it is refused rather than written raw.
+
 The snapshot keeps its first seven lines (the header the repository owns: the SNAPSHOT marker, the revision line with
 the live document's URL, and the notes under it). The revision line is rewritten to name the revision and date; the
 body is the converted document, whose title must equal the snapshot's. Proved by eng/snapshots/test_snapshot.py, which CI runs.
@@ -156,7 +159,10 @@ def _inline(el, code=False):
             else:
                 out += "[" + label + "]"
         elif tag == "embed":
-            out += "<embed " + " ".join(f"{k}={v}" for k, v in child.attrib.items() if k not in ("id", "h", "rev")) + ">"
+            # An embed inside a line has no Markdown form, and its raw attributes carry the name the read gives at read
+            # time; it is refused, never written raw, so a refresh stops instead (RR-149). A block embed is a diagram.
+            raise ValueError(f"an inline embed ({', '.join(f'{k}={v}' for k, v in child.attrib.items() if k not in ('id', 'h', 'rev'))}) "
+                             "has no Markdown form; ask the planner")
         elif tag == "hardBreak":
             out += "\n"
         out += _escape(child.tail or "", code)

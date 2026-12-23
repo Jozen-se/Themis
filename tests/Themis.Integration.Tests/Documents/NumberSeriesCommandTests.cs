@@ -124,7 +124,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_API_03_P6_6_CREATE_refuses_the_numbering_only_types_JOURNAL_ENTRY_and_PARTY_a_PerFiscalYear_series_of_another_type_an_unknown_type_a_start_number_out_of_range_a_long_prefix_a_wide_padding_and_D1_D2_a_format_or_start_number_over_the_number_column_with_400()
+    public async Task R_API_03_P6_6_CREATE_refuses_the_numbering_only_types_JOURNAL_ENTRY_and_PARTY_a_PerFiscalYear_series_of_another_type_an_unknown_type_a_start_number_out_of_range_a_long_prefix_a_wide_padding_and_P6_17_P6_18_a_format_or_start_number_over_the_number_column_with_400()
     {
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
 
@@ -135,8 +135,8 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
         CommandReply party = await _host.PostAsync(Series, new { companyId = Se01, documentType = "PARTY", prefix = "CP-", padding = 6 }, "ns-bad-party", cancellationToken: Ct);
         CommandReply start = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, startNumber = 0 }, "ns-bad-start", cancellationToken: Ct);
         CommandReply all = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 41), padding = 21, startNumber = -5 }, "ns-bad-all", cancellationToken: Ct);
-        // D1 and D2 (owner 2026-12-18): the prefix plus the wider of the padding and 19 digits holds at most 40 characters, and a start
-        // number is below 10^18. One over each boundary is refused; exactly at it is accepted. E3: a padding is 0 to 18, so 19 is refused.
+        // P6-17 and P6-18: the prefix plus the wider of the padding and 19 digits holds at most 40 characters, and a start
+        // number is below 10^18. One over each boundary is refused; exactly at it is accepted. P6-22: a padding is 0 to 18, so 19 is refused.
         CommandReply paddingOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 21), padding = 19 }, "ns-bad-e3-padding", cancellationToken: Ct);
         CommandReply prefixOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 22), padding = 6 }, "ns-bad-d1-prefix", cancellationToken: Ct);
         CommandReply startOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, startNumber = 1_000_000_000_000_000_000 }, "ns-bad-d2-start", cancellationToken: Ct);
@@ -164,7 +164,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_API_03_P6_6_CREATE_carries_the_whole_format_an_absent_padding_is_400_padding_required_and_nothing_is_stored()
     {
-        // The owner's answer (b) extended to CREATE (2026-12-18): as NUMBER_SERIES.UPDATE, an absent padding is invalid input, never a default.
+        // P6-15: as NUMBER_SERIES.UPDATE, an absent padding is invalid input, never a default.
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
 
         CommandReply noPadding = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-" }, "ns-bad-no-padding", cancellationToken: Ct);
@@ -198,10 +198,10 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_API_03_D1_E3_UPDATE_of_a_Continuous_series_refuses_a_format_over_the_number_column_with_400_number_format_too_long_a_padding_over_18_and_accepts_one_at_it()
+    public async Task R_API_03_P6_17_P6_22_UPDATE_of_a_Continuous_series_refuses_a_format_over_the_number_column_with_400_number_format_too_long_a_padding_over_18_and_accepts_one_at_it()
     {
-        // D1 (owner 2026-12-18): the prefix plus the wider of the padding and 19 digits holds at most 40 characters, on UPDATE as on CREATE.
-        // E3: a padding is 0 to 18, so 19 is refused whatever the prefix.
+        // P6-17: the prefix plus the wider of the padding and 19 digits holds at most 40 characters, on UPDATE as on CREATE.
+        // P6-22: a padding is 0 to 18, so 19 is refused whatever the prefix.
         CommandReply prefixOver = await _host.PostAsync(UpdateRoute(IaSeries), new { prefix = new string('P', 22), padding = 18 }, "ns-bad-d1-update-prefix", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply paddingOver = await _host.PostAsync(UpdateRoute(IaSeries), new { prefix = "IA-", padding = 19 }, "ns-bad-e3-update-padding", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply edge = await _host.PostAsync(UpdateRoute(IaSeries), new { prefix = new string('P', 21), padding = 18 }, "ns-d1-update-edge", ifMatch: "\"1\"", cancellationToken: Ct);
@@ -213,9 +213,9 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P6_6_D3_an_empty_prefix_on_a_JOURNAL_ENTRY_series_update_is_no_prefix_as_on_every_other_path_and_is_accepted()
+    public async Task P6_6_P6_19_an_empty_prefix_on_a_JOURNAL_ENTRY_series_update_is_no_prefix_as_on_every_other_path_and_is_accepted()
     {
-        // An empty prefix is no prefix (Normalise) on every path; only a non-empty one is refused on a PerFiscalYear series (D3).
+        // An empty prefix is no prefix (Normalise) on every path; only a non-empty one is refused on a PerFiscalYear series (P6-19).
         Guid series2027 = await NumberSeriesTestData.AddJournalEntryYearAsync(_db, "2027", Ct);
 
         CommandReply empty = await _host.PostAsync(UpdateRoute(series2027), new { prefix = "", prefixTemplate = "JE{fiscal_year}-", padding = 6 }, "ns-t-empty-prefix", ifMatch: "\"1\"", cancellationToken: Ct);
@@ -225,9 +225,9 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_DOC_01_E1_a_JOURNAL_ENTRY_template_whose_re_expanded_prefix_equals_another_JOURNAL_ENTRY_series_prefix_is_422_number_series_prefix_taken_and_a_different_one_is_accepted()
+    public async Task R_DOC_01_P6_21_a_JOURNAL_ENTRY_template_whose_re_expanded_prefix_equals_another_JOURNAL_ENTRY_series_prefix_is_422_number_series_prefix_taken_and_a_different_one_is_accepted()
     {
-        // E1 (owner 2026-12-18): the 2026 series gave numbers under an earlier template, so it keeps the prefix JEX2027- (set here as
+        // P6-21: the 2026 series gave numbers under an earlier template, so it keeps the prefix JEX2027- (set here as
         // that history left it); the 2027 series has given none, so a new template re-expands its prefix, which must not equal JEX2027-.
         Guid series2027 = await NumberSeriesTestData.AddJournalEntryYearAsync(_db, "2027", Ct);
         await _db.CleanupAsync($"UPDATE kernel.number_series SET prefix = 'JEX2027-', next_number = 2 WHERE id = '{JeSeries}'", Ct);
@@ -268,9 +268,9 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_DOC_01_P6_6_D3_a_JOURNAL_ENTRY_series_takes_its_prefix_from_its_template_re_expanded_while_unused_and_keeps_prefix_and_padding_once_used_422_number_series_format_fixed()
+    public async Task R_DOC_01_P6_6_P6_19_a_JOURNAL_ENTRY_series_takes_its_prefix_from_its_template_re_expanded_while_unused_and_keeps_prefix_and_padding_once_used_422_number_series_format_fixed()
     {
-        // D3 (owner 2026-12-18): before the first number the series' prefix is re-expanded from the new template with its own year code.
+        // P6-19: before the first number the series' prefix is re-expanded from the new template with its own year code.
         CommandReply early = await _host.PostAsync(UpdateRoute(JeSeries), new { prefixTemplate = "VER{fiscal_year}-", padding = 5 }, "ns-je-early", ifMatch: "\"1\"", cancellationToken: Ct);
         Assert.True(early.Status == 200, early.Body);
         Assert.Equal(("VER2026-", "VER{fiscal_year}-", 5), (early.Json!["prefix"]!.GetValue<string>(), early.Json["prefixTemplate"]!.GetValue<string>(), early.Json["padding"]!.GetValue<int>()));
@@ -294,11 +294,11 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P6_6_D1_D3_R_AUD_01_R_LED_08_a_JOURNAL_ENTRY_template_is_required_accepted_only_on_the_latest_series_ends_with_a_non_digit_and_fits_the_number_column_and_a_prefix_is_refused()
+    public async Task P6_6_P6_17_P6_19_R_AUD_01_R_LED_08_a_JOURNAL_ENTRY_template_is_required_accepted_only_on_the_latest_series_ends_with_a_non_digit_and_fits_the_number_column_and_a_prefix_is_refused()
     {
         Guid series2027 = await NumberSeriesTestData.AddJournalEntryYearAsync(_db, "2027", Ct);
 
-        // The reviewer's case (finding 6): giving the 2027 series the 2026 prefix is refused, since a prefix comes only from the template (D3).
+        // The reviewer's case (finding 6): giving the 2027 series the 2026 prefix is refused, since a prefix comes only from the template (P6-19).
         CommandReply reused = await _host.PostAsync(UpdateRoute(series2027), new { prefix = "JE2026-", prefixTemplate = "JE{fiscal_year}-", padding = 6 }, "ns-t-reused", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply noTemplate = await _host.PostAsync(UpdateRoute(series2027), new { padding = 6 }, "ns-t-none", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply older = await _host.PostAsync(UpdateRoute(JeSeries), new { prefixTemplate = "J{fiscal_year}/", padding = 6 }, "ns-t-older", ifMatch: "\"1\"", cancellationToken: Ct);
@@ -307,7 +307,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
         CommandReply twice = await _host.PostAsync(UpdateRoute(series2027), new { padding = 6, prefixTemplate = "{fiscal_year}{fiscal_year}-" }, "ns-t-twice", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply endsWithToken = await _host.PostAsync(UpdateRoute(series2027), new { padding = 6, prefixTemplate = "JE{fiscal_year}" }, "ns-t-token-end", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply endsWithDigit = await _host.PostAsync(UpdateRoute(series2027), new { padding = 6, prefixTemplate = "JE{fiscal_year}-1" }, "ns-t-digit-end", ifMatch: "\"1\"", cancellationToken: Ct);
-        // D1: the template expanded with the series' own year code (2027) plus max(padding, 19) holds at most 40 characters.
+        // P6-17: the template expanded with the series' own year code (2027) plus max(padding, 19) holds at most 40 characters.
         CommandReply tooLong = await _host.PostAsync(UpdateRoute(series2027), new { padding = 6, prefixTemplate = new string('J', 17) + "{fiscal_year}-" }, "ns-t-long", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply exact = await _host.PostAsync(UpdateRoute(series2027), new { padding = 6, prefixTemplate = new string('J', 16) + "{fiscal_year}-" }, "ns-t-exact", ifMatch: "\"1\"", cancellationToken: Ct);
 
@@ -380,7 +380,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     // ---- INSTALLATION_NUMBER_SERIES ----------------------------------------------------------------------------------
 
     [Fact]
-    public async Task P6_6_R_API_02_R_DOC_01_the_PARTY_series_is_read_through_INSTALLATION_NUMBER_SERIES_READ_for_its_version_and_its_format_changes_at_any_time_and_D5_D1_carries_the_whole_format()
+    public async Task P6_6_R_API_02_R_DOC_01_the_PARTY_series_is_read_through_INSTALLATION_NUMBER_SERIES_READ_for_its_version_and_its_format_changes_at_any_time_and_P6_15_P6_17_carries_the_whole_format()
     {
         CommandReply list = await _host.GetAsync(InstallationSeries, cancellationToken: Ct);
         CommandReply read = await _host.GetAsync($"{InstallationSeries}/{PartySeries}", cancellationToken: Ct);
@@ -396,7 +396,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
 
         CommandReply updated = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { prefix = "PTY", padding = 8 }, "ns-party", ifMatch: read.ETag, cancellationToken: Ct);
         CommandReply template = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { prefix = "PTY", padding = 8, prefixTemplate = "P{fiscal_year}" }, "ns-party-template", ifMatch: "\"2\"", cancellationToken: Ct);
-        // D5 (owner 2026-12-18): the whole format, as NUMBER_SERIES.UPDATE: an absent padding is 400 padding_required; and D1: a prefix
+        // P6-15: the whole format, as NUMBER_SERIES.UPDATE: an absent padding is 400 padding_required; and P6-17: a prefix
         // that with max(padding, 19) exceeds 40 characters is 400 number_format_too_long, so COMPANY.CREATE can never overflow party_number.
         CommandReply noPadding = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { prefix = "PTY" }, "ns-party-no-padding", ifMatch: "\"2\"", cancellationToken: Ct);
         CommandReply tooLong = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { prefix = new string('P', 22), padding = 6 }, "ns-party-too-long", ifMatch: "\"2\"", cancellationToken: Ct);
@@ -417,10 +417,10 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     // ---- READ and scope ----------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task R_API_03_D1_E3_INSTALLATION_NUMBER_SERIES_UPDATE_accepts_a_format_exactly_at_the_number_column_and_refuses_one_over_it_or_a_padding_over_18()
+    public async Task R_API_03_P6_17_P6_22_INSTALLATION_NUMBER_SERIES_UPDATE_accepts_a_format_exactly_at_the_number_column_and_refuses_one_over_it_or_a_padding_over_18()
     {
-        // D1 (owner 2026-12-18): a 21-character prefix fits the 40-character party_number exactly, with the counter's 19 digits; a
-        // 22-character one does not. E3: a padding is 0 to 18, so 19 is refused.
+        // P6-17: a 21-character prefix fits the 40-character party_number exactly, with the counter's 19 digits; a
+        // 22-character one does not. P6-22: a padding is 0 to 18, so 19 is refused.
         CommandReply prefixOver = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { prefix = new string('P', 22), padding = 18 }, "ns-bad-party-d1-prefix", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply paddingOver = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { prefix = "P-", padding = 19 }, "ns-bad-party-e3-padding", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply edge = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { prefix = new string('P', 21), padding = 18 }, "ns-party-d1-edge", ifMatch: "\"1\"", cancellationToken: Ct);

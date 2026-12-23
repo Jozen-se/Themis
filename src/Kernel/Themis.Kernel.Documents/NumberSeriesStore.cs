@@ -76,7 +76,7 @@ internal static class NumberSeriesStore
             new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType },
             cancellationToken) is Guid id ? id : null;
 
-    /// <summary>E1: whether another series of the company and type, other than <paramref name="except"/>, already has the prefix.</summary>
+    /// <summary>P6-21: whether another series of the company and type, other than <paramref name="except"/>, already has the prefix.</summary>
     public static async Task<bool> PrefixTakenAsync(IUnitOfWork unitOfWork, Guid companyId, string documentType, string? prefix, Guid except, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
             """
