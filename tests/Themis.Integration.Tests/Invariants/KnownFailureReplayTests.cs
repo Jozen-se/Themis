@@ -28,7 +28,7 @@ public sealed class KnownFailureReplayTests : IAsyncLifetime
 
     [Theory]
     [MemberData(nameof(StoredLists))]
-    public async Task I_01_I_02_I_03_I_04_I_06_I_08_I_09_and_I_15_hold_after_every_command_of_a_stored_known_failure(string file) =>
+    public async Task I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_and_I_16_hold_after_every_command_of_a_stored_known_failure(string file) =>
         await _pipeline.ReplayAsync(await File.ReadAllTextAsync(Path.Combine(Folder, file), TestContext.Current.CancellationToken));
 
     [Fact]

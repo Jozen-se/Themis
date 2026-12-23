@@ -971,6 +971,10 @@ test method name cites a declared rule ID, and compares the generated [`docs/com
 THEMIS_COMMANDS_RECORD=1 dotnet test --project tests/Themis.Architecture.Tests --filter-class Themis.Architecture.Tests.CommandCatalogueTests
 ```
 
+Since the merge controls task (MC-6) it also fails when a declared error code is a word of no test source, comments aside, and
+is not in `tests/Themis.Architecture.Tests/error-codes-without-a-test.txt`, and when a code on that list has a test or is no longer
+declared; the list only shrinks. Like the rule ID check it is a naming bar: it does not prove that a test runs the command.
+
 Test seams of step 4 (docs/development/test-seams.md): the account status seam sets an account's status without the
 R-PP-05 guard, at once or held in an open transaction, for the lock-order tests.
 
@@ -1100,7 +1104,7 @@ step 10: the star schema, other KPI definitions, values at a past date, row-leve
 
 ## Invariant queries and property-based runs
 
-Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-15.sql`, named by ID;
+Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-16.sql`, named by ID;
 see the README there): each returns the violating rows, takes no parameters and runs as the table owner
 `themis_migrator`. The same files serve the tests now and the production nightly check later (built before Phase 0 is
 declared complete). `InvariantQueryTests` proves them: every invariant of the Specification has a query, is held by
@@ -1113,17 +1117,20 @@ part of I-04, `ux_journal_entry_company_number` for I-09 duplicates), and for ev
 a violating row with its parents inside a rolled-back transaction and the query must report it. Two parts of I-15 are
 guaranteed by the view's definition and cannot be planted (the warehouse values always sum to the item value because
 the remainder goes to one warehouse; a warehouse without stock never has a row); `StockByWarehouseViewTests` proves
-them on real postings.
+them on real postings. I-16 (reversing entries, merge controls task) has a planted row for each of its parts; the foreign
+keys give another company its own document, line and warehouse, so that plant reports those parts too.
 
 `InvariantPropertyTests` (trait `Category=Invariant`, in the integration test project because it needs the pipeline
 host and PostgreSQL) runs random command sequences through the real pipeline over HTTP with CsCheck: ITEM.CREATE and
 INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD and POST and (since milestone 2 step 10) STOCK_STATUS_CHANGE CREATE, POST and REVERSE with random items (also unknown ones), signed quantities, entered
 costs present or absent, stock statuses, reason codes (Scrap included), posting dates across the Open periods, the
 Closed period 1, none and a date outside every fiscal year, two warehouses, stale versions, the clerk and the preparer,
-interleaved with relay passes. A rejected command (400, 403, 404, 412, 422) is a valid outcome; a 500 fails the run.
+the four lifecycle commands of item company rows and warehouses, SOFT_CLOSE, REOPEN and CLOSE of periods, interleaved with relay
+passes. A rejected command (400, 403, 404, 412, 422) is a valid outcome; a 500 fails the run, and so
+does a 422 whose code the command does not declare.
 After every command every query in `db/invariants` must return no rows. Every sequence starts from a fresh database
 cloned with `CREATE DATABASE ... TEMPLATE` from a template that the test class migrates and seeds once (the milestone
-1 fixture plus the property fixture's second warehouse `PROP-W2`); the clone is dropped afterwards. The run is
+1 fixture plus the companies of `PropertyCompany`); the clone is dropped afterwards. The run is
 deterministic from its seed: the seed is the first sequence and every further sequence's seed is drawn from it. A
 failing sequence is shrunk by CsCheck to the smallest failing one and the failure names the shrunk sequence's seed
 and commands; setting `THEMIS_PROPERTY_SEED` to that seed reproduces it as the first sequence. The concurrent variant
@@ -1131,8 +1138,20 @@ runs two random lists of posted adjustments and status changes on the same three
 command retried after a deadlock (SQLSTATE 40P01, R-LED-08); on failure it logs the seed and both lists and does not
 shrink. Settings, all environment variables: `THEMIS_PROPERTY_SEQUENCES` (200 by default, the pull request run),
 `THEMIS_PROPERTY_SEED`, `THEMIS_PROPERTY_THREADS` (2), `THEMIS_PROPERTY_SHRINK_ITERATIONS` (100). The test output
-lists the seed and the outcomes per command and status. The workflow `.github/workflows/invariants-long-run.yml` runs
+lists the seed, the outcomes per command and status, and the checks made and skipped. The workflow `.github/workflows/invariants-long-run.yml` runs
 the same tests with many more sequences on manual start; a nightly schedule comes when the repository goes public.
+
+Since the merge controls task (MC-4, MC-5) a sequence runs in one of three companies: SE01 (HalfEven, two decimals), one in a
+test currency without decimals and one that rounds halves away from zero. Costs and quantities are also drawn from a weighted
+set of edge values: cost 0, amounts that round to 0, exact halves, the smallest unit of the currency and of the cost scale,
+and the column limits. Some sequences open by emptying stock of zero value and reversing that, or by taking a period, an item
+or a warehouse through its states. After every posting, reversal and status change `StockWatch` compares the stock:
+
+- After every reversal: per item, warehouse and stock status it moved exactly the opposite of what the document's posting
+  moved, and nothing else. This is always compared.
+- After every reversal: each quantity the document moved is what it was before the posting. This is skipped, per item,
+  warehouse and stock status, when another document moved the same one in between; made and skipped are both counted.
+- After every status change and its reversal: the stock value of every item is unchanged.
 
 ```bash
 THEMIS_PROPERTY_SEQUENCES=20 dotnet test --project tests/Themis.Integration.Tests --filter-trait "Category=Invariant"
