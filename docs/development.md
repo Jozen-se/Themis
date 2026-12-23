@@ -652,10 +652,11 @@ are read without a lock, since they never change (R-LED-06).
 - Posting profile rules (P9-10): a reversing line may be dated after the end of the rule it copies, so the check that a rule
   change leaves no posted line behind (R-MD-02) counts only lines of entries that are not reversals.
 
-Costing overflow (P9-13): `DecimalRounding.MultiplyDivide` computes `q x value / quantity` as before and falls back to
-exact integers only where the product leaves the decimal range, so every earlier result is unchanged; an amount that does
-not fit at all is `amount_out_of_range`, no longer a 500. Within one posting each role with its keys is resolved once
-(P9-14).
+Exact costs (P9-13): `DecimalRounding.MultiplyDivide` computes `q x value / quantity` on exact integers and rounds once to
+the minor unit, for every input. The decimal type alone would round twice where the exact value needs more than 28 to 29
+digits, and overflow on a large product. The average cost and the unit cost (10 decimals) still divide in decimal. An
+amount that does not fit at all is `amount_out_of_range`, no longer a 500. Within one posting each role with its keys is
+resolved once (P9-14).
 
 ## Outbox relay
 

@@ -19,7 +19,7 @@ internal sealed record Costing(decimal CostAmount, CostState Next);
 /// expression), and the average after every movement (step 6: value / quantity rounded half away from zero to 10
 /// decimals, kept at zero stock). Costs are rounded to the currency's minor unit at these points only, in the
 /// company's rounding mode (R-MON-02, RR-74); the informational average and unit cost keep the Specification's rule,
-/// half away from zero at 10 decimals. Since milestone 2 step 9 no product overflows on the way to a cost that fits (P9-13),
+/// half away from zero at 10 decimals. Since milestone 2 step 9 every cost is computed exactly, whatever its size (P9-13),
 /// and a reversal brings stock back at the amount copied from the entry it reverses (step 1, D-56, D-74).
 /// </summary>
 internal static class MovingAverageCost

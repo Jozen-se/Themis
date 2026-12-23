@@ -19,26 +19,15 @@ public static class DecimalRounding
     }
 
     /// <summary>
-    /// left x right / divisor, rounded once (R-MON-02), without an intermediate overflow (milestone 2 step 9, P9-13): the
-    /// decimal expression where it can be computed, so every result it gives today stays as it is, and exact integer
-    /// arithmetic on the mantissas where the product alone leaves the decimal range. Throws <see cref="OverflowException"/>
-    /// only when the rounded result itself does not fit.
+    /// left x right / divisor as the exact value rounded once (R-MON-02; Specification, costing step 6; milestone 2 step 9,
+    /// P9-13): computed on integers built from the decimals' mantissas, because the decimal type rounds a product or quotient
+    /// of more than 28 to 29 digits itself, which would round such a cost twice, and overflows on a large product. Throws
+    /// <see cref="OverflowException"/> only when the rounded result does not fit a decimal at the given decimals.
     /// </summary>
     public static decimal MultiplyDivide(decimal left, decimal right, decimal divisor, int decimals, RoundingMode mode)
     {
-        try
-        {
-            return Round(left * right / divisor, decimals, mode);
-        }
-        catch (OverflowException)
-        {
-            return ExactMultiplyDivide(left, right, divisor, decimals, mode);
-        }
-    }
-
-    /// <summary>The same expression on exact integers only; <see cref="MultiplyDivide"/> uses it where decimal overflows.</summary>
-    internal static decimal ExactMultiplyDivide(decimal left, decimal right, decimal divisor, int decimals, RoundingMode mode)
-    {
+        ArgumentOutOfRangeException.ThrowIfNegative(decimals);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(decimals, 28);
         (BigInteger leftMantissa, int leftScale) = DecimalBounds.Decompose(left);
         (BigInteger rightMantissa, int rightScale) = DecimalBounds.Decompose(right);
         (BigInteger divisorMantissa, int divisorScale) = DecimalBounds.Decompose(divisor);
