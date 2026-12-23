@@ -7,14 +7,15 @@
 The status is the CI run of the commit at the tip of main: success, pending while it has not completed, failure when it
 failed or was cancelled. A pull request with the label repairs-main passes regardless. The label has no actor check, since
 every session acts through the owner's account: it is a convention, like api-breaking. Re-running a randomly failing run
-turns the status green without a fix; the stored failures of MC-3 are what keeps such a failure. Run from main only, by
+turns the status green without a fix; the stored failures of MC-3 are what keeps such a failure. A commit on main that starts
+no CI run (a [skip ci] message) starts no status either: the older state stands until the next event, then pending. Run from main only, by
 .github/workflows/main-is-green.yml.
 """
 
 import os
 import sys
 
-from github_api import STATUS_AUTHOR, GitHub, for_every_open_pull_request, set_status
+from github_api import STATUS_AUTHOR, GitHub, for_every_open_pull_request, log, set_status
 
 CONTEXT = "Main is green"
 REPAIR_LABEL = "repairs-main"
@@ -37,7 +38,12 @@ def state_of_main(api):
 
 
 def set_main_is_green(api):
-    main_state, main_description = state_of_main(api)
+    unread = 0
+    try:
+        main_state, main_description = state_of_main(api)
+    except Exception as error:  # an earlier success must not stand
+        log(f"::error title=Merge controls::The state of main: {error}")
+        main_state, main_description, unread = "error", "The state of main could not be read; see the run", 1
 
     def evaluate(_, pull):
         state, description = main_state, main_description
@@ -45,7 +51,7 @@ def set_main_is_green(api):
             state, description = "success", f"Label {REPAIR_LABEL}: passes regardless. {main_description}"
         set_status(api, pull["head"]["sha"], CONTEXT, state, description)
 
-    return for_every_open_pull_request(api, evaluate)
+    return for_every_open_pull_request(api, CONTEXT, evaluate) or unread
 
 
 def alert(api, workflow, conclusion, url):

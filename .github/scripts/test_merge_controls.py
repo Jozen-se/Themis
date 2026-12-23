@@ -10,12 +10,13 @@ import io
 import json
 import os
 import pathlib
+import subprocess
 import unittest
 from unittest import mock
 
 import main_is_green
 import review_verdict
-from github_api import STATUS_AUTHOR, set_status
+from github_api import STATUS_AUTHOR, GitHub, log, set_status
 from review_tier import review_tier
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
@@ -171,7 +172,7 @@ class ReviewVerdictStatus(Quiet):
     def run_on(self, files, comments=(), detail_head=HEAD, count=None, statuses=()):
         api = FakeGitHub({"pulls?state=open": [self.PULL], "pulls/5/files": files, "issues/5/comments": list(comments), f"commits/{HEAD}/statuses": list(statuses),
                           "pulls/5": {"head": {"sha": detail_head}, "changed_files": len(files) if count is None else count}})
-        code = review_verdict.for_every_open_pull_request(api, review_verdict.evaluate)
+        code = review_verdict.for_every_open_pull_request(api, review_verdict.CONTEXT, review_verdict.evaluate)
         return code, [(path, fields["context"], fields["state"]) for _, path, fields in api.writes]
 
     def test_a_light_tier_pull_request_passes_without_a_summary(self):
@@ -187,11 +188,11 @@ class ReviewVerdictStatus(Quiet):
     def test_a_head_that_moved_during_the_run_gets_no_status(self):
         self.assertEqual((0, []), self.run_on([changed("README.md")], detail_head=OLDER))
 
-    def test_one_pull_request_that_cannot_be_read_does_not_stop_the_others(self):
+    def test_one_pull_request_that_cannot_be_read_gets_an_error_and_does_not_stop_the_others(self):
         api = FakeGitHub({"pulls?state=open": [{"number": 4, "head": {"sha": OLDER}}, self.PULL], "pulls/4/files": RuntimeError("HTTP 502"),
-                          "pulls/5/files": [changed("README.md")], "pulls/5": {"head": {"sha": HEAD}, "changed_files": 1}, f"commits/{HEAD}/statuses": []})
-        self.assertEqual(1, review_verdict.for_every_open_pull_request(api, review_verdict.evaluate))
-        self.assertEqual(1, len(api.writes))
+                          "pulls/5/files": [changed("README.md")], "pulls/5": {"head": {"sha": HEAD}, "changed_files": 1}, f"commits/{HEAD}/statuses": [], f"commits/{OLDER}/statuses": []})
+        self.assertEqual(1, review_verdict.for_every_open_pull_request(api, review_verdict.CONTEXT, review_verdict.evaluate))
+        self.assertEqual([(f"statuses/{OLDER}", "error"), (f"statuses/{HEAD}", "success")], [(path, fields["state"]) for _, path, fields in api.writes])
 
 
 class SetStatus(Quiet):
@@ -236,9 +237,33 @@ class MainIsGreen(Quiet):
         self.assertEqual("success", self.state(green | {"run_number": 3, "event": "workflow_dispatch"}, red | {"run_number": 2}))
         self.assertEqual("failure", self.state(green | {"run_number": 3, "event": "pull_request"}, red | {"run_number": 2}))
 
+    def test_a_state_that_cannot_be_read_is_an_error_and_fails_the_run(self):
+        api = self.api()
+        api.answers["git/ref/heads/main"] = RuntimeError("HTTP 502")
+        self.assertEqual(1, main_is_green.set_main_is_green(api))
+        self.assertEqual(["error"], [fields["state"] for _, _, fields in api.writes])
+
     def test_the_label_passes_regardless(self):
         self.assertEqual("success", self.state({"status": "completed", "conclusion": "failure"}, labels=["repairs-main"]))
         self.assertEqual("failure", self.state({"status": "completed", "conclusion": "failure"}, labels=["bug"]))
+
+
+class GitHubCalls(unittest.TestCase):
+    def test_every_page_is_read(self):
+        pages = [list(range(100)), [100]]
+        with mock.patch.object(subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0, json.dumps(page), "") for page in pages]) as run:
+            self.assertEqual(101, len(GitHub("o/r").get_all("pulls?state=open")))
+        self.assertEqual(["repos/o/r/pulls?state=open&per_page=100&page=1", "repos/o/r/pulls?state=open&per_page=100&page=2"], [call.args[0][-1] for call in run.call_args_list])
+
+    def test_a_failing_call_raises(self):
+        with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "HTTP 502")), self.assertRaisesRegex(RuntimeError, "HTTP 502"):
+            GitHub("o/r").get("pulls/5")
+
+    def test_a_newline_in_a_path_cannot_start_a_workflow_command(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            log("full tier, src/x\n::error title=forged::boo changes")
+        self.assertEqual(1, len(output.getvalue().splitlines()))
 
 
 class Alert(Quiet):

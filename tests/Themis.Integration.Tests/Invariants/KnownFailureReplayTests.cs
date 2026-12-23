@@ -5,6 +5,7 @@ namespace Themis.Integration.Tests.Invariants;
 /// Invariants/known-failures, in every CI run and before the random sequences. A list holds the commands and not a seed,
 /// because a change to the generator changes what a seed produces. To store a new one, paste the stored form a failing
 /// property run prints into a new file there, and add "Expect" (an HTTP status) to the commands whose answer proves the fix.
+/// A failure of the concurrent variant cannot be stored: it is two lists whose outcome depends on timing, and has only its seed.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Replay")]

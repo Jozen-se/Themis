@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-from github_api import GitHub, for_every_open_pull_request, set_status
+from github_api import GitHub, for_every_open_pull_request, log, set_status
 from review_tier import review_tier
 
 CONTEXT = "Review verdict"
@@ -57,13 +57,13 @@ def evaluate(api, pull):
     files = api.get_all(f"pulls/{number}/files")
     detail = api.get(f"pulls/{number}")
     if detail["head"]["sha"] != head:
-        print(f"Pull request {number} moved on from {head}; the run its push started sets the status.")
+        log(f"Pull request {number} moved on from {head}; the run its push started sets the status.")
         return
     if len(files) != detail["changed_files"]:
         tier, why = "full", "GitHub lists only part of the changed files"
     else:
         tier, why = review_tier(files)
-    print(f"Pull request {number}: {tier} tier, {why}.")
+    log(f"Pull request {number}: {tier} tier, {why}.")
     if tier == "light":
         state, description = "success", f"Light tier: {why}"
     else:
@@ -72,4 +72,4 @@ def evaluate(api, pull):
 
 
 if __name__ == "__main__":
-    sys.exit(for_every_open_pull_request(GitHub(os.environ["GITHUB_REPOSITORY"]), evaluate))
+    sys.exit(for_every_open_pull_request(GitHub(os.environ["GITHUB_REPOSITORY"]), CONTEXT, evaluate))

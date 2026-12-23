@@ -45,8 +45,25 @@ public sealed class MergeControlsHygieneTests
     public void D_59_the_merge_controls_hold_only_the_permissions_the_brief_names()
     {
         Assert.Equal(["contents: read", "pull-requests: read", "statuses: write"], Permissions("review-verdict.yml"));
+        // Every permissions key opens a block, so an inline form (write-all) cannot escape the two lists.
+        foreach (string file in new[] { "review-verdict.yml", "main-is-green.yml" })
+        {
+            string[] keys = [.. Workflow(file).Split('\n').Where(line => line.TrimStart().StartsWith("permissions", StringComparison.Ordinal))];
+            Assert.All(keys, key => Assert.Equal("permissions:", key.Trim()));
+        }
+
         // contents: read to check out main's script (planner, 2026-12-23); each job holds only its own part.
         Assert.Equal(["actions: read", "contents: read", "issues: write", "pull-requests: read", "statuses: write"], Permissions("main-is-green.yml"));
+    }
+
+    [Fact]
+    public void D_59_only_the_reviewers_account_and_runs_of_main_pass_the_conditions_of_the_merge_controls()
+    {
+        Assert.Contains("(github.event_name != 'issue_comment' ||\n      (github.event.issue.pull_request && github.event.comment.user.login == 'SebastianHanssonPriv'))\n", Workflow("review-verdict.yml"), StringComparison.Ordinal);
+        string green = Workflow("main-is-green.yml");
+        Assert.Contains("(github.event.workflow_run.name == 'CI' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request'))\n", green, StringComparison.Ordinal);
+        // The alert: a completed run on main only, or a failing pull request run would report main as failing.
+        Assert.Contains("github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.name != 'OpenAPI' &&\n      github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request'\n", green, StringComparison.Ordinal);
     }
 
     [Fact]
