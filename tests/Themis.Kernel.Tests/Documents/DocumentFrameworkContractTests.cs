@@ -37,7 +37,8 @@ public sealed class DocumentFrameworkContractTests
         DocumentTypeDefinition journal = DocumentTypes.Get(DocumentTypes.JournalEntry);
         DocumentTypeDefinition party = DocumentTypes.Get(DocumentTypes.Party);
 
-        Assert.Equal(3, DocumentTypes.All.Count);
+        // STOCK_STATUS_CHANGE is the fourth type since milestone 2 step 10 (D-75).
+        Assert.Equal(4, DocumentTypes.All.Count);
         // D-64: party numbers are not legal document numbers, so the PARTY row is numbering only and not gapless (Specification, NumberSeries).
         Assert.True(party.IsNumberingOnly);
         Assert.False(party.Gapless);
@@ -98,7 +99,8 @@ public sealed class DocumentFrameworkContractTests
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(DiscardInventoryAdjustment)));
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(PostInventoryAdjustment)));
         Assert.True(typeof(IVersionedCommand).IsAssignableFrom(typeof(ReverseInventoryAdjustment)));
-        Assert.Equal(5, DocumentRoutes.Commands.Count);
+        // Five inventory adjustment commands and, since milestone 2 step 10, five stock status change commands.
+        Assert.Equal(10, DocumentRoutes.Commands.Count);
         Assert.Empty(new CreateInventoryAdjustmentValidator().Validate(Create(lines: [Line(1), Line(2, -3m, 2.5m)])));
         Assert.Empty(new CreateInventoryAdjustmentValidator().Validate(Create()));
     }
@@ -154,7 +156,8 @@ public sealed class DocumentFrameworkContractTests
         Guid fiscalYear = Guid.NewGuid();
         NumberSeriesFixtureDefinition fixture = Milestone1NumberSeriesFixture.For(Company, fiscalYear);
 
-        Assert.Equal(2, fixture.Series.Count);
+        // The third is the STOCK_STATUS_CHANGE series of milestone 2 step 10 (P10-1).
+        Assert.Equal(3, fixture.Series.Count);
         NumberSeriesDefinition adjustment = fixture.Series.Single(s => s.DocumentType == DocumentTypes.InventoryAdjustment);
         NumberSeriesDefinition journal = fixture.Series.Single(s => s.DocumentType == DocumentTypes.JournalEntry);
         Assert.Equal((NumberSeriesScope.Continuous, (Guid?)null, "IA-", 6, 1L, false), (adjustment.Scope, adjustment.FiscalYearId, adjustment.Prefix, adjustment.Padding, adjustment.NextNumber, adjustment.Gapless));

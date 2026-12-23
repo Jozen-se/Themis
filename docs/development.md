@@ -354,8 +354,9 @@ The milestone 1 fixture (`--fixture milestone-1`) adds two users, mapped to the 
 | `clerk` | `clerk` | INVENTORY_PREPARER, INVENTORY_POSTER and ITEM_MAINTAINER | yes | yes |
 | `preparer` | `preparer` | INVENTORY_PREPARER | no | no |
 
-INVENTORY_PREPARER grants COMPANY.READ, ITEM.READ and INVENTORY_ADJUSTMENT.CREATE, UPDATE, DISCARD and READ;
-INVENTORY_POSTER grants INVENTORY_ADJUSTMENT.POST alone; ITEM_MAINTAINER grants ITEM.CREATE and ITEM.READ (step 5
+INVENTORY_PREPARER grants COMPANY.READ, ITEM.READ and CREATE, UPDATE, DISCARD and READ of INVENTORY_ADJUSTMENT and,
+since milestone 2 step 10, of STOCK_STATUS_CHANGE;
+INVENTORY_POSTER grants POST and REVERSE of both document types; ITEM_MAINTAINER grants ITEM.CREATE and ITEM.READ (step 5
 brief, acceptance 6: the preparer without ITEM.CREATE gets 403). The fixture seeder only inserts, so a development
 database seeded before ITEM.CREATE left INVENTORY_PREPARER keeps the old row; reset the stack (`docker compose down
 -v`) to get the current fixture. To call the API from the compose stack, take a token with the password grant and
@@ -457,7 +458,7 @@ Step 7 brings the document framework into the kernel (D-39, D-40): the registry 
 `document_link` and `attachment` wait for Phase 1. The registry is a catalogue in code (`DocumentTypes` in
 `Themis.Kernel.Contracts`) that `Themis.Migrator` writes to the two tables on every run under `SYSTEM.SEED_CATALOGUE`,
 inserting what is missing and aligning what differs, never removing: INVENTORY_ADJUSTMENT (number on post, not
-gapless, posts inventory and the general ledger) with the transitions CREATE, UPDATE, DISCARD and POST and their event
+gapless, posts inventory and the general ledger), and since milestone 2 step 10 STOCK_STATUS_CHANGE (see Stock status change below), with the transitions CREATE, UPDATE, DISCARD and POST and their event
 names (`INVENTORY_ADJUSTMENT_CREATED`, `_UPDATED`, `_DISCARDED`, and the business name `INVENTORY_ADJUSTED` for POST,
 D-44), and JOURNAL_ENTRY as a numbering-only row so that journal entry series can name it. A numbering-only row posts
 nothing, names no party role and has no transitions; the catalogue check and the database check
@@ -523,9 +524,10 @@ date in a fiscal year without a JOURNAL_ENTRY series breaks is R-DOC-08 (D-52, s
 Specification's rules: `fiscal_year_id` exactly when the scope is PerFiscalYear and of the series' company, one series
 per company, type and fiscal year (`NULLS NOT DISTINCT`), gapless where the type requires it (the stored
 `type_requires_gapless` is tied to the registry by a composite foreign key), JOURNAL_ENTRY series always gapless and
-PerFiscalYear. `--fixture milestone-1` seeds two series for SE01 under `SYSTEM.SEED_FIXTURE`: INVENTORY_ADJUSTMENT
+PerFiscalYear. `--fixture milestone-1` seeds three series for SE01 under `SYSTEM.SEED_FIXTURE`: INVENTORY_ADJUSTMENT
 continuous, prefix `IA-`, padding 6, not gapless (`IA-000001` first), and JOURNAL_ENTRY per fiscal year 2026, prefix
-`JE2026-`, padding 6, gapless (`JE2026-000001` first). Posting is the first caller (see Posting below). Since
+`JE2026-`, padding 6, gapless (`JE2026-000001` first), and since milestone 2 step 10 STOCK_STATUS_CHANGE continuous,
+prefix `SSC-`, padding 6, not gapless (`SSC-000001` first). Posting is the first caller (see Posting below). Since
 milestone 2 step 3 a series may belong to the installation instead of a company (`company_id` empty, Continuous only,
 `ck_number_series_installation_continuous`): the `OrganisationCommands` migration registers the numbering-only type
 PARTY and one installation-level PARTY series (prefix `P-`, padding 6, not gapless) with an audit event each under
@@ -657,6 +659,27 @@ the minor unit, for every input. The decimal type alone would round twice where 
 digits, and overflow on a large product. The average cost and the unit cost (10 decimals) still divide in decimal. An
 amount that does not fit at all is `amount_out_of_range`, no longer a 500. Within one posting each role with its keys is
 resolved once (P9-14).
+
+### Stock status change
+
+Milestone 2 step 10 adds the document type STOCK_STATUS_CHANGE (R-INV-08, D-75): it moves stock of an item between the
+stock statuses Available and Blocked in the same warehouse. Its extension table `stock_status_change` holds the reason code
+(`QualityHold`, `Damaged`, `Release` or `Other`), and `document_line` gained `to_stock_status`. The routes are those of the adjustment
+under `/v1/kernel/stock-status-changes`, with the permissions `STOCK_STATUS_CHANGE.CREATE`, `UPDATE`, `DISCARD`, `POST`, `REVERSE`
+and `READ`. A company needs a number series for the type (`NUMBER_SERIES.CREATE`) before its first POST.
+
+- Draft (P10-3): a line has a positive quantity, a from status (`stockStatus`, Available when left out) and another status in
+  `toStockStatus`; all three are checked with 400. The other checks and the rules for lines are the adjustment's.
+- Posting (P10-5, P10-7): the handler hands the posting service `StatusMovement`s, which carry no cost and no account. Each line
+  writes a `StatusOut` entry on the from key and a `StatusIn` entry on the to key, both at cost 0 and without a journal entry.
+  The item's cost state row is locked, so postings of one item stay in one order, but not written. A request that mixes status
+  movements with costed ones is a programming error and throws.
+- Stock (P10-6): lines run in line number order, so a later line can use what an earlier one brought. A move needs its quantity
+  on the from key, and one out of Available must leave the reservations covered (`stock_insufficient`, R-INV-03, R-INV-04).
+- Reversal (P10-8): the lines run in descending order with the keys swapped, and every entry names the original it reverses. It is
+  refused when the stock has left the to key. It takes no number and leaves the lines as they are.
+- Deactivation (P10-13): a Draft status change counts as an open document for ITEM_COMPANY.DEACTIVATE, WAREHOUSE.DEACTIVATE and
+  COMPANY.DEACTIVATE.
 
 ## Outbox relay
 
@@ -1094,7 +1117,7 @@ them on real postings.
 
 `InvariantPropertyTests` (trait `Category=Invariant`, in the integration test project because it needs the pipeline
 host and PostgreSQL) runs random command sequences through the real pipeline over HTTP with CsCheck: ITEM.CREATE and
-INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD and POST with random items (also unknown ones), signed quantities, entered
+INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD and POST and (since milestone 2 step 10) STOCK_STATUS_CHANGE CREATE, POST and REVERSE with random items (also unknown ones), signed quantities, entered
 costs present or absent, stock statuses, reason codes (Scrap included), posting dates across the Open periods, the
 Closed period 1, none and a date outside every fiscal year, two warehouses, stale versions, the clerk and the preparer,
 interleaved with relay passes. A rejected command (400, 403, 404, 412, 422) is a valid outcome; a 500 fails the run.
@@ -1104,7 +1127,7 @@ cloned with `CREATE DATABASE ... TEMPLATE` from a template that the test class m
 deterministic from its seed: the seed is the first sequence and every further sequence's seed is drawn from it. A
 failing sequence is shrunk by CsCheck to the smallest failing one and the failure names the shrunk sequence's seed
 and commands; setting `THEMIS_PROPERTY_SEED` to that seed reproduces it as the first sequence. The concurrent variant
-runs two random lists of posted adjustments on the same three items at once: the invariants hold afterwards and no
+runs two random lists of posted adjustments and status changes on the same three items at once: the invariants hold afterwards and no
 command retried after a deadlock (SQLSTATE 40P01, R-LED-08); on failure it logs the seed and both lists and does not
 shrink. Settings, all environment variables: `THEMIS_PROPERTY_SEQUENCES` (200 by default, the pull request run),
 `THEMIS_PROPERTY_SEED`, `THEMIS_PROPERTY_THREADS` (2), `THEMIS_PROPERTY_SHRINK_ITERATIONS` (100). The test output

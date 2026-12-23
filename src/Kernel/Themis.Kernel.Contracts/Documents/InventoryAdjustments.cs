@@ -197,6 +197,13 @@ public static class DocumentRoutes
     public const string InventoryAdjustmentReverse = "/v1/kernel/inventory-adjustments/{id}/reverse";
     public const string InventoryAdjustment = "/v1/kernel/companies/{companyId}/inventory-adjustments/{id}";
 
+    public const string StockStatusChanges = "/v1/kernel/stock-status-changes";
+    public const string StockStatusChangeUpdate = "/v1/kernel/stock-status-changes/{id}/update";
+    public const string StockStatusChangeDiscard = "/v1/kernel/stock-status-changes/{id}/discard";
+    public const string StockStatusChangePost = "/v1/kernel/stock-status-changes/{id}/post";
+    public const string StockStatusChangeReverse = "/v1/kernel/stock-status-changes/{id}/reverse";
+    public const string StockStatusChange = "/v1/kernel/companies/{companyId}/stock-status-changes/{id}";
+
     /// <summary>The command routes the composition root maps through the kernel pipeline (brief, API conventions).</summary>
     public static IReadOnlyList<ICommandRoute> Commands { get; } =
     [
@@ -205,5 +212,10 @@ public static class DocumentRoutes
         new CommandRoute<DiscardInventoryAdjustment, InventoryAdjustmentView>(InventoryAdjustmentDiscard),
         new CommandRoute<PostInventoryAdjustment, InventoryAdjustmentView>(InventoryAdjustmentPost),
         new CommandRoute<ReverseInventoryAdjustment, InventoryAdjustmentView>(InventoryAdjustmentReverse),
+        new CommandRoute<CreateStockStatusChange, StockStatusChangeView>(StockStatusChanges),
+        new CommandRoute<UpdateStockStatusChange, StockStatusChangeView>(StockStatusChangeUpdate),
+        new CommandRoute<DiscardStockStatusChange, StockStatusChangeView>(StockStatusChangeDiscard),
+        new CommandRoute<PostStockStatusChange, StockStatusChangeView>(StockStatusChangePost),
+        new CommandRoute<ReverseStockStatusChange, StockStatusChangeView>(StockStatusChangeReverse),
     ];
 }

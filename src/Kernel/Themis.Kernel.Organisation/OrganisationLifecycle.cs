@@ -173,14 +173,14 @@ internal static class DeactivationGuards
     }
 
     /// <summary>
-    /// open_documents: for a warehouse, a Draft INVENTORY_ADJUSTMENT of the company with the warehouse on its header or on a line
-    /// that is not Cancelled; for the company (<paramref name="warehouseId"/> null), a Draft of any document type.
+    /// open_documents: for a warehouse, a Draft INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE (P10-13) of the company with the
+    /// warehouse on its header or on a line that is not Cancelled; for the company (<paramref name="warehouseId"/> null), a Draft of any document type.
     /// </summary>
     public static async Task<Error?> OpenDocumentsAsync(IUnitOfWork unitOfWork, Guid companyId, Guid? warehouseId, string what, CancellationToken cancellationToken)
     {
         string condition = warehouseId is null
             ? string.Empty
-            : " AND d.document_type = 'INVENTORY_ADJUSTMENT' AND (d.warehouse_id = @warehouse OR EXISTS (SELECT 1 FROM kernel.document_line l WHERE l.document_id = d.id AND l.warehouse_id = @warehouse AND l.line_status <> 'Cancelled'))";
+            : " AND d.document_type IN ('INVENTORY_ADJUSTMENT', 'STOCK_STATUS_CHANGE') AND (d.warehouse_id = @warehouse OR EXISTS (SELECT 1 FROM kernel.document_line l WHERE l.document_id = d.id AND l.warehouse_id = @warehouse AND l.line_status <> 'Cancelled'))";
         IReadOnlyList<(string Text, long Total)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             $"""
             SELECT concat(d.document_type, ' ', d.draft_reference), count(*) OVER ()

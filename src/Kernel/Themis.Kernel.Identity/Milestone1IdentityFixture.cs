@@ -89,12 +89,19 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.InventoryAdjustmentUpdate,
                 PermissionCatalog.InventoryAdjustmentDiscard,
                 PermissionCatalog.InventoryAdjustmentRead,
+                // Milestone 2 step 10 (P10-2): the drafts and read of the stock status change, as the adjustment's.
+                PermissionCatalog.StockStatusChangeCreate,
+                PermissionCatalog.StockStatusChangeUpdate,
+                PermissionCatalog.StockStatusChangeDiscard,
+                PermissionCatalog.StockStatusChangeRead,
             ]),
             new RoleDefinition(PosterRoleId, Code.From(PosterRoleCode), "Inventory poster",
             [
                 PermissionCatalog.InventoryAdjustmentPost,
                 // Milestone 2 step 9 (P9-9): who posts an adjustment may reverse one.
                 PermissionCatalog.InventoryAdjustmentReverse,
+                PermissionCatalog.StockStatusChangePost,
+                PermissionCatalog.StockStatusChangeReverse,
             ]),
             new RoleDefinition(ItemMaintainerRoleId, Code.From(ItemMaintainerRoleCode), "Item maintainer",
             [

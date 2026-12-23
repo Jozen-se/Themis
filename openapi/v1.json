@@ -7965,6 +7965,602 @@
         }
       }
     },
+    "/v1/kernel/stock-status-changes": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "STOCK_STATUS_CHANGE.CREATE",
+        "operationId": "CreateStockStatusChange",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStockStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockStatusChangeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/stock-status-changes/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "STOCK_STATUS_CHANGE.UPDATE",
+        "operationId": "UpdateStockStatusChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStockStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockStatusChangeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/stock-status-changes/{id}/discard": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "STOCK_STATUS_CHANGE.DISCARD",
+        "operationId": "DiscardStockStatusChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardStockStatusChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockStatusChangeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/stock-status-changes/{id}/post": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "STOCK_STATUS_CHANGE.POST",
+        "operationId": "PostStockStatusChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostStockStatusChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockStatusChangeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/stock-status-changes/{id}/reverse": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "STOCK_STATUS_CHANGE.REVERSE",
+        "operationId": "ReverseStockStatusChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseStockStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockStatusChangeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/companies/{companyId}/inventory-adjustments/{id}": {
       "get": {
         "tags": [
@@ -7997,6 +8593,85 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InventoryAdjustmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/companies/{companyId}/stock-status-changes/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "STOCK_STATUS_CHANGE.READ",
+        "operationId": "GetStockStatusChange",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockStatusChangeView"
                 }
               }
             }
@@ -9296,6 +9971,61 @@
         },
         "description": "SITE.CREATE (step 3 brief, item 6): a site of the company in the body, which is the command's scope (R-SEC-01).\nThe code is unique per company (R-MD-05) and never changes (R-MD-06); the time zone is optional and must be an\nIANA name (empty means the company's). A site has no status; its address waits for Address (D-55)."
       },
+      "CreateStockStatusChange": {
+        "required": [
+          "companyId",
+          "documentDate"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "reasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StockStatusReasonCode"
+              }
+            ]
+          },
+          "warehouseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postingDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StockStatusChangeLineInput"
+            }
+          }
+        },
+        "description": "STOCK_STATUS_CHANGE.CREATE (milestone 2 step 10; D-75): a Draft for the company in the body, which is the command's scope\n(R-SEC-01). The currency is the company's base currency, set by the system; the draft reference is the document id. The reason\ncode and the posting date may be empty until POST."
+      },
       "CreateWarehouse": {
         "required": [
           "companyId",
@@ -9353,6 +10083,10 @@
       "DiscardInventoryAdjustment": {
         "type": "object",
         "description": "INVENTORY_ADJUSTMENT.DISCARD (step 7 brief): Draft to Discarded on the current version; the row stays (R-DOC-06)."
+      },
+      "DiscardStockStatusChange": {
+        "type": "object",
+        "description": "STOCK_STATUS_CHANGE.DISCARD (milestone 2 step 10): Draft to Discarded on the current version; the row stays (R-DOC-06)."
       },
       "DocumentStatus": {
         "enum": [
@@ -10345,6 +11079,10 @@
         "type": "object",
         "description": "INVENTORY_ADJUSTMENT.POST (step 8 brief; Sensitive permission): Draft to Posted on the current version. In one\ntransaction the posting service writes the inventory entries, the balanced journal entry, the cache updates,\nthe audit events and INVENTORY_ADJUSTED, or nothing (R-LED-05, R-LED-07). The guards of the state machine run\nfirst (R-DOC-01, R-INV-05), the period check after the company row lock (R-LED-04, P6-1: Open posts, SoftClosed only\nwith FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are\nlocked (R-INV-03, R-LED-08)."
       },
+      "PostStockStatusChange": {
+        "type": "object",
+        "description": "STOCK_STATUS_CHANGE.POST (milestone 2 step 10; R-INV-08, D-75): Draft to Posted on the current version. In one transaction the\nposting service writes a StatusOut and a StatusIn inventory entry per line at cost 0, updates both stock balances, takes the\ndocument's number and leaves the item's cost state and the general ledger as they are, or nothing happens (R-LED-05, R-LED-07).\nLines are worked in line number order: the status the stock leaves must hold the quantity (R-INV-03), and Available stock its\nreservations (R-INV-04). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04)."
+      },
       "PostingKeys": {
         "type": "object",
         "properties": {
@@ -10701,6 +11439,24 @@
         },
         "description": "INVENTORY_ADJUSTMENT.REVERSE (Sensitive permission; D-56, D-74): Posted to Reversed on the current version, the whole\ndocument and once. The posting date is the reversal's own: not before the original posting date and in a period that\ntakes postings (R-LED-04). In one transaction the posting service writes one opposite inventory entry per posted line and,\nwhen one of them has a cost, one reversing journal entry on the accounts of the original lines (R-LED-01, R-PP-03), or\nnothing. The document keeps its number and its lines keep their costs. The reason holds 1 to 500 characters after trimming."
       },
+      "ReverseStockStatusChange": {
+        "type": "object",
+        "properties": {
+          "postingDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "STOCK_STATUS_CHANGE.REVERSE (milestone 2 step 10; D-74, D-75): Posted to Reversed on the current version, the whole document and\nonce. The posting date is the reversal's own: not before the original posting date and in a period that takes postings\n(R-LED-04). The lines are reversed in descending line number order, each with two inventory entries linked to the ones they\nreverse (R-LED-01); a reversal is refused when the stock has since left a status it takes from. No number is taken. The reason\nholds 1 to 500 characters after trimming."
+      },
       "RoundingMode": {
         "enum": [
           "HalfAwayFromZero",
@@ -11056,6 +11812,286 @@
           "Blocked"
         ],
         "description": "Phase 0 Specification, DocumentLine.stock_status: the stock a movement line touches."
+      },
+      "StockStatusChangeLineInput": {
+        "required": [
+          "lineNumber",
+          "itemId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": "string",
+            "format": "decimal"
+          },
+          "warehouseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "stockStatus": {
+            "$ref": "#/components/schemas/StockStatus"
+          },
+          "toStockStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StockStatus"
+              }
+            ]
+          }
+        },
+        "description": "One line of a stock status change draft as the client sends it (milestone 2 step 10, P10-3): the item (set up in the\ndocument's company, D-43), a positive quantity in the item's base unit, the warehouse (the header's when left out), the status\nthe stock leaves and the status it enters, which is required and differs from the first. Lines are matched by line number,\npositive and unique in the request."
+      },
+      "StockStatusChangeLineView": {
+        "required": [
+          "id",
+          "lineNumber",
+          "lineStatus",
+          "itemId",
+          "description",
+          "quantity",
+          "unitCode",
+          "quantityBase",
+          "warehouseId",
+          "stockStatus",
+          "toStockStatus",
+          "unitCost",
+          "costAmount",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lineStatus": {
+            "$ref": "#/components/schemas/LineStatus"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": "string",
+            "format": "decimal"
+          },
+          "unitCode": {
+            "$ref": "#/components/schemas/UnitCode"
+          },
+          "quantityBase": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": "string",
+            "format": "decimal"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stockStatus": {
+            "$ref": "#/components/schemas/StockStatus"
+          },
+          "toStockStatus": {
+            "$ref": "#/components/schemas/StockStatus"
+          },
+          "unitCost": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "costAmount": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A line of a stock status change as the API returns it; quantities and costs travel as strings (D-37). Both costs are 0 once posted (R-INV-08)."
+      },
+      "StockStatusChangeView": {
+        "required": [
+          "id",
+          "companyId",
+          "documentType",
+          "status",
+          "documentNumber",
+          "draftReference",
+          "documentDate",
+          "postingDate",
+          "currency",
+          "warehouseId",
+          "externalReference",
+          "reasonCode",
+          "postedAt",
+          "postedBy",
+          "reason",
+          "reversedAt",
+          "reversedBy",
+          "reversalPostingDate",
+          "version",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "documentNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "draftReference": {
+            "type": "string"
+          },
+          "documentDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "postingDate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "currency": {
+            "$ref": "#/components/schemas/CurrencyCode"
+          },
+          "warehouseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StockStatusReasonCode"
+              }
+            ]
+          },
+          "postedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "postedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reversedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reversedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reversalPostingDate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockStatusChangeLineView"
+            }
+          }
+        },
+        "description": "A stock status change with its header, its reason code and its non-Cancelled lines, as every command and the read return it. The\ndocument number is empty until posting assigns it; the reason and the three reversal fields are empty until REVERSE sets them\n(D-74); the version is the ETag (R-API-02)."
+      },
+      "StockStatusReasonCode": {
+        "enum": [
+          "QualityHold",
+          "Damaged",
+          "Release",
+          "Other",
+          null
+        ]
       },
       "TaxClass": {
         "enum": [
@@ -11739,6 +12775,56 @@
           }
         },
         "description": "SITE.UPDATE (step 3 brief, item 6): name and time zone on the current version; the code never changes (R-MD-06)."
+      },
+      "UpdateStockStatusChange": {
+        "required": [
+          "documentDate"
+        ],
+        "type": "object",
+        "properties": {
+          "documentDate": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "reasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StockStatusReasonCode"
+              }
+            ]
+          },
+          "warehouseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postingDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StockStatusChangeLineInput"
+            }
+          }
+        },
+        "description": "STOCK_STATUS_CHANGE.UPDATE (milestone 2 step 10): the whole draft on its current version (R-DOC-02, R-API-02). Lines are matched\nby line number: a new number inserts, an existing one updates, a line left out becomes Cancelled, a cancelled number given again\nreopens the line with the new values; nothing is deleted. Id from the route; the scope from the record."
       },
       "UpdateWarehouse": {
         "required": [

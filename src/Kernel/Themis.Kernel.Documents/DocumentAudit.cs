@@ -31,6 +31,7 @@ internal static class DocumentAudit
     public const string DocumentEntity = "Document";
     public const string LineEntity = "DocumentLine";
     public const string InventoryAdjustmentEntity = "InventoryAdjustment";
+    public const string StockStatusChangeEntity = "StockStatusChange";
 
     public static IReadOnlyDictionary<string, FieldChange> DocumentChanges(DocumentRow? before, DocumentRow after)
     {
@@ -64,6 +65,15 @@ internal static class DocumentAudit
         return changes;
     }
 
+    public static IReadOnlyDictionary<string, FieldChange> StockStatusChangeChanges(DocumentRow? before, DocumentRow after)
+    {
+        Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
+        Add(changes, "companyId", before?.CompanyId.ToString(), after.CompanyId.ToString());
+        Add(changes, "reasonCode", before?.StatusReasonCode?.ToString(), after.StatusReasonCode?.ToString());
+        Add(changes, "version", Text(before?.ExtensionVersion), Text(after.ExtensionVersion));
+        return changes;
+    }
+
     public static IReadOnlyDictionary<string, FieldChange> LineChanges(DocumentLineRow? before, DocumentLineRow after)
     {
         Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
@@ -77,6 +87,7 @@ internal static class DocumentAudit
         Add(changes, "quantityBase", Text(before?.QuantityBase), Text(after.QuantityBase));
         Add(changes, "warehouseId", before?.WarehouseId.ToString(), after.WarehouseId.ToString());
         Add(changes, "stockStatus", before?.StockStatus.ToString(), after.StockStatus.ToString());
+        Add(changes, "toStockStatus", before?.ToStockStatus?.ToString(), after.ToStockStatus?.ToString());
         Add(changes, "enteredUnitCost", Text(before?.EnteredUnitCost), Text(after.EnteredUnitCost));
         Add(changes, "unitCost", Text(before?.UnitCost), Text(after.UnitCost));
         Add(changes, "costAmount", Text(before?.CostAmount), Text(after.CostAmount));
@@ -92,6 +103,7 @@ internal static class DocumentAudit
         && string.Equals(before.UnitCode, after.UnitCode, StringComparison.Ordinal)
         && before.WarehouseId == after.WarehouseId
         && before.StockStatus == after.StockStatus
+        && before.ToStockStatus == after.ToStockStatus
         && before.EnteredUnitCost == after.EnteredUnitCost;
 
     private static void Add(Dictionary<string, FieldChange> changes, string field, string? before, string? after)

@@ -115,7 +115,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     [Fact]
     public async Task RR_150_P5_14_every_request_types_declared_scope_kinds_are_exactly_the_kinds_its_resolver_or_own_scope_gives_on_the_registry_samples()
     {
-        Guid draft = await DraftAsync();
+        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync());
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.Empty(requests.Where(type => !Registry.ContainsKey(type)).Select(type => type.Name));
         Assert.Empty(Registry.Keys.Where(type => !requests.Contains(type)).Select(type => type.Name));
@@ -124,7 +124,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         foreach (Type type in requests)
         {
             HashSet<ScopeKind> seen = [];
-            foreach (object sample in Registry[type](draft))
+            foreach (object sample in Registry[type](drafts))
             {
                 Assert.IsType(type, sample);
                 await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
@@ -140,7 +140,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     /// The explicit registry (P5-14): for every request type, samples whose ids name the fixture's records, with every scope kind
     /// the type can act in. A sample is built without a constructor and only the properties that decide the scope are set.
     /// </summary>
-    private static readonly Dictionary<Type, Func<Guid, IEnumerable<object>>> Registry = new()
+    private static readonly Dictionary<Type, Func<Drafts, IEnumerable<object>>> Registry = new()
     {
         [typeof(CreateChartOfAccounts)] = _ => [Sample<CreateChartOfAccounts>()],
         [typeof(UpdateChartOfAccounts)] = _ => [Sample<UpdateChartOfAccounts>(("Id", Chart))],
@@ -205,12 +205,19 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(ReopenFiscalPeriod)] = _ => [Sample<ReopenFiscalPeriod>(("Id", Milestone1OrganisationFixture.PeriodId(2)))],
         [typeof(CloseFiscalPeriod)] = _ => [Sample<CloseFiscalPeriod>(("Id", Milestone1OrganisationFixture.PeriodId(2)))],
         [typeof(CreateInventoryAdjustment)] = _ => [Sample<CreateInventoryAdjustment>(("CompanyId", Company))],
-        [typeof(UpdateInventoryAdjustment)] = draft => [Sample<UpdateInventoryAdjustment>(("Id", draft))],
-        [typeof(DiscardInventoryAdjustment)] = draft => [Sample<DiscardInventoryAdjustment>(("Id", draft))],
-        [typeof(PostInventoryAdjustment)] = draft => [Sample<PostInventoryAdjustment>(("Id", draft))],
+        [typeof(UpdateInventoryAdjustment)] = drafts => [Sample<UpdateInventoryAdjustment>(("Id", drafts.Adjustment))],
+        [typeof(DiscardInventoryAdjustment)] = drafts => [Sample<DiscardInventoryAdjustment>(("Id", drafts.Adjustment))],
+        [typeof(PostInventoryAdjustment)] = drafts => [Sample<PostInventoryAdjustment>(("Id", drafts.Adjustment))],
         // Milestone 2 step 9 (P9-9): REVERSE, company scope from the document.
-        [typeof(ReverseInventoryAdjustment)] = draft => [Sample<ReverseInventoryAdjustment>(("Id", draft))],
-        [typeof(GetInventoryAdjustment)] = draft => [Sample<GetInventoryAdjustment>(("CompanyId", Company), ("Id", draft))],
+        [typeof(ReverseInventoryAdjustment)] = drafts => [Sample<ReverseInventoryAdjustment>(("Id", drafts.Adjustment))],
+        [typeof(GetInventoryAdjustment)] = drafts => [Sample<GetInventoryAdjustment>(("CompanyId", Company), ("Id", drafts.Adjustment))],
+        // Milestone 2 step 10 (P10-2): the stock status change commands and read, company scope as the adjustment's.
+        [typeof(CreateStockStatusChange)] = _ => [Sample<CreateStockStatusChange>(("CompanyId", Company))],
+        [typeof(UpdateStockStatusChange)] = drafts => [Sample<UpdateStockStatusChange>(("Id", drafts.StatusChange))],
+        [typeof(DiscardStockStatusChange)] = drafts => [Sample<DiscardStockStatusChange>(("Id", drafts.StatusChange))],
+        [typeof(PostStockStatusChange)] = drafts => [Sample<PostStockStatusChange>(("Id", drafts.StatusChange))],
+        [typeof(ReverseStockStatusChange)] = drafts => [Sample<ReverseStockStatusChange>(("Id", drafts.StatusChange))],
+        [typeof(GetStockStatusChange)] = drafts => [Sample<GetStockStatusChange>(("CompanyId", Company), ("Id", drafts.StatusChange))],
         // Milestone 2 step 7a: the warehouse lifecycle commands take the warehouse's site, the company commands the company, and the
         // ITEM_COMPANY commands and read the row's company (an id that names no row gives 404 in the resolver, so the read's own scope is sampled).
         [typeof(BlockWarehouse)] = _ => [Sample<BlockWarehouse>(("Id", Warehouse))],
@@ -297,6 +304,16 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
 
     /// <summary>The ItemCompany row the step 7a samples name, created by <see cref="DraftAsync"/> before the samples are read.</summary>
     private static Guid SampleItemCompanyRow { get; set; }
+
+    /// <summary>One draft of each document type, whose ids the samples of its commands name.</summary>
+    private sealed record Drafts(Guid Adjustment, Guid StatusChange);
+
+    private async Task<Guid> StatusChangeDraftAsync()
+    {
+        CommandReply reply = await _host.PostAsync("/v1/kernel/stock-status-changes", new { companyId = Company, documentDate = "2026-06-15" }, "scope-status-change", cancellationToken: Ct);
+        Assert.True(reply.Status == 200, reply.Body);
+        return reply.Json!["id"]!.GetValue<Guid>();
+    }
 
     private async Task<Guid> DraftAsync()
     {

@@ -1,5 +1,6 @@
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Posting;
@@ -16,6 +17,15 @@ internal sealed record OriginalAccounts(StoredJournalLine Debit, StoredJournalLi
 /// <summary>What one line of the document wrote when it was posted: its inventory entry and, when that has a cost, the accounts of its two journal lines.</summary>
 internal sealed record OriginalPosting(StoredInventoryEntry Entry, OriginalAccounts? Accounts);
 
+/// <summary>What a reversal undoes, read from the document's lines: costed lines in the order of P9-3, or the status moves of a status change in the order of P10-8; never both.</summary>
+internal sealed record ReversalLines(IReadOnlyList<StockLine> Costed, IReadOnlyList<StatusMove> Moves);
+
+/// <summary>An inventory entry that names a line of the status change to reverse, as stored.</summary>
+internal sealed record StoredStatusEntry(Guid Id, Guid SourceLineId, BalanceKey Key, MovementType MovementType, decimal QuantityBase, decimal CostAmount, BusinessDate DocumentDate, Guid? JournalEntryId, Guid? ReversalOfEntryId);
+
+/// <summary>The two entries a status move wrote when it was posted (P10-8).</summary>
+internal sealed record OriginalStatusEntries(StoredStatusEntry Out, StoredStatusEntry In);
+
 /// <summary>
 /// What a reversal reads (milestone 2 step 9, P9-12): the document's posted lines, before the locks of classes 2 and 3 so
 /// that their keys are known, and after class 3 the original inventory entries and journal lines, found by those lines and
@@ -28,18 +38,40 @@ internal static class ReversalStore
     /// <summary>
     /// The lines POST wrote entries for, with the opposite of their quantity (P9-6), in the order the reversal works them
     /// (<see cref="Order"/>). The document row is locked (class 1) and a posted document's lines never change (R-DOC-02).
+    /// A line with a to status is a status move: it goes back from its to key to its from key (P10-8, <see cref="Moves"/>).
     /// </summary>
-    public static async Task<IReadOnlyList<StockLine>> LinesAsync(IUnitOfWork unitOfWork, Guid companyId, Guid documentId, CancellationToken cancellationToken) =>
-        Order(await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+    public static async Task<ReversalLines> LinesAsync(IUnitOfWork unitOfWork, Guid companyId, Guid documentId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<(StockLine Line, StockStatus? To)> lines = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT id, line_number, item_id, warehouse_id, stock_status, quantity_base
+            SELECT id, line_number, item_id, warehouse_id, stock_status, quantity_base, to_stock_status
             FROM kernel.document_line
             WHERE document_id = @document AND company_id = @company AND line_status <> 'Cancelled'
             ORDER BY line_number
             """,
             new Dictionary<string, object?> { ["document"] = documentId, ["company"] = companyId },
-            reader => new StockLine(reader.GetGuid(0), reader.GetInt32(1), new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), Enum.Parse<StockStatus>(reader.GetString(4))), -reader.GetDecimal(5)),
-            cancellationToken));
+            reader => (
+                new StockLine(reader.GetGuid(0), reader.GetInt32(1), new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), Enum.Parse<StockStatus>(reader.GetString(4))), -reader.GetDecimal(5)),
+                reader.IsDBNull(6) ? (StockStatus?)null : Enum.Parse<StockStatus>(reader.GetString(6))),
+            cancellationToken);
+        if (lines.All(row => row.To is null))
+        {
+            return new ReversalLines(Order(lines.Select(row => row.Line)), []);
+        }
+
+        return lines.All(row => row.To is not null)
+            ? new ReversalLines([], Moves(lines.Select(row => (row.Line, row.To!.Value))))
+            : throw Broken(documentId, "it mixes status moves with costed lines");
+    }
+
+    /// <summary>
+    /// P10-8 (D-75): the moves of a status change's reversal, each from the original to key back to the original from key, in
+    /// descending line number order, the exact opposite of the order POST worked them in. The stored quantity is positive, so the
+    /// line's reversal quantity is negative.
+    /// </summary>
+    public static IReadOnlyList<StatusMove> Moves(IEnumerable<(StockLine Reversal, StockStatus To)> lines) =>
+        [.. lines.OrderByDescending(row => row.Reversal.LineNumber)
+            .Select(row => new StatusMove(row.Reversal.LineId, row.Reversal.LineNumber, row.Reversal.Key with { StockStatus = row.To }, row.Reversal.Key, -row.Reversal.QuantityBase))];
 
     /// <summary>
     /// R-INV-09 (D-74, P9-3): first the movements that bring stock back (the original outbound lines), then the ones that take
@@ -134,6 +166,68 @@ internal static class ReversalStore
             }
 
             originals[line.LineId] = new OriginalPosting(entry, new OriginalAccounts(debit, credit));
+        }
+
+        return originals;
+    }
+
+    /// <summary>
+    /// The two original entries of every move of a status change, by line id (P10-8), read after class 3 without a lock like
+    /// <see cref="OriginalsAsync"/>, with the number of journal lines that name the document's lines, which must be 0 (R-INV-08).
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, OriginalStatusEntries>> StatusOriginalsAsync(IUnitOfWork unitOfWork, Guid companyId, Guid documentId, IReadOnlyList<StatusMove> moves, CancellationToken cancellationToken)
+    {
+        Guid[] lines = [.. moves.Select(move => move.LineId)];
+        IReadOnlyList<StoredStatusEntry> entries = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT id, source_line_id, item_id, warehouse_id, stock_status, movement_type, quantity_base, cost_amount, document_date, journal_entry_id, reversal_of_entry_id
+            FROM kernel.inventory_entry
+            WHERE source_line_id = ANY(@lines) AND company_id = @company
+            """,
+            new Dictionary<string, object?> { ["lines"] = lines, ["company"] = companyId },
+            reader => new StoredStatusEntry(
+                reader.GetGuid(0),
+                reader.GetGuid(1),
+                new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), Enum.Parse<StockStatus>(reader.GetString(4))),
+                Enum.Parse<MovementType>(reader.GetString(5)),
+                reader.GetDecimal(6),
+                reader.GetDecimal(7),
+                new BusinessDate(reader.GetFieldValue<DateOnly>(8)),
+                reader.IsDBNull(9) ? null : reader.GetGuid(9),
+                reader.IsDBNull(10) ? null : reader.GetGuid(10)),
+            cancellationToken);
+        object? journalLines = await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
+            "SELECT count(*) FROM kernel.journal_line WHERE source_line_id = ANY(@lines) AND company_id = @company",
+            new Dictionary<string, object?> { ["lines"] = lines, ["company"] = companyId },
+            cancellationToken);
+        return MatchStatus(documentId, moves, entries, (long)journalLines!);
+    }
+
+    /// <summary>
+    /// P10-8: each line has exactly its two entries, one StatusOut on the original from key and one StatusIn on the original to key,
+    /// of the line's quantity, at cost 0, without a journal entry and neither itself a reversal, and no journal line names a line.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, OriginalStatusEntries> MatchStatus(Guid documentId, IReadOnlyList<StatusMove> moves, IReadOnlyList<StoredStatusEntry> entries, long journalLines)
+    {
+        if (journalLines != 0)
+        {
+            throw Broken(documentId, "a status change has journal lines (R-INV-08)");
+        }
+
+        ILookup<Guid, StoredStatusEntry> byLine = entries.ToLookup(entry => entry.SourceLineId);
+        Dictionary<Guid, OriginalStatusEntries> originals = [];
+        foreach (StatusMove move in moves)
+        {
+            // The reversal moves From -> To, so the original moved To -> From.
+            StoredStatusEntry[] own = [.. byLine[move.LineId].OrderBy(entry => entry.QuantityBase)];
+            if (own is not [{ MovementType: MovementType.StatusOut } left, { MovementType: MovementType.StatusIn } entered]
+                || left.Key != move.To || left.QuantityBase != -move.Quantity || entered.Key != move.From || entered.QuantityBase != move.Quantity
+                || own.Any(entry => entry.CostAmount != 0 || entry.JournalEntryId is not null || entry.ReversalOfEntryId is not null))
+            {
+                throw Broken(documentId, $"line {move.LineNumber} does not match exactly one StatusOut and one StatusIn entry");
+            }
+
+            originals[move.LineId] = new OriginalStatusEntries(left, entered);
         }
 
         return originals;

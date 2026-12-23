@@ -251,6 +251,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapQuery<ValidatePostingProfile, PostingProfileValidation>(PostingProfileValidationRoutes.Validation);
         app.MapCommandRoutes(DocumentRoutes.Commands);
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
+        app.MapQuery<GetStockStatusChange, StockStatusChangeView>(DocumentRoutes.StockStatusChange);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
         app.MapOpenApi().AllowAnonymous();

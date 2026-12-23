@@ -7,7 +7,7 @@ using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Documents;
 
-/// <summary>Registers the state machine engine, the inventory adjustment commands (drafts, POST and REVERSE) and read, and the numbering service. Called by the composition root only.</summary>
+/// <summary>Registers the state machine engine, the inventory adjustment and stock status change commands (drafts, POST and REVERSE) and reads, and the numbering service. Called by the composition root only.</summary>
 internal static class KernelDocumentServices
 {
     public static IServiceCollection AddKernelDocuments(this IServiceCollection services)
@@ -28,6 +28,20 @@ internal static class KernelDocumentServices
         services.AddSingleton<IScopeResolver<PostInventoryAdjustment>, InventoryAdjustmentScopeResolver>();
         services.AddSingleton<IScopeResolver<ReverseInventoryAdjustment>, InventoryAdjustmentScopeResolver>();
         services.AddScoped<IQueryHandler<GetInventoryAdjustment, InventoryAdjustmentView>, GetInventoryAdjustmentHandler>();
+        // Milestone 2 step 10 (P10-2): the stock status change commands and read.
+        services.AddScoped<ICommandHandler<CreateStockStatusChange, StockStatusChangeView>, CreateStockStatusChangeHandler>();
+        services.AddScoped<ICommandHandler<UpdateStockStatusChange, StockStatusChangeView>, UpdateStockStatusChangeHandler>();
+        services.AddScoped<ICommandHandler<DiscardStockStatusChange, StockStatusChangeView>, DiscardStockStatusChangeHandler>();
+        services.AddScoped<ICommandHandler<PostStockStatusChange, StockStatusChangeView>, PostStockStatusChangeHandler>();
+        services.AddScoped<ICommandHandler<ReverseStockStatusChange, StockStatusChangeView>, ReverseStockStatusChangeHandler>();
+        services.AddSingleton<ICommandValidator<CreateStockStatusChange>, CreateStockStatusChangeValidator>();
+        services.AddSingleton<ICommandValidator<UpdateStockStatusChange>, UpdateStockStatusChangeValidator>();
+        services.AddSingleton<ICommandValidator<ReverseStockStatusChange>, ReverseStockStatusChangeValidator>();
+        services.AddSingleton<IScopeResolver<UpdateStockStatusChange>, StockStatusChangeScopeResolver>();
+        services.AddSingleton<IScopeResolver<DiscardStockStatusChange>, StockStatusChangeScopeResolver>();
+        services.AddSingleton<IScopeResolver<PostStockStatusChange>, StockStatusChangeScopeResolver>();
+        services.AddSingleton<IScopeResolver<ReverseStockStatusChange>, StockStatusChangeScopeResolver>();
+        services.AddScoped<IQueryHandler<GetStockStatusChange, StockStatusChangeView>, GetStockStatusChangeHandler>();
         // Milestone 2 step 6: the number series command seam (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<INumberSeriesCommandSeam, NoNumberSeriesCommandSeam>();
         // Milestone 2 step 6 (P6-2, P6-6): the number series commands and reads.

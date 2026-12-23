@@ -587,6 +587,71 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `SITE_UPDATED` |
 | Errors | `name_required`, `name_too_long`, `time_zone_invalid`, `site_not_found`, `version_stale`, `site_code_fixed` |
 
+## STOCK_STATUS_CHANGE.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateStockStatusChange` |
+| Permission | `STOCK_STATUS_CHANGE.CREATE` |
+| If-Match | no |
+| Rules | R-DOC-01, R-INV-02, D-40, D-75 |
+| Audits | Document, DocumentLine, StockStatusChange |
+| Events | `STOCK_STATUS_CHANGE_CREATED` |
+| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
+| Transition | STOCK_STATUS_CHANGE: Draft to Draft |
+
+## STOCK_STATUS_CHANGE.DISCARD
+
+| Field | Value |
+|---|---|
+| Command type | `DiscardStockStatusChange` |
+| Permission | `STOCK_STATUS_CHANGE.DISCARD` |
+| If-Match | required |
+| Rules | R-DOC-01, R-DOC-06, R-API-02 |
+| Audits | Document |
+| Events | `STOCK_STATUS_CHANGE_DISCARDED` |
+| Errors | `stock_status_change_not_found`, `version_stale`, `transition_not_allowed` |
+| Transition | STOCK_STATUS_CHANGE: Draft to Discarded |
+
+## STOCK_STATUS_CHANGE.POST
+
+| Field | Value |
+|---|---|
+| Command type | `PostStockStatusChange` |
+| Permission | `STOCK_STATUS_CHANGE.POST` |
+| If-Match | required |
+| Rules | R-INV-08, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-75, RR-67 |
+| Audits | Document, DocumentLine |
+| Events | `STOCK_STATUS_CHANGED` |
+| Errors | `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `stock_insufficient`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
+| Transition | STOCK_STATUS_CHANGE: Draft to Posted |
+
+## STOCK_STATUS_CHANGE.REVERSE
+
+| Field | Value |
+|---|---|
+| Command type | `ReverseStockStatusChange` |
+| Permission | `STOCK_STATUS_CHANGE.REVERSE` |
+| If-Match | required |
+| Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-08, R-DOC-01, D-74, D-75 |
+| Audits | Document |
+| Events | `STOCK_STATUS_CHANGE_REVERSED` |
+| Errors | `reason_required`, `reason_too_long`, `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `amount_out_of_range` |
+| Transition | STOCK_STATUS_CHANGE: Posted to Reversed |
+
+## STOCK_STATUS_CHANGE.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateStockStatusChange` |
+| Permission | `STOCK_STATUS_CHANGE.UPDATE` |
+| If-Match | required |
+| Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01, D-75 |
+| Audits | Document, DocumentLine, StockStatusChange |
+| Events | `STOCK_STATUS_CHANGE_UPDATED` |
+| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `stock_status_change_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
+| Transition | STOCK_STATUS_CHANGE: Draft to Draft |
+
 ## WAREHOUSE.BLOCK
 
 | Field | Value |

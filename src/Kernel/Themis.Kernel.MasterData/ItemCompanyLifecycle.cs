@@ -159,14 +159,14 @@ internal static class ItemCompanyDeactivationGuards
         return rows.Count == 0 ? null : Named(StockOnHand, $"The row of item {row.ItemId} cannot be deactivated while stock is on hand or reserved", rows);
     }
 
-    /// <summary>open_documents: a Draft INVENTORY_ADJUSTMENT of the company with a line on the item that is not Cancelled.</summary>
+    /// <summary>open_documents: a Draft INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE (P10-13) of the company with a line on the item that is not Cancelled.</summary>
     public static async Task<Error?> OpenDocumentsAsync(IUnitOfWork unitOfWork, ItemCompanyRow row, CancellationToken cancellationToken)
     {
         IReadOnlyList<(string Text, long Total)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             $"""
             SELECT concat(d.document_type, ' ', d.draft_reference), count(*) OVER ()
             FROM kernel.document d
-            WHERE d.company_id = @company AND d.status = 'Draft' AND d.document_type = 'INVENTORY_ADJUSTMENT'
+            WHERE d.company_id = @company AND d.status = 'Draft' AND d.document_type IN ('INVENTORY_ADJUSTMENT', 'STOCK_STATUS_CHANGE')
               AND EXISTS (SELECT 1 FROM kernel.document_line l WHERE l.document_id = d.id AND l.item_id = @item AND l.line_status <> 'Cancelled')
             ORDER BY d.draft_reference
             LIMIT {MaxNamed}

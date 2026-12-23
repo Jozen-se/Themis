@@ -113,8 +113,8 @@ public sealed class PermissionCatalogTests
                 ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.CREATE"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.END"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.UPDATE"),
             ],
             PermissionCatalog.Definition.Conflicts.Select(pair => (pair.PermissionA, pair.PermissionB)).Order());
-        // P9-9: POST_SOFT_CLOSED is checked by the handlers of POST and REVERSE.
-        Assert.Equal(["INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.REVERSE"], PermissionCatalog.HandlerChecked["FISCAL_PERIOD.POST_SOFT_CLOSED"]);
+        // P9-9, P10-2: POST_SOFT_CLOSED is checked by the handlers of POST and REVERSE of both stock document types.
+        Assert.Equal(["INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.REVERSE", "STOCK_STATUS_CHANGE.POST", "STOCK_STATUS_CHANGE.REVERSE"], PermissionCatalog.HandlerChecked["FISCAL_PERIOD.POST_SOFT_CLOSED"]);
         Assert.Equal(PermissionCatalog.Pair("B.X", "A.Y"), PermissionCatalog.Pair("A.Y", "B.X"));
         Assert.Throws<ArgumentException>(() => PermissionCatalog.Pair("A.Y", "A.Y"));
     }

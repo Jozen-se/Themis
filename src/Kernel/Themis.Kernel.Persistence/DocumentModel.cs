@@ -11,7 +11,7 @@ namespace Themis.Kernel.Persistence;
 /// D-40) to schema "kernel": the registry tables document_type and document_transition (system-owned, SELECT only
 /// for the kernel role), document and document_line with their company scope enforced by composite foreign keys
 /// (warehouse, the line's document, the line's item through its ItemCompany row, D-43), the INVENTORY_ADJUSTMENT
-/// extension, and number_series with the Specification's rules as constraints: the fiscal year exactly when the
+/// and STOCK_STATUS_CHANGE extensions, and number_series with the Specification's rules as constraints: the fiscal year exactly when the
 /// scope is PerFiscalYear and of the series' company, one series per company, type and fiscal year, gapless where
 /// the type requires it (through the stored type_requires_gapless and its composite foreign key to the registry),
 /// JOURNAL_ENTRY series always gapless and PerFiscalYear.
@@ -115,6 +115,7 @@ internal static class DocumentModel
             entity.Property(e => e.QuantityBase).HasColumnName("quantity_base").HasColumnType("numeric(20,6)");
             entity.Property(e => e.WarehouseId).HasColumnName("warehouse_id");
             entity.Property(e => e.StockStatus).HasColumnName("stock_status").HasMaxLength(20);
+            entity.Property(e => e.ToStockStatus).HasColumnName("to_stock_status").HasMaxLength(20);
             entity.Property(e => e.EnteredUnitCost).HasColumnName("entered_unit_cost").HasColumnType("numeric(28,10)");
             entity.Property(e => e.UnitCost).HasColumnName("unit_cost").HasColumnType("numeric(28,10)");
             entity.Property(e => e.CostAmount).HasColumnName("cost_amount").HasColumnType("numeric(20,4)");
@@ -136,6 +137,9 @@ internal static class DocumentModel
                 table.HasCheckConstraint("ck_document_line_line_number", "line_number > 0");
                 table.HasCheckConstraint("ck_document_line_line_type", "line_type IN ('Item', 'Charge', 'Account', 'Allocation', 'Text')");
                 table.HasCheckConstraint("ck_document_line_stock_status", "stock_status IS NULL OR stock_status IN ('Available', 'Blocked')");
+                // D-75 (P10-1): set on STOCK_STATUS_CHANGE lines only, and never the status the stock leaves.
+                table.HasCheckConstraint("ck_document_line_to_stock_status", "to_stock_status IS NULL OR to_stock_status IN ('Available', 'Blocked')");
+                table.HasCheckConstraint("ck_document_line_to_stock_status_differs", "to_stock_status IS NULL OR to_stock_status IS DISTINCT FROM stock_status");
                 table.HasCheckConstraint("ck_document_line_line_status", "line_status IN ('Open', 'Closed', 'Cancelled')");
                 // Specification, DocumentLine: an Item line carries its item, quantity, unit, base quantity, warehouse and stock status; a quantity is never 0 (I-02).
                 table.HasCheckConstraint("ck_document_line_item_line", "line_type <> 'Item' OR (item_id IS NOT NULL AND quantity IS NOT NULL AND unit_code IS NOT NULL AND quantity_base IS NOT NULL AND warehouse_id IS NOT NULL AND stock_status IS NOT NULL)");
@@ -153,6 +157,17 @@ internal static class DocumentModel
             entity.HasOne<Document>().WithOne().HasForeignKey<InventoryAdjustment>(e => new { e.Id, e.CompanyId }).HasPrincipalKey<Document>(d => new { d.Id, d.CompanyId })
                 .HasConstraintName("fk_inventory_adjustment_document_company").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table => table.HasCheckConstraint("ck_inventory_adjustment_reason_code", "reason_code IS NULL OR reason_code IN ('OpeningBalance', 'CountDifference', 'Scrap', 'Other')"));
+        });
+
+        modelBuilder.Entity<StockStatusChange>(entity =>
+        {
+            Common(entity, "stock_status_change");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.ReasonCode).HasColumnName("reason_code").HasMaxLength(20);
+            // D-16, D-75: as inventory_adjustment, a one-to-one extension keyed by the document id with its company.
+            entity.HasOne<Document>().WithOne().HasForeignKey<StockStatusChange>(e => new { e.Id, e.CompanyId }).HasPrincipalKey<Document>(d => new { d.Id, d.CompanyId })
+                .HasConstraintName("fk_stock_status_change_document_company").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("ck_stock_status_change_reason_code", "reason_code IS NULL OR reason_code IN ('QualityHold', 'Damaged', 'Release', 'Other')"));
         });
 
         modelBuilder.Entity<NumberSeries>(entity =>

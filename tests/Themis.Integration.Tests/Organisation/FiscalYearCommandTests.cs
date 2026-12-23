@@ -301,8 +301,8 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         Guid year2028 = y2028.Json!["id"]!.GetValue<Guid>();
         Assert.Equal("J2028-|J{fiscal_year}-|8|1|True|PerFiscalYear", await SeriesAsync(Se01, DocumentTypes.JournalEntry, year2028));
         Assert.Equal("IA2028/|IA{fiscal_year}/|4|1|False|PerFiscalYear", await SeriesAsync(Se01, DocumentTypes.InventoryAdjustment, year2028));
-        // The Continuous INVENTORY_ADJUSTMENT series is not copied.
-        Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id AND scope = 'Continuous'", Ct, ("id", Se01)));
+        // The Continuous INVENTORY_ADJUSTMENT series is not copied, nor the STOCK_STATUS_CHANGE series (milestone 2 step 10).
+        Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id AND scope = 'Continuous'", Ct, ("id", Se01)));
     }
 
     // ---- R-PP-05 and D-71 ------------------------------------------------------------------------------------------------
@@ -321,7 +321,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         Assert.Contains(group, rejected.Body, StringComparison.Ordinal);
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_year WHERE company_id = @id", Ct, ("id", Se01)));
         Assert.Equal(12L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_period WHERE company_id = @id", Ct, ("id", Se01)));
-        Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id", Ct, ("id", Se01)));
+        Assert.Equal(3L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id", Ct, ("id", Se01)));
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE event_type LIKE 'FISCAL_%' OR event_type = 'NUMBER_SERIES_CREATED'", Ct));
     }
 

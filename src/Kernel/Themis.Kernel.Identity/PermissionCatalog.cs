@@ -25,6 +25,12 @@ internal static class PermissionCatalog
     public const string InventoryAdjustmentReverse = "INVENTORY_ADJUSTMENT.REVERSE";
     public const string InventoryAdjustmentDiscard = "INVENTORY_ADJUSTMENT.DISCARD";
     public const string InventoryAdjustmentRead = "INVENTORY_ADJUSTMENT.READ";
+    public const string StockStatusChangeCreate = "STOCK_STATUS_CHANGE.CREATE";
+    public const string StockStatusChangeUpdate = "STOCK_STATUS_CHANGE.UPDATE";
+    public const string StockStatusChangeDiscard = "STOCK_STATUS_CHANGE.DISCARD";
+    public const string StockStatusChangePost = "STOCK_STATUS_CHANGE.POST";
+    public const string StockStatusChangeReverse = "STOCK_STATUS_CHANGE.REVERSE";
+    public const string StockStatusChangeRead = "STOCK_STATUS_CHANGE.READ";
     public const string SettingSet = "SETTING.SET";
     public const string SettingClear = "SETTING.CLEAR";
     public const string SettingRead = "SETTING.READ";
@@ -109,6 +115,13 @@ internal static class PermissionCatalog
             new(InventoryAdjustmentReverse, PermissionRiskLevel.Sensitive),
             new(InventoryAdjustmentDiscard, PermissionRiskLevel.Normal),
             new(InventoryAdjustmentRead, PermissionRiskLevel.Normal),
+            // Step 10 brief (milestone 2; D-75, P10-2): company scope, all Normal and in no conflict pair, since a status change moves no value and chooses no account.
+            new(StockStatusChangeCreate, PermissionRiskLevel.Normal),
+            new(StockStatusChangeUpdate, PermissionRiskLevel.Normal),
+            new(StockStatusChangeDiscard, PermissionRiskLevel.Normal),
+            new(StockStatusChangePost, PermissionRiskLevel.Normal),
+            new(StockStatusChangeReverse, PermissionRiskLevel.Normal),
+            new(StockStatusChangeRead, PermissionRiskLevel.Normal),
             // Step 2 brief (milestone 2): SETTING.SET and SETTING.CLEAR are Sensitive; an installation value is changed by a holder
             // with a company-wide assignment in any company (RR-52), so access reviews treat them as installation-wide.
             new(SettingSet, PermissionRiskLevel.Sensitive, InstallationScope: true),
@@ -230,7 +243,7 @@ internal static class PermissionCatalog
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> HandlerChecked { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
-        [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost, InventoryAdjustmentReverse],
+        [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost, InventoryAdjustmentReverse, StockStatusChangePost, StockStatusChangeReverse],
         [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate, CompanyCreate, CompanyUpdate],
     };
 
