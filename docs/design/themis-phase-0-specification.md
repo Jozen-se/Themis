@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 401, taken 2026-12-21.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 420, taken 2026-12-23.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -459,7 +459,7 @@ A gapless number is taken inside the posting transaction under a row lock on the
 | `status` | Enum, per type | Y | Changes only through the type's state machine (R-DOC-01). |
 | `party_role_id` | → PartyRole | N | Required where the type names a party role. |
 | `document_date` | Date | Y |  |
-| `posting_date` | Date | N | Required at posting; must fall in an open period (R-LED-04). |
+| `posting_date` | Date | N | Required at posting; must fall in an Open period, or a SoftClosed one with the permission (R-LED-04). |
 | `currency` | CurrencyCode | Y |  |
 | `exchange_rate` | Rate | D | Stored at release or posting (R-MON-03). |
 | `bill_to_snapshot`, `ship_to_snapshot` | JSON | D | Address copied at release (R-DOC-05). |
@@ -467,8 +467,9 @@ A gapless number is taken inside the posting transaction under a row lock on the
 | `warehouse_id` | → Warehouse | N | Default for lines. |
 | `total_net`, `total_tax`, `total_gross` | Money | D |  |
 | `posted_at`, `posted_by` | Timestamp, user | D |  |
-| `reason` | text | N | Required by cancel, close-short and reverse commands. |
-| `reversal_of_document_id` | → Document | N | Set on a reversal document. |
+| reversed_at, reversed_by, reversal_posting_date | Timestamp, user, Date | D | Set together by REVERSE and only in status Reversed (D-74). |
+| `reason` | text | N | Required by cancel, close-short and reverse commands. Not classified: D-73 classifies only the reasons of party commands. |
+| `reversal_of_document_id` | → Document | N | Set on a reversal document. Unused in Phase 0: an inventory adjustment’s reversal is not a document of its own (D-74). |
 
 **Type-specific header extensions**
 
@@ -577,7 +578,7 @@ Twelve entities hold the books. JournalEntry, JournalLine and InventoryEntry are
 | `source_document_id` | → Document | Y | Every entry has a source; a manual journal is its own source (R-LED-03). |
 | `command_id` | UUID | Y | The command that created it. |
 | `description` | text | Y |  |
-| `reversal_of_entry_id` | → JournalEntry | N | Set on reversing entries (R-LED-01). |
+| `reversal_of_entry_id` | → JournalEntry | N | Set on reversing entries (R-LED-01). At most one reversing entry per entry, for journal entries and inventory entries alike, enforced by a unique index (D-74). |
 | `recorded_at`, `recorded_by` | Timestamp, user | Y |  |
 
 **JournalLine** (append-only)
@@ -658,12 +659,12 @@ Both rows are also the lock targets that serialise concurrent issues and reserva
 
 **Moving average cost algorithm** (R-INV-05), per company and item, in recording order:
 
-1. **Inbound with a known cost** (AdjustmentIn with an entered unit cost): cost_amount = q x entered_unit_cost, rounded to the currency's minor unit; value = value + cost_amount; quantity = quantity + q.
+1. **Inbound with a known cost** (AdjustmentIn with an entered unit cost): cost_amount = q x entered_unit_cost, rounded to the currency's minor unit; value = value + cost_amount; quantity = quantity + q. A reversal’s inbound movement takes the cost amount copied from the entry it reverses; it is not computed from a unit cost (D-56, D-74).
 2. **Inbound without an entered cost** (AdjustmentIn): while quantity is above 0, cost_amount = q x value / quantity, computed exactly and then rounded to the currency's minor unit; at zero stock, cost_amount = q x the stored average_cost, rounded the same way. Rejected when the item has no stock and no average yet.
 3. **Outbound** (Issue, AdjustmentOut): if the movement empties the stock, cost_amount = the full remaining value (R-INV-07). Otherwise cost_amount = q x value / quantity, computed exactly and then rounded. The stored average_cost is informational and never used for costing while quantity is above 0. Then value = value - cost_amount; quantity = quantity - q.
 4. **Return** (ReturnIn): cost_amount = q x the unit cost of the original issue (D-11), then as step 1.
 5. **Status change** (StatusOut, StatusIn): quantity moves between statuses; value and average are unchanged (R-INV-08).
-6. After every movement that leaves quantity above 0, average_cost = value / quantity, rounded half away from zero to 10 decimals (numeric(28,10)). The stored value is informational, except as the fallback in step 2 at zero stock. When quantity reaches 0, value is 0 (R-INV-07) and the last average_cost is kept for step 2.
+6. After every movement that leaves quantity above 0, average_cost = value / quantity, rounded half away from zero to 10 decimals (numeric(28,10)). The stored value is informational, except as the fallback in step 2 at zero stock. When quantity reaches 0, value is 0 (R-INV-07) and the last average_cost is kept for step 2. Each cost equals the exact value rounded once to the minor unit; the implementation orders its arithmetic so that no intermediate value overflows when the result fits its column, and an overflow answers amount_out_of_range (R-DOC-01) (RR-75, D-74).
 
 Costing follows recording order, not posting date. A back-dated posting in an open period takes the cost state at the moment it is recorded; there is no retroactive revaluation in v1 (R-INV-09).
 
@@ -678,8 +679,8 @@ Costing follows recording order, not posting date. A back-dated posting in an op
 | 3 | StockBalance | Missing rows inserted the same way, then locked with one SELECT ... ORDER BY company, item, warehouse, lot, stock status FOR UPDATE before they are updated | Phase 0, milestone 1 |
 | 4 | Reservations and the source lines they claim | Id order | Phase 1 (specified there) |
 | 5 | OpenItem | Id order | Phase 2 (specified there) |
-| Before last | Accounts the posting resolved | One SELECT id, status FROM account WHERE id = ANY(...) ORDER BY id FOR SHARE, on the account table alone, after all resolution; the status in this locked result decides, never a status read through a join (R-PP-02). ACCOUNT.BLOCK and DEACTIVATE lock their row by the versioned update (class 1) and take no further lock; posting profile rule commands read their account FOR SHARE after the company row, UPDATE after its rule row and the company row (D-69). Postings that name their accounts directly (REVERSE, MANUAL_JOURNAL POST) take no account lock yet; open for Gates D and D2 (RR-138) | Phase 0, milestone 2 step 4 |
-| Last | NumberSeries | The series rows the command uses (for a posting: the document's series, and the journal entry series only when it writes a journal entry, D-52), in primary key order; numbers are taken after every check, calculation, account resolution and other lock, and only writes follow them (D-61). NUMBER_SERIES.UPDATE of a company series locks its own row here by its versioned update, after the company row (milestone 2 step 6) | Phase 0, milestone 1 |
+| Before last | Accounts the posting resolved or copied | One SELECT id, status FROM account WHERE id = ANY(...) ORDER BY id FOR SHARE, on the account table alone, after all resolution; the status in this locked result decides, never a status read through a join (R-PP-02). A reversal locks the accounts it copies from the original lines in the same statement and class, and Active and Blocked pass while Inactive is refused (R-PP-03, D-74); it reads the original entries and journal lines after class 3 without a lock, since ledger rows never change. ACCOUNT.BLOCK and DEACTIVATE lock their row by the versioned update (class 1) and take no further lock; posting profile rule commands read their account FOR SHARE after the company row, UPDATE after its rule row and the company row (D-69). MANUAL_JOURNAL POST takes no account lock yet; open for Gate D2 (RR-138) | Phase 0, milestone 2 step 4 |
+| Last | NumberSeries | The series rows the command uses (for a posting: the document's series, and the journal entry series only when it writes a journal entry, D-52; a reversal takes only the journal entry series, and only when it writes a journal entry, D-74), in primary key order; numbers are taken after every check, calculation, account resolution and other lock, and only writes follow them (D-61). NUMBER_SERIES.UPDATE of a company series locks its own row here by its versioned update, after the company row (milestone 2 step 6) | Phase 0, milestone 1 |
 
 StockBalance rows written by a posting always belong to items whose ItemCostState row is already locked, so milestone 1 cannot deadlock. A concurrency test posts two adjustments on the same items in opposite line order.
 
@@ -872,7 +873,7 @@ Three kernel documents let Phase 0 put stock in, take it out and block it before
 - CREATE gives status Draft and a `draft_reference`. UPDATE is allowed only in Draft and only on the current `version` (R-DOC-02, R-API-02). An UPDATE carries the whole draft. Lines are matched by line number, which must be positive and unique in the request: a new number inserts a line, an existing one updates it, a line left out becomes Cancelled, and a cancelled number given again reopens that line with the new values. Nothing is deleted, and POST ignores Cancelled lines. Every accepted UPDATE increments the document version, also when it repeats the stored draft; such an update writes one audit event for the document row and one TYPE_UPDATED event (D-44) whose changed fields hold only the version.
 - DISCARD moves a Draft to Discarded for types numbered on post. Types numbered on create (sales order, delivery, return) use CANCEL instead, so every issued number stays accounted for. Nothing is deleted (R-DOC-06).
 - POST and every later transition write the status change, ledger effects, audit event and outbox event in one transaction (R-LED-05).
-- REVERSE never edits the original. It creates opposite entries dated on a reversal posting date that must be in an open period (R-LED-01, R-LED-04).
+- REVERSE never edits the original’s entries. It creates opposite entries dated on a reversal posting date that must be in an Open period, or a SoftClosed one with FISCAL_PERIOD.POST_SOFT_CLOSED in the document’s company, as for POST (R-LED-01, R-LED-04).
 
 **MANUAL_JOURNAL**
 
@@ -886,7 +887,11 @@ Three kernel documents let Phase 0 put stock in, take it out and block it before
 | From | Command | To | Guards | Effects |
 |---|---|---|---|---|
 | Draft | POST | Posted | Items Stocked, and Active in the document's company (ItemCompany, D-43); lot given for lot-tracked items; outbound lines covered by stock in the line's stock status, and Available stock is not reserved (R-INV-03); entered_unit_cost given on inbound lines when the item has no average cost yet (R-INV-05); no entered_unit_cost on outbound lines, whose cost comes from the algorithm (R-INV-05); reason code given; at least one Open line; period open (R-LED-04); a number series for each number assigned (R-DOC-08); the document's currency is the company's base currency as read under lock class 1b (R-DOC-01, code document_currency_not_base_currency, D-65); from milestone 2 step 7, the company is Active (company_not_active), each line’s warehouse is Active (warehouse_not_active) and each line’s unit is the item’s base unit (line_unit_not_base_unit), and every item and warehouse guard, and the item posting group used for resolution, come from a statement after lock class 1b (R-DOC-01, RR-67) | InventoryEntries (AdjustmentIn, AdjustmentOut) costed by the moving average algorithm; JournalEntry per posting events E-01 and E-02; caches updated; event INVENTORY_ADJUSTED |
-| Posted | REVERSE | Reversed | The reversal must not make stock negative | Outbound lines come back in at their original cost. Inbound lines go out as outbound movements costed by the algorithm (step 3, including R-INV-07), so stock value can never turn negative. A reversing JournalEntry posts the resulting amounts to the original accounts (R-PP-03) |
+| Posted | REVERSE | Reversed | A reason of 1 to 500 characters after trimming (400 reason_required, reason_too_long); a posting date (R-LED-04, posting_date_required) not before the original posting date (422 R-LED-04 reversal_date_before_original) and in a period as the shared rule says; the whole document, once: a Reversed document is not reversed again (R-DOC-01 transition_not_allowed); the company is not Inactive (company_not_active); each line’s ItemCompany row and warehouse are not Inactive, Blocked is allowed (item_not_active, warehouse_not_active); every removal is covered by the stock in its item, warehouse and stock status, and Available stock less its reservations (R-INV-03, R-INV-04, stock_insufficient, naming the line); every account written is Active or Blocked on the row locked FOR SHARE (R-PP-03, account_inactive when Inactive); a reversal line with a cost has original journal lines (R-PP-03, reversal_without_original_accounts); a JOURNAL_ENTRY series exists for the fiscal year of the reversal date when a journal entry is written (R-DOC-08, number_series_missing). Item type, lot tracking, the line unit and the document currency are not checked again; they cannot change once entries exist (D-65, D-72) | First the original outbound lines come back in at their original cost amount, copied; then the original inbound lines go out as outbound movements costed by the algorithm (step 3, including R-INV-07), so stock value can never turn negative; each group in line number order (R-INV-09). One inventory entry per original entry, movement type AdjustmentIn or AdjustmentOut, linked through reversal_of_entry_id, with the reversal date as posting date and the original’s document date; the caches are updated as by POST. When a reversal line has a cost, one reversing JournalEntry with its own number, linked to the original journal entry: for each such line the two original journal lines are copied with account, account_role and posting_rule_id (R-PP-03), the opposite sign and the reversal line’s amount, debit first (D-15). A reversal can therefore write fewer journal lines than the original, or none. The document keeps its number and records reason, reversed_at, reversed_by and reversal_posting_date; its lines keep unit_cost and cost_amount. One audit event for the document row, with the reason in its changes as for ACCOUNT.BLOCK, none for lines or ledger rows (D-51); event INVENTORY_ADJUSTMENT_REVERSED with the header changes and no line events (D-44, D-74) |
+
+**INVENTORY_ADJUSTMENT.REVERSE** (milestone 2 step 9; D-74). Permission INVENTORY_ADJUSTMENT.REVERSE, Sensitive, company scope; no conflict pair of its own, since a reversal chooses no account. Route /v1/kernel/inventory-adjustments/{id}/reverse with postingDate and reason, Idempotency-Key and If-Match; the answer is the adjustment view with the new fields. FISCAL_PERIOD.POST_SOFT_CLOSED is checked by the handlers of POST and REVERSE in the document’s company. Whether four-eyes posting (R-SEC-03) covers a reversal is decided at Gate E.
+
+**Known limit** (D-74, accepted by the owner 2026-12-21): a document with a line posted at zero cost cannot be reversed when that line’s removal has a cost at the reversal date, because it has no accounts to reuse; it is corrected by a new adjustment.
 
 **STOCK_STATUS_CHANGE** (each line: item, lot, warehouse, from status, to status, quantity)
 
@@ -1048,7 +1053,7 @@ For every journal line the engine picks exactly one account, or rejects the whol
 3. **Pick the top candidate.** It is always unique, because two rules with the same keys cannot be valid at the same time. If the top candidate's account is not Active, reject the command with R-PP-02 as in the next step; resolution never falls back to a less specific rule, because that would post to an account nobody chose for the line.
 4. **No candidate:** reject the command with R-PP-02 and name the role and the line's keys, for example "no account for REVENUE, item group TRADE_GOODS, ship-to scope EU, tax code SE25, posting date 2027-03-14".
 5. **Record the result** on the journal line: `account_role` and `posting_rule_id` (P-05, explainability).
-6. **Reversals do not resolve again.** A reversing entry copies the accounts of the lines it reverses, even if the mapping has changed since (R-PP-03).
+6. **Reversals do not resolve again.** A reversing entry copies the accounts of the lines it reverses, even if the mapping has changed since (R-PP-03). The validity check of D-71 (a posted line lies inside its rule’s validity, and a rule is not ended, changed or beaten on or before a date it was used) does not count the lines of a reversing entry (D-74).
 7. **BANK** skips the rules and takes the account of the document's bank account.
 
 **Currency conversion and rounding.** Each journal line is converted from transaction to company currency at the document's stored rate and rounded per line. If the entry then does not sum to 0, one ROUNDING line takes the residue. A residue larger than half a minor unit per line is a defect and is rejected (I-13).
@@ -1085,10 +1090,10 @@ An item posting group has no lifecycle in Phase 0: no BLOCK or DEACTIVATE.
   - R-PP-07: no ship-to scope (ship_to_scope_not_available), no tax code (tax_code_not_available), and an account that is Active (account_not_active) and in the company’s chart (account_other_chart);
   - R-PP-04: the control flag (account_control_mismatch);
   - R-PP-06: no key outside the role (key_not_in_role);
-  - R-MD-02: no overlap (posting_rule_overlap), also when the database’s exclusion constraint finds it; and a valid_from after the latest posting date of every journal line whose recorded rule the new rule would beat: a rule of the same company and role, with no set key whose value conflicts with the new rule’s, that ranks below the new rule in resolution’s key order (posting_rule_used_after_date). These lines are found through journal_line.posting_rule_id, which errs on the safe side. The company row lock makes this read final: no posting of the company can commit until CREATE does.
+  - R-MD-02: no overlap (posting_rule_overlap), also when the database’s exclusion constraint finds it; and a valid_from after the latest posting date of every journal line whose recorded rule the new rule would beat: a rule of the same company and role, with no set key whose value conflicts with the new rule’s, that ranks below the new rule in resolution’s key order (posting_rule_used_after_date). These lines are found through journal_line.posting_rule_id, which errs on the safe side. The lines of a reversing entry are not counted (D-74). The company row lock makes this read final: no posting of the company can commit until CREATE does.
 - **UPDATE** changes the account from a date D. The rule is shortened to end at D, then a successor with the same role, keys and end is inserted, both in one command. When no journal line references the rule and D equals its valid_from, the account changes in place instead. The new account passes the same R-PP-07 and R-PP-04 checks.
 - **END** sets or shortens valid_to; it never extends or clears it, because a rule is extended by creating a new one. It is rejected under R-PP-05 when the profile would become incomplete. END of a rule whose role is not counted runs no check.
-- Except for the in-place change, D and a new valid_to must lie after valid_from and before the rule’s current valid_to when it has one (posting_rule_date_out_of_range). They must also lie after the latest posting date of every journal line that references the rule (posting_rule_used_after_date). Both answer 422 under R-MD-02.
+- Except for the in-place change, D and a new valid_to must lie after valid_from and before the rule’s current valid_to when it has one (posting_rule_date_out_of_range). They must also lie after the latest posting date of every journal line that references the rule, the lines of a reversing entry excepted (D-74) (posting_rule_used_after_date). Both answer 422 under R-MD-02.
 - A rule’s role, keys and valid_from never change: UPDATE and END take none of them, and a request carrying one is invalid input (400, posting_rule_field_fixed).
 - UPDATE and END lock their rule row by its versioned update (class 1: a plain UPDATE of the version, never SELECT ... FOR UPDATE and never a change to a uniquely indexed column, so a posting’s foreign-key check on posting_rule_id passes it), then take the company row FOR UPDATE (class 1b), then read the referencing journal lines; UPDATE then reads its new account FOR SHARE. Every posting of the company holds the company row FOR SHARE from before it resolves until it commits, so postings in flight have committed before the dates are checked, and later postings resolve against the changed rules (D-71).
 - Events, one per changed row: ITEM_POSTING_GROUP_CREATED, ITEM_POSTING_GROUP_UPDATED, POSTING_PROFILE_RULE_CREATED, POSTING_PROFILE_RULE_UPDATED and POSTING_PROFILE_RULE_ENDED. An UPDATE with a successor writes POSTING_PROFILE_RULE_UPDATED on both rows, and their payloads link the predecessor and the successor. An in-place change writes one row and one event.
@@ -1113,8 +1118,9 @@ Thirteen posting events cover Phases 0 to 2 on the sales side (goods-receipt eve
 | E-11 | Realised exchange difference (at settlement of foreign-currency items) | RECEIVABLES (party group) or REALISED_FX | REALISED_FX or RECEIVABLES (party group) | Difference between the company-currency values of the two settled portions |
 | E-12 | VAT settlement (POST VAT_SETTLEMENT for a period) | OUTPUT_VAT (tax code): the period's balance per tax code | VAT_SETTLEMENT | Net OUTPUT_VAT postings dated in the period |
 | E-13 | Opening open item (POST OPENING_OPEN_ITEMS) | RECEIVABLES (party group) | OPENING_BALANCE | Open amount at go-live, per item; signs swap for a credit balance |
+| E-14 | Goods receipt (draft for Phase 1, D-74) | INVENTORY (item group) | GOODS_RECEIVED_NOT_INVOICED (keys confirmed in Phase 1) | Received quantity at the purchase order price in company currency, as an inbound movement with an entered unit cost. Cancelling a receipt is an outbound movement at the moving average on the same accounts. Exchange rate date and landed cost are confirmed in the Phase 1 specification; RR-152 stays open |
 
-**Not posted to the general ledger:** order release (reservation only), stock status changes (R-INV-08), and settlements without a difference.
+**Not posted to the general ledger:** order release (reservation only), stock status changes (R-INV-08), and settlements without a difference. E-14 is a draft outside the Phase 0 catalogue: its role is not in the role table, VALIDATE_POSTING_PROFILE does not list it, and nothing of it is in code until Phase 1 (D-74).
 
 **Worked example for E-11.** An invoice of EUR 100 is posted at rate 11.00 (receivables +1,100 SEK). The payment of EUR 100 arrives at rate 11.50 (bank +1,150 SEK, receivables -1,150 SEK). After settlement both open items are 0 in EUR, but receivables show -50 SEK, so E-11 posts receivables debit 50 and REALISED_FX credit 50. Receivables are back at 0 and match the open items (I-07).
 
@@ -1155,7 +1161,7 @@ Fifteen invariants define "the books are correct". Each is an automated test aft
 | I-05 | Active reservations per item and warehouse never exceed Available stock outside Blocked lots. | R-INV-04 |
 | I-06 | General ledger balance of INVENTORY-role accounts = sum of InventoryEntry cost, per company, at any date. | R-INV-06, R-ACC-01 |
 | I-07 | General ledger balance of RECEIVABLES-role accounts = sum of open receivable items in company currency, per company, at any date. | Sub-ledger integrity |
-| I-08 | Every InventoryEntry with cost not 0 links to a JournalEntry; every posted document whose type posts to the GL and that has at least one non-zero amount has one. A document whose lines all have zero cost writes no journal entry. | R-INV-06, R-LED-05 |
+| I-08 | Every InventoryEntry with cost not 0 links to a JournalEntry. A Posted or Reversed document whose type posts to the GL has exactly one journal entry that is not a reversal when it has at least one non-zero amount (for a type with inventory entries: when one of its original inventory entries has a cost), and none otherwise. A Reversed document has exactly one reversing journal entry when one of its reversing inventory entries has a cost, and none otherwise; a Posted document has no reversing entry. | R-INV-06, R-LED-05 |
 | I-09 | Gapless series (invoices, credit notes, manual journals, journal entries per fiscal year) have no gaps or duplicates. | R-DOC-04, R-DOC-07 |
 | I-10 | Linked follow-on quantity per source line never exceeds its quantity plus tolerance. | R-DOC-03 |
 | I-11 | The application's database role can only INSERT and SELECT on JournalEntry, JournalLine, InventoryEntry and AuditEvent. | R-LED-01, R-LED-06 |
@@ -1169,7 +1175,7 @@ Fifteen invariants define "the books are correct". Each is an automated test aft
 | ID | Scenario | Runs from | Proves |
 |---|---|---|---|
 | SC-01 | Stock in and out by inventory adjustment, with moving average cost | Milestone 1 (built) | E-01, E-02, R-INV-05, R-INV-07, I-01, I-03, I-04, I-06 |
-| SC-02 | Reverse an inventory adjustment | Step 9 | R-PP-03, D-56, R-LED-01 |
+| SC-02 | Reverse an inventory adjustment | Step 9 | R-PP-03, D-56, D-74, R-LED-01 |
 | SC-03 | Block, deactivate and reactivate an item, a warehouse and an account while documents are open | Step 7 (built) | R-PP-05, R-DOC-01, RR-67 |
 | SC-04 | Change an account in the posting profile and post before and after the change | Step 5 (built) | R-PP-01, R-PP-02, D-71, R-MD-02 |
 | SC-05 | Create a fiscal year, soft close, post with and without the permission, close | Step 6 (built) | R-LED-04, R-PER-01, I-06 |
