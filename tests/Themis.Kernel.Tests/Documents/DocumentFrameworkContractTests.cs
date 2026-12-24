@@ -207,7 +207,7 @@ public sealed class DocumentFrameworkContractTests
         string json = JsonSerializer.Serialize(view, ThemisJson.Options);
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement line = document.RootElement.GetProperty("lines")[0];
-        CreateInventoryAdjustment command = JsonSerializer.Deserialize<CreateInventoryAdjustment>($$"""{"companyId": "{{Company}}", "documentDate": "2026-06-15", "reasonCode": "CountDifference", "lines": [{"lineNumber": 1, "itemId": "{{Item}}", "quantity": "10"}, {"lineNumber": 2, "itemId": "{{Item}}", "quantity": -3, "stockStatus": "Blocked", "enteredUnitCost": "2.50"}]}""", ThemisJson.Options)!;
+        CreateInventoryAdjustment command = JsonSerializer.Deserialize<CreateInventoryAdjustment>($$"""{"companyId": "{{Company}}", "documentDate": "2026-06-15", "reasonCode": "CountDifference", "lines": [{"lineNumber": 1, "itemId": "{{Item}}", "quantity": "10", "stockStatus": "Available"}, {"lineNumber": 2, "itemId": "{{Item}}", "quantity": -3, "stockStatus": "Blocked", "enteredUnitCost": "2.50"}]}""", ThemisJson.Options)!;
 
         Assert.Equal("Draft", document.RootElement.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("documentNumber").ValueKind);

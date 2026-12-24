@@ -369,7 +369,7 @@ public sealed class SiteWarehouseCommandTests : IAsyncLifetime
     {
         // A missing code is the validator's code_required; an empty string never binds to a Code (request_body_invalid at the binder).
         CommandReply site = await _host.PostAsync(OrganisationBodies.Sites, new { companyId = Se01, name = "" }, "site-400", cancellationToken: Ct);
-        CommandReply warehouse = await _host.PostAsync(OrganisationBodies.Warehouses, new { siteId = Guid.Empty, code = "X", name = " " }, "warehouse-400", cancellationToken: Ct);
+        CommandReply warehouse = await _host.PostAsync(OrganisationBodies.Warehouses, new { siteId = Guid.Empty, code = "X", name = " ", isDefault = false }, "warehouse-400", cancellationToken: Ct);
 
         Assert.Equal(400, site.Status);
         Assert.Equal(["code_required", "name_required"], site.Json!["errors"]!.AsArray().Select(error => error!["code"]!.GetValue<string>()).Order());

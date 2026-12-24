@@ -260,8 +260,8 @@ internal sealed class CreateNumberSeriesHandler : ICommandHandler<CreateNumberSe
         await _seam.AfterLocksAsync("CREATE", command.CompanyId, cancellationToken);
 
         // R-DOC-07 (P6-6): the gapless flag is copied from the document type, never chosen by the caller.
-        NumberSeriesView created = new(EntityId.New(), command.CompanyId, type.Code, command.SeriesScope, command.FiscalYearId, prefix,
-            command.PrefixTemplate, command.Padding!.Value, command.StartNumber, type.Gapless, Version: 1);
+        NumberSeriesView created = new(EntityId.New(), command.CompanyId, type.Code, command.SeriesScope!.Value, command.FiscalYearId, prefix,
+            command.PrefixTemplate, command.Padding!.Value, command.StartNumber!.Value, type.Gapless, Version: 1);
         await NumberSeriesStore.InsertAsync(unitOfWork, created, type.Gapless, context.Now, context.Principal.UserId, cancellationToken);
         context.Audit.Record(NumberSeriesRules.Entity, created.Id, NumberSeriesRules.Changes(null, created));
         context.Outbox.Publish(EventNames.Generated(NumberSeriesRules.AggregateType, "CREATE"), EventNames.DefaultSchemaVersion, NumberSeriesRules.AggregateType, created.Id, created.CompanyId, created);
@@ -473,7 +473,11 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
         }
 
         bool perFiscalYear = command.SeriesScope == NumberSeriesScope.PerFiscalYear;
-        if (perFiscalYear != string.Equals(command.DocumentType, DocumentTypes.ManualJournal, StringComparison.Ordinal))
+        if (command.SeriesScope is null)
+        {
+            yield return Error.Validation("series_scope_required", "A number series names its scope (Continuous or PerFiscalYear).", details: NumberSeriesRules.Field("seriesScope"));
+        }
+        else if (perFiscalYear != string.Equals(command.DocumentType, DocumentTypes.ManualJournal, StringComparison.Ordinal))
         {
             // D-75 (P11-3): the posting asks for a manual journal's number in the posting date's fiscal year, and for every other document's without one.
             yield return Error.Validation("number_series_scope_not_allowed", $"A {DocumentTypes.ManualJournal} series is PerFiscalYear and a company series of another type is Continuous; {command.DocumentType} with {command.SeriesScope} is not allowed (P11-3).", details: NumberSeriesRules.Field("seriesScope"));
@@ -507,7 +511,11 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
         }
 
         // P6-18: a start number is at least 1 and below 10^18, so the counter never overflows its bigint.
-        if (command.StartNumber < 1 || command.StartNumber >= NumberSeriesPrefix.StartNumberLimit)
+        if (command.StartNumber is null)
+        {
+            yield return Error.Validation("start_number_required", "A number series names its start number.", details: NumberSeriesRules.Field("startNumber"));
+        }
+        else if (command.StartNumber < 1 || command.StartNumber >= NumberSeriesPrefix.StartNumberLimit)
         {
             yield return Error.Validation(NumberSeriesRules.StartNumberOutOfRange, $"The start number is at least 1 and below 10^18; {command.StartNumber} is not.", details: NumberSeriesRules.Field("startNumber"));
         }

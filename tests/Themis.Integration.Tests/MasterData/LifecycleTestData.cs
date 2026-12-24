@@ -46,7 +46,7 @@ internal sealed class LifecycleTestData
     }
 
     public Task<CommandReply> CreateItemAsync(string number, string group = "TRADE_GOODS", Guid? defaultWarehouse = null, string itemType = "Stocked") =>
-        _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = number, description = "Lifecycle test item", itemType, baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", defaultWarehouseId = defaultWarehouse },
+        _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = number, description = "Lifecycle test item", itemType, baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true, defaultWarehouseId = defaultWarehouse },
             "item-" + number, subject: TestUsers.ClerkSubject, cancellationToken: _ct);
 
     /// <summary>An item of the type in SE01 through ITEM.CREATE (milestone 2 step 7b); returns the item and its ItemCompany row.</summary>
@@ -65,7 +65,7 @@ internal sealed class LifecycleTestData
 
     /// <summary>ITEM_COMPANY.CREATE (milestone 2 step 7b) of the item in the company.</summary>
     public Task<CommandReply> CreateItemCompanyAsync(Guid item, Guid company, string key, string group = "TRADE_GOODS", Guid? defaultWarehouse = null, string? defaultSalesUnit = null) =>
-        _host.PostAsync("/v1/kernel/item-companies", new { companyId = company, itemId = item, itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", defaultWarehouseId = defaultWarehouse, defaultSalesUnit }, key, cancellationToken: _ct);
+        _host.PostAsync("/v1/kernel/item-companies", new { companyId = company, itemId = item, itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true, defaultWarehouseId = defaultWarehouse, defaultSalesUnit }, key, cancellationToken: _ct);
 
     /// <summary>ITEM_COMPANY.UPDATE (milestone 2 step 7b) of the row.</summary>
     public Task<CommandReply> UpdateItemCompanyAsync(Guid row, long version, string key, string group = "TRADE_GOODS", string taxClass = "Standard", Guid? defaultWarehouse = null, string? defaultPurchaseUnit = null) =>
@@ -114,7 +114,7 @@ internal sealed class LifecycleTestData
     /// </summary>
     public async Task<Guid> PostingSetupAsync(Guid company)
     {
-        CommandReply series = await _host.PostAsync("/v1/kernel/number-series", new { companyId = company, documentType = "INVENTORY_ADJUSTMENT", prefix = "SE02IA-", padding = 6 }, "se02-series", cancellationToken: _ct);
+        CommandReply series = await _host.PostAsync("/v1/kernel/number-series", new { companyId = company, documentType = "INVENTORY_ADJUSTMENT", prefix = "SE02IA-", padding = 6, seriesScope = "Continuous", startNumber = 1 }, "se02-series", cancellationToken: _ct);
         Assert.True(series.Status == 200, series.Body);
         CommandReply site = await _host.PostAsync(OrganisationBodies.Sites, new { companyId = company, code = "SE02S", name = "Second site" }, "se02-site", cancellationToken: _ct);
         Assert.True(site.Status == 200, site.Body);
@@ -143,7 +143,7 @@ internal sealed class LifecycleTestData
     /// <summary>A warehouse of the fixture site through WAREHOUSE.CREATE, not the default.</summary>
     public async Task<Guid> WarehouseAsync(string code)
     {
-        CommandReply reply = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = Se01, siteId = Site, code, name = "Warehouse " + code }, "warehouse-" + code, cancellationToken: _ct);
+        CommandReply reply = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = Se01, siteId = Site, code, name = "Warehouse " + code, isDefault = false }, "warehouse-" + code, cancellationToken: _ct);
         Assert.True(reply.Status == 200, reply.Body);
         return reply.Json!["id"]!.GetValue<Guid>();
     }

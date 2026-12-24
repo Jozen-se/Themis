@@ -181,6 +181,13 @@ internal sealed class CreateFiscalYearHandler : ICommandHandler<CreateFiscalYear
         int months = latest is null ? command.Months!.Value : LaterYearMonths;
         BusinessDate end = FiscalCalendar.YearEnd(start, months);
 
+        // D-77: a computed date obeys the range of a given one. The start is at most the day after the last one allowed, so no arithmetic here leaves the calendar.
+        List<Error> outOfRange = [.. BusinessDateRange.Check(("endDate", end))];
+        if (outOfRange.Count > 0)
+        {
+            return Result<FiscalYearView>.Failure(outOfRange);
+        }
+
         // 422s, all together.
         List<Error> errors = [];
         bool codeExists = await FiscalYearStore.CodeExistsAsync(unitOfWork, companyId, code, cancellationToken);
@@ -384,6 +391,11 @@ internal sealed class CreateFiscalYearValidator : ICommandValidator<CreateFiscal
         if (command.Code is not { Value: not null })
         {
             yield return Error.Validation(FiscalYears.CodeRequired, "A fiscal year has a code.", details: FiscalYears.Field("code"));
+        }
+
+        foreach (Error error in BusinessDateRange.Check(("startDate", command.StartDate)))
+        {
+            yield return error;
         }
     }
 }

@@ -22,7 +22,9 @@ namespace Themis.Kernel.Pipeline.Http;
 /// route values and the version into the body (route and header win over the body: a body member that names a route
 /// value in any letter case must agree with it, else 400 route_body_mismatch, and every member naming the version is
 /// dropped, RR-73), binds the command and hands it to the dispatcher. Every outcome, replay included, is written as
-/// the dispatcher produced it (R-API-03).
+/// the dispatcher produced it (R-API-03). Malformed input is a 400 request_body_invalid, never a 500 (D-77): the text
+/// checks of <see cref="RequestText"/> and the converters of <see cref="ThemisJson"/> report it as a JsonException, the
+/// one exception type caught here.
 /// </summary>
 internal static class CommandEndpoints
 {
@@ -243,13 +245,7 @@ internal static class CommandEndpoints
             throw new JsonException($"The request body must be {CommandResponse.JsonContentType}.");
         }
 
-        JsonNode? node = await JsonNode.ParseAsync(request.Body, cancellationToken: cancellationToken);
-        return node switch
-        {
-            null => [],
-            JsonObject json => json,
-            _ => throw new JsonException("The request body must be a JSON object."),
-        };
+        return await RequestText.ReadObjectAsync(request.Body, cancellationToken);
     }
 
     private static bool TryHeader(HttpContext http, string name, out string? value)

@@ -14,6 +14,8 @@ internal static class KernelDocumentServices
     {
         services.AddSingleton<IDocumentStateMachine, DocumentStateMachine>();
         services.AddSingleton<INumberSeriesService, NumberSeriesService>();
+        // R-DOC-01 (D-77, RR-45): after a change of format a series can form a number it already gave; the unique index refuses it and the counter keeps its place.
+        services.AddSingleton(new UniqueConstraintRule("ux_document_company_type_number", NumberAlreadyIssued.RuleId, NumberAlreadyIssued.Code, NumberAlreadyIssued.Message("document")));
         services.AddScoped<ICommandHandler<CreateInventoryAdjustment, InventoryAdjustmentView>, CreateInventoryAdjustmentHandler>();
         services.AddScoped<ICommandHandler<UpdateInventoryAdjustment, InventoryAdjustmentView>, UpdateInventoryAdjustmentHandler>();
         services.AddScoped<ICommandHandler<DiscardInventoryAdjustment, InventoryAdjustmentView>, DiscardInventoryAdjustmentHandler>();

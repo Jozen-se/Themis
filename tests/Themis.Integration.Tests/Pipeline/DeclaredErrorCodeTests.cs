@@ -118,7 +118,7 @@ public sealed class DeclaredErrorCodeTests : IAsyncLifetime
     [Fact]
     public async Task R_INV_05_R_PP_02_a_posting_with_a_cost_on_an_outbound_line_without_a_cost_on_a_blocked_account_or_without_a_rule_answers_its_declared_code()
     {
-        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = "DEC-1", description = "Item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "item", cancellationToken: Ct);
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = "DEC-1", description = "Item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item", cancellationToken: Ct);
         Guid id = item.Json!["id"]!.GetValue<Guid>();
 
         Assert.Equal((422, "entered_unit_cost_required"), await PostAsync(id, "no-cost", "5", null));

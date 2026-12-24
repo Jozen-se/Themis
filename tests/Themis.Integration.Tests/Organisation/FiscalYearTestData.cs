@@ -46,7 +46,7 @@ internal static class FiscalYearTestData
     }
 
     public static Task<CommandReply> PostItemAsync(PipelineTestHost host, string number, string group, string key, CancellationToken cancellationToken) =>
-        host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = "Fiscal year test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage" }, key, subject: TestUsers.ClerkSubject, cancellationToken: cancellationToken);
+        host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = "Fiscal year test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, key, subject: TestUsers.ClerkSubject, cancellationToken: cancellationToken);
 
     public static async Task<Guid> CreateItemAsync(PipelineTestHost host, string number, string group, CancellationToken cancellationToken)
     {

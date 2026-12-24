@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -26,7 +28,8 @@ internal static class ThemisJson
         ArgumentNullException.ThrowIfNull(options);
         options.NumberHandling = JsonNumberHandling.Strict;
         options.Converters.Add(new DecimalJsonConverter());
-        options.Converters.Add(new JsonStringEnumConverter());
+        // D-77: an enum value travels by its name only; a number, also inside a string, may be no value of the enum and is a 400.
+        options.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
         foreach (JsonConverter converter in PrimitiveJsonConverters.All)
         {
             options.Converters.Add(converter);
@@ -35,7 +38,12 @@ internal static class ThemisJson
 
     private static JsonSerializerOptions Create(JsonIgnoreCondition ignoreCondition)
     {
-        JsonSerializerOptions options = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = ignoreCondition };
+        JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
+        {
+            DefaultIgnoreCondition = ignoreCondition,
+            // D-77: a member given twice, also in another letter case, since members match without regard to it, is a JsonException and not the last value.
+            AllowDuplicateProperties = false,
+        };
         Apply(options);
         options.MakeReadOnly(populateMissingResolver: true);
         return options;
@@ -45,29 +53,47 @@ internal static class ThemisJson
 /// <summary>
 /// Writes every decimal as a JSON string with its scale intact ("2500000.00") and reads strings and numbers (D-37,
 /// R-MON-01). Only decimals are affected: the global number-handling option would turn integers into strings too.
-/// Exponent notation is refused on input because it hides the scale a money or quantity value carries.
+/// The text is parsed exactly: the exponent form is refused on input because it hides the scale a money or quantity
+/// value carries, and so is a number of more digits than decimal holds, which it would round (D-77).
 /// </summary>
 internal sealed class DecimalJsonConverter : JsonConverter<decimal>
 {
     private const NumberStyles AcceptedStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
+    /// <summary>D-77: every number of up to 28 significant digits and 28 decimals is held exactly.</summary>
+    private const int MaxDigits = 28;
 
     public override decimal Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         switch (reader.TokenType)
         {
             case JsonTokenType.Number:
-                // RR-61: a number outside the decimal range (for example 1e400) is a JsonException, so the request is a 400.
-                return reader.TryGetDecimal(out decimal number)
-                    ? number
-                    : throw new JsonException($"The number {System.Text.Encoding.UTF8.GetString(reader.ValueSpan)} is outside the decimal range. Decimals are sent as strings such as \"12.50\" or as plain JSON numbers (D-37).");
+                // Read from the number's own text: Utf8JsonReader.TryGetDecimal takes the exponent form and rounds.
+                return Parse(Encoding.UTF8.GetString(reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan));
             case JsonTokenType.String:
-                string text = reader.GetString() ?? string.Empty;
-                return decimal.TryParse(text, AcceptedStyles, CultureInfo.InvariantCulture, out decimal value)
-                    ? value
-                    : throw new JsonException($"'{text}' is not a decimal number. Decimals are sent as strings such as \"12.50\" or as plain JSON numbers (D-37).");
+                return Parse(reader.GetString() ?? string.Empty);
             default:
                 throw new JsonException($"Expected a decimal as a string or a number, found {reader.TokenType}.");
         }
+    }
+
+    /// <summary>
+    /// RR-61, D-77: text that is no plain decimal number, one outside the decimal range (1e400) included, is a
+    /// JsonException, so the request is a 400; so is a number that decimal could only hold rounded.
+    /// </summary>
+    private static decimal Parse(string text)
+    {
+        if (!decimal.TryParse(text, AcceptedStyles, CultureInfo.InvariantCulture, out decimal value))
+        {
+            throw new JsonException($"'{text}' is not a decimal number in the decimal range and without an exponent. Decimals are sent as strings such as \"12.50\" or as plain JSON numbers (D-37).");
+        }
+
+        int point = text.IndexOf('.', StringComparison.Ordinal);
+        int decimals = point < 0 ? 0 : text.Length - point - 1;
+        int significant = text.TrimStart('-', '+', '0', '.').Count(char.IsAsciiDigit);
+        return significant <= MaxDigits && decimals <= MaxDigits
+            ? value
+            : throw new JsonException($"'{text}' has more than {MaxDigits} significant digits or decimals, more than a decimal holds exactly (D-37).");
     }
 
     public override void Write(Utf8JsonWriter writer, decimal value, JsonSerializerOptions options) =>

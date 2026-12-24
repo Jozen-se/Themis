@@ -46,7 +46,7 @@ internal sealed class CreateAccountHandler : ICommandHandler<CreateAccount, Acco
 
         await _seam.AfterDuplicateChecksAsync(OrganisationAudit.AccountEntity, command.AccountNumber, cancellationToken);
 
-        AccountView account = new(EntityId.New(), command.ChartId, command.AccountNumber, command.Name.Trim(), command.AccountType!.Value, command.IsControl, MasterDataStatus.Active, Version: 1);
+        AccountView account = new(EntityId.New(), command.ChartId, command.AccountNumber, command.Name.Trim(), command.AccountType!.Value, command.IsControl!.Value, MasterDataStatus.Active, Version: 1);
         await AccountStore.InsertAsync(unitOfWork, account, context.Now, context.Principal.UserId, cancellationToken);
         context.Audit.Record(OrganisationAudit.AccountEntity, account.Id, OrganisationAudit.AccountChanges(null, account));
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.AccountType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.AccountType, account.Id, companyId: null, account);
@@ -383,6 +383,11 @@ internal sealed class CreateAccountValidator : ICommandValidator<CreateAccount>
         foreach (Error error in AccountValidation.NameAndType(command.Name, command.AccountType))
         {
             yield return error;
+        }
+
+        if (command.IsControl is null)
+        {
+            yield return Error.Validation("is_control_required", "The command names whether the account is a control account.", details: OrganisationValidation.Field("isControl"));
         }
     }
 }

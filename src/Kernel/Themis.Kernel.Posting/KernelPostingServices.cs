@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
@@ -43,6 +44,8 @@ internal static class KernelPostingServices
         services.AddScoped<IQueryHandler<ListPostingProfileRules, IReadOnlyList<PostingProfileRuleView>>, ListPostingProfileRulesHandler>();
 
         // Step 5 brief, item 7: an overlap only the exclusion constraint finds (SQLSTATE 23P01, two CREATEs racing) is the R-MD-02 rejection, never a 500.
+        // R-DOC-01 (D-77): as for a document number, a journal entry number the JOURNAL_ENTRY series already gave.
+        services.AddSingleton(new UniqueConstraintRule("ux_journal_entry_company_number", NumberAlreadyIssued.RuleId, NumberAlreadyIssued.Code, NumberAlreadyIssued.Message("journal entry")));
         services.AddSingleton(new UniqueConstraintRule(PostingRules.OverlapConstraint, "R-MD-02", PostingRules.Overlap, "A rule with the same role and keys overlaps this validity."));
         // Milestone 2 step 6 (P6-3, P6-4): VALIDATE_POSTING_PROFILE.
         services.AddPostingProfileValidation();

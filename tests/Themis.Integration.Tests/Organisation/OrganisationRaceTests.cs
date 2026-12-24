@@ -53,7 +53,7 @@ public sealed class OrganisationRaceTests : IAsyncLifetime
             "chart" => (OrganisationBodies.Charts, new { code = "RACE", name = "Race chart" }, new { code = "race", name = "Race chart" }, "ChartOfAccounts", "RACE"),
             "account" => (AccountTestData.Accounts, AccountTestData.Create("RACE"), AccountTestData.Create("race"), "Account", "RACE"),
             "site" => (OrganisationBodies.Sites, new { companyId = Milestone1OrganisationFixture.CompanyId, code = "RACE", name = "Race site" }, new { companyId = Milestone1OrganisationFixture.CompanyId, code = "race", name = "Race site" }, "Site", "RACE"),
-            _ => (OrganisationBodies.Warehouses, new { companyId = Milestone1OrganisationFixture.CompanyId, siteId = Milestone1OrganisationFixture.SiteId, code = "RACE", name = "Race warehouse" }, new { companyId = Milestone1OrganisationFixture.CompanyId, siteId = Milestone1OrganisationFixture.SiteId, code = "race", name = "Race warehouse" }, "Warehouse", "RACE"),
+            _ => (OrganisationBodies.Warehouses, new { companyId = Milestone1OrganisationFixture.CompanyId, siteId = Milestone1OrganisationFixture.SiteId, code = "RACE", name = "Race warehouse", isDefault = false }, new { companyId = Milestone1OrganisationFixture.CompanyId, siteId = Milestone1OrganisationFixture.SiteId, code = "race", name = "Race warehouse", isDefault = false }, "Warehouse", "RACE"),
         };
 
         TaskCompletionSource paused = new(TaskCreationOptions.RunContinuationsAsynchronously);

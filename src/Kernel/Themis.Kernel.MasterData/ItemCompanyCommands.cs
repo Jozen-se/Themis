@@ -30,8 +30,13 @@ internal static class ItemCompanyChecks
     }
 
     /// <summary>R-API-03: a required member that is omitted, or an enum value that is not defined, is invalid input (400), never a default.</summary>
-    public static IEnumerable<Error> Required(TaxClass? taxClass, CostingMethod? costingMethod, bool checkCostingMethod, bool? salesAllowed, bool? purchaseAllowed, bool checkFlags)
+    public static IEnumerable<Error> Required(Code itemPostingGroup, TaxClass? taxClass, CostingMethod? costingMethod, bool checkCostingMethod, bool? salesAllowed, bool? purchaseAllowed)
     {
+        if (itemPostingGroup.Value is null)
+        {
+            yield return Error.Validation("item_posting_group_required", "An item posting group is required.", details: Field("itemPostingGroup"));
+        }
+
         if (taxClass is not { } tax || !Enum.IsDefined(tax))
         {
             yield return Error.Validation("tax_class_required", "A tax class (Standard, Reduced, Zero or Exempt) is required.", details: Field("taxClass"));
@@ -42,14 +47,14 @@ internal static class ItemCompanyChecks
             yield return Error.Validation("costing_method_required", "A costing method (MovingAverage) is required.", details: Field("costingMethod"));
         }
 
-        if (checkFlags && salesAllowed is null)
+        if (salesAllowed is null)
         {
-            yield return Error.Validation("sales_allowed_required", "The update names whether the item may be sold.", details: Field("salesAllowed"));
+            yield return Error.Validation("sales_allowed_required", "The command names whether the item may be sold.", details: Field("salesAllowed"));
         }
 
-        if (checkFlags && purchaseAllowed is null)
+        if (purchaseAllowed is null)
         {
-            yield return Error.Validation("purchase_allowed_required", "The update names whether the item may be purchased.", details: Field("purchaseAllowed"));
+            yield return Error.Validation("purchase_allowed_required", "The command names whether the item may be purchased.", details: Field("purchaseAllowed"));
         }
     }
 
@@ -140,7 +145,7 @@ internal sealed class CreateItemCompanyHandler : ICommandHandler<CreateItemCompa
             return Error.Rule("R-MD-05", ItemCompanyChecks.Duplicate, $"Item {command.ItemId} already has a row in company {command.CompanyId}.");
         }
 
-        ItemCompanyView view = new(EntityId.New(), command.CompanyId, MasterDataStatus.Active, command.ItemPostingGroup, command.TaxClass!.Value, command.CostingMethod!.Value, command.SalesAllowed, command.PurchaseAllowed, command.DefaultWarehouseId, Version: 1);
+        ItemCompanyView view = new(EntityId.New(), command.CompanyId, MasterDataStatus.Active, command.ItemPostingGroup, command.TaxClass!.Value, command.CostingMethod!.Value, command.SalesAllowed!.Value, command.PurchaseAllowed!.Value, command.DefaultWarehouseId, Version: 1);
         await ItemStore.InsertItemCompanyAsync(unitOfWork, command.ItemId, view, context.Now, context.Principal.UserId, cancellationToken);
         ItemCompanyRow row = new(view.Id, command.ItemId, view.CompanyId, view.Status, view.ItemPostingGroup, view.TaxClass, view.CostingMethod, view.SalesAllowed, view.PurchaseAllowed, view.DefaultWarehouseId, view.Version);
 
@@ -281,7 +286,7 @@ internal sealed class CreateItemCompanyValidator : ICommandValidator<CreateItemC
             yield return Error.Validation("item_required", "The item to add is named.", details: ItemCompanyChecks.Field("itemId"));
         }
 
-        foreach (Error error in ItemCompanyChecks.Required(command.TaxClass, command.CostingMethod, checkCostingMethod: true, salesAllowed: null, purchaseAllowed: null, checkFlags: false))
+        foreach (Error error in ItemCompanyChecks.Required(command.ItemPostingGroup, command.TaxClass, command.CostingMethod, checkCostingMethod: true, command.SalesAllowed, command.PurchaseAllowed))
         {
             yield return error;
         }
@@ -299,7 +304,7 @@ internal sealed class UpdateItemCompanyValidator : ICommandValidator<UpdateItemC
     public IEnumerable<Error> Validate(UpdateItemCompany command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return ItemCompanyChecks.Required(command.TaxClass, costingMethod: null, checkCostingMethod: false, command.SalesAllowed, command.PurchaseAllowed, checkFlags: true)
+        return ItemCompanyChecks.Required(command.ItemPostingGroup, command.TaxClass, costingMethod: null, checkCostingMethod: false, command.SalesAllowed, command.PurchaseAllowed)
             .Concat(ItemCompanyChecks.DefaultUnits(command.DefaultSalesUnit, command.DefaultPurchaseUnit));
     }
 }

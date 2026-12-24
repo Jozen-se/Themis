@@ -517,7 +517,7 @@ public sealed class PostingProfileRaceTests : IAsyncLifetime
     }
 
     private Task<CommandReply> CreateItemAsync(string number, string group, string key) =>
-        _host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = "Race test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage" }, key, subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+        _host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = "Race test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, key, subject: TestUsers.ClerkSubject, cancellationToken: Ct);
 
     private async Task<Guid> DraftAsync(string key, string group)
     {

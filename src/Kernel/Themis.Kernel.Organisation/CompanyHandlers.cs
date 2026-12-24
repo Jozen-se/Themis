@@ -231,7 +231,7 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
 
     private static CompanyInfo NewCompany(CreateCompany command, Guid partyId, string legalName, string organisationNumber, string? vatNumber, RoundingMode roundingMode) =>
         new(EntityId.New(), command.Code, partyId, legalName, organisationNumber, vatNumber, command.CountryCode, command.BaseCurrency, command.TimeZone.Trim(),
-            command.FiscalYearStartMonth, command.ChartOfAccountsId, roundingMode, command.TaxRoundingLevel!.Value, CompanyStatus.Active, Version: 1);
+            command.FiscalYearStartMonth!.Value, command.ChartOfAccountsId, roundingMode, command.TaxRoundingLevel!.Value, CompanyStatus.Active, Version: 1);
 
     private async Task<RoundingMode> DefaultRoundingModeAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
     {
@@ -327,7 +327,7 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
             CountryCode = command.CountryCode,
             BaseCurrency = command.BaseCurrency,
             TimeZone = command.TimeZone.Trim(),
-            FiscalYearStartMonth = command.FiscalYearStartMonth,
+            FiscalYearStartMonth = command.FiscalYearStartMonth!.Value,
             ChartOfAccountsId = command.ChartOfAccountsId,
             RoundingMode = command.RoundingMode!.Value,
             TaxRoundingLevel = command.TaxRoundingLevel!.Value,
@@ -530,7 +530,7 @@ internal sealed class UpdateCompanyValidator : ICommandValidator<UpdateCompany>
 
 internal static class CompanyValidation
 {
-    public static IEnumerable<Error> Shared(string? legalName, string? organisationNumber, string? vatNumber, CountryCode country, CurrencyCode currency, string? timeZone, int month, Guid chartId, TaxRoundingLevel? taxRoundingLevel)
+    public static IEnumerable<Error> Shared(string? legalName, string? organisationNumber, string? vatNumber, CountryCode country, CurrencyCode currency, string? timeZone, int? month, Guid chartId, TaxRoundingLevel? taxRoundingLevel)
     {
         foreach (Error error in OrganisationValidation.Name(legalName, "legal_name", "The legal name")
             .Concat(OrganisationValidation.Name(organisationNumber, "organisation_number", "The organisation number", maxLength: OrganisationValidation.NumberMaxLength))
@@ -544,7 +544,7 @@ internal static class CompanyValidation
         // without a number at a link and give the company no R-MD-05 key; it is refused with the other shape checks.
         if (!string.IsNullOrWhiteSpace(organisationNumber) && DuplicateKeys.Normalise(organisationNumber).Length == 0)
         {
-            yield return Error.Validation(OrganisationErrors.OrganisationNumberInvalid, "The organisation number holds no letter or digit.", details: OrganisationValidation.Field("organisation_number"));
+            yield return Error.Validation(OrganisationErrors.OrganisationNumberInvalid, "The organisation number holds no letter or digit.", details: OrganisationValidation.Field("organisationNumber"));
         }
 
         if (country.Value is null)

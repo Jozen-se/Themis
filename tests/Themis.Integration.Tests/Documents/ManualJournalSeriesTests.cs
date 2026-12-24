@@ -77,11 +77,11 @@ public sealed class ManualJournalSeriesTests : IAsyncLifetime
         (Guid company, Guid year) = await CompanyAsync();
         object body = which switch
         {
-            "continuous" => new { companyId = company, documentType = "MANUAL_JOURNAL", prefix = "MJ-", padding = 6 },
+            "continuous" => new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "Continuous", prefix = "MJ-", padding = 6, startNumber = 1 },
             "no-year" => Body(company, null),
             "unknown-year" => Body(company, Guid.NewGuid()),
             "other-year" => Body(company, Milestone1OrganisationFixture.FiscalYearId),
-            "prefix" => new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = year, prefix = "MJ-", prefixTemplate = Template, padding = 6 },
+            "prefix" => new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = year, prefix = "MJ-", prefixTemplate = Template, padding = 6, startNumber = 1 },
             "no-template" => Body(company, year, template: null),
             "bad-template" => Body(company, year, template: "MJ-"),
             "start" => new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = year, prefixTemplate = Template, padding = 6, startNumber = 2 },
@@ -100,9 +100,9 @@ public sealed class ManualJournalSeriesTests : IAsyncLifetime
     [Fact]
     public async Task P11_3_a_Continuous_series_of_another_type_takes_no_fiscal_year_and_no_template()
     {
-        CommandReply year = await _host.PostAsync(ManualJournalTestData.NumberSeries, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "X-", padding = 6, fiscalYearId = Milestone1OrganisationFixture.FiscalYearId }, "mjs-cont-year", cancellationToken: Ct);
-        CommandReply template = await _host.PostAsync(ManualJournalTestData.NumberSeries, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", padding = 6, prefixTemplate = "X{fiscal_year}-" }, "mjs-cont-template", cancellationToken: Ct);
-        CommandReply scope = await _host.PostAsync(ManualJournalTestData.NumberSeries, new { companyId = Se01, documentType = "STOCK_STATUS_CHANGE", padding = 6, prefixTemplate = "X{fiscal_year}-", seriesScope = "PerFiscalYear", fiscalYearId = Milestone1OrganisationFixture.FiscalYearId }, "mjs-cont-scope", cancellationToken: Ct);
+        CommandReply year = await _host.PostAsync(ManualJournalTestData.NumberSeries, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "X-", padding = 6, fiscalYearId = Milestone1OrganisationFixture.FiscalYearId, seriesScope = "Continuous", startNumber = 1 }, "mjs-cont-year", cancellationToken: Ct);
+        CommandReply template = await _host.PostAsync(ManualJournalTestData.NumberSeries, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", padding = 6, prefixTemplate = "X{fiscal_year}-", seriesScope = "Continuous", startNumber = 1 }, "mjs-cont-template", cancellationToken: Ct);
+        CommandReply scope = await _host.PostAsync(ManualJournalTestData.NumberSeries, new { companyId = Se01, documentType = "STOCK_STATUS_CHANGE", padding = 6, prefixTemplate = "X{fiscal_year}-", seriesScope = "PerFiscalYear", fiscalYearId = Milestone1OrganisationFixture.FiscalYearId, startNumber = 1 }, "mjs-cont-scope", cancellationToken: Ct);
 
         Assert.Equal([(400, "number_series_field_fixed"), (400, "prefix_template_not_allowed"), (400, "number_series_scope_not_allowed")], new[] { year, template, scope }.Select(reply => (reply.Status, reply.Code!)));
     }
@@ -181,7 +181,7 @@ public sealed class ManualJournalSeriesTests : IAsyncLifetime
     }
 
     private static object Body(Guid company, Guid? year, string? template = Template, int? padding = 6) =>
-        new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = year, prefixTemplate = template, padding };
+        new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = year, prefixTemplate = template, padding, startNumber = 1 };
 
     /// <summary>A company with its first fiscal year, 2025, and no manual journal series.</summary>
     private async Task<(Guid Company, Guid Year)> CompanyAsync()

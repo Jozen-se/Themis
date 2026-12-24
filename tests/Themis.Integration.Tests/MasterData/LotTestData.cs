@@ -20,7 +20,7 @@ internal sealed class LotTestData
     /// <summary>A Stocked item in SE01 with lot tracking Required.</summary>
     public async Task<Guid> ItemAsync(string number, string lotTracking = "Required")
     {
-        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = LifecycleTestData.Se01, itemNumber = number, description = "Lot test item", itemType = "Stocked", baseUnit = "H87", lotTracking, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" },
+        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = LifecycleTestData.Se01, itemNumber = number, description = "Lot test item", itemType = "Stocked", baseUnit = "H87", lotTracking, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true },
             "item-" + number, cancellationToken: _ct);
         Assert.True(reply.Status == 200, reply.Body);
         return reply.Json!["id"]!.GetValue<Guid>();

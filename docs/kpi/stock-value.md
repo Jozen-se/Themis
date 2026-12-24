@@ -25,7 +25,8 @@ value at zero quantity or negative value. The allocation:
 
 1. Take the warehouse's **total on hand** across stock statuses (Available and Blocked) and lots, `on_hand_total`,
    and the item's `ItemCostState.quantity_base`.
-2. The warehouse's **exact share** is `inventory_value x on_hand_total / quantity_base`.
+2. The warehouse's **exact share** is `inventory_value x on_hand_total / quantity_base`. The view computes it in whole
+   minor units with an exact division, so no rounded quotient comes before the cut of point 3.
 3. **Round each share down** (toward zero) to the company currency's minor unit (`currency.minor_units` of
    `company.base_currency`), whatever the company's rounding mode. Rounding down keeps every warehouse value at 0 or
    above; rounding half away from zero would not (four equal shares of 0.02 each round to 0.01 and leave -0.01 for
@@ -65,3 +66,4 @@ list.
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-10-19 | First definition (D-54, I-15), milestone 1 step 10 |
+| 1 | 2026-12-24 | No change of meaning: the view now divides in whole minor units. Before, a share just below a whole minor unit could be rounded up to it before the cut (retest finding RT-05) |

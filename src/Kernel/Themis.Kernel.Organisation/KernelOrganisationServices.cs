@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
@@ -77,6 +78,8 @@ internal static class KernelOrganisationServices
 
         // RR-45: the unique indexes behind R-MD-05, so a race past the handler's check is the rule's rejection, not a 500;
         // the partial index of the site's default is the backstop of the default move (a guard, R-DOC-01).
+        // R-DOC-01 (D-77): as for a document number, a party number the PARTY series already gave before its format changed.
+        services.AddSingleton(new UniqueConstraintRule("ux_party_party_number", NumberAlreadyIssued.RuleId, NumberAlreadyIssued.Code, NumberAlreadyIssued.Message("party")));
         services.AddSingleton(new UniqueConstraintRule("ux_company_code", OrganisationErrors.RuleUnique, OrganisationErrors.CompanyCodeDuplicate, "The company code already exists."));
         services.AddSingleton(new UniqueConstraintRule("ux_company_country_organisation_number", OrganisationErrors.RuleUnique, OrganisationErrors.OrganisationNumberDuplicate, "A company of the country with this organisation number already exists."));
         services.AddSingleton(new UniqueConstraintRule("ux_chart_of_accounts_code", OrganisationErrors.RuleUnique, OrganisationErrors.ChartCodeDuplicate, "The chart of accounts code already exists."));

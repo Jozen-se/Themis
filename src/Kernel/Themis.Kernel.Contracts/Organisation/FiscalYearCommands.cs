@@ -24,7 +24,7 @@ namespace Themis.Kernel.Contracts.Organisation;
 [CommandRules("R-DOC-01", "R-DOC-08", "R-MD-05", "R-MD-06", "R-PP-05", "R-LED-08", "D-52", "D-71")]
 [CommandAudits("FiscalYear", "FiscalPeriod", "NumberSeries")]
 [CommandEvents("FISCAL_YEAR_CREATED", "FISCAL_PERIOD_CREATED", "NUMBER_SERIES_CREATED")]
-[CommandErrors("company_required", "code_required", "fiscal_year_length_invalid", "prefix_template_invalid", "padding_out_of_range", "prefix_too_long", "number_format_too_long", "fiscal_year_argument_not_allowed", "company_unknown", "fiscal_year_code_exists", "fiscal_year_end_not_aligned", "number_series_missing", "number_series_prefix_taken", "posting_profile_incomplete")]
+[CommandErrors("date_out_of_range", "company_required", "code_required", "fiscal_year_length_invalid", "prefix_template_invalid", "padding_out_of_range", "prefix_too_long", "number_format_too_long", "fiscal_year_argument_not_allowed", "company_unknown", "fiscal_year_code_exists", "fiscal_year_end_not_aligned", "number_series_missing", "number_series_prefix_taken", "posting_profile_incomplete")]
 [Command("FISCAL_YEAR.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateFiscalYear(

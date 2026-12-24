@@ -98,6 +98,12 @@ internal static class QueryEndpoints
         TQuery query;
         try
         {
+            // D-77: a NUL character reaches no handler and no SQL parameter, from the query string or the route.
+            foreach ((string key, JsonNode? value) in members)
+            {
+                RequestText.RefuseNul(value!.GetValue<string>(), key);
+            }
+
             query = members.Deserialize<TQuery>(ThemisJson.Options) ?? throw new JsonException("The query has no members.");
         }
         catch (JsonException exception)

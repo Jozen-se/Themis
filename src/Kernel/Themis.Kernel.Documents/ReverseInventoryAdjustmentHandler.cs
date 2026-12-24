@@ -121,6 +121,11 @@ internal sealed class ReverseInventoryAdjustmentValidator : ICommandValidator<Re
     public IEnumerable<Error> Validate(ReverseInventoryAdjustment command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        foreach (Error error in BusinessDateRange.Check(("postingDate", command.PostingDate)))
+        {
+            yield return error;
+        }
+
         Dictionary<string, string> field = new(StringComparer.Ordinal) { ["field"] = "reason" };
         if (string.IsNullOrWhiteSpace(command.Reason))
         {

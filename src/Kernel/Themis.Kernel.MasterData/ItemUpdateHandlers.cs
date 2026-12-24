@@ -173,7 +173,7 @@ internal sealed class UpdateItemValidator : ICommandValidator<UpdateItem>
     public IEnumerable<Error> Validate(UpdateItem command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        foreach (Error error in CreateItemValidator.Attributes(command.Description, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty))
+        foreach (Error error in CreateItemValidator.Attributes(command.Description, command.BaseUnit, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty))
         {
             yield return error;
         }

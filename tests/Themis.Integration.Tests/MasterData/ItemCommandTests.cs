@@ -78,6 +78,8 @@ public sealed class ItemCommandTests : IAsyncLifetime
         itemPostingGroup = group,
         taxClass = "Standard",
         costingMethod = "MovingAverage",
+        salesAllowed = true,
+        purchaseAllowed = true,
         defaultWarehouseId = warehouse,
         netWeightKg = "0.125",
         salesMultiple,
@@ -87,8 +89,8 @@ public sealed class ItemCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_API_03_an_ITEM_CREATE_without_its_item_type_or_tax_class_is_400_and_creates_nothing()
     {
-        CommandReply noType = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "REQ-NO-TYPE", description = "No type", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "req-create-no-type", cancellationToken: Ct);
-        CommandReply noTax = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "REQ-NO-TAX", description = "No tax class", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", costingMethod = "MovingAverage" }, "req-create-no-tax", cancellationToken: Ct);
+        CommandReply noType = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "REQ-NO-TYPE", description = "No type", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "req-create-no-type", cancellationToken: Ct);
+        CommandReply noTax = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "REQ-NO-TAX", description = "No tax class", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "req-create-no-tax", cancellationToken: Ct);
 
         Assert.Equal((400, "item_type_required", "itemType"), (noType.Status, noType.Code, noType.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
         Assert.Equal((400, "tax_class_required", "taxClass"), (noTax.Status, noTax.Code, noTax.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>()));
@@ -98,15 +100,15 @@ public sealed class ItemCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_API_03_an_ITEM_CREATE_with_an_undefined_enum_value_sent_as_an_integer_is_400_not_500()
     {
-        CommandReply type = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-TYPE", description = "Bad type", itemType = 9, baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "enum-create-type", cancellationToken: Ct);
-        CommandReply lot = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-LOT", description = "Bad lot", itemType = "Stocked", baseUnit = "H87", lotTracking = 9, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "enum-create-lot", cancellationToken: Ct);
-        CommandReply tax = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-TAX", description = "Bad tax", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = 9, costingMethod = "MovingAverage" }, "enum-create-tax-class", cancellationToken: Ct);
-        CommandReply costing = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-COST", description = "Bad costing", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = 9 }, "enum-create-costing", cancellationToken: Ct);
+        CommandReply type = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-TYPE", description = "Bad type", itemType = 9, baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "enum-create-type", cancellationToken: Ct);
+        CommandReply lot = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-LOT", description = "Bad lot", itemType = "Stocked", baseUnit = "H87", lotTracking = 9, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "enum-create-lot", cancellationToken: Ct);
+        CommandReply tax = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-TAX", description = "Bad tax", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = 9, costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "enum-create-tax-class", cancellationToken: Ct);
+        CommandReply costing = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "ENUM-COST", description = "Bad costing", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = 9, salesAllowed = true, purchaseAllowed = true }, "enum-create-costing", cancellationToken: Ct);
 
-        Assert.Equal((400, "item_type_required"), (type.Status, type.Code));
-        Assert.Equal((400, "lot_tracking_required"), (lot.Status, lot.Code));
-        Assert.Equal((400, "tax_class_required"), (tax.Status, tax.Code));
-        Assert.Equal((400, "costing_method_required"), (costing.Status, costing.Code));
+        Assert.Equal((400, "request_body_invalid"), (type.Status, type.Code));
+        Assert.Equal((400, "request_body_invalid"), (lot.Status, lot.Code));
+        Assert.Equal((400, "request_body_invalid"), (tax.Status, tax.Code));
+        Assert.Equal((400, "request_body_invalid"), (costing.Status, costing.Code));
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.item WHERE item_number LIKE 'ENUM-%'", Ct));
     }
 
@@ -285,7 +287,7 @@ public sealed class ItemCommandTests : IAsyncLifetime
     [Fact]
     public async Task A_shape_error_is_400_before_the_transaction_and_is_not_stored_so_the_corrected_retry_runs()
     {
-        var invalid = new { companyId = Company, itemNumber = "TEST-003", description = " ", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", netWeightKg = "-1" };
+        var invalid = new { companyId = Company, itemNumber = "TEST-003", description = " ", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true, netWeightKg = "-1" };
 
         CommandReply reply = await _host.PostAsync(Items, invalid, "item-3", cancellationToken: Ct);
         long storedAfterRejection = await _host.CountAsync("kernel.idempotency_record", Ct);
@@ -302,7 +304,7 @@ public sealed class ItemCommandTests : IAsyncLifetime
     [Fact]
     public async Task An_unknown_costing_method_is_refused_at_binding_with_400()
     {
-        CommandReply reply = await _host.PostAsync(Items, $$"""{"companyId": "{{Company}}", "itemNumber": "TEST-FIFO", "description": "Fifo", "itemType": "Stocked", "baseUnit": "H87", "lotTracking": "None", "itemPostingGroup": "TRADE_GOODS", "taxClass": "Standard", "costingMethod": "Fifo"}""", "item-fifo", cancellationToken: Ct);
+        CommandReply reply = await _host.PostAsync(Items, $$"""{"companyId": "{{Company}}", "itemNumber": "TEST-FIFO", "description": "Fifo", "itemType": "Stocked", "baseUnit": "H87", "lotTracking": "None", "itemPostingGroup": "TRADE_GOODS", "taxClass": "Standard", "costingMethod": "Fifo", "salesAllowed": true, "purchaseAllowed": true}""", "item-fifo", cancellationToken: Ct);
 
         Assert.Equal(400, reply.Status);
         Assert.Equal("application/problem+json", reply.MediaType);
@@ -315,7 +317,7 @@ public sealed class ItemCommandTests : IAsyncLifetime
     {
         // Step 5 brief, acceptance 6: the preparer prepares adjustments and reads items, but does not create them.
         CommandReply forbidden = await _host.PostAsync(Items, Item("TEST-403"), "item-403", subject: TestUsers.PreparerSubject, cancellationToken: Ct);
-        CommandReply outOfScope = await _host.PostAsync(Items, new { companyId = _data!.OtherCompany, itemNumber = "TEST-SE02", description = "Other", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "item-se02", cancellationToken: Ct);
+        CommandReply outOfScope = await _host.PostAsync(Items, new { companyId = _data!.OtherCompany, itemNumber = "TEST-SE02", description = "Other", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-se02", cancellationToken: Ct);
 
         Assert.Equal(403, forbidden.Status);
         Assert.Equal("permission_missing", forbidden.Code);

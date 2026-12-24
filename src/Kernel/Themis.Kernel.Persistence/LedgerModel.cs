@@ -56,6 +56,8 @@ internal static class LedgerModel
             // D-74 (P9-7, R-LED-01): at most one reversing entry per entry; the unique index is the backstop behind the document's status and version.
             entity.HasIndex(e => e.ReversalOfEntryId).IsUnique().HasDatabaseName("ux_journal_entry_reversal_of").HasFilter("reversal_of_entry_id IS NOT NULL");
             entity.HasOne<JournalEntry>().WithMany().HasForeignKey(e => e.ReversalOfEntryId).HasConstraintName("fk_journal_entry_reversal_of").OnDelete(DeleteBehavior.Restrict);
+            // D-77: as on the document, no date is an infinity.
+            entity.ToTable(table => table.HasCheckConstraint("ck_journal_entry_dates_finite", "isfinite(document_date) AND isfinite(posting_date)"));
         });
 
         modelBuilder.Entity<JournalLine>(entity =>
@@ -139,6 +141,8 @@ internal static class LedgerModel
             entity.HasOne<InventoryEntry>().WithMany().HasForeignKey(e => e.ReversalOfEntryId).HasConstraintName("fk_inventory_entry_reversal_of").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
+                // D-77: as on the document, no date is an infinity.
+                table.HasCheckConstraint("ck_inventory_entry_dates_finite", "isfinite(document_date) AND isfinite(posting_date)");
                 table.HasCheckConstraint("ck_inventory_entry_stock_status", "stock_status IN ('Available', 'Blocked')");
                 table.HasCheckConstraint("ck_inventory_entry_movement_type", "movement_type IN ('AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn')");
                 // I-02: a quantity is never 0; the cost shares its sign or is 0 (I-08).

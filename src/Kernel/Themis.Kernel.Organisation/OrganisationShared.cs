@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Primitives;
@@ -88,10 +89,10 @@ internal static class OrganisationValidation
     public const int TimeZoneMaxLength = 64;
 
     public static Error? RequiredCode(Code code, string field, string what, string? property = null) =>
-        code.Value is null ? Error.Validation($"{field}_required", $"{what} needs a code.", details: Field(property ?? field)) : null;
+        code.Value is null ? Error.Validation($"{field}_required", $"{what} needs a code.", details: Field(property ?? Property(field))) : null;
 
     public static Error? RequiredId(Guid id, string field, string what, string? property = null) =>
-        id == Guid.Empty ? Error.Validation($"{field}_required", $"{what} is required.", details: Field(property ?? field)) : null;
+        id == Guid.Empty ? Error.Validation($"{field}_required", $"{what} is required.", details: Field(property ?? Property(field) + "Id")) : null;
 
     public static IEnumerable<Error> Name(string? value, string field, string what, bool required = true, int maxLength = NameMaxLength)
     {
@@ -99,12 +100,12 @@ internal static class OrganisationValidation
         {
             if (required)
             {
-                yield return Error.Validation($"{field}_required", $"{what} is required.", details: Field(field));
+                yield return Error.Validation($"{field}_required", $"{what} is required.", details: Field(Property(field)));
             }
         }
         else if (value.Trim().Length > maxLength)
         {
-            yield return Error.Validation($"{field}_too_long", $"{what} holds at most {maxLength} characters.", details: Field(field));
+            yield return Error.Validation($"{field}_too_long", $"{what} holds at most {maxLength} characters.", details: Field(Property(field)));
         }
     }
 
@@ -118,7 +119,7 @@ internal static class OrganisationValidation
         {
             if (required)
             {
-                yield return Error.Validation($"{field}_required", "A time zone (an IANA name such as Europe/Stockholm) is required.", details: Field(field));
+                yield return Error.Validation($"{field}_required", "A time zone (an IANA name such as Europe/Stockholm) is required.", details: Field(Property(field)));
             }
 
             yield break;
@@ -127,14 +128,18 @@ internal static class OrganisationValidation
         string trimmed = value.Trim();
         if (trimmed.Length > TimeZoneMaxLength || !TimeZoneInfo.TryFindSystemTimeZoneById(trimmed, out TimeZoneInfo? zone) || !zone.HasIanaId)
         {
-            yield return Error.Validation($"{field}_invalid", $"'{trimmed}' is not an IANA time zone name.", details: Field(field));
+            yield return Error.Validation($"{field}_invalid", $"'{trimmed}' is not an IANA time zone name.", details: Field(Property(field)));
         }
     }
 
-    public static Error? Month(int month) =>
-        month is < 1 or > 12 ? Error.Validation("fiscal_year_start_month_out_of_range", "The fiscal year start month is 1 to 12.", details: Field("fiscalYearStartMonth")) : null;
+    public static Error? Month(int? month) =>
+        month is null ? Error.Validation("fiscal_year_start_month_required", "The fiscal year start month (1 to 12) is required.", details: Field("fiscalYearStartMonth"))
+        : month is < 1 or > 12 ? Error.Validation("fiscal_year_start_month_out_of_range", "The fiscal year start month is 1 to 12.", details: Field("fiscalYearStartMonth")) : null;
 
     public static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>The JSON property of a field an error code names: legal_name is legalName.</summary>
+    private static string Property(string field) => JsonNamingPolicy.CamelCase.ConvertName(string.Concat(field.Split('_').Select(word => char.ToUpperInvariant(word[0]) + word[1..])));
 
     /// <summary>The details of a 400: details.field is the JSON property of the request that the error names (RR-133).</summary>
     public static Dictionary<string, string> Field(string field) => new(StringComparer.Ordinal) { ["field"] = field };

@@ -26,7 +26,7 @@ internal static class InventoryAdjustmentDrafts
 
     /// <summary>The request's lines in the shape the shared draft helpers take.</summary>
     public static IReadOnlyList<DraftLine> Lines(IReadOnlyList<InventoryAdjustmentLineInput>? inputs) =>
-        [.. (inputs ?? []).Select(input => new DraftLine(input.LineNumber, input.ItemId, input.Quantity, input.WarehouseId, input.StockStatus, ToStockStatus: null, input.EnteredUnitCost, input.LotId))];
+        [.. (inputs ?? []).Select(input => new DraftLine(input.LineNumber!.Value, input.ItemId, input.Quantity!.Value, input.WarehouseId, input.StockStatus!.Value, ToStockStatus: null, input.EnteredUnitCost, input.LotId))];
 
     public static InventoryAdjustmentView View(DocumentRow document, IEnumerable<DocumentLineRow> lines) => new(
         document.Id,
@@ -118,7 +118,7 @@ internal sealed class CreateInventoryAdjustmentHandler : ICommandHandler<CreateI
         }
 
         // The currency is the company's base currency, set by the system; the draft reference is the id as text (Specification, Document).
-        DocumentRow document = new(id, command.CompanyId, DocumentTypes.InventoryAdjustment, transition.Value.To, DocumentNumber: null, id.ToString(), command.DocumentDate.Value, command.PostingDate?.Value,
+        DocumentRow document = new(id, command.CompanyId, DocumentTypes.InventoryAdjustment, transition.Value.To, DocumentNumber: null, id.ToString(), command.DocumentDate!.Value.Value, command.PostingDate?.Value,
             company.BaseCurrency.Value, warehouse.Value, DocumentDrafts.Trimmed(command.ExternalReference), PostedAt: null, PostedBy: null, Version: 1, command.ReasonCode, ExtensionVersion: 1);
 
         await DocumentStore.InsertDocumentAsync(unitOfWork, document, context.Now, context.Principal.UserId, cancellationToken);
@@ -214,7 +214,7 @@ internal sealed class UpdateInventoryAdjustmentHandler : ICommandHandler<UpdateI
         DocumentRow after = before with
         {
             Status = transition.Value.To,
-            DocumentDate = command.DocumentDate.Value,
+            DocumentDate = command.DocumentDate!.Value.Value,
             PostingDate = command.PostingDate?.Value,
             WarehouseId = warehouse.Value,
             ExternalReference = DocumentDrafts.Trimmed(command.ExternalReference),

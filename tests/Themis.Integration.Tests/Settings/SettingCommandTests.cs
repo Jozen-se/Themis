@@ -193,7 +193,9 @@ public sealed class SettingCommandTests : IAsyncLifetime
         // RR-51: a shape error is pure validation, answered before any statement and never stored.
         CommandReply shape = await _host.PostAsync(Set, new { key = Retention, level = "Company", value = "30" }, "set-shape", ifMatch: "\"0\"", cancellationToken: Ct);
         Assert.Equal(400, shape.Status);
-        Assert.Equal("setting_target_invalid", shape.Code);
+        Assert.Equal("company_required", shape.Code);
+        CommandReply surplus = await _host.PostAsync(Set, new { key = Retention, level = "Installation", companyId = Company, value = "30" }, "set-surplus", ifMatch: "\"0\"", cancellationToken: Ct);
+        Assert.Equal((400, "setting_target_invalid"), (surplus.Status, surplus.Code));
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.idempotency_record WHERE key = 'set-shape'", Ct));
 
         CommandReply validFrom = await _host.PostAsync(Set, new { key = Retention, level = "Installation", value = "30", validFrom = "2026-01-01" }, "set-validfrom", ifMatch: "\"0\"", cancellationToken: Ct);

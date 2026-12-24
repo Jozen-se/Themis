@@ -10625,7 +10625,8 @@
           "chartId",
           "accountNumber",
           "name",
-          "accountType"
+          "accountType",
+          "isControl"
         ],
         "type": "object",
         "properties": {
@@ -10650,8 +10651,7 @@
             ]
           },
           "isControl": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           }
         },
         "description": "ACCOUNT.CREATE (milestone 2 step 4 brief, item 1; D-69): an account in a chart. The number is a Code, unique per\nchart (R-MD-05), and with the chart fixed from creation (R-MD-06); the type and the control flag are fixed from the\naccount's first journal line or first posting profile rule in any company. Status Active at create. Installation\nscope and Sensitive, because a chart may serve several companies (D-69, RR-52)."
@@ -10886,7 +10886,9 @@
           "lotTracking",
           "itemPostingGroup",
           "taxClass",
-          "costingMethod"
+          "costingMethod",
+          "salesAllowed",
+          "purchaseAllowed"
         ],
         "type": "object",
         "properties": {
@@ -10933,12 +10935,10 @@
             "$ref": "#/components/schemas/CostingMethod"
           },
           "salesAllowed": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
           },
           "purchaseAllowed": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
           },
           "defaultWarehouseId": {
             "type": [
@@ -10980,7 +10980,9 @@
           "itemId",
           "itemPostingGroup",
           "taxClass",
-          "costingMethod"
+          "costingMethod",
+          "salesAllowed",
+          "purchaseAllowed"
         ],
         "type": "object",
         "properties": {
@@ -11016,12 +11018,10 @@
             ]
           },
           "salesAllowed": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
           },
           "purchaseAllowed": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
           },
           "defaultWarehouseId": {
             "type": [
@@ -11151,7 +11151,9 @@
           "companyId",
           "documentType",
           "prefix",
-          "padding"
+          "padding",
+          "startNumber",
+          "seriesScope"
         ],
         "type": "object",
         "properties": {
@@ -11177,8 +11179,7 @@
           },
           "startNumber": {
             "type": "integer",
-            "format": "int64",
-            "default": 1
+            "format": "int64"
           },
           "seriesScope": {
             "$ref": "#/components/schemas/NumberSeriesScope"
@@ -11203,7 +11204,8 @@
         "required": [
           "partyType",
           "name",
-          "countryCode"
+          "countryCode",
+          "isSoleTrader"
         ],
         "type": "object",
         "properties": {
@@ -11242,8 +11244,7 @@
             ]
           },
           "isSoleTrader": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           },
           "overrideDuplicate": {
             "type": "boolean",
@@ -11427,7 +11428,8 @@
           "companyId",
           "siteId",
           "code",
-          "name"
+          "name",
+          "isDefault"
         ],
         "type": "object",
         "properties": {
@@ -11446,8 +11448,7 @@
             "type": "string"
           },
           "isDefault": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           }
         },
         "description": "WAREHOUSE.CREATE (step 3 brief, item 7): a warehouse of the site in the body, in the company the body names. The\nscope is built from the loaded site row (its company and its id), never from the company id in the body; a site\nthat does not exist or belongs to another company than the body names declares the body's company and is a 400\n(`site_unknown`, `site_other_company`) stored as the key's result, never a foreign-key 500 (the RR-102\npattern of the settings). The code is unique per company (R-MD-05) and never changes (R-MD-06); status Active at\ncreate. Making it the default moves the site's default (Specification, Organisation commands)."
@@ -11721,7 +11722,8 @@
         "required": [
           "lineNumber",
           "itemId",
-          "quantity"
+          "quantity",
+          "stockStatus"
         ],
         "type": "object",
         "properties": {
@@ -13548,7 +13550,8 @@
         "required": [
           "lineNumber",
           "itemId",
-          "quantity"
+          "quantity",
+          "stockStatus"
         ],
         "type": "object",
         "properties": {

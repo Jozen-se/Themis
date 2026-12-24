@@ -41,5 +41,7 @@ internal static class KernelPipelineServices
             options.AddSchemaTransformer<CommandSchemaTransformer>();
             options.AddOperationTransformer<CommandOperationTransformer>();
             options.AddDocumentTransformer<CommandRequestBodyTransformer>();
+            // R-API-05: a required member is published as required, whatever its declared type.
+            options.AddDocumentTransformer<RequiredMemberTransformer>();
         });
 }

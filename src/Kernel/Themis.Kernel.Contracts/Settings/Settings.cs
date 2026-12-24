@@ -15,12 +15,12 @@ namespace Themis.Kernel.Contracts.Settings;
 [CommandRules("R-SET-01", "D-63", "R-API-02")]
 [CommandAudits("SettingValue")]
 [CommandEvents("SETTING_CHANGED")]
-[CommandErrors("setting_key_invalid", "setting_target_invalid", "setting_value_required", "setting_value_invalid", "setting_unknown", "setting_not_settable", "setting_locked", "setting_level_not_allowed", "valid_from_required", "valid_from_not_allowed", "version_stale", "company_unknown", "site_unknown", "site_other_company", "warehouse_unknown", "warehouse_other_company")]
+[CommandErrors("key_required", "level_required", "company_required", "site_required", "warehouse_required", "date_out_of_range", "setting_key_invalid", "setting_target_invalid", "setting_value_required", "setting_value_invalid", "setting_unknown", "setting_not_settable", "setting_locked", "setting_level_not_allowed", "valid_from_required", "valid_from_not_allowed", "version_stale", "company_unknown", "site_unknown", "site_other_company", "warehouse_unknown", "warehouse_other_company")]
 [Command("SETTING.SET")]
 [ScopeKinds(ScopeKind.Installation, ScopeKind.Company, ScopeKind.Site)]
 public sealed record SetSetting(
     string Key,
-    SettingLevel Level,
+    [property: RequiredMember] SettingLevel? Level,
     string Value,
     long ExpectedVersion,
     Guid? CompanyId = null,
@@ -32,12 +32,12 @@ public sealed record SetSetting(
 [CommandRules("R-SET-01", "D-63", "R-API-02")]
 [CommandAudits("SettingValue")]
 [CommandEvents("SETTING_CHANGED")]
-[CommandErrors("setting_key_invalid", "setting_target_invalid", "setting_unknown", "setting_not_settable", "setting_locked", "setting_level_not_allowed", "valid_from_required", "valid_from_not_allowed", "version_stale", "company_unknown", "site_unknown", "site_other_company", "warehouse_unknown", "warehouse_other_company", "setting_value_absent")]
+[CommandErrors("key_required", "level_required", "company_required", "site_required", "warehouse_required", "date_out_of_range", "setting_key_invalid", "setting_target_invalid", "setting_unknown", "setting_not_settable", "setting_locked", "setting_level_not_allowed", "valid_from_required", "valid_from_not_allowed", "version_stale", "company_unknown", "site_unknown", "site_other_company", "warehouse_unknown", "warehouse_other_company", "setting_value_absent")]
 [Command("SETTING.CLEAR")]
 [ScopeKinds(ScopeKind.Installation, ScopeKind.Company, ScopeKind.Site)]
 public sealed record ClearSetting(
     string Key,
-    SettingLevel Level,
+    [property: RequiredMember] SettingLevel? Level,
     long ExpectedVersion,
     Guid? CompanyId = null,
     Guid? SiteId = null,

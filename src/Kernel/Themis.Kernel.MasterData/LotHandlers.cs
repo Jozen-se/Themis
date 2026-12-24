@@ -41,6 +41,11 @@ internal static class Lots
             yield return Error.Validation("supplier_lot_number_too_long", $"A supplier lot number holds at most {TextMaxLength} characters.", details: Field("supplierLotNumber"));
         }
 
+        foreach (Error error in BusinessDateRange.Check(("manufacturedOn", manufacturedOn), ("expiresOn", expiresOn)))
+        {
+            yield return error;
+        }
+
         if (manufacturedOn is { } manufactured && expiresOn is { } expires && expires < manufactured)
         {
             yield return Error.Validation("lot_dates_invalid", $"A lot manufactured on {manufactured} cannot expire on {expires}.", details: Field("expiresOn"));
