@@ -260,6 +260,19 @@ public sealed class CommandInputTests : IAsyncLifetime
         Assert.All([set, clear], reply => Assert.Equal((400, code, field), (reply.Status, reply.Code, reply.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>())));
     }
 
+    /// <summary>
+    /// Texts that are not exactly one defined name of the enum: numbers, no name, and what a string converter may still read, which
+    /// is every pair of names joined by a comma (the sum of their values: another value or none), spaces, a trailing comma and
+    /// another letter case.
+    /// </summary>
+    internal static IEnumerable<string> TextsThatAreNoName(Type enumType)
+    {
+        string[] names = Enum.GetNames(enumType);
+        string first = names[0];
+        return names.SelectMany(name => names.Select(other => $"{name},{other}"))
+            .Concat(["0", "9", "NoSuchValue", string.Empty, $"{first}, {names[^1]}", $"{first},", $",{first}", $" {first}", $"{first} ", first.ToLowerInvariant(), first.ToUpperInvariant()]);
+    }
+
     [Fact]
     public async Task RT_02_R_API_03_D_77_every_enum_member_of_every_command_takes_a_defined_name_only_and_a_number_or_another_text_is_400()
     {
@@ -277,7 +290,8 @@ public sealed class CommandInputTests : IAsyncLifetime
             {
                 members++;
                 // 0 is a defined value and still refused: a name says what is meant, a number does not.
-                foreach (JsonNode value in new JsonNode[] { 0, 9, "0", "9", "NoSuchValue", string.Empty })
+                IEnumerable<JsonNode> texts = TextsThatAreNoName(Nullable.GetUnderlyingType(member.PropertyType) ?? member.PropertyType).Select(text => (JsonNode)text);
+                foreach (JsonNode value in new JsonNode[] { 0, 9 }.Concat(texts))
                 {
                     CommandReply reply = await SendAsync(command, body => (inLine ? FirstLine(body) : body)[Json(member)] = value.DeepClone());
                     if ((reply.Status, reply.Code) != (400, "request_body_invalid"))

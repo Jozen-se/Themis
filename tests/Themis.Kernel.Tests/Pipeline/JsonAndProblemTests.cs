@@ -65,6 +65,27 @@ public sealed class JsonAndProblemTests
         }
     }
 
+    [Theory]
+    [InlineData("Tuesday", true)]
+    [InlineData("Monday,Tuesday", false)]
+    [InlineData("Monday,Saturday", false)]
+    [InlineData("Tuesday,", false)]
+    [InlineData(" Tuesday", false)]
+    [InlineData("tuesday", false)]
+    [InlineData("2", false)]
+    public void RT_02_R_API_03_D_77_an_enum_value_is_read_from_exactly_one_defined_name(string text, bool accepted)
+    {
+        if (accepted)
+        {
+            Assert.Equal(DayOfWeek.Tuesday, JsonSerializer.Deserialize<DayOfWeek>($"\"{text}\"", ThemisJson.Options));
+            Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(DayOfWeek.Tuesday, ThemisJson.Options));
+        }
+        else
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DayOfWeek>($"\"{text}\"", ThemisJson.Options));
+        }
+    }
+
     [Fact]
     public void RT_02_D_77_a_member_given_twice_in_another_letter_case_is_refused_and_never_the_last_value()
     {

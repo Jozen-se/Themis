@@ -6,6 +6,9 @@ using Npgsql;
 using Themis.Integration.Tests.MasterData;
 using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Contracts.MasterData;
+using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Documents;
 
 namespace Themis.Integration.Tests.Hardening;
@@ -151,6 +154,45 @@ public sealed class RetestFixTests : IAsyncLifetime
         CommandReply query = await _host.GetAsync($"/v1/kernel/settings/{MaxLines}?companyId=%00", cancellationToken: Ct);
 
         Assert.Equal((400, "request_invalid"), (query.Status, query.Code));
+    }
+
+    [Fact]
+    public async Task RT_02_R_API_03_D_77_every_enum_member_of_every_query_takes_exactly_one_defined_name_and_any_other_text_is_400_request_invalid()
+    {
+        (Type Query, string Member, string Url)[] members =
+        [
+            (typeof(ListLots), nameof(ListLots.Status), $"{LotRoutes.Lots}?itemId={Guid.NewGuid()}&status="),
+            (typeof(ListParties), nameof(ListParties.Status), $"{PartyRoutes.Parties}?status="),
+            (typeof(ListParties), nameof(ListParties.PartyType), $"{PartyRoutes.Parties}?partyType="),
+        ];
+        // The list is held to the query types, so a new query with an enum member fails here until it is added.
+        IEnumerable<(Type, string)> found = typeof(ListLots).Assembly.GetTypes()
+            .Where(type => type.GetInterfaces().Any(face => face.IsGenericType && face.GetGenericTypeDefinition() == typeof(IQuery<>)))
+            .SelectMany(type => type.GetProperties().Where(member => (Nullable.GetUnderlyingType(member.PropertyType) ?? member.PropertyType).IsEnum).Select(member => (type, member.Name)));
+        Assert.Equal(found.OrderBy(entry => entry.ToString(), StringComparer.Ordinal), members.Select(entry => (entry.Query, entry.Member)).OrderBy(entry => entry.ToString(), StringComparer.Ordinal));
+
+        List<string> problems = [];
+        foreach ((Type query, string member, string url) in members)
+        {
+            Type type = Nullable.GetUnderlyingType(query.GetProperty(member)!.PropertyType)!;
+            foreach (string text in CommandInputTests.TextsThatAreNoName(type))
+            {
+                CommandReply refused = await _host.GetAsync(url + Uri.EscapeDataString(text), cancellationToken: Ct);
+                if ((refused.Status, refused.Code) != (400, "request_invalid"))
+                {
+                    problems.Add($"{url}{text}: {refused.Status} {refused.Code}");
+                }
+            }
+
+            CommandReply taken = await _host.GetAsync(url + Enum.GetNames(type)[0], cancellationToken: Ct);
+            // The item of the lot list does not exist: 404, after the name was read.
+            if (taken.Status is not (200 or 404))
+            {
+                problems.Add($"{url}{Enum.GetNames(type)[0]}: {taken.Status}");
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
     [Fact]

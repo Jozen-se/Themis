@@ -28,7 +28,7 @@ internal static class ThemisJson
         ArgumentNullException.ThrowIfNull(options);
         options.NumberHandling = JsonNumberHandling.Strict;
         options.Converters.Add(new DecimalJsonConverter());
-        // D-77: an enum value travels by its name only; a number, also inside a string, may be no value of the enum and is a 400.
+        // D-77: an enum value travels by its name only, never as a number. What a request may send is narrower still: ExactEnumNameConverterFactory.
         options.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
         foreach (JsonConverter converter in PrimitiveJsonConverters.All)
         {
@@ -44,9 +44,43 @@ internal static class ThemisJson
             // D-77: a member given twice, also in another letter case, since members match without regard to it, is a JsonException and not the last value.
             AllowDuplicateProperties = false,
         };
+        // Before the converter of Apply, which stays for the OpenAPI description: that one also reads joined names.
+        options.Converters.Add(new ExactEnumNameConverterFactory());
         Apply(options);
         options.MakeReadOnly(populateMissingResolver: true);
         return options;
+    }
+}
+
+/// <summary>
+/// Reads an enum value only from exactly one of its defined names (D-77, R-API-03). The string converter alone also takes
+/// names joined by commas ("Reduced,Zero") as the sum of their values, which is another value or none at all, and a
+/// name in another letter case or with spaces around it. Writing stays with that converter.
+/// </summary>
+internal sealed class ExactEnumNameConverterFactory : JsonConverterFactory
+{
+    private static readonly JsonStringEnumConverter Names = new(namingPolicy: null, allowIntegerValues: false);
+
+    public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
+
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        (JsonConverter)Activator.CreateInstance(typeof(ExactEnumNameConverter<>).MakeGenericType(typeToConvert), Names.CreateConverter(typeToConvert, options))!;
+
+    private sealed class ExactEnumNameConverter<TEnum>(JsonConverter<TEnum> names) : JsonConverter<TEnum>
+        where TEnum : struct, Enum
+    {
+        private static readonly HashSet<string> Defined = new(Enum.GetNames<TEnum>(), StringComparer.Ordinal);
+
+        public override TEnum Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String && Defined.Contains(reader.GetString()!)
+                ? names.Read(ref reader, typeToConvert, options)
+                : throw new JsonException($"A {typeof(TEnum).Name} is one of {string.Join(", ", Enum.GetNames<TEnum>())}, sent as that name (D-77).");
+
+        public override void Write(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options) => names.Write(writer, value, options);
+
+        public override TEnum ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => names.ReadAsPropertyName(ref reader, typeToConvert, options);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options) => names.WriteAsPropertyName(writer, value, options);
     }
 }
 
