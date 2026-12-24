@@ -7,7 +7,7 @@ namespace Themis.Kernel.Persistence;
 
 /// <summary>
 /// Maps the master data entities of the Phase 0 Specification (UnitOfMeasure, Currency, ItemPostingGroup, Item,
-/// ItemCompany) to schema "kernel": snake_case names, enums as text with check constraints, codes unique within
+/// ItemCompany and, since milestone 2 step 12, Lot, D-76) to schema "kernel": snake_case names, enums as text with check constraints, codes unique within
 /// their scope (R-MD-05), and the references by code the step 5 brief adds: Item.base_unit to UnitOfMeasure,
 /// Company.base_currency to Currency, ItemCompany.item_posting_group to ItemPostingGroup. The warehouse reference
 /// carries the company (composite key), so a default warehouse always belongs to the row's company.
@@ -16,6 +16,7 @@ internal static class MasterDataModel
 {
     private const int CodeLength = 40;
     private const int NameLength = 200;
+    private const int LotTextLength = 100;
 
     public static void Configure(ModelBuilder modelBuilder)
     {
@@ -75,6 +76,24 @@ internal static class MasterDataModel
                 table.HasCheckConstraint("ck_item_sales_multiple", "sales_multiple IS NULL OR sales_multiple > 0");
                 table.HasCheckConstraint("ck_item_min_order_qty", "min_order_qty IS NULL OR min_order_qty > 0");
             });
+        });
+
+        modelBuilder.Entity<Lot>(entity =>
+        {
+            Common(entity, "lot");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.LotNumber).HasColumnName("lot_number").HasMaxLength(CodeLength);
+            entity.Property(e => e.HeatNumber).HasColumnName("heat_number").HasMaxLength(LotTextLength);
+            entity.Property(e => e.SupplierLotNumber).HasColumnName("supplier_lot_number").HasMaxLength(LotTextLength);
+            entity.Property(e => e.ManufacturedOn).HasColumnName("manufactured_on");
+            entity.Property(e => e.ExpiresOn).HasColumnName("expires_on");
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
+            // D-76 (P12-1): (id, item_id) is the target of the foreign keys that keep a line, an entry and a balance on a lot of their own item.
+            entity.HasAlternateKey(e => new { e.Id, e.ItemId }).HasName("ak_lot_id_item_id");
+            // R-MD-05: the lot number is unique for the item.
+            entity.HasIndex(e => new { e.ItemId, e.LotNumber }).IsUnique().HasDatabaseName("ux_lot_item_lot_number");
+            entity.HasOne<Item>().WithMany().HasForeignKey(e => e.ItemId).HasConstraintName("fk_lot_item").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("ck_lot_status", "status IN ('Released', 'Blocked')"));
         });
 
         modelBuilder.Entity<ItemCompany>(entity =>

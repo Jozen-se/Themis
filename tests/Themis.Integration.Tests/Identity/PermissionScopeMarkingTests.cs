@@ -240,6 +240,13 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(GetItemCompany)] = _ => [Sample<GetItemCompany>(("CompanyId", Company), ("Id", SampleItemCompanyRow))],
         // Milestone 2 step 7b: ITEM.UPDATE is installation scope; ITEM_COMPANY.CREATE takes the company in its body, UPDATE the row's company.
         [typeof(UpdateItem)] = _ => [Sample<UpdateItem>()],
+        // Milestone 2 step 12 (P12-2): the lot commands and reads, installation scope as the item.
+        [typeof(CreateLot)] = _ => [Sample<CreateLot>()],
+        [typeof(UpdateLot)] = _ => [Sample<UpdateLot>()],
+        [typeof(BlockLot)] = _ => [Sample<BlockLot>()],
+        [typeof(ReleaseLot)] = _ => [Sample<ReleaseLot>()],
+        [typeof(GetLot)] = _ => [Sample<GetLot>()],
+        [typeof(ListLots)] = _ => [Sample<ListLots>()],
         [typeof(CreateItemCompany)] = _ => [Sample<CreateItemCompany>(("CompanyId", Company))],
         [typeof(UpdateItemCompany)] = _ => [Sample<UpdateItemCompany>(("Id", SampleItemCompanyRow))],
         [typeof(SetSetting)] = _ => SettingSamples<SetSetting>(),

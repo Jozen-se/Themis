@@ -35,7 +35,8 @@ public enum DocumentLineType
 /// One line of an inventory adjustment draft as the client sends it (step 7 brief): the item (set up in the
 /// document's company, D-43), a signed quantity in the item's base unit (positive adds stock, negative removes it),
 /// the warehouse (the header's when left out), the stock status and, for inbound lines, an optional entered unit
-/// cost. Lines are matched by line number, positive and unique in the request.
+/// cost. Lines are matched by line number, positive and unique in the request. Since milestone 2 step 12 a line may name a lot of
+/// its item (D-76): a draft checks that the lot is the item's, and POST decides whether the item needs one.
 /// </summary>
 public sealed record InventoryAdjustmentLineInput(
     int LineNumber,
@@ -43,7 +44,8 @@ public sealed record InventoryAdjustmentLineInput(
     decimal Quantity,
     Guid? WarehouseId = null,
     StockStatus StockStatus = StockStatus.Available,
-    decimal? EnteredUnitCost = null);
+    decimal? EnteredUnitCost = null,
+    Guid? LotId = null);
 
 /// <summary>
 /// INVENTORY_ADJUSTMENT.CREATE (step 7 brief): a Draft for the company in the body, which is the command's scope
@@ -51,10 +53,10 @@ public sealed record InventoryAdjustmentLineInput(
 /// id. A draft may be incomplete: the POST guards (reason code, at least one Open line, items Stocked and Active,
 /// stock coverage, period open) run at posting in step 8.
 /// </summary>
-[CommandRules("R-DOC-01", "R-INV-02", "D-40")]
+[CommandRules("R-DOC-01", "R-INV-02", "D-40", "D-76")]
 [CommandAudits("Document", "DocumentLine", "InventoryAdjustment")]
 [CommandEvents("INVENTORY_ADJUSTMENT_CREATED")]
-[CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision", "company_not_active", "warehouse_not_active", "item_not_active")]
+[CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "company_not_active", "warehouse_not_active", "item_not_active")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Draft")]
 [Command("INVENTORY_ADJUSTMENT.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
@@ -76,10 +78,10 @@ public sealed record CreateInventoryAdjustment(
 /// a cancelled number given again reopens the line with the new values; nothing is deleted. Id from the route; the
 /// scope from the record.
 /// </summary>
-[CommandRules("R-DOC-02", "R-API-02", "R-INV-02", "R-DOC-01")]
+[CommandRules("R-DOC-02", "R-API-02", "R-INV-02", "R-DOC-01", "D-76")]
 [CommandAudits("Document", "DocumentLine", "InventoryAdjustment")]
 [CommandEvents("INVENTORY_ADJUSTMENT_UPDATED")]
-[CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "inventory_adjustment_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision", "warehouse_not_active", "item_not_active")]
+[CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_zero", "line_entered_unit_cost_negative", "line_entered_unit_cost_precision", "value_out_of_range", "line_limit_exceeded", "inventory_adjustment_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "warehouse_not_active", "item_not_active")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Draft")]
 [Command("INVENTORY_ADJUSTMENT.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
@@ -111,10 +113,10 @@ public sealed record DiscardInventoryAdjustment(Guid Id, long ExpectedVersion) :
 /// with FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are
 /// locked (R-INV-03, R-LED-08).
 /// </summary>
-[CommandRules("R-LED-05", "R-LED-08", "R-INV-03", "R-INV-05", "R-PP-02", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-69", "RR-67")]
+[CommandRules("R-LED-05", "R-LED-08", "R-INV-03", "R-INV-05", "R-PP-02", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-69", "D-76", "RR-67")]
 [CommandAudits("Document", "DocumentLine")]
 [CommandEvents("INVENTORY_ADJUSTED")]
-[CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "entered_unit_cost_on_outbound", "entered_unit_cost_required", "document_currency_not_base_currency", "stock_insufficient", "posting_rule_missing", "posting_rule_account_not_active", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
+[CommandErrors("inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "lot_not_allowed", "lot_not_of_item", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "entered_unit_cost_on_outbound", "entered_unit_cost_required", "document_currency_not_base_currency", "stock_insufficient", "posting_rule_missing", "posting_rule_account_not_active", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
 [CommandTransition("INVENTORY_ADJUSTMENT", "Draft", "Posted")]
 [Command("INVENTORY_ADJUSTMENT.POST")]
 [ScopeKinds(ScopeKind.Company)]
@@ -127,7 +129,7 @@ public sealed record PostInventoryAdjustment(Guid Id, long ExpectedVersion) : IC
 /// when one of them has a cost, one reversing journal entry on the accounts of the original lines (R-LED-01, R-PP-03), or
 /// nothing. The document keeps its number and its lines keep their costs. The reason holds 1 to 500 characters after trimming.
 /// </summary>
-[CommandRules("R-LED-01", "R-LED-04", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-INV-07", "R-INV-09", "R-PP-03", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-56", "D-74")]
+[CommandRules("R-LED-01", "R-LED-04", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-INV-07", "R-INV-09", "R-PP-03", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-56", "D-74", "D-76")]
 [CommandAudits("Document")]
 [CommandEvents("INVENTORY_ADJUSTMENT_REVERSED")]
 [CommandErrors("reason_required", "reason_too_long", "inventory_adjustment_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "reversal_date_before_original", "company_not_active", "item_not_active", "warehouse_not_active", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "stock_insufficient", "reversal_without_original_accounts", "account_inactive", "number_series_missing", "amount_out_of_range")]
@@ -151,7 +153,8 @@ public sealed record InventoryAdjustmentLineView(
     decimal? EnteredUnitCost,
     decimal? UnitCost,
     decimal? CostAmount,
-    long Version);
+    long Version,
+    Guid? LotId);
 
 /// <summary>
 /// An inventory adjustment with its header, its reason code and its non-Cancelled lines, as every command and the

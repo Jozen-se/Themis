@@ -13,8 +13,8 @@ namespace Themis.Kernel.Persistence;
 /// (R-LED-01, R-LED-06; the kernel role holds INSERT and SELECT only, I-11), item_cost_state and stock_balance as
 /// rebuildable caches (R-INV-01) with one row per key (NULLS NOT DISTINCT on the lot). Every ledger row stores its
 /// company, tied by composite foreign keys to its document, line, item company row and warehouse (Company scope
-/// convention, D-43); lot_id exists on the entry and the balance (part of the key, D-18) but a check keeps it NULL
-/// until Lot exists. Amounts are signed debit positive and never 0 (D-15, I-02), an inventory entry's cost needs a
+/// convention, D-43); lot_id on the entry and the balance is part of the key (D-18) and names a lot of the row's own
+/// item by a composite foreign key (milestone 2 step 12, D-76). Amounts are signed debit positive and never 0 (D-15, I-02), an inventory entry's cost needs a
 /// journal entry (R-INV-06), and a cost shares the sign of its quantity.
 /// </summary>
 internal static class LedgerModel
@@ -127,6 +127,9 @@ internal static class LedgerModel
                 .HasConstraintName("fk_inventory_entry_item_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(e => new { e.WarehouseId, e.CompanyId }).HasPrincipalKey(w => new { w.Id, w.CompanyId })
                 .HasConstraintName("fk_inventory_entry_warehouse_company").OnDelete(DeleteBehavior.Restrict);
+            // D-18, D-76 (P12-1, I-18): an entry's lot is one of its own item.
+            entity.HasOne<Lot>().WithMany().HasForeignKey(e => new { e.LotId, e.ItemId }).HasPrincipalKey(l => new { l.Id, l.ItemId })
+                .HasConstraintName("fk_inventory_entry_lot_item").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<DocumentLine>().WithMany().HasForeignKey(e => new { e.SourceLineId, e.CompanyId }).HasPrincipalKey(l => new { l.Id, l.CompanyId })
                 .HasConstraintName("fk_inventory_entry_source_line_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<JournalEntry>().WithMany().HasForeignKey(e => new { e.JournalEntryId, e.CompanyId }).HasPrincipalKey(j => new { j.Id, j.CompanyId })
@@ -143,8 +146,6 @@ internal static class LedgerModel
                 table.HasCheckConstraint("ck_inventory_entry_cost_sign", "cost_amount = 0 OR sign(cost_amount) = sign(quantity_base)");
                 // R-INV-06: a cost needs its journal entry.
                 table.HasCheckConstraint("ck_inventory_entry_journal_entry", "cost_amount = 0 OR journal_entry_id IS NOT NULL");
-                // D-18: the lot is part of the key but waits for Lot (milestone 1).
-                table.HasCheckConstraint("ck_inventory_entry_lot_id", "lot_id IS NULL");
             });
         });
 
@@ -187,11 +188,13 @@ internal static class LedgerModel
                 .HasConstraintName("fk_stock_balance_item_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(e => new { e.WarehouseId, e.CompanyId }).HasPrincipalKey(w => new { w.Id, w.CompanyId })
                 .HasConstraintName("fk_stock_balance_warehouse_company").OnDelete(DeleteBehavior.Restrict);
+            // D-18, D-76 (P12-1, I-18): a balance's lot is one of its own item.
+            entity.HasOne<Lot>().WithMany().HasForeignKey(e => new { e.LotId, e.ItemId }).HasPrincipalKey(l => new { l.Id, l.ItemId })
+                .HasConstraintName("fk_stock_balance_lot_item").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<InventoryEntry>().WithMany().HasForeignKey(e => e.LastInventoryEntryId).HasConstraintName("fk_stock_balance_last_entry").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("ck_stock_balance_stock_status", "stock_status IN ('Available', 'Blocked')");
-                table.HasCheckConstraint("ck_stock_balance_lot_id", "lot_id IS NULL");
                 table.HasCheckConstraint("ck_stock_balance_reserved", "reserved_base >= 0");
                 // RR-47 (I-03, R-INV-03): the database backstop for negative stock; relaxed only if per-warehouse negative stock is ever allowed (D-09).
                 table.HasCheckConstraint("ck_stock_balance_on_hand", "on_hand_base >= 0");

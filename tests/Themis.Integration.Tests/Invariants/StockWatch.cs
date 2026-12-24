@@ -7,9 +7,9 @@ namespace Themis.Integration.Tests.Invariants;
 /// <summary>
 /// What a random run compares after every posting and every reversal (MC-5, merge controls task; R-LED-01, D-74, D-75), read from
 /// kernel.stock_balance and kernel.item_cost_state, which I-03 and I-04 tie to the ledger after the same command.
-/// After a reversal, always: per item, warehouse and stock status the reversal moved exactly the opposite of what the posting of
-/// its document moved, and nothing else. After a reversal, per item, warehouse and stock status its document moved: the quantity is
-/// what it was before that posting. That comparison is skipped where another document moved the same item, warehouse and stock status
+/// After a reversal, always: per item, warehouse, lot and stock status the reversal moved exactly the opposite of what the posting of
+/// its document moved, and nothing else. After a reversal, per item, warehouse, lot and stock status its document moved: the quantity is
+/// what it was before that posting. That comparison is skipped where another document moved the same item, warehouse, lot and stock status
 /// between the two, because its quantity then rightly remains. After the posting and the reversal of a status change: the stock value
 /// of every item is unchanged. Each check made or skipped is counted.
 /// </summary>
@@ -25,7 +25,7 @@ internal sealed class StockWatch(string connectionString, ConcurrentDictionary<s
     private Dictionary<StockKey, decimal> _quantities = [];
     private Dictionary<Guid, decimal> _values = [];
 
-    internal readonly record struct StockKey(Guid Item, Guid Warehouse, string Status);
+    internal readonly record struct StockKey(Guid Item, Guid Warehouse, Guid? Lot, string Status);
 
     private sealed record Posting(int Movement, Dictionary<StockKey, decimal> Before);
 
@@ -105,11 +105,11 @@ internal sealed class StockWatch(string connectionString, ConcurrentDictionary<s
         Dictionary<StockKey, decimal> quantities = [];
         Dictionary<Guid, decimal> values = [];
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(connectionString, cancellationToken);
-        await using NpgsqlCommand command = new("SELECT item_id, warehouse_id, stock_status, on_hand_base FROM kernel.stock_balance; SELECT item_id, inventory_value FROM kernel.item_cost_state", connection);
+        await using NpgsqlCommand command = new("SELECT item_id, warehouse_id, stock_status, on_hand_base, lot_id FROM kernel.stock_balance; SELECT item_id, inventory_value FROM kernel.item_cost_state", connection);
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            quantities.Add(new StockKey(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2)), reader.GetDecimal(3));
+            quantities.Add(new StockKey(reader.GetGuid(0), reader.GetGuid(1), reader.IsDBNull(4) ? null : reader.GetGuid(4), reader.GetString(2)), reader.GetDecimal(3));
         }
 
         await reader.NextResultAsync(cancellationToken);

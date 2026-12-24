@@ -173,10 +173,11 @@ public sealed class RuleSelfTests : IClassFixture<ArchitectureFixture>
     private const string DrillLockWithoutOrderBy = """"
         return await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT b.id, b.item_id, b.warehouse_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
+            SELECT b.id, b.item_id, b.warehouse_id, b.lot_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
             FROM kernel.stock_balance b
-            WHERE b.company_id = @company AND b.lot_id IS NULL
-              AND (b.item_id, b.warehouse_id, b.stock_status) IN (SELECT * FROM unnest(@items, @warehouses, @statuses))
+            WHERE b.company_id = @company
+              AND EXISTS (SELECT 1 FROM unnest(@items, @warehouses, @lots::uuid[], @statuses) AS t(item_id, warehouse_id, lot_id, stock_status)
+                          WHERE t.item_id = b.item_id AND t.warehouse_id = b.warehouse_id AND t.lot_id IS NOT DISTINCT FROM b.lot_id AND t.stock_status = b.stock_status)
             FOR UPDATE
             """,
             parameters, Read, cancellationToken);
@@ -185,10 +186,11 @@ public sealed class RuleSelfTests : IClassFixture<ArchitectureFixture>
     private const string DrillLockWithOrderBy = """"
         return await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT b.id, b.item_id, b.warehouse_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
+            SELECT b.id, b.item_id, b.warehouse_id, b.lot_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
             FROM kernel.stock_balance b
-            WHERE b.company_id = @company AND b.lot_id IS NULL
-              AND (b.item_id, b.warehouse_id, b.stock_status) IN (SELECT * FROM unnest(@items, @warehouses, @statuses))
+            WHERE b.company_id = @company
+              AND EXISTS (SELECT 1 FROM unnest(@items, @warehouses, @lots::uuid[], @statuses) AS t(item_id, warehouse_id, lot_id, stock_status)
+                          WHERE t.item_id = b.item_id AND t.warehouse_id = b.warehouse_id AND t.lot_id IS NOT DISTINCT FROM b.lot_id AND t.stock_status = b.stock_status)
             ORDER BY b.company_id, b.item_id, b.warehouse_id, b.lot_id, b.stock_status
             FOR UPDATE
             """,

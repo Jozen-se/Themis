@@ -64,7 +64,7 @@ internal sealed class JournalLine
     public string Extension { get; init; } = "{}";
 }
 
-/// <summary>Phase 0 Specification, InventoryEntry: append-only; signed quantity and cost, never a zero quantity; lot_id waits for Lot (D-18); the command that created it (D-51).</summary>
+/// <summary>Phase 0 Specification, InventoryEntry: append-only; signed quantity and cost, never a zero quantity; the lot of a lot-tracked item (D-18, D-76); the command that created it (D-51).</summary>
 internal sealed class InventoryEntry
 {
     public required Guid Id { get; init; }

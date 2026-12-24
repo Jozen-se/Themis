@@ -413,7 +413,7 @@ internal sealed partial class InventoryPostingService : IPostingService
         return new PostingBasis(posting?.DocumentDate ?? originals!.Values.First().Out.DocumentDate, null);
     }
 
-    private static BalanceKey Key(StockMovement movement) => new(movement.ItemId, movement.WarehouseId, movement.StockStatus);
+    private static BalanceKey Key(StockMovement movement) => new(movement.ItemId, movement.WarehouseId, movement.LotId, movement.StockStatus);
 
     /// <summary>
     /// D-69: the accounts of the journal lines, locked FOR SHARE in id order; the status in the locked rows decides. A new posting
@@ -462,8 +462,9 @@ internal sealed partial class InventoryPostingService : IPostingService
 
     /// <summary>
     /// The master data guards of a new posting on the read after the company row lock (P7-1, P7-6; RR-67), line by line in line
-    /// order, each under R-DOC-01 with its own code: the item set up in the company and Stocked, its row Active, not lot-tracked
-    /// (lots are not supported yet), the line's unit still the item's base unit, and the warehouse Active.
+    /// order, each under R-DOC-01 with its own code: the item set up in the company and Stocked, its row Active, a lot
+    /// on the line exactly when the item is lot-tracked (D-76, P12-8), the line's unit still the item's base unit, the warehouse
+    /// Active, and the lot one of the item. The lot's status is not read: a Blocked lot can be adjusted and moved in Phase 0.
     /// </summary>
     private static Error? NewPostingLineGuards(IReadOnlyList<StockMovement> movements, IReadOnlyList<LineMasterData> read)
     {
@@ -482,9 +483,14 @@ internal sealed partial class InventoryPostingService : IPostingService
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {line.LineNumber}: item {line.ItemId} is {data.ItemStatus} in the company.", details);
             }
 
-            if (data.LotTracking != LotTracking.None)
+            if (data.LotTracking == LotTracking.Required && line.LotId is null)
             {
-                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LotRequired, $"Line {line.LineNumber}: item {line.ItemId} is lot-tracked and needs a lot, which is not supported yet.", details);
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LotRequired, $"Line {line.LineNumber}: item {line.ItemId} is lot-tracked and needs a lot.", details);
+            }
+
+            if (data.LotTracking == LotTracking.None && line.LotId is not null)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LotNotAllowed, $"Line {line.LineNumber}: item {line.ItemId} is not lot-tracked and takes no lot.", details);
             }
 
             if (data.BaseUnit != line.UnitCode)
@@ -497,6 +503,11 @@ internal sealed partial class InventoryPostingService : IPostingService
                 string status = data.WarehouseStatus?.ToString() ?? "not in the company";
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {line.LineNumber}: warehouse {line.WarehouseId} is {status}; only an Active warehouse takes postings.", details);
             }
+
+            if (line.LotId is { } lot && data.LotItemId != line.ItemId)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LotNotOfItem, $"Line {line.LineNumber}: lot {lot} is not a lot of item {line.ItemId}.", details);
+            }
         }
 
         return null;
@@ -505,7 +516,8 @@ internal sealed partial class InventoryPostingService : IPostingService
     /// <summary>
     /// The master data guards of a reversal on the same read (P9-4, D-74), in line number order: the item's row in the company and
     /// the warehouse are not Inactive; Blocked is allowed, since a reversal takes back what was already posted. Item type, lot
-    /// tracking and unit are not checked again: they cannot change once entries exist (R-MD-06, D-72).
+    /// tracking and unit are not checked again: they cannot change once entries exist (R-MD-06, D-72). The lot is the original
+    /// line's, copied, and has no guard (D-76, P12-10).
     /// </summary>
     private static Error? ReversalLineGuards(IReadOnlyList<StockLine> lines, IReadOnlyList<LineMasterData> read)
     {
@@ -677,7 +689,7 @@ internal sealed partial class InventoryPostingService : IPostingService
             decimal quantity = -line.QuantityBase;
             decimal available = OnHand[line.Key] - (line.Key.StockStatus == StockStatus.Available ? Balances[line.Key].Reserved : 0m);
             return quantity > available
-                ? Error.Rule("R-INV-03", StockInsufficient, $"Line {line.LineNumber}: {quantity} exceeds the {available} {line.Key.StockStatus} on hand of item {line.Key.ItemId} in warehouse {line.Key.WarehouseId}.", LineDetails(line))
+                ? Error.Rule("R-INV-03", StockInsufficient, $"Line {line.LineNumber}: {quantity} exceeds the {available} {line.Key.StockStatus} on hand of item {line.Key.ItemId} in warehouse {line.Key.WarehouseId}{(line.Key.LotId is { } lot ? $", lot {lot}" : string.Empty)}.", LineDetails(line))
                 : null;
         }
     }

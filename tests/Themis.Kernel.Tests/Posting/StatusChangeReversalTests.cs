@@ -14,7 +14,7 @@ public sealed class StatusChangeReversalTests
 {
     private static readonly Guid Document = Guid.NewGuid();
     private static readonly Guid LineId = Guid.NewGuid();
-    private static readonly BalanceKey Available = new(Guid.NewGuid(), Guid.NewGuid(), StockStatus.Available);
+    private static readonly BalanceKey Available = new(Guid.NewGuid(), Guid.NewGuid(), null, StockStatus.Available);
     private static readonly BalanceKey Blocked = Available with { StockStatus = StockStatus.Blocked };
     private static readonly BusinessDate June = BusinessDate.Parse("2026-06-15");
 

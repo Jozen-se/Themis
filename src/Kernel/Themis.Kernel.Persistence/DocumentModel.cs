@@ -115,6 +115,7 @@ internal static class DocumentModel
             entity.Property(e => e.UnitCode).HasColumnName("unit_code").HasMaxLength(CodeLength);
             entity.Property(e => e.QuantityBase).HasColumnName("quantity_base").HasColumnType("numeric(20,6)");
             entity.Property(e => e.WarehouseId).HasColumnName("warehouse_id");
+            entity.Property(e => e.LotId).HasColumnName("lot_id");
             entity.Property(e => e.StockStatus).HasColumnName("stock_status").HasMaxLength(20);
             entity.Property(e => e.ToStockStatus).HasColumnName("to_stock_status").HasMaxLength(20);
             entity.Property(e => e.EnteredUnitCost).HasColumnName("entered_unit_cost").HasColumnType("numeric(28,10)");
@@ -134,6 +135,9 @@ internal static class DocumentModel
                 .HasConstraintName("fk_document_line_item_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(e => new { e.WarehouseId, e.CompanyId }).HasPrincipalKey(w => new { w.Id, w.CompanyId })
                 .HasConstraintName("fk_document_line_warehouse_company").OnDelete(DeleteBehavior.Restrict);
+            // D-76 (P12-1): the lot is one of the line's own item; ck_document_line_lot_item closes the case of a line without an item.
+            entity.HasOne<Lot>().WithMany().HasForeignKey(e => new { e.LotId, e.ItemId }).HasPrincipalKey(l => new { l.Id, l.ItemId })
+                .HasConstraintName("fk_document_line_lot_item").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(e => e.UnitCode).HasPrincipalKey(u => u.Code).HasConstraintName("fk_document_line_unit").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Account>().WithMany().HasForeignKey(e => e.AccountId).HasConstraintName("fk_document_line_account").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
@@ -144,6 +148,7 @@ internal static class DocumentModel
                 // D-75 (P10-1): set on STOCK_STATUS_CHANGE lines only, and never the status the stock leaves.
                 table.HasCheckConstraint("ck_document_line_to_stock_status", "to_stock_status IS NULL OR to_stock_status IN ('Available', 'Blocked')");
                 table.HasCheckConstraint("ck_document_line_to_stock_status_differs", "to_stock_status IS NULL OR to_stock_status IS DISTINCT FROM stock_status");
+                table.HasCheckConstraint("ck_document_line_lot_item", "lot_id IS NULL OR item_id IS NOT NULL");
                 table.HasCheckConstraint("ck_document_line_line_status", "line_status IN ('Open', 'Closed', 'Cancelled')");
                 // Specification, DocumentLine: an Item line carries its item, quantity, unit, base quantity, warehouse and stock status; a quantity is never 0 (I-02).
                 table.HasCheckConstraint("ck_document_line_item_line", "line_type <> 'Item' OR (item_id IS NOT NULL AND quantity IS NOT NULL AND unit_code IS NOT NULL AND quantity_base IS NOT NULL AND warehouse_id IS NOT NULL AND stock_status IS NOT NULL)");

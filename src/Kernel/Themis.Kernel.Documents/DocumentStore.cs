@@ -51,7 +51,8 @@ internal sealed record DocumentLineRow(
     decimal? CostAmount,
     long Version,
     int UnitDecimals,
-    StockStatus? ToStockStatus = null);
+    StockStatus? ToStockStatus = null,
+    Guid? LotId = null);
 
 /// <summary>What a line takes from its item in the document's company (D-43): the description snapshot, the base unit and its decimals, and the ItemCompany status the draft commands check (milestone 2 step 7, P7-6).</summary>
 internal sealed record ItemSnapshot(string Description, string BaseUnit, int UnitDecimals, MasterDataStatus Status);
@@ -68,7 +69,7 @@ internal sealed record ItemPostingData(ItemType ItemType, LotTracking LotTrackin
 internal static class DocumentStore
 {
     private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, coalesce(a.version, s.version, m.version), d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date, s.reason_code, m.description";
-    private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals, l.to_stock_status";
+    private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals, l.to_stock_status, l.lot_id";
 
     public static async Task<DocumentRow?> FindAsync(IUnitOfWork unitOfWork, Guid id, Guid? companyId, CancellationToken cancellationToken)
     {
@@ -134,6 +135,10 @@ internal static class DocumentStore
             cancellationToken);
         return rows.Count == 0 ? null : rows[0];
     }
+
+    /// <summary>The item a lot belongs to (D-76), or null when the lot does not exist.</summary>
+    public static async Task<Guid?> LotItemAsync(IUnitOfWork unitOfWork, Guid lotId, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT item_id FROM kernel.lot WHERE id = @id", new Dictionary<string, object?> { ["id"] = lotId }, cancellationToken) as Guid?;
 
     /// <summary>Lock class 1 of a posting (R-LED-08): the versioned update that increments the version once (R-API-02); 0 rows means the version moved since it was read.</summary>
     public static Task<int> LockForPostingAsync(IUnitOfWork unitOfWork, Guid id, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
@@ -243,8 +248,8 @@ internal static class DocumentStore
     public static Task InsertLineAsync(IUnitOfWork unitOfWork, Guid companyId, DocumentLineRow line, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, to_stock_status, entered_unit_cost, unit_cost, cost_amount, line_status, created_at, created_by, updated_at, updated_by, version)
-            VALUES (@id, @company, @document, @number, @lineType, @item, @description, @quantity, @unit, @quantityBase, @warehouse, @stockStatus, @toStockStatus, @enteredCost, @unitCost, @costAmount, @status, @now, @by, @now, @by, @version)
+            INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, lot_id, stock_status, to_stock_status, entered_unit_cost, unit_cost, cost_amount, line_status, created_at, created_by, updated_at, updated_by, version)
+            VALUES (@id, @company, @document, @number, @lineType, @item, @description, @quantity, @unit, @quantityBase, @warehouse, @lot, @stockStatus, @toStockStatus, @enteredCost, @unitCost, @costAmount, @status, @now, @by, @now, @by, @version)
             """,
             LineParameters(line, now, by, new Dictionary<string, object?> { ["company"] = companyId, ["document"] = line.DocumentId, ["lineType"] = DocumentLineType.Item.ToString() }),
             cancellationToken);
@@ -282,7 +287,7 @@ internal static class DocumentStore
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             UPDATE kernel.document_line
-            SET item_id = @item, description = @description, quantity = @quantity, unit_code = @unit, quantity_base = @quantityBase, warehouse_id = @warehouse, stock_status = @stockStatus, to_stock_status = @toStockStatus, entered_unit_cost = @enteredCost, unit_cost = @unitCost, cost_amount = @costAmount, line_status = @status, updated_at = @now, updated_by = @by, version = @version
+            SET item_id = @item, description = @description, quantity = @quantity, unit_code = @unit, quantity_base = @quantityBase, warehouse_id = @warehouse, lot_id = @lot, stock_status = @stockStatus, to_stock_status = @toStockStatus, entered_unit_cost = @enteredCost, unit_cost = @unitCost, cost_amount = @costAmount, line_status = @status, updated_at = @now, updated_by = @by, version = @version
             WHERE id = @id
             """,
             LineParameters(line, now, by, []),
@@ -298,6 +303,7 @@ internal static class DocumentStore
         parameters["unit"] = line.UnitCode;
         parameters["quantityBase"] = line.QuantityBase;
         parameters["warehouse"] = line.WarehouseId;
+        parameters["lot"] = line.LotId;
         parameters["stockStatus"] = line.StockStatus.ToString();
         parameters["toStockStatus"] = line.ToStockStatus?.ToString();
         parameters["enteredCost"] = line.EnteredUnitCost;
@@ -355,6 +361,7 @@ internal static class DocumentStore
             reader.IsDBNull(13) ? null : DecimalRounding.Trim(reader.GetDecimal(13)),
             reader.GetInt64(14),
             decimals,
-            reader.IsDBNull(16) ? null : Enum.Parse<StockStatus>(reader.GetString(16)));
+            reader.IsDBNull(16) ? null : Enum.Parse<StockStatus>(reader.GetString(16)),
+            reader.IsDBNull(17) ? null : reader.GetGuid(17));
     }
 }

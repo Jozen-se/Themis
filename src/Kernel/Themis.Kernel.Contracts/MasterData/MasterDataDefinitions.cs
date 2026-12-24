@@ -10,11 +10,18 @@ public enum ItemType
     Service,
 }
 
-/// <summary>Phase 0 Specification, Item: immutable after the first inventory entry.</summary>
+/// <summary>Phase 0 Specification, Item: immutable after the first inventory entry or the first lot, whichever comes first (R-MD-06, D-72, D-76).</summary>
 public enum LotTracking
 {
     None,
     Required,
+}
+
+/// <summary>Phase 0 Specification, Lot: stock of a Blocked lot is not available (R-INV-04, Phase 1); in Phase 0 a Blocked lot can still be adjusted and moved between statuses (D-76).</summary>
+public enum LotStatus
+{
+    Released,
+    Blocked,
 }
 
 /// <summary>Phase 0 Specification, ItemCompany: input to the tax rules (R-TAX-01).</summary>

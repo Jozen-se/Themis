@@ -120,6 +120,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>Milestone 2 step 7b: the ITEM.UPDATE seam (docs/development/test-seams.md).</summary>
     public TestItemUpdateSeam ItemUpdateSeam => Services.GetRequiredService<TestItemUpdateSeam>();
 
+    /// <summary>Milestone 2 step 12: the LOT.CREATE seam (docs/development/test-seams.md).</summary>
+    public TestLotCreateSeam LotCreateSeam => Services.GetRequiredService<TestLotCreateSeam>();
+
     public TestNumberSeriesCommandSeam NumberSeriesCommandSeam => Services.GetRequiredService<TestNumberSeriesCommandSeam>();
 
     public TestFiscalYearSeam FiscalYearSeam => Services.GetRequiredService<TestFiscalYearSeam>();
@@ -177,6 +180,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IItemCompanyLifecycleSeam>(provider => provider.GetRequiredService<TestItemCompanyLifecycleSeam>());
         builder.Services.AddSingleton<TestItemUpdateSeam>();
         builder.Services.AddSingleton<IItemUpdateSeam>(provider => provider.GetRequiredService<TestItemUpdateSeam>());
+        builder.Services.AddSingleton<TestLotCreateSeam>();
+        builder.Services.AddSingleton<ILotCreateSeam>(provider => provider.GetRequiredService<TestLotCreateSeam>());
         builder.Services.AddSingleton<TestNumberSeriesCommandSeam>();
         builder.Services.AddSingleton<INumberSeriesCommandSeam>(provider => provider.GetRequiredService<TestNumberSeriesCommandSeam>());
         builder.Services.AddSingleton<TestFiscalYearSeam>();
@@ -236,6 +241,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapCommandRoutes(ItemPostingGroupRoutes.Commands);
         app.MapQuery<GetItemPostingGroup, ItemPostingGroupView>(ItemPostingGroupRoutes.Group);
         app.MapQuery<ListItemPostingGroups, IReadOnlyList<ItemPostingGroupView>>(ItemPostingGroupRoutes.Groups);
+        app.MapCommandRoutes(LotRoutes.Commands);
+        app.MapQuery<GetLot, LotView>(LotRoutes.Lot);
+        app.MapQuery<ListLots, IReadOnlyList<LotView>>(LotRoutes.Lots);
         app.MapCommandRoutes(PostingProfileRuleRoutes.Commands);
         app.MapQuery<GetPostingProfileRule, PostingProfileRuleView>(PostingProfileRuleRoutes.Rule);
         app.MapQuery<ListPostingProfileRules, IReadOnlyList<PostingProfileRuleView>>(PostingProfileRuleRoutes.CompanyRules);
@@ -312,7 +320,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
     /// site and warehouse routes, since step 4 the account routes, since step 5 the item posting group and posting profile rule routes and since
     /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, since
-    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company, since step 8b the party routes) to
+    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company, since step 8b the party routes, since step 12 the lot routes) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
     /// </summary>
@@ -340,7 +348,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
             // Milestone 2 step 7b: ITEM.UPDATE; ITEM.CREATE at /v1/kernel/items stays the clerk's.
             || (route.StartsWith("/v1/kernel/items/", StringComparison.Ordinal) && route.EndsWith("/update", StringComparison.Ordinal))
             // Milestone 2 step 8b: the party commands and reads.
-            || route.StartsWith("/v1/kernel/parties", StringComparison.Ordinal))
+            || route.StartsWith("/v1/kernel/parties", StringComparison.Ordinal)
+            // Milestone 2 step 12: the lot commands and reads.
+            || route.StartsWith("/v1/kernel/lots", StringComparison.Ordinal))
         {
             return true;
         }

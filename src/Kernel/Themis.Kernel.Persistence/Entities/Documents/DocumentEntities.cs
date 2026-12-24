@@ -95,6 +95,9 @@ internal sealed class DocumentLine : MasterDataRow
 
     public Guid? WarehouseId { get; set; }
 
+    /// <summary>The lot of the line's item, on a stock line of a lot-tracked item (D-76, P12-1).</summary>
+    public Guid? LotId { get; set; }
+
     public string? StockStatus { get; set; }
 
     /// <summary>The status the stock enters, on a line of STOCK_STATUS_CHANGE only (D-75, P10-1).</summary>

@@ -9394,6 +9394,614 @@
         }
       }
     },
+    "/v1/kernel/lots": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "LOT.CREATE",
+        "operationId": "CreateLot",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "LOT.READ",
+        "operationId": "ListLots",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LotView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/lots/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "LOT.UPDATE",
+        "operationId": "UpdateLot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/lots/{id}/block": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "LOT.BLOCK_LOT",
+        "operationId": "BlockLot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockLot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/lots/{id}/release": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "LOT.RELEASE_LOT",
+        "operationId": "ReleaseLot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseLot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/lots/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "LOT.READ",
+        "operationId": "GetLot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/settings/set": {
       "post": {
         "tags": [
@@ -9784,6 +10392,21 @@
           }
         },
         "description": "ITEM_COMPANY.BLOCK (milestone 2 step 7a; P7-1, P7-8, RR-67): Active to Blocked on the current version of the row, with a\nreason of at most 500 characters kept in the audit event's changes and the ITEM_COMPANY_BLOCKED payload (D-69). The\nplain versioned update of the row comes first, then the company row FOR UPDATE, so a posting in flight finishes first\nand a later one sees the block. Company scope."
+      },
+      "BlockLot": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "LOT.BLOCK_LOT (milestone 2 step 12; D-76, P12-6): Released to Blocked on the current version, with a reason of 1 to 500\ncharacters after trimming, kept in the audit event only. No stock and no posting changes: a Blocked lot can still be\nadjusted and moved between stock statuses in Phase 0. A lot that is Blocked already is 422 (R-DOC-01). Installation scope."
       },
       "BlockParty": {
         "required": [
@@ -10438,6 +11061,47 @@
         },
         "description": "ITEM_POSTING_GROUP.CREATE (milestone 2 step 5 brief, item 2; P5-7, D-71): an installation-wide item posting group with\na code unique in the installation (R-MD-05, 422 also under a race, RR-45) and a name of at most 200 characters.\nInstallation scope and Normal. No R-PP-05 guard: a new group is not active in any company until an Active\nItemCompany row uses it, so it cannot make a posting profile incomplete (P5-4)."
       },
+      "CreateLot": {
+        "required": [
+          "itemId",
+          "lotNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotNumber": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "heatNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supplierLotNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manufacturedOn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "LOT.CREATE (milestone 2 step 12; D-76, P12-3, P12-4): a Released lot of a lot-tracked item, installation-wide like the\nitem (D-43). The lot number is unique for the item (R-MD-05, 422 also under a race, RR-45). The item row is read FOR SHARE\nbefore the insert (R-LED-08, class 1) and must have lot tracking Required (R-DOC-01, item_not_lot_tracked), so an ITEM.UPDATE\nthat switches it off cannot cross the command (R-MD-06). Heat number and supplier lot number hold at most 100 characters\nafter trimming, and an empty one is stored as none; the expiry date is not before the manufacturing date and is recorded\nonly. Installation scope."
+      },
       "CreateManualJournal": {
         "required": [
           "companyId",
@@ -11091,9 +11755,16 @@
               "string"
             ],
             "format": "decimal"
+          },
+          "lotId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "One line of an inventory adjustment draft as the client sends it (step 7 brief): the item (set up in the\ndocument's company, D-43), a signed quantity in the item's base unit (positive adds stock, negative removes it),\nthe warehouse (the header's when left out), the stock status and, for inbound lines, an optional entered unit\ncost. Lines are matched by line number, positive and unique in the request."
+        "description": "One line of an inventory adjustment draft as the client sends it (step 7 brief): the item (set up in the\ndocument's company, D-43), a signed quantity in the item's base unit (positive adds stock, negative removes it),\nthe warehouse (the header's when left out), the stock status and, for inbound lines, an optional entered unit\ncost. Lines are matched by line number, positive and unique in the request. Since milestone 2 step 12 a line may name a lot of\nits item (D-76): a draft checks that the lot is the item's, and POST decides whether the item needs one."
       },
       "InventoryAdjustmentLineView": {
         "required": [
@@ -11110,7 +11781,8 @@
           "enteredUnitCost",
           "unitCost",
           "costAmount",
-          "version"
+          "version",
+          "lotId"
         ],
         "type": "object",
         "properties": {
@@ -11179,6 +11851,13 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "lotId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "description": "A line of an inventory adjustment as the API returns it; quantities and costs travel as strings (D-37)."
@@ -11618,12 +12297,86 @@
         ],
         "description": "Phase 0 Specification, DocumentLine.line_status. A line left out of an UPDATE becomes Cancelled; nothing is deleted."
       },
+      "LotStatus": {
+        "enum": [
+          "Released",
+          "Blocked"
+        ],
+        "description": "Phase 0 Specification, Lot: stock of a Blocked lot is not available (R-INV-04, Phase 1); in Phase 0 a Blocked lot can still be adjusted and moved between statuses (D-76)."
+      },
       "LotTracking": {
         "enum": [
           "None",
           "Required"
         ],
-        "description": "Phase 0 Specification, Item: immutable after the first inventory entry."
+        "description": "Phase 0 Specification, Item: immutable after the first inventory entry or the first lot, whichever comes first (R-MD-06, D-72, D-76)."
+      },
+      "LotView": {
+        "required": [
+          "id",
+          "itemId",
+          "lotNumber",
+          "heatNumber",
+          "supplierLotNumber",
+          "manufacturedOn",
+          "expiresOn",
+          "status",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotNumber": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "heatNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supplierLotNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manufacturedOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "expiresOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/LotStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A lot as the commands and queries return it (Specification, Lot; D-76)."
       },
       "ManualJournalLineInput": {
         "required": [
@@ -12351,6 +13104,21 @@
           null
         ]
       },
+      "ReleaseLot": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "LOT.RELEASE_LOT (milestone 2 step 12; D-76, P12-6): Blocked to Released on the current version, with a reason under the\nrules of LOT.BLOCK_LOT. A lot that is Released already is 422 (R-DOC-01). Installation scope."
+      },
       "ReopenFiscalPeriod": {
         "required": [
           "reason"
@@ -12816,6 +13584,13 @@
                 "$ref": "#/components/schemas/StockStatus"
               }
             ]
+          },
+          "lotId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "description": "One line of a stock status change draft as the client sends it (milestone 2 step 10, P10-3): the item (set up in the\ndocument's company, D-43), a positive quantity in the item's base unit, the warehouse (the header's when left out), the status\nthe stock leaves and the status it enters, which is required and differs from the first. Lines are matched by line number,\npositive and unique in the request."
@@ -12835,7 +13610,8 @@
           "toStockStatus",
           "unitCost",
           "costAmount",
-          "version"
+          "version",
+          "lotId"
         ],
         "type": "object",
         "properties": {
@@ -12899,6 +13675,13 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "lotId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "description": "A line of a stock status change as the API returns it; quantities and costs travel as strings (D-37). Both costs are 0 once posted (R-INV-08)."
@@ -13445,7 +14228,7 @@
             ]
           }
         },
-        "description": "ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The\nitem number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06\n(item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory\nentry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed). When one of those three changes, the command\ntakes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for\ninventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71\ncheck with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and\nlot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default."
+        "description": "ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The\nitem number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06\n(item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory\nentry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed), and the lot tracking also from its first lot\n(D-76). When one of those three changes, the command\ntakes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for\ninventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71\ncheck with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and\nlot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default."
       },
       "UpdateItemCompany": {
         "required": [
@@ -13520,6 +14303,36 @@
           }
         },
         "description": "ITEM_POSTING_GROUP.UPDATE (step 5 brief, item 2; P5-7): the name on the current version (R-API-02). The code is fixed\nfrom creation and the command takes none: a request carrying a code is invalid input (400,\nitem_posting_group_code_fixed). No R-PP-05 guard: renaming a group does not change which items use it (P5-4)."
+      },
+      "UpdateLot": {
+        "type": "object",
+        "properties": {
+          "heatNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supplierLotNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manufacturedOn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "LOT.UPDATE (milestone 2 step 12; D-76, P12-5): a full replace of heat number, supplier lot number, manufacturing date and\nexpiry date on the current version (R-API-02), in both statuses, with the checks of LOT.CREATE; an omitted value is\ncleared. The item and the lot number are fixed from creation and not part of the command. Installation scope."
       },
       "UpdateManualJournal": {
         "required": [

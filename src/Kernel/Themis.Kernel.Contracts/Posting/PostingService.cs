@@ -25,9 +25,11 @@ public sealed record PostingRole(string AccountRole, ReasonCode? ReasonCode = nu
 /// <summary>
 /// A document line a new posting moves stock for, in one of two kinds (milestone 2 step 10, P10-5): <see cref="PostingMovement"/>,
 /// which has a cost and two accounts, and <see cref="StatusMovement"/>, which has neither (R-INV-08). One posting holds movements
-/// of one kind only. The stock status is the line's stored one: for a status move the status the stock leaves.
+/// of one kind only. The stock status is the line's stored one: for a status move the status the stock leaves. The lot is the
+/// line's stored one too, none for an item that is not lot-tracked (milestone 2 step 12, D-76): every entry and balance of the
+/// movement carries it.
 /// </summary>
-public abstract record StockMovement(Guid LineId, int LineNumber, Guid ItemId, Guid WarehouseId, StockStatus StockStatus, UnitCode UnitCode, decimal QuantityBase);
+public abstract record StockMovement(Guid LineId, int LineNumber, Guid ItemId, Guid WarehouseId, StockStatus StockStatus, UnitCode UnitCode, decimal QuantityBase, Guid? LotId);
 
 /// <summary>
 /// A move between two stock statuses of one item in one warehouse (milestone 2 step 10, P10-5; R-INV-08, D-75): the positive base
@@ -42,8 +44,9 @@ public sealed record StatusMovement(
     StockStatus StockStatus,
     StockStatus ToStockStatus,
     UnitCode UnitCode,
-    decimal QuantityBase)
-    : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase);
+    decimal QuantityBase,
+    Guid? LotId = null)
+    : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase, LotId);
 
 /// <summary>
 /// One costed movement of a new posting (milestone 2 step 9, P9-12): the document line it comes from, its item, the stored
@@ -63,8 +66,9 @@ public sealed record PostingMovement(
     MovementType MovementType,
     decimal? EnteredUnitCost,
     PostingRole Debit,
-    PostingRole Credit)
-    : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase);
+    PostingRole Credit,
+    Guid? LotId = null)
+    : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase, LotId);
 
 /// <summary>
 /// The rejection codes of the posting's master data guards (Specification, INVENTORY_ADJUSTMENT POST): guards without a
@@ -78,6 +82,13 @@ public static class PostingGuardCodes
     public const string ItemNotStocked = "item_not_stocked";
     public const string ItemNotActive = "item_not_active";
     public const string LotRequired = "lot_required";
+
+    /// <summary>A line that names a lot although its item is not lot-tracked (milestone 2 step 12, D-76, P12-8).</summary>
+    public const string LotNotAllowed = "lot_not_allowed";
+
+    /// <summary>A line whose lot does not exist or is another item's (D-76, P12-8): the draft commands and the foreign key refuse it first, so only a caller of the posting service can meet it.</summary>
+    public const string LotNotOfItem = "lot_not_of_item";
+
     public const string LineUnitNotBaseUnit = "line_unit_not_base_unit";
     public const string WarehouseNotActive = "warehouse_not_active";
 

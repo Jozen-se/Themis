@@ -17,7 +17,7 @@ namespace Themis.Kernel.MasterData;
 /// which ITEM_COMPANY.CREATE's FOR SHARE of the item waits for (D-72);</item>
 /// <item>only when item_type, base_unit or lot_tracking changes, lock class 1b: the companies of the item's ItemCompany rows,
 /// read after class 1, FOR UPDATE in one statement ordered by id; then, in statements after that lock, the R-MD-06 trigger (the
-/// item's first inventory entry in any company) and, for a type change, the D-71 check with the new type in each company
+/// item's first inventory entry in any company; for lot_tracking also its first lot, D-76) and, for a type change, the D-71 check with the new type in each company
 /// where the item's row is Active (R-PP-05);</item>
 /// <item>the seam, then one audit event and ITEM_UPDATED only, with no company in its envelope (D-44, D-50, P7-9).</item>
 /// </list>
@@ -130,6 +130,13 @@ internal sealed class UpdateItemHandler : ICommandHandler<UpdateItem, ItemRecord
                 }
 
                 return Result<ItemRecord>.Failure(errors);
+            }
+
+            // R-MD-06 (D-76, P12-4): a lot fixes lot_tracking before any entry does. LOT.CREATE holds the item row FOR SHARE, so this
+            // statement, after the class 1 update, sees every lot whose creation read the old value.
+            if (lotChanged && await LotStore.ItemHasLotsAsync(unitOfWork, before.Id, cancellationToken))
+            {
+                return Error.Rule(RuleFixed, LotTrackingFixed, $"The lot tracking of item {before.ItemNumber} is fixed since its first lot (R-MD-06, D-76).", Field("lotTracking"));
             }
 
             // R-PP-05 (D-71 as amended by D-72): any type change runs the completeness check with the new type in each company where the

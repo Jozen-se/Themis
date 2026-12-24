@@ -49,6 +49,9 @@ internal static class KernelPrivilegeMatrix
         TableGrant.Mutable(Kernel, "item", KernelRole),
         TableGrant.Mutable(Kernel, "item_company", KernelRole),
 
+        // Lots (milestone 2 step 12, D-76, P12-1): never deleted or deactivated.
+        TableGrant.Mutable(Kernel, "lot", KernelRole),
+
         // General ledger core (milestone 1 step 6): accounts and posting profile rules; never DELETE (R-MD-03).
         TableGrant.Mutable(Kernel, "account", KernelRole),
         TableGrant.Mutable(Kernel, "posting_profile_rule", KernelRole),
@@ -74,6 +77,8 @@ internal static class KernelPrivilegeMatrix
 
         // Reporting (milestone 1 step 10): the view runs with its owner's rights; the BI role reads it and nothing else (D-54, I-14).
         TableGrant.ReadOnly(Reporting, "stock_by_warehouse", ReportingRole),
+        // Milestone 2 step 12 (D-76, P12-13): on hand per lot, granted as the view above.
+        TableGrant.ReadOnly(Reporting, "stock_by_lot", ReportingRole),
 
         // Settings (milestone 2 step 2, D-58): the definition catalogue is written by the migrator only; values are
         // insert-only, with no UPDATE or DELETE for any role (R-SET-01).

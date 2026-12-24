@@ -35,8 +35,8 @@ internal sealed class StatusChangeTestData
 
     public static string Read(Guid id, Guid? company = null) => $"/v1/kernel/companies/{company ?? LifecycleTestData.Se01}/stock-status-changes/{id}";
 
-    public static object Move(int number, Guid item, string quantity, string from = "Available", string? to = "Blocked", Guid? warehouse = null) =>
-        new { lineNumber = number, itemId = item, quantity, warehouseId = warehouse ?? LifecycleTestData.DefaultWarehouse, stockStatus = from, toStockStatus = to };
+    public static object Move(int number, Guid item, string quantity, string from = "Available", string? to = "Blocked", Guid? warehouse = null, Guid? lot = null) =>
+        new { lineNumber = number, itemId = item, quantity, warehouseId = warehouse ?? LifecycleTestData.DefaultWarehouse, stockStatus = from, toStockStatus = to, lotId = lot };
 
     /// <summary>A line back from Blocked to Available.</summary>
     public static object Back(int number, Guid item, string quantity) => Move(number, item, quantity, "Blocked", "Available");

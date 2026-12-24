@@ -75,6 +75,11 @@ internal static class PermissionCatalog
     public const string ItemPostingGroupCreate = "ITEM_POSTING_GROUP.CREATE";
     public const string ItemPostingGroupUpdate = "ITEM_POSTING_GROUP.UPDATE";
     public const string ItemPostingGroupRead = "ITEM_POSTING_GROUP.READ";
+    public const string LotCreate = "LOT.CREATE";
+    public const string LotUpdate = "LOT.UPDATE";
+    public const string LotBlock = "LOT.BLOCK_LOT";
+    public const string LotRelease = "LOT.RELEASE_LOT";
+    public const string LotRead = "LOT.READ";
     public const string PostingProfileRuleCreate = "POSTING_PROFILE_RULE.CREATE";
     public const string PostingProfileRuleUpdate = "POSTING_PROFILE_RULE.UPDATE";
     public const string PostingProfileRuleEnd = "POSTING_PROFILE_RULE.END";
@@ -218,6 +223,13 @@ internal static class PermissionCatalog
             new(PartyAnonymise, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(PartyRead, PermissionRiskLevel.Normal, InstallationScope: true),
             new(PartyOverrideDuplicate, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            // Step 12 brief (milestone 2; D-76, P12-2): a lot belongs to its installation-wide item, so its commands and the one read
+            // permission of LOT.READ and the list (D-47) are installation-scope, all Normal; no new conflict pair.
+            new(LotCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(LotUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(LotBlock, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(LotRelease, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(LotRead, PermissionRiskLevel.Normal, InstallationScope: true),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.

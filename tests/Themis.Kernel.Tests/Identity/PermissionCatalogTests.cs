@@ -104,6 +104,8 @@ public sealed class PermissionCatalogTests
             "AUDIT.READ_PERSONAL_DATA",
             // Milestone 2 step 8b (P8-12, P8-14): PARTY is installation scope, PARTY.OVERRIDE_DUPLICATE too.
             "PARTY.CREATE", "PARTY.UPDATE", "PARTY.BLOCK", "PARTY.UNBLOCK", "PARTY.DEACTIVATE", "PARTY.REACTIVATE", "PARTY.ANONYMISE", "PARTY.READ", "PARTY.OVERRIDE_DUPLICATE",
+            // Milestone 2 step 12 (P12-2, D-76): a lot is installation-wide, like its item.
+            "LOT.CREATE", "LOT.UPDATE", "LOT.BLOCK_LOT", "LOT.RELEASE_LOT", "LOT.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

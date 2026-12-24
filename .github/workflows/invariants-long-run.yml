@@ -48,7 +48,7 @@ jobs:
       - name: Build
         run: dotnet build Themis.sln --configuration Release --no-restore
 
-      - name: Property runs over the real pipeline (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15)
+      - name: Property runs over the real pipeline (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15, I-16, I-17, I-18)
         env:
           THEMIS_PROPERTY_SEQUENCES: ${{ inputs.sequences || '5000' }}
           THEMIS_PROPERTY_SEED: ${{ inputs.seed }}

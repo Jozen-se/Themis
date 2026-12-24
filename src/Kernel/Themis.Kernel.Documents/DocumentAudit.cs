@@ -110,6 +110,7 @@ internal static class DocumentAudit
         Add(changes, "unitCode", before?.UnitCode, after.UnitCode);
         Add(changes, "quantityBase", Text(before?.QuantityBase), Text(after.QuantityBase));
         Add(changes, "warehouseId", before?.WarehouseId.ToString(), after.WarehouseId.ToString());
+        Add(changes, "lotId", before?.LotId?.ToString(), after.LotId?.ToString());
         Add(changes, "stockStatus", before?.StockStatus.ToString(), after.StockStatus.ToString());
         Add(changes, "toStockStatus", before?.ToStockStatus?.ToString(), after.ToStockStatus?.ToString());
         Add(changes, "enteredUnitCost", Text(before?.EnteredUnitCost), Text(after.EnteredUnitCost));
@@ -126,6 +127,7 @@ internal static class DocumentAudit
         && before.Quantity == after.Quantity
         && string.Equals(before.UnitCode, after.UnitCode, StringComparison.Ordinal)
         && before.WarehouseId == after.WarehouseId
+        && before.LotId == after.LotId
         && before.StockStatus == after.StockStatus
         && before.ToStockStatus == after.ToStockStatus
         && before.EnteredUnitCost == after.EnteredUnitCost;

@@ -1,7 +1,7 @@
 -- I-16: a reversing entry (one that names the entry it reverses in reversal_of_entry_id) names an entry of the same
 -- company and the same document that is not itself a reversing entry, and its document is Reversed. A reversing
--- InventoryEntry also names an entry of the same document line, item, warehouse and stock status, and has the opposite
--- quantity (R-LED-01, D-74). Costs are not compared: an inbound line is reversed at the moving average (P9-6). One row
+-- InventoryEntry also names an entry of the same document line, item, warehouse, lot (or none, as the original) and stock
+-- status, and has the opposite quantity (R-LED-01, D-74, D-76). Costs are not compared: an inbound line is reversed at the moving average (P9-6). One row
 -- per entry and broken part.
 SELECT r.company_id,
        r.id AS entity_id,
@@ -32,6 +32,7 @@ FROM kernel.inventory_entry r
                                     (r.source_line_id <> o.source_line_id, 'reversing inventory entry of an entry of another document line'),
                                     (r.item_id <> o.item_id, 'reversing inventory entry of an entry of another item'),
                                     (r.warehouse_id <> o.warehouse_id, 'reversing inventory entry of an entry of another warehouse'),
+                                    (r.lot_id IS DISTINCT FROM o.lot_id, 'reversing inventory entry of an entry of another lot'),
                                     (r.stock_status <> o.stock_status, 'reversing inventory entry of an entry of another stock status'),
                                     (r.quantity_base <> -o.quantity_base, 'reversing inventory entry without the opposite quantity')) v (broken, violation)
 WHERE v.broken
