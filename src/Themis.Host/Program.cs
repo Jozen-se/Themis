@@ -100,9 +100,6 @@ public sealed class Program
         app.MapCommandRoutes(ItemPostingGroupRoutes.Commands);
         app.MapQuery<GetItemPostingGroup, ItemPostingGroupView>(ItemPostingGroupRoutes.Group);
         app.MapQuery<ListItemPostingGroups, IReadOnlyList<ItemPostingGroupView>>(ItemPostingGroupRoutes.Groups);
-        app.MapCommandRoutes(LotRoutes.Commands);
-        app.MapQuery<GetLot, LotView>(LotRoutes.Lot);
-        app.MapQuery<ListLots, IReadOnlyList<LotView>>(LotRoutes.Lots);
         app.MapCommandRoutes(PostingProfileRuleRoutes.Commands);
         app.MapQuery<GetPostingProfileRule, PostingProfileRuleView>(PostingProfileRuleRoutes.Rule);
         app.MapQuery<ListPostingProfileRules, IReadOnlyList<PostingProfileRuleView>>(PostingProfileRuleRoutes.CompanyRules);
@@ -120,6 +117,11 @@ public sealed class Program
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
         app.MapQuery<GetStockStatusChange, StockStatusChangeView>(DocumentRoutes.StockStatusChange);
         app.MapQuery<GetManualJournal, ManualJournalView>(DocumentRoutes.ManualJournal);
+        // After the document routes: the OpenAPI component of a primitive takes the shape of its first use, and the first date of a lot
+        // is an optional one, which would make every BusinessDate in the published document nullable (RR-10).
+        app.MapCommandRoutes(LotRoutes.Commands);
+        app.MapQuery<GetLot, LotView>(LotRoutes.Lot);
+        app.MapQuery<ListLots, IReadOnlyList<LotView>>(LotRoutes.Lots);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
 
