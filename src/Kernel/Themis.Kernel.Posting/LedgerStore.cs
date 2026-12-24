@@ -16,14 +16,14 @@ internal sealed record CompanyTerms(string BaseCurrency, int MinorUnits, Roundin
 /// <summary>An account row as the "Before last" lock class returned it (D-69, R-LED-08; the control flag, type and chart since milestone 2 step 11, P11-7).</summary>
 internal sealed record LockedJournalAccount(Guid Id, MasterDataStatus Status, bool IsControl, AccountType AccountType, Guid ChartId);
 
-/// <summary>What the posting reads of a line's master data after the company row lock (P7-1); null where the row is missing.</summary>
-internal sealed record LineMasterData(ItemType? ItemType, LotTracking? LotTracking, UnitCode? BaseUnit, MasterDataStatus? ItemStatus, Code? ItemPostingGroup, MasterDataStatus? WarehouseStatus);
+/// <summary>What the posting reads of a line's master data after the company row lock (P7-1), with the item the line's lot belongs to (D-76, P12-8); null where the row is missing or the line names no lot.</summary>
+internal sealed record LineMasterData(ItemType? ItemType, LotTracking? LotTracking, UnitCode? BaseUnit, MasterDataStatus? ItemStatus, Code? ItemPostingGroup, MasterDataStatus? WarehouseStatus, Guid? LotItemId);
 
 /// <summary>A locked ItemCostState row (lock class 2).</summary>
 internal sealed record CostStateRow(Guid Id, Guid ItemId, CostState State, long Version);
 
-/// <summary>The key of a StockBalance row (D-18); the lot waits for Lot and is always empty in milestone 1.</summary>
-internal sealed record BalanceKey(Guid ItemId, Guid WarehouseId, StockStatus StockStatus);
+/// <summary>The key of a StockBalance row (D-18, R-INV-01); an empty lot means stock of an item that is not lot-tracked (D-76, P12-9).</summary>
+internal sealed record BalanceKey(Guid ItemId, Guid WarehouseId, Guid? LotId, StockStatus StockStatus);
 
 /// <summary>A locked StockBalance row (lock class 3).</summary>
 internal sealed record BalanceRow(Guid Id, BalanceKey Key, decimal OnHand, decimal Reserved, long Version);
@@ -94,18 +94,19 @@ internal static class LedgerStore
     /// Milestone 2 step 7 (P7-1, RR-67, item part): in one statement after the class 1b company row lock, for each line in line
     /// order, what the posting relies on that a master data command can change: the ItemCompany status and item posting group,
     /// the item's type, lot tracking and base unit, and the warehouse status. Every command that blocks or deactivates one of
-    /// these rows takes the company row FOR UPDATE after its own update, so this read is final for the posting; no row here is
-    /// locked beyond the foreign keys' KEY SHARE of the writes that follow. A line whose item has no row in the company, or whose
+    /// these rows takes the company row FOR UPDATE after its own update, so this read is final for the posting; a lot keeps its item
+    /// from creation and is never deleted (D-76), so its read is final without a lock. No row here is locked beyond the foreign keys' KEY SHARE of the writes that follow. A line whose item has no row in the company, or whose
     /// warehouse is not in it, reads nulls.
     /// </summary>
     public static Task<IReadOnlyList<LineMasterData>> ReadLineMasterDataAsync(IUnitOfWork unitOfWork, Guid companyId, IReadOnlyList<StockLine> lines, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT l.ord, i.item_type, i.lot_tracking, i.base_unit, c.status, c.item_posting_group, w.status
-            FROM unnest(@items::uuid[], @warehouses::uuid[]) WITH ORDINALITY AS l(item_id, warehouse_id, ord)
+            SELECT l.ord, i.item_type, i.lot_tracking, i.base_unit, c.status, c.item_posting_group, w.status, lo.item_id
+            FROM unnest(@items::uuid[], @warehouses::uuid[], @lots::uuid[]) WITH ORDINALITY AS l(item_id, warehouse_id, lot_id, ord)
             LEFT JOIN kernel.item_company c ON c.item_id = l.item_id AND c.company_id = @company
             LEFT JOIN kernel.item i ON i.id = c.item_id
             LEFT JOIN kernel.warehouse w ON w.id = l.warehouse_id AND w.company_id = @company
+            LEFT JOIN kernel.lot lo ON lo.id = l.lot_id
             ORDER BY l.ord
             """,
             new Dictionary<string, object?>
@@ -113,6 +114,7 @@ internal static class LedgerStore
                 ["company"] = companyId,
                 ["items"] = lines.Select(line => line.Key.ItemId).ToArray(),
                 ["warehouses"] = lines.Select(line => line.Key.WarehouseId).ToArray(),
+                ["lots"] = lines.Select(line => line.Key.LotId).ToArray(),
             },
             reader => new LineMasterData(
                 reader.IsDBNull(1) ? null : Enum.Parse<ItemType>(reader.GetString(1)),
@@ -120,7 +122,8 @@ internal static class LedgerStore
                 reader.IsDBNull(3) ? null : UnitCode.From(reader.GetString(3)),
                 reader.IsDBNull(4) ? null : Enum.Parse<MasterDataStatus>(reader.GetString(4)),
                 reader.IsDBNull(5) ? null : Code.From(reader.GetString(5)),
-                reader.IsDBNull(6) ? null : Enum.Parse<MasterDataStatus>(reader.GetString(6))),
+                reader.IsDBNull(6) ? null : Enum.Parse<MasterDataStatus>(reader.GetString(6)),
+                reader.IsDBNull(7) ? null : reader.GetGuid(7)),
             cancellationToken);
 
     /// <summary>
@@ -165,36 +168,38 @@ internal static class LedgerStore
             cancellationToken);
     }
 
-    /// <summary>Lock class 3: the same for StockBalance, ordered by company, item, warehouse, lot and stock status.</summary>
+    /// <summary>Lock class 3: the same for StockBalance, ordered by company, item, warehouse, lot (stock without one last, as PostgreSQL sorts nulls) and stock status. A key without a lot matches the row without one (D-76, P12-9).</summary>
     public static async Task<IReadOnlyList<BalanceRow>> LockBalancesAsync(IUnitOfWork unitOfWork, Guid companyId, IReadOnlyList<BalanceKey> keys, DateTimeOffset now, UserId by, CancellationToken cancellationToken)
     {
-        BalanceKey[] ordered = [.. keys.Distinct().OrderBy(k => k.ItemId).ThenBy(k => k.WarehouseId).ThenBy(k => k.StockStatus.ToString(), StringComparer.Ordinal)];
+        BalanceKey[] ordered = [.. keys.Distinct().OrderBy(k => k.ItemId).ThenBy(k => k.WarehouseId).ThenBy(k => k.LotId is null).ThenBy(k => k.LotId).ThenBy(k => k.StockStatus.ToString(), StringComparer.Ordinal)];
         Guid[] ids = [.. ordered.Select(_ => EntityId.New())];
         Guid[] items = [.. ordered.Select(k => k.ItemId)];
         Guid[] warehouses = [.. ordered.Select(k => k.WarehouseId)];
+        Guid?[] lots = [.. ordered.Select(k => k.LotId)];
         string[] statuses = [.. ordered.Select(k => k.StockStatus.ToString())];
-        Dictionary<string, object?> parameters = new() { ["company"] = companyId, ["ids"] = ids, ["items"] = items, ["warehouses"] = warehouses, ["statuses"] = statuses, ["now"] = now, ["by"] = by.Value };
+        Dictionary<string, object?> parameters = new() { ["company"] = companyId, ["ids"] = ids, ["items"] = items, ["warehouses"] = warehouses, ["lots"] = lots, ["statuses"] = statuses, ["now"] = now, ["by"] = by.Value };
         await unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             INSERT INTO kernel.stock_balance (id, company_id, item_id, warehouse_id, lot_id, stock_status, on_hand_base, reserved_base, created_at, created_by, updated_at, updated_by)
-            SELECT t.id, @company, t.item_id, t.warehouse_id, NULL, t.stock_status, 0, 0, @now, @by, @now, @by
-            FROM unnest(@ids, @items, @warehouses, @statuses) AS t(id, item_id, warehouse_id, stock_status)
-            ORDER BY t.item_id, t.warehouse_id, t.stock_status
+            SELECT t.id, @company, t.item_id, t.warehouse_id, t.lot_id, t.stock_status, 0, 0, @now, @by, @now, @by
+            FROM unnest(@ids, @items, @warehouses, @lots::uuid[], @statuses) AS t(id, item_id, warehouse_id, lot_id, stock_status)
+            ORDER BY t.item_id, t.warehouse_id, t.lot_id, t.stock_status
             ON CONFLICT (company_id, item_id, warehouse_id, lot_id, stock_status) DO NOTHING
             """,
             parameters,
             cancellationToken);
         return await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT b.id, b.item_id, b.warehouse_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
+            SELECT b.id, b.item_id, b.warehouse_id, b.lot_id, b.stock_status, b.on_hand_base, b.reserved_base, b.version
             FROM kernel.stock_balance b
-            WHERE b.company_id = @company AND b.lot_id IS NULL
-              AND (b.item_id, b.warehouse_id, b.stock_status) IN (SELECT * FROM unnest(@items, @warehouses, @statuses))
+            WHERE b.company_id = @company
+              AND EXISTS (SELECT 1 FROM unnest(@items, @warehouses, @lots::uuid[], @statuses) AS t(item_id, warehouse_id, lot_id, stock_status)
+                          WHERE t.item_id = b.item_id AND t.warehouse_id = b.warehouse_id AND t.lot_id IS NOT DISTINCT FROM b.lot_id AND t.stock_status = b.stock_status)
             ORDER BY b.company_id, b.item_id, b.warehouse_id, b.lot_id, b.stock_status
             FOR UPDATE
             """,
             parameters,
-            reader => new BalanceRow(reader.GetGuid(0), new BalanceKey(reader.GetGuid(1), reader.GetGuid(2), Enum.Parse<StockStatus>(reader.GetString(3))), reader.GetDecimal(4), reader.GetDecimal(5), reader.GetInt64(6)),
+            reader => new BalanceRow(reader.GetGuid(0), new BalanceKey(reader.GetGuid(1), reader.GetGuid(2), reader.IsDBNull(3) ? null : reader.GetGuid(3), Enum.Parse<StockStatus>(reader.GetString(4))), reader.GetDecimal(5), reader.GetDecimal(6), reader.GetInt64(7)),
             cancellationToken);
     }
 
@@ -252,7 +257,7 @@ internal static class LedgerStore
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, lot_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, reversal_of_entry_id, command_id, recorded_at, recorded_by)
-            VALUES (@id, @company, @item, @warehouse, NULL, @status, @movement, @quantity, @cost, @unitCost, @postingDate, @documentDate, @line, @journal, @reversalOf, @command, @at, @by)
+            VALUES (@id, @company, @item, @warehouse, @lot, @status, @movement, @quantity, @cost, @unitCost, @postingDate, @documentDate, @line, @journal, @reversalOf, @command, @at, @by)
             """,
             new Dictionary<string, object?>
             {
@@ -260,6 +265,7 @@ internal static class LedgerStore
                 ["company"] = header.CompanyId,
                 ["item"] = entry.Key.ItemId,
                 ["warehouse"] = entry.Key.WarehouseId,
+                ["lot"] = entry.Key.LotId,
                 ["status"] = entry.Key.StockStatus.ToString(),
                 ["movement"] = entry.MovementType.ToString(),
                 ["quantity"] = entry.QuantityBase,

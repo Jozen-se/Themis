@@ -26,17 +26,18 @@ public sealed record StockStatusChangeLineInput(
     decimal Quantity,
     Guid? WarehouseId = null,
     StockStatus StockStatus = StockStatus.Available,
-    StockStatus? ToStockStatus = null);
+    StockStatus? ToStockStatus = null,
+    Guid? LotId = null);
 
 /// <summary>
 /// STOCK_STATUS_CHANGE.CREATE (milestone 2 step 10; D-75): a Draft for the company in the body, which is the command's scope
 /// (R-SEC-01). The currency is the company's base currency, set by the system; the draft reference is the document id. The reason
 /// code and the posting date may be empty until POST.
 /// </summary>
-[CommandRules("R-DOC-01", "R-INV-02", "D-40", "D-75")]
+[CommandRules("R-DOC-01", "R-INV-02", "D-40", "D-75", "D-76")]
 [CommandAudits("Document", "DocumentLine", "StockStatusChange")]
 [CommandEvents("STOCK_STATUS_CHANGE_CREATED")]
-[CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision", "company_not_active", "warehouse_not_active", "item_not_active")]
+[CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "company_not_active", "warehouse_not_active", "item_not_active")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Draft", "Draft")]
 [Command("STOCK_STATUS_CHANGE.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
@@ -57,10 +58,10 @@ public sealed record CreateStockStatusChange(
 /// by line number: a new number inserts, an existing one updates, a line left out becomes Cancelled, a cancelled number given again
 /// reopens the line with the new values; nothing is deleted. Id from the route; the scope from the record.
 /// </summary>
-[CommandRules("R-DOC-02", "R-API-02", "R-INV-02", "R-DOC-01", "D-75")]
+[CommandRules("R-DOC-02", "R-API-02", "R-INV-02", "R-DOC-01", "D-75", "D-76")]
 [CommandAudits("Document", "DocumentLine", "StockStatusChange")]
 [CommandEvents("STOCK_STATUS_CHANGE_UPDATED")]
-[CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "stock_status_change_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "quantity_precision", "warehouse_not_active", "item_not_active")]
+[CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "stock_status_change_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "warehouse_not_active", "item_not_active")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Draft", "Draft")]
 [Command("STOCK_STATUS_CHANGE.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
@@ -91,10 +92,10 @@ public sealed record DiscardStockStatusChange(Guid Id, long ExpectedVersion) : I
 /// Lines are worked in line number order: the status the stock leaves must hold the quantity (R-INV-03), and Available stock its
 /// reservations (R-INV-04). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04).
 /// </summary>
-[CommandRules("R-INV-08", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-75", "RR-67")]
+[CommandRules("R-INV-08", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-75", "D-76", "RR-67")]
 [CommandAudits("Document", "DocumentLine")]
 [CommandEvents("STOCK_STATUS_CHANGED")]
-[CommandErrors("stock_status_change_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "stock_insufficient", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
+[CommandErrors("stock_status_change_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "lot_not_allowed", "lot_not_of_item", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "stock_insufficient", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Draft", "Posted")]
 [Command("STOCK_STATUS_CHANGE.POST")]
 [ScopeKinds(ScopeKind.Company)]
@@ -107,7 +108,7 @@ public sealed record PostStockStatusChange(Guid Id, long ExpectedVersion) : ICom
 /// reverse (R-LED-01); a reversal is refused when the stock has since left a status it takes from. No number is taken. The reason
 /// holds 1 to 500 characters after trimming.
 /// </summary>
-[CommandRules("R-LED-01", "R-LED-04", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-INV-08", "R-DOC-01", "D-74", "D-75")]
+[CommandRules("R-LED-01", "R-LED-04", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-INV-08", "R-DOC-01", "D-74", "D-75", "D-76")]
 [CommandAudits("Document")]
 [CommandEvents("STOCK_STATUS_CHANGE_REVERSED")]
 [CommandErrors("reason_required", "reason_too_long", "stock_status_change_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "reversal_date_before_original", "company_not_active", "item_not_active", "warehouse_not_active", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "stock_insufficient", "amount_out_of_range")]
@@ -131,7 +132,8 @@ public sealed record StockStatusChangeLineView(
     StockStatus ToStockStatus,
     decimal? UnitCost,
     decimal? CostAmount,
-    long Version);
+    long Version,
+    Guid? LotId);
 
 /// <summary>
 /// A stock status change with its header, its reason code and its non-Cancelled lines, as every command and the read return it. The

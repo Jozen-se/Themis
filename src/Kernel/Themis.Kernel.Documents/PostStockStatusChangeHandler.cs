@@ -78,7 +78,7 @@ internal sealed class PostStockStatusChangeHandler : ICommandHandler<PostStockSt
 
         // P10-4, P10-5: the lines as stored, the warehouse never re-defaulted from the header. The posting service checks item,
         // warehouse and unit on its read after the company row lock (RR-67) and owns the cost of 0, so no cost or account is passed.
-        List<StatusMovement> movements = [.. open.Select(line => new StatusMovement(line.Id, line.LineNumber, line.ItemId, line.WarehouseId, line.StockStatus, StockStatusChangeDrafts.ToStatus(line), UnitCode.From(line.UnitCode), line.QuantityBase))];
+        List<StatusMovement> movements = [.. open.Select(line => new StatusMovement(line.Id, line.LineNumber, line.ItemId, line.WarehouseId, line.StockStatus, StockStatusChangeDrafts.ToStatus(line), UnitCode.From(line.UnitCode), line.QuantityBase, line.LotId))];
 
         DateTimeOffset now = context.Now;
         UserId by = context.Principal.UserId;

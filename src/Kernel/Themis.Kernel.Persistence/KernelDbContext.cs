@@ -68,6 +68,8 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<Item> Items => Set<Item>();
 
+    public DbSet<Lot> Lots => Set<Lot>();
+
     public DbSet<ItemCompany> ItemCompanies => Set<ItemCompany>();
 
     public DbSet<Account> Accounts => Set<Account>();

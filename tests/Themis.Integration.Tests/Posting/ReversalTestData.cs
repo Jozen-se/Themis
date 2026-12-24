@@ -39,8 +39,8 @@ internal sealed class ReversalTestData
 
     public async Task<Guid> ItemAsync(string number, string group = "TRADE_GOODS") => (await MasterData.ItemAsync(number, group)).Item;
 
-    public static object Line(int number, Guid item, string quantity, string? cost = null, Guid? warehouse = null, string stockStatus = "Available") =>
-        new { lineNumber = number, itemId = item, quantity, warehouseId = warehouse ?? LifecycleTestData.DefaultWarehouse, stockStatus, enteredUnitCost = cost };
+    public static object Line(int number, Guid item, string quantity, string? cost = null, Guid? warehouse = null, string stockStatus = "Available", Guid? lot = null) =>
+        new { lineNumber = number, itemId = item, quantity, warehouseId = warehouse ?? LifecycleTestData.DefaultWarehouse, stockStatus, enteredUnitCost = cost, lotId = lot };
 
     public async Task<Guid> DraftAsync(string key, object[] lines, string postingDate = LifecycleTestData.June)
     {

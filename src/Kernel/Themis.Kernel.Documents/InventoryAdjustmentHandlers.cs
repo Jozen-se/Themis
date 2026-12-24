@@ -26,7 +26,7 @@ internal static class InventoryAdjustmentDrafts
 
     /// <summary>The request's lines in the shape the shared draft helpers take.</summary>
     public static IReadOnlyList<DraftLine> Lines(IReadOnlyList<InventoryAdjustmentLineInput>? inputs) =>
-        [.. (inputs ?? []).Select(input => new DraftLine(input.LineNumber, input.ItemId, input.Quantity, input.WarehouseId, input.StockStatus, ToStockStatus: null, input.EnteredUnitCost))];
+        [.. (inputs ?? []).Select(input => new DraftLine(input.LineNumber, input.ItemId, input.Quantity, input.WarehouseId, input.StockStatus, ToStockStatus: null, input.EnteredUnitCost, input.LotId))];
 
     public static InventoryAdjustmentView View(DocumentRow document, IEnumerable<DocumentLineRow> lines) => new(
         document.Id,
@@ -52,7 +52,7 @@ internal static class InventoryAdjustmentDrafts
         [.. lines.Where(line => line.LineStatus != LineStatus.Cancelled).OrderBy(line => line.LineNumber).Select(LineView)]);
 
     public static InventoryAdjustmentLineView LineView(DocumentLineRow line) => new(
-        line.Id, line.LineNumber, line.LineStatus, line.ItemId, line.Description, line.Quantity, UnitCode.From(line.UnitCode), line.QuantityBase, line.WarehouseId, line.StockStatus, line.EnteredUnitCost, line.UnitCost, line.CostAmount, line.Version);
+        line.Id, line.LineNumber, line.LineStatus, line.ItemId, line.Description, line.Quantity, UnitCode.From(line.UnitCode), line.QuantityBase, line.WarehouseId, line.StockStatus, line.EnteredUnitCost, line.UnitCost, line.CostAmount, line.Version, line.LotId);
 }
 
 /// <summary>

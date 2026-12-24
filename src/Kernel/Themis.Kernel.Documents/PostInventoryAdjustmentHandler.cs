@@ -14,7 +14,7 @@ namespace Themis.Kernel.Documents;
 /// <summary>
 /// INVENTORY_ADJUSTMENT.POST (step 8 brief; milestone 2 step 6): the guards of the state machine before any lock, in
 /// this order, each with its rule and its own code: Draft and the listed transition (R-DOC-01); a posting date
-/// (R-LED-04); at least one Open line, a reason code, every item Stocked and Active in the company and none lot-tracked
+/// (R-LED-04); at least one Open line, a reason code, every item Stocked and Active in the company, a lot on the line exactly when the item is lot-tracked (D-76)
 /// (guards without a rule of their own, rejected under R-DOC-01 with a code naming the guard); no entered cost on an
 /// outbound line (R-INV-05). POST uses each line's stored warehouse and never re-defaults it from the header. The
 /// handler evaluates FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company and passes the flag (P6-8); it no longer
@@ -32,6 +32,7 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
     public const string ItemNotStocked = PostingGuardCodes.ItemNotStocked;
     public const string ItemNotActive = PostingGuardCodes.ItemNotActive;
     public const string LotRequired = PostingGuardCodes.LotRequired;
+    public const string LotNotAllowed = PostingGuardCodes.LotNotAllowed;
     public const string EnteredCostOnOutbound = "entered_unit_cost_on_outbound";
 
     /// <summary>The journal entry's description, before the document number the posting takes.</summary>
@@ -108,10 +109,15 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
                 return Error.Rule("R-DOC-01", ItemNotActive, $"Line {line.LineNumber}: item {line.ItemId} is {item.Status} in the company.", details);
             }
 
-            if (item.LotTracking != LotTracking.None)
+            // D-76 (P12-8): a lot-tracked item needs a lot on the line, and another item takes none.
+            if (item.LotTracking == LotTracking.Required && line.LotId is null)
             {
-                // Lots are outside milestone 1: a lot-tracked item cannot be posted yet.
-                return Error.Rule("R-DOC-01", LotRequired, $"Line {line.LineNumber}: item {line.ItemId} is lot-tracked and needs a lot, which milestone 1 does not support.", details);
+                return Error.Rule("R-DOC-01", LotRequired, $"Line {line.LineNumber}: item {line.ItemId} is lot-tracked and needs a lot.", details);
+            }
+
+            if (item.LotTracking == LotTracking.None && line.LotId is not null)
+            {
+                return Error.Rule("R-DOC-01", LotNotAllowed, $"Line {line.LineNumber}: item {line.ItemId} is not lot-tracked and takes no lot.", details);
             }
 
             // R-INV-05: an outbound line's cost comes from the algorithm; an entered cost on it is refused.
@@ -126,7 +132,7 @@ internal sealed class PostInventoryAdjustmentHandler : ICommandHandler<PostInven
             // E-01 (inbound: debit INVENTORY, credit INVENTORY_ADJUSTMENT) and E-02 (outbound: the reverse).
             bool inbound = line.QuantityBase > 0;
             movements.Add(new PostingMovement(line.Id, line.LineNumber, line.ItemId, line.WarehouseId, line.StockStatus, UnitCode.From(line.UnitCode), line.QuantityBase,
-                inbound ? MovementType.AdjustmentIn : MovementType.AdjustmentOut, line.EnteredUnitCost, Debit: inbound ? stock : adjustment, Credit: inbound ? adjustment : stock));
+                inbound ? MovementType.AdjustmentIn : MovementType.AdjustmentOut, line.EnteredUnitCost, Debit: inbound ? stock : adjustment, Credit: inbound ? adjustment : stock, line.LotId));
         }
 
         DateTimeOffset now = context.Now;

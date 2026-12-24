@@ -294,6 +294,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("line_type");
 
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
                     b.Property<decimal?>("Quantity")
                         .HasColumnType("numeric(20,6)")
                         .HasColumnName("quantity");
@@ -357,6 +361,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("ItemId", "CompanyId");
 
+                    b.HasIndex("LotId", "ItemId");
+
                     b.HasIndex("WarehouseId", "CompanyId");
 
                     b.ToTable("document_line", "kernel", t =>
@@ -374,6 +380,8 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_document_line_line_status", "line_status IN ('Open', 'Closed', 'Cancelled')");
 
                             t.HasCheckConstraint("ck_document_line_line_type", "line_type IN ('Item', 'Charge', 'Account', 'Allocation', 'Text')");
+
+                            t.HasCheckConstraint("ck_document_line_lot_item", "lot_id IS NULL OR item_id IS NOT NULL");
 
                             t.HasCheckConstraint("ck_document_line_quantity", "quantity IS NULL OR quantity <> 0");
 
@@ -1608,6 +1616,92 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.ToTable("item_posting_group", "kernel");
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Lot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("date")
+                        .HasColumnName("expires_on");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("HeatNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("heat_number");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("LotNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("lot_number");
+
+                    b.Property<DateOnly?>("ManufacturedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("manufactured_on");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("SupplierLotNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("supplier_lot_number");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lot");
+
+                    b.HasAlternateKey("Id", "ItemId")
+                        .HasName("ak_lot_id_item_id");
+
+                    b.HasIndex("ItemId", "LotNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_lot_item_lot_number");
+
+                    b.ToTable("lot", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_lot_status", "status IN ('Released', 'Blocked')");
+                        });
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.UnitOfMeasure", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2727,6 +2821,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("JournalEntryId", "CompanyId");
 
+                    b.HasIndex("LotId", "ItemId");
+
                     b.HasIndex("SourceLineId", "CompanyId");
 
                     b.HasIndex("WarehouseId", "CompanyId");
@@ -2739,8 +2835,6 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_inventory_entry_cost_sign", "cost_amount = 0 OR sign(cost_amount) = sign(quantity_base)");
 
                             t.HasCheckConstraint("ck_inventory_entry_journal_entry", "cost_amount = 0 OR journal_entry_id IS NOT NULL");
-
-                            t.HasCheckConstraint("ck_inventory_entry_lot_id", "lot_id IS NULL");
 
                             t.HasCheckConstraint("ck_inventory_entry_movement_type", "movement_type IN ('AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn')");
 
@@ -3212,6 +3306,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("ItemId", "CompanyId");
 
+                    b.HasIndex("LotId", "ItemId");
+
                     b.HasIndex("WarehouseId", "CompanyId");
 
                     b.HasIndex("CompanyId", "ItemId", "WarehouseId", "LotId", "StockStatus")
@@ -3222,8 +3318,6 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("stock_balance", "kernel", t =>
                         {
-                            t.HasCheckConstraint("ck_stock_balance_lot_id", "lot_id IS NULL");
-
                             t.HasCheckConstraint("ck_stock_balance_on_hand", "on_hand_base >= 0");
 
                             t.HasCheckConstraint("ck_stock_balance_reserved", "reserved_base >= 0");
@@ -3512,6 +3606,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_document_line_item_company");
 
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Lot", null)
+                        .WithMany()
+                        .HasForeignKey("LotId", "ItemId")
+                        .HasPrincipalKey("Id", "ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_document_line_lot_item");
+
                     b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId", "CompanyId")
@@ -3697,6 +3798,16 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasConstraintName("fk_item_company_default_warehouse_company");
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Lot", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_lot_item");
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Company", b =>
                 {
                     b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Currency", null)
@@ -3812,6 +3923,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_inventory_entry_journal_entry_company");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Lot", null)
+                        .WithMany()
+                        .HasForeignKey("LotId", "ItemId")
+                        .HasPrincipalKey("Id", "ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inventory_entry_lot_item");
 
                     b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentLine", null)
                         .WithMany()
@@ -3987,6 +4105,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stock_balance_item_company");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Lot", null)
+                        .WithMany()
+                        .HasForeignKey("LotId", "ItemId")
+                        .HasPrincipalKey("Id", "ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_stock_balance_lot_item");
 
                     b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Warehouse", null)
                         .WithMany()

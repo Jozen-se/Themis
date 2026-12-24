@@ -198,6 +198,12 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.PartyReactivate,
                 PermissionCatalog.PartyAnonymise,
                 PermissionCatalog.PartyRead,
+                // Milestone 2 step 12 (P12-2): the five LOT permissions, held where ITEM.UPDATE is.
+                PermissionCatalog.LotCreate,
+                PermissionCatalog.LotUpdate,
+                PermissionCatalog.LotBlock,
+                PermissionCatalog.LotRelease,
+                PermissionCatalog.LotRead,
             ]),
             new RoleDefinition(JournalPreparerRoleId, Code.From(JournalPreparerRoleCode), "Journal preparer",
             [

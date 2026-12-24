@@ -201,7 +201,7 @@ public sealed class DocumentFrameworkContractTests
         Assert.Equal("INVENTORY_ADJUSTMENT_UPDATED", EventNames.Generated(DocumentTypes.InventoryAdjustment, DocumentTypes.UpdateVerb));
         Assert.Equal("INVENTORY_ADJUSTED", DocumentTypes.Get(DocumentTypes.InventoryAdjustment).FindTransition("POST", DocumentStatus.Draft)!.EventName);
 
-        InventoryAdjustmentLineView lineView = new(Guid.NewGuid(), 1, LineStatus.Open, Item, "Hex bolt M8", -2.500m, UnitCode.From("KGM"), -2.500m, Warehouse, StockStatus.Blocked, 1.25m, null, null, 1);
+        InventoryAdjustmentLineView lineView = new(Guid.NewGuid(), 1, LineStatus.Open, Item, "Hex bolt M8", -2.500m, UnitCode.From("KGM"), -2.500m, Warehouse, StockStatus.Blocked, 1.25m, null, null, 1, null);
         InventoryAdjustmentView view = new(Guid.NewGuid(), Company, "INVENTORY_ADJUSTMENT", DocumentStatus.Draft, null, "ref", BusinessDate.Parse("2026-06-15"), null, CurrencyCode.From("SEK"), null, null, ReasonCode.Scrap, null, null, null, null, null, null, 1, [lineView]);
 
         string json = JsonSerializer.Serialize(view, ThemisJson.Options);

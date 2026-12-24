@@ -17,7 +17,7 @@ public sealed class ReversalCostingTests
     private const string Sek = "SEK";
     private static readonly Guid Document = Guid.NewGuid();
     private static readonly Guid Journal = Guid.NewGuid();
-    private static readonly BalanceKey Key = new(Guid.NewGuid(), Guid.NewGuid(), StockStatus.Available);
+    private static readonly BalanceKey Key = new(Guid.NewGuid(), Guid.NewGuid(), null, StockStatus.Available);
 
     // ---- P9-3 ------------------------------------------------------------------------------------------------------
 

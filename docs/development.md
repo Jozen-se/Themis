@@ -552,7 +552,7 @@ Step 8 brings the posting service into the kernel (R-LED-05, R-LED-07): the ledg
 `journal_line` and `inventory_entry`, insert-only for the kernel role (I-11, R-LED-06; the privilege matrix declares
 SELECT and INSERT and nothing else), and the caches `item_cost_state` (quantity, inventory value and the informational
 average cost per company and item) and `stock_balance` (on hand and reserved per company, item, warehouse, lot and
-stock status; the unique key is `NULLS NOT DISTINCT` because `lot_id` is present but NULL in milestone 1, by check).
+stock status; the unique key is `NULLS NOT DISTINCT` because `lot_id` is NULL for an item without lots, see Lots below).
 Company scope is enforced by composite foreign keys as in the document tables (D-43). Ledger rows carry `command_id`,
 `recorded_at` and `recorded_by` and get no audit event of their own (D-51); `inventory_entry` references its journal
 entry whenever its cost is not 0 (R-INV-06, by check).
@@ -564,8 +564,8 @@ each with its rule and code: Draft with the POST transition in the registry (`R-
 a posting date in an Open period (`R-LED-04` `posting_date_required`, `fiscal_period_not_open`; SoftClosed is refused
 too, since `FISCAL_PERIOD.POST_SOFT_CLOSED` does not exist in milestone 1); the guards without a rule of their own
 under R-DOC-01 with a code naming the guard: `no_open_lines`, `reason_code_required`, `item_not_stocked`,
-`item_not_active` (the item's ItemCompany row in the document's company), `lot_required` (lots are outside milestone
-1, so a lot-tracked item cannot be posted yet); and `R-INV-05` `entered_unit_cost_on_outbound`. POST uses each line's
+`item_not_active` (the item's ItemCompany row in the document's company), `lot_required` and
+`lot_not_allowed` (milestone 2 step 12, see Lots below); and `R-INV-05` `entered_unit_cost_on_outbound`. POST uses each line's
 stored warehouse and stock status and never re-defaults them from the header. Every rejection is 422 with the rule id,
 stored as the key's result (R-API-03); nothing of the posting exists after it, the version included.
 
@@ -616,7 +616,7 @@ Brief run as unit tests of the algorithm (`MovingAverageCostTests`) and end to e
 (`InventoryAdjustmentPostingTests`), which also prove the guards, the transaction boundary, idempotency and versions,
 the lock order under concurrency (two adjustments on the same items in opposite line order, and two on new items racing
 the cache inserts), the audit and outbox convention, the role model on the new tables (I-14) and the invariants I-01,
-I-02, I-03, I-04, I-06, I-08 and I-09 after every posting. Not in step 8: REVERSE (milestone 2 step 9, below), lots, reservations, units other
+I-02, I-03, I-04, I-06, I-08 and I-09 after every posting. Not in step 8: REVERSE (milestone 2 step 9, below), lots (milestone 2 step 12, below), reservations, units other
 than the base unit, multi-currency and ROUNDING lines, the outbox relay, the reporting view, property-based runs and
 the fiscal year commands.
 
@@ -705,6 +705,33 @@ conflicts with the four account commands CREATE, UPDATE, UNBLOCK and REACTIVATE 
 - Deactivation (P11-12): a Draft journal with an Open line on the account counts as an open document for ACCOUNT.DEACTIVATE;
   ACCOUNT.BLOCK does not look at drafts. An UPDATE of a draft can cross a deactivation; POST then refuses the account.
 - Known limit until step 13 (R-SEC-03): one person who holds both journal roles can create and post a journal alone.
+
+### Lots
+
+Milestone 2 step 12 adds the lot (D-76): installation-wide master data of a lot-tracked item, in `kernel.lot`, with a lot number that
+is unique per item, optional heat and supplier lot numbers, manufacturing and expiry dates, and the status Released or Blocked.
+
+| Command | Route | What it does |
+|---|---|---|
+| `LOT.CREATE` | `POST /v1/kernel/lots` | `itemId` of an item with lot tracking Required (`item_not_lot_tracked`), `lotNumber` (trimmed, at most 40 characters, `lot_number_duplicate` under R-MD-05), the optional fields; the lot starts Released |
+| `LOT.UPDATE` | `POST /v1/kernel/lots/{id}/update` | restates the optional fields; the item and the lot number stay |
+| `LOT.BLOCK_LOT`, `LOT.RELEASE_LOT` | `POST /v1/kernel/lots/{id}/block`, `/release` | the lot's own status, with a reason that is kept in the audit event only |
+
+`GET /v1/kernel/lots/{id}` and `GET /v1/kernel/lots?itemId=` need `LOT.READ`. All five permissions are installation-scope.
+
+- The lot's status and the stock status are two things. In Phase 0 a Blocked lot stops nothing: its stock can be adjusted, moved
+  and reversed. `expires_on` is recorded and has no effect.
+- Draft (P12-7): a line of INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE takes an optional `lotId`. An unknown lot is 400
+  `line_lot_unknown`, a lot of another item 400 `line_lot_other_item`. A missing lot is accepted; POST decides.
+- Posting (P12-8): a line of a lot-tracked item needs a lot (`lot_required`) and another line has none (`lot_not_allowed`), checked by
+  the handler and again by the posting service after the company row lock. The service also refuses a lot that is not of the item
+  (`lot_not_of_item`). All three are 422 under R-DOC-01.
+- Stock (P12-9): balances, the class 3 lock statement and the R-INV-03 check are per lot. Cost stays per company and item (R-INV-05).
+- Reversal (P12-10): both reversals take the lot of the entry they reverse.
+- Lot tracking of an item is fixed from its first inventory entry or its first lot (R-MD-06): ITEM.UPDATE looks for a lot too, and
+  LOT.CREATE locks the item row FOR SHARE, so of two at once the second sees the first.
+- Database: the foreign keys `fk_document_line_lot_item`, `fk_inventory_entry_lot_item` and `fk_stock_balance_lot_item` hold a lot to
+  its item, and I-18 reports a lot-tracked item's entry or balance without a lot and another item's with one.
 
 ## Outbox relay
 
@@ -1104,8 +1131,7 @@ granted to `themis_reporting` and nothing else: it is the first privilege matrix
 still holds no privilege on any `kernel` table (I-14). A BI tool logged in as `themis_reporting` reads current stock
 quantity and value per company, item and warehouse from it.
 
-One row per company, item and warehouse with stock on hand, summed over stock statuses and lots (`lot_id` is always
-empty in milestone 1); rows with `on_hand_total` 0 are left out. The columns, which BI tools bind to: `company_id`,
+One row per company, item and warehouse with stock on hand, summed over stock statuses and lots; rows with `on_hand_total` 0 are left out. The columns, which BI tools bind to: `company_id`,
 `company_code`, `item_id`, `item_number`, `item_description`, `warehouse_id`, `warehouse_code`, `unit_code` (the item's
 base unit), `on_hand_total`, `on_hand_available` (the Available stock status), `on_hand_blocked`, `reserved` (0 in
 milestone 1; Available minus reservations will be a separate column), `stock_value`, `currency_code` (the company's
@@ -1124,13 +1150,19 @@ definition is the versioned KPI `docs/kpi/stock-value.md` (version 1, owner the 
 comment names it. The version lives in the document, not in the view name: a change of meaning gets a new view name
 and version 2, added columns do not.
 
-Operations note: until row-level security is added (Build Brief, Database roles), the view returns every company of
+`reporting.stock_by_lot` (milestone 2 step 12, D-76) shows the same stock one level down: one row per company, item, warehouse, lot
+and stock status with stock on hand. Its columns are `company_id`, `company_code`, `item_id`, `item_number`, `item_description`,
+`warehouse_id`, `warehouse_code`, `lot_id`, `lot_number`, `lot_status`, `stock_status`, `unit_code` and `on_hand`. The three lot columns
+are empty for stock of an item without lots. It shows no value, because cost is per company and item. Owner, grants and the declared
+column list work as for the first view.
+
+Operations note: until row-level security is added (Build Brief, Database roles), each view returns every company of
 the installation, so the `themis_reporting` credentials are installation-wide and are handed out accordingly. Not in
 step 10: the star schema, other KPI definitions, values at a past date, row-level security, a read replica.
 
 ## Invariant queries and property-based runs
 
-Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-17.sql`, named by ID;
+Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-18.sql`, named by ID;
 see the README there): each returns the violating rows, takes no parameters and runs as the table owner
 `themis_migrator`. The same files serve the tests now and the production nightly check later (built before Phase 0 is
 declared complete). `InvariantQueryTests` proves them: every invariant of the Specification has a query, is held by
@@ -1145,11 +1177,12 @@ guaranteed by the view's definition and cannot be planted (the warehouse values 
 the remainder goes to one warehouse; a warehouse without stock never has a row); `StockByWarehouseViewTests` proves
 them on real postings. I-16 (reversing entries, merge controls task) has a planted row for each of its parts; the foreign
 keys give another company its own document, line and warehouse, so that plant reports those parts too. Since milestone 2 step 11 I-08 and I-09 cover manual journals and I-17 keeps
-journal lines without an account role off control accounts, each with a planted row.
+journal lines without an account role off control accounts, each with a planted row. Since step 12 I-16 compares the lot and I-18
+keeps lots on lot-tracked items and off the others.
 
 `InvariantPropertyTests` (trait `Category=Invariant`, in the integration test project because it needs the pipeline
 host and PostgreSQL) runs random command sequences through the real pipeline over HTTP with CsCheck: ITEM.CREATE and
-INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD and POST and (since milestone 2 step 10) STOCK_STATUS_CHANGE and (since step 11) MANUAL_JOURNAL CREATE, POST and REVERSE with random items (also unknown ones), signed quantities, entered
+INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD and POST and (since milestone 2 step 10) STOCK_STATUS_CHANGE and (since step 11) MANUAL_JOURNAL CREATE, POST and REVERSE and (since step 12) LOT CREATE, BLOCK_LOT and RELEASE_LOT with random items (also unknown ones, and lot-tracked ones), lots (also none and another item's), signed quantities, entered
 costs present or absent, stock statuses, reason codes (Scrap included), posting dates across the Open periods, the
 Closed period 1, none and a date outside every fiscal year, two warehouses, stale versions, the clerk and the preparer,
 the four lifecycle commands of item company rows and warehouses, SOFT_CLOSE, REOPEN and CLOSE of periods, interleaved with relay
@@ -1161,7 +1194,7 @@ cloned with `CREATE DATABASE ... TEMPLATE` from a template that the test class m
 deterministic from its seed: the seed is the first sequence and every further sequence's seed is drawn from it. A
 failing sequence is shrunk by CsCheck to the smallest failing one and the failure names the shrunk sequence's seed
 and commands; setting `THEMIS_PROPERTY_SEED` to that seed reproduces it as the first sequence. The concurrent variant
-runs two random lists of posted adjustments, status changes and manual journals on the same three items at once: the invariants hold afterwards and no
+runs two random lists of posted adjustments, status changes and manual journals on the same three items, one of them lot-tracked with two lots, at once: the invariants hold afterwards and no
 command retried after a deadlock (SQLSTATE 40P01, R-LED-08); on failure it logs the seed and both lists and does not
 shrink. Settings, all environment variables: `THEMIS_PROPERTY_SEQUENCES` (200 by default, the pull request run),
 `THEMIS_PROPERTY_SEED`, `THEMIS_PROPERTY_THREADS` (2), `THEMIS_PROPERTY_SHRINK_ITERATIONS` (100). The test output
@@ -1173,7 +1206,7 @@ test currency without decimals and one that rounds halves away from zero. Costs 
 set of edge values: cost 0, amounts that round to 0, exact halves, the smallest unit of the currency and of the cost scale,
 and the column limits. The run starts with one fixed sequence per company, `EveryLifecycleStep`, which expects each answer and
 performs every lifecycle command, so what the run must have exercised does not depend on the seed. Some random sequences open by emptying stock of zero value and reversing that, or by taking a period, an item
-or a warehouse through its states. After every posting, reversal and status change `StockWatch` compares the stock:
+or a warehouse through its states. After every posting, reversal and status change `StockWatch` compares the stock, per lot since step 12:
 
 - After every reversal: per item, warehouse and stock status it moved exactly the opposite of what the document's posting
   moved, and nothing else. This is always compared.

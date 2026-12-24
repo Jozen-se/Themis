@@ -9,8 +9,8 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Documents;
 
-/// <summary>A line of a draft request, whatever its document type: a stock status change names a to status, an inventory adjustment may name an entered unit cost.</summary>
-internal sealed record DraftLine(int LineNumber, Guid ItemId, decimal Quantity, Guid? WarehouseId, StockStatus StockStatus, StockStatus? ToStockStatus, decimal? EnteredUnitCost);
+/// <summary>A line of a draft request, whatever its document type: a stock status change names a to status, an inventory adjustment may name an entered unit cost, and both may name a lot (D-76).</summary>
+internal sealed record DraftLine(int LineNumber, Guid ItemId, decimal Quantity, Guid? WarehouseId, StockStatus StockStatus, StockStatus? ToStockStatus, decimal? EnteredUnitCost, Guid? LotId);
 
 /// <summary>
 /// What the draft commands of the stock document types share (milestone 1 step 7; moved out of the inventory adjustment handlers
@@ -85,6 +85,21 @@ internal static class DocumentDrafts
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {input.LineNumber}: item {input.ItemId} is {item.Status} in the company; a draft line names only an Active item.", With(details, "itemId"));
             }
 
+            // D-76 (P12-7): a named lot is the item's; whether the item needs one is decided at POST. A lot is never deleted and keeps
+            // its item, so the answer holds without a lock.
+            if (input.LotId is { } lot)
+            {
+                if (await DocumentStore.LotItemAsync(unitOfWork, lot, cancellationToken) is not { } lotItem)
+                {
+                    return Error.Validation("line_lot_unknown", $"Line {input.LineNumber}: lot {lot} does not exist.", details: With(details, "lotId"));
+                }
+
+                if (lotItem != input.ItemId)
+                {
+                    return Error.Validation("line_lot_other_item", $"Line {input.LineNumber}: lot {lot} belongs to another item than {input.ItemId}.", details: With(details, "lotId"));
+                }
+            }
+
             Guid? warehouseId = input.WarehouseId ?? headerWarehouse;
             if (warehouseId is not { } warehouse)
             {
@@ -113,7 +128,7 @@ internal static class DocumentDrafts
             // Milestone 1: the base unit only, so the base quantity is the quantity (factor 1); costs are set at posting (step 8).
             decimal quantity = DecimalRounding.AtScale(input.Quantity, item.UnitDecimals);
             lines.Add(new DocumentLineRow(EntityId.New(), documentId, input.LineNumber, LineStatus.Open, input.ItemId, item.Description, quantity, item.BaseUnit, quantity, warehouse, input.StockStatus,
-                input.EnteredUnitCost is { } cost ? DecimalRounding.Trim(cost) : null, UnitCost: null, CostAmount: null, Version: 1, item.UnitDecimals, input.ToStockStatus));
+                input.EnteredUnitCost is { } cost ? DecimalRounding.Trim(cost) : null, UnitCost: null, CostAmount: null, Version: 1, item.UnitDecimals, input.ToStockStatus, input.LotId));
         }
 
         return lines;

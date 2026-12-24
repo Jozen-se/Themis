@@ -11,8 +11,8 @@ namespace Themis.Integration.Tests.Invariants;
 /// </summary>
 internal static class InvariantQueries
 {
-    /// <summary>The invariants a query covers: those of milestone 1 and, since the merge controls task, I-16, and since milestone 2 step 11, I-17.</summary>
-    public static IReadOnlyList<string> Covered { get; } = ["I-01", "I-02", "I-03", "I-04", "I-06", "I-08", "I-09", "I-15", "I-16", "I-17"];
+    /// <summary>The invariants a query covers: those of milestone 1 and, since the merge controls task, I-16, and since milestone 2 step 11, I-17, and since step 12, I-18.</summary>
+    public static IReadOnlyList<string> Covered { get; } = ["I-01", "I-02", "I-03", "I-04", "I-06", "I-08", "I-09", "I-15", "I-16", "I-17", "I-18"];
 
     /// <summary>The invariants that are role and privilege statements, proven by the privilege matrix and role model tests (I-14 tests), not by a query.</summary>
     public static IReadOnlyList<string> HeldByPrivilegeTests { get; } = ["I-11", "I-14"];

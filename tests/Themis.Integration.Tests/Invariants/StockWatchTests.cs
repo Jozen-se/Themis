@@ -7,7 +7,7 @@ namespace Themis.Integration.Tests.Invariants;
 public sealed class StockWatchTests
 {
     private static readonly Guid Item = Guid.NewGuid();
-    private static readonly StockWatch.StockKey Available = new(Item, Guid.NewGuid(), "Available");
+    private static readonly StockWatch.StockKey Available = new(Item, Guid.NewGuid(), null, "Available");
     private static readonly StockWatch.StockKey Blocked = Available with { Status = "Blocked" };
 
     private readonly ConcurrentDictionary<string, long> _counts = new(StringComparer.Ordinal);

@@ -47,21 +47,21 @@ internal static class ReversalStore
 {
     /// <summary>
     /// The lines POST wrote entries for, with the opposite of their quantity (P9-6), in the order the reversal works them
-    /// (<see cref="Order"/>). The document row is locked (class 1) and a posted document's lines never change (R-DOC-02).
+    /// (<see cref="Order"/>), each in its line's lot (D-76, P12-10). The document row is locked (class 1) and a posted document's lines never change (R-DOC-02).
     /// A line with a to status is a status move: it goes back from its to key to its from key (P10-8, <see cref="Moves"/>).
     /// </summary>
     public static async Task<ReversalLines> LinesAsync(IUnitOfWork unitOfWork, Guid companyId, Guid documentId, CancellationToken cancellationToken)
     {
         IReadOnlyList<(StockLine Line, StockStatus? To)> lines = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT id, line_number, item_id, warehouse_id, stock_status, quantity_base, to_stock_status
+            SELECT id, line_number, item_id, warehouse_id, stock_status, quantity_base, to_stock_status, lot_id
             FROM kernel.document_line
             WHERE document_id = @document AND company_id = @company AND line_status <> 'Cancelled'
             ORDER BY line_number
             """,
             new Dictionary<string, object?> { ["document"] = documentId, ["company"] = companyId },
             reader => (
-                new StockLine(reader.GetGuid(0), reader.GetInt32(1), new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), Enum.Parse<StockStatus>(reader.GetString(4))), -reader.GetDecimal(5)),
+                new StockLine(reader.GetGuid(0), reader.GetInt32(1), new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), reader.IsDBNull(7) ? null : reader.GetGuid(7), Enum.Parse<StockStatus>(reader.GetString(4))), -reader.GetDecimal(5)),
                 reader.IsDBNull(6) ? (StockStatus?)null : Enum.Parse<StockStatus>(reader.GetString(6))),
             cancellationToken);
         if (lines.All(row => row.To is null))
@@ -96,7 +96,7 @@ internal static class ReversalStore
     {
         IReadOnlyList<StoredInventoryEntry> entries = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT id, source_line_id, item_id, warehouse_id, stock_status, quantity_base, cost_amount, document_date, journal_entry_id, reversal_of_entry_id
+            SELECT id, source_line_id, item_id, warehouse_id, stock_status, quantity_base, cost_amount, document_date, journal_entry_id, reversal_of_entry_id, lot_id
             FROM kernel.inventory_entry
             WHERE source_line_id = ANY(@lines) AND company_id = @company
             """,
@@ -104,7 +104,7 @@ internal static class ReversalStore
             reader => new StoredInventoryEntry(
                 reader.GetGuid(0),
                 reader.GetGuid(1),
-                new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), Enum.Parse<StockStatus>(reader.GetString(4))),
+                new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), reader.IsDBNull(10) ? null : reader.GetGuid(10), Enum.Parse<StockStatus>(reader.GetString(4))),
                 reader.GetDecimal(5),
                 reader.GetDecimal(6),
                 new BusinessDate(reader.GetFieldValue<DateOnly>(7)),
@@ -125,7 +125,7 @@ internal static class ReversalStore
     }
 
     /// <summary>
-    /// P9-12: each line has exactly one entry, its own (same item, warehouse and stock status, the opposite of the quantity the
+    /// P9-12: each line has exactly one entry, its own (same item, warehouse, lot and stock status, the opposite of the quantity the
     /// reversal moves) and not itself a reversal; a costed entry has exactly two journal lines, one debit and one credit of its
     /// cost with role and rule, in one original journal entry of this document and in the company's currency.
     /// </summary>
@@ -181,7 +181,7 @@ internal static class ReversalStore
         Guid[] lines = [.. moves.Select(move => move.LineId)];
         IReadOnlyList<StoredStatusEntry> entries = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT id, source_line_id, item_id, warehouse_id, stock_status, movement_type, quantity_base, cost_amount, document_date, journal_entry_id, reversal_of_entry_id
+            SELECT id, source_line_id, item_id, warehouse_id, stock_status, movement_type, quantity_base, cost_amount, document_date, journal_entry_id, reversal_of_entry_id, lot_id
             FROM kernel.inventory_entry
             WHERE source_line_id = ANY(@lines) AND company_id = @company
             """,
@@ -189,7 +189,7 @@ internal static class ReversalStore
             reader => new StoredStatusEntry(
                 reader.GetGuid(0),
                 reader.GetGuid(1),
-                new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), Enum.Parse<StockStatus>(reader.GetString(4))),
+                new BalanceKey(reader.GetGuid(2), reader.GetGuid(3), reader.IsDBNull(11) ? null : reader.GetGuid(11), Enum.Parse<StockStatus>(reader.GetString(4))),
                 Enum.Parse<MovementType>(reader.GetString(5)),
                 reader.GetDecimal(6),
                 reader.GetDecimal(7),

@@ -76,6 +76,11 @@ public static partial class EventNames
             Generated("PARTY", "DEACTIVATE"),
             Generated("PARTY", "REACTIVATE"),
             Generated("PARTY", "ANONYMISE"),
+            // Milestone 2 step 12 (D-44, D-76, P12-2): LOT.BLOCK_LOT and LOT.RELEASE_LOT write LOT_BLOCKED and LOT_RELEASED; their events name the lot once.
+            Generated("LOT", "CREATE"),
+            Generated("LOT", "UPDATE"),
+            Generated("LOT", "BLOCK"),
+            Generated("LOT", "RELEASE"),
         }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
         StringComparer.Ordinal));
 

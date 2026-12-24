@@ -7,7 +7,7 @@ using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.MasterData;
 
-/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7); since step 7 the ITEM_COMPANY commands and ITEM.UPDATE. Called by the composition root only.</summary>
+/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7); since step 7 the ITEM_COMPANY commands and ITEM.UPDATE; since step 12 the lot commands and queries (D-76). Called by the composition root only.</summary>
 internal static class KernelMasterDataServices
 {
     public static IServiceCollection AddKernelMasterData(this IServiceCollection services)
@@ -55,6 +55,21 @@ internal static class KernelMasterDataServices
         services.AddScoped<ICommandHandler<UpdateItemCompany, ItemCompanyRow>, UpdateItemCompanyHandler>();
         services.AddSingleton<ICommandValidator<UpdateItemCompany>, UpdateItemCompanyValidator>();
         services.AddSingleton<IScopeResolver<UpdateItemCompany>>(provider => provider.GetRequiredService<ItemCompanyScopeResolver>());
+
+        // Milestone 2 step 12 (D-76, P12-2 to P12-6): the lot commands with their test seam, LOT.READ and the list by item.
+        services.TryAddSingleton<ILotCreateSeam, NoLotCreateSeam>();
+        services.AddScoped<ICommandHandler<CreateLot, LotView>, CreateLotHandler>();
+        services.AddSingleton<ICommandValidator<CreateLot>, CreateLotValidator>();
+        // RR-45: the unique index behind R-MD-05 (one lot number per item), so a race past the handler's check is the rule's rejection.
+        services.AddSingleton(new UniqueConstraintRule(Lots.NumberIndex, "R-MD-05", Lots.Duplicate, "The item already has a lot with this number."));
+        services.AddScoped<ICommandHandler<UpdateLot, LotView>, UpdateLotHandler>();
+        services.AddSingleton<ICommandValidator<UpdateLot>, UpdateLotValidator>();
+        services.AddScoped<ICommandHandler<BlockLot, LotView>, BlockLotHandler>();
+        services.AddSingleton<ICommandValidator<BlockLot>, BlockLotValidator>();
+        services.AddScoped<ICommandHandler<ReleaseLot, LotView>, ReleaseLotHandler>();
+        services.AddSingleton<ICommandValidator<ReleaseLot>, ReleaseLotValidator>();
+        services.AddScoped<IQueryHandler<GetLot, LotView>, GetLotHandler>();
+        services.AddScoped<IQueryHandler<ListLots, IReadOnlyList<LotView>>, ListLotsHandler>();
         return services;
     }
 }

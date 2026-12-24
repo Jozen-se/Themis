@@ -45,13 +45,14 @@ public sealed record CreateItem(
 /// ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The
 /// item number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06
 /// (item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory
-/// entry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed). When one of those three changes, the command
+/// entry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed), and the lot tracking also from its first lot
+/// (D-76). When one of those three changes, the command
 /// takes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for
 /// inventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71
 /// check with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and
 /// lot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default.
 /// </summary>
-[CommandRules("R-API-02", "R-MD-06", "D-72", "R-INV-02", "R-PP-05", "D-71", "R-LED-08", "D-43")]
+[CommandRules("R-API-02", "R-MD-06", "D-72", "D-76", "R-INV-02", "R-PP-05", "D-71", "R-LED-08", "D-43")]
 [CommandAudits("Item")]
 [CommandEvents("ITEM_UPDATED")]
 [CommandErrors("description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "item_type_required", "lot_tracking_required", "item_not_found", "version_stale", "item_number_fixed", "base_unit_unknown", "quantity_precision", "item_type_fixed", "base_unit_fixed", "lot_tracking_fixed", "posting_profile_incomplete")]

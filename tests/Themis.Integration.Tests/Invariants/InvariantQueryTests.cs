@@ -500,6 +500,19 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
             await ExecuteAsync(connection, InventoryEntrySql(scaffold, "-3", "-30.00", June, entry, stockStatus: "Blocked", reversalOf: original));
             await AssertPartAsync(connection, "reversing inventory entry of an entry of another stock status");
 
+            // D-76 (step 12): the original has no lot, so a reversing entry with one is of another lot; and the other way round.
+            await ReversedAsync(connection, scaffold);
+            Guid lot = await LotAsync(connection, scaffold.Item, "I16-LOT");
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "-3", "-30.00", June, entry, reversalOf: original, lot: lot));
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another lot");
+
+            await ReversedAsync(connection, scaffold);
+            lot = await LotAsync(connection, scaffold.Item, "I16-LOT");
+            Guid ofLot = Guid.NewGuid();
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "3", "30.00", June, entry, id: ofLot, lot: lot));
+            await InventoryEntryAsync(connection, scaffold, "-3", "-30.00", entry, ofLot);
+            await AssertPartAsync(connection, "reversing inventory entry of an entry of another lot");
+
             await ReversedAsync(connection, scaffold);
             Scaffold otherItem = await ScaffoldAsync(connection, "ITEM");
             await InventoryEntryAsync(connection, scaffold with { Item = otherItem.Item }, "-3", "-30.00", entry, original);
@@ -626,6 +639,76 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
         });
     }
 
+    // ---- lots (milestone 2 step 12, P12-12) -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task I_18_D_76_a_planted_entry_and_balance_of_a_lot_tracked_item_without_a_lot_are_reported_and_those_with_one_are_not() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            await ExecuteAsync(connection, $"UPDATE kernel.item SET lot_tracking = 'Required' WHERE id = '{scaffold.Item}'");
+            Guid lot = await LotAsync(connection, scaffold.Item, "I18-LOT");
+            Guid journal = await JournalEntryAsync(connection, scaffold, "I18-1");
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "3", "30.00", June, journal, lot: lot));
+            await ExecuteAsync(connection, StockBalanceSql(scaffold, Warehouse, "Available", "3", lot));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-18", Ct));
+
+            Guid entry = await InventoryEntryAsync(connection, scaffold, "2", "20.00", journal);
+            string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-18", Ct));
+            Assert.Contains($"entity_id={entry}; table_name=kernel.inventory_entry; violation=row of a lot-tracked item without a lot", row, StringComparison.Ordinal);
+
+            await ExecuteAsync(connection, StockBalanceSql(scaffold, Warehouse, "Available", "2"));
+            IReadOnlyList<string> rows = await InvariantQueries.RowsAsync(connection, "I-18", Ct);
+            Assert.Equal(2, rows.Count);
+            Assert.Contains("table_name=kernel.stock_balance; violation=row of a lot-tracked item without a lot", rows[1], StringComparison.Ordinal);
+        });
+
+    [Fact]
+    public async Task I_18_D_76_a_planted_entry_and_balance_with_a_lot_of_an_item_that_is_not_lot_tracked_are_reported_and_those_without_one_are_not() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            // The commands create no lot for such an item (item_not_lot_tracked); it is planted as the table owner.
+            Guid lot = await LotAsync(connection, scaffold.Item, "I18-LOT");
+            Guid journal = await JournalEntryAsync(connection, scaffold, "I18-1");
+            await InventoryEntryAsync(connection, scaffold, "3", "30.00", journal);
+            await ExecuteAsync(connection, StockBalanceSql(scaffold, Warehouse, "Available", "3"));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-18", Ct));
+
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "2", "20.00", June, journal, lot: lot));
+            string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-18", Ct));
+            Assert.Contains("table_name=kernel.inventory_entry; violation=row with a lot of an item that is not lot-tracked", row, StringComparison.Ordinal);
+
+            await ExecuteAsync(connection, StockBalanceSql(scaffold, Warehouse, "Available", "2", lot));
+            IReadOnlyList<string> rows = await InvariantQueries.RowsAsync(connection, "I-18", Ct);
+            Assert.Equal(2, rows.Count);
+            Assert.Contains("table_name=kernel.stock_balance; violation=row with a lot of an item that is not lot-tracked", rows[1], StringComparison.Ordinal);
+        });
+
+    [Fact]
+    public async Task D_76_the_foreign_keys_refuse_a_line_an_entry_and_a_balance_with_a_lot_of_another_item_and_a_line_with_a_lot_and_no_item() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Scaffold other = await ScaffoldAsync(connection, "LOTITEM");
+            Guid lot = await LotAsync(connection, other.Item, "OTHER-LOT");
+            Guid journal = await JournalEntryAsync(connection, scaffold, "D76-1");
+            await AssertRejectedAsync(connection, "23503", "fk_document_line_lot_item", $"UPDATE kernel.document_line SET lot_id = '{lot}' WHERE id = '{scaffold.Line}'");
+            await AssertRejectedAsync(connection, "23503", "fk_inventory_entry_lot_item", InventoryEntrySql(scaffold, "1", "1.00", June, journal, lot: lot));
+            await AssertRejectedAsync(connection, "23503", "fk_stock_balance_lot_item", StockBalanceSql(scaffold, Warehouse, "Available", "1", lot));
+            // MATCH SIMPLE lets a lot without an item pass the foreign key, so a check refuses it.
+            await AssertRejectedAsync(connection, CheckViolation, "ck_document_line_lot_item", $"UPDATE kernel.document_line SET lot_id = '{lot}', item_id = NULL, line_type = 'Text' WHERE id = '{scaffold.Line}'");
+            await AssertRejectedAsync(connection, UniqueViolation, "ux_lot_item_lot_number", LotSql(Guid.NewGuid(), other.Item, "OTHER-LOT"));
+            await AssertRejectedAsync(connection, CheckViolation, "ck_lot_status", $"UPDATE kernel.lot SET status = 'Quarantined' WHERE id = '{lot}'");
+        });
+
+    private static string LotSql(Guid id, Guid item, string number) =>
+        $"INSERT INTO kernel.lot (id, item_id, lot_number, status, created_at, created_by, updated_at, updated_by) VALUES ('{id}', '{item}', '{number}', 'Released', {Audit})";
+
+    private static async Task<Guid> LotAsync(NpgsqlConnection connection, Guid item, string number)
+    {
+        Guid id = Guid.NewGuid();
+        await ExecuteAsync(connection, LotSql(id, item, number));
+        return id;
+    }
+
     /// <summary>A Posted or Reversed manual journal of June with its number, planted as the table owner; the scaffold carries its document only.</summary>
     private static async Task<Scaffold> ManualJournalAsync(NpgsqlConnection connection, string number, bool reversed)
     {
@@ -730,13 +813,13 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
         $"INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, amount, txn_currency, txn_amount) " +
         $"VALUES (gen_random_uuid(), '{entry}', '{Company}', {lineNumber}, '{account}', '{role}', {amount}, 'SEK', {txnAmount})";
 
-    private static string InventoryEntrySql(Scaffold scaffold, string quantity, string cost, string postingDate, Guid? journalEntry, string stockStatus = "Available", Guid? warehouse = null, Guid? id = null, Guid? reversalOf = null) =>
-        $"INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, command_id, recorded_at, recorded_by, reversal_of_entry_id) " +
-        $"VALUES ('{id ?? Guid.NewGuid()}', '{Company}', '{scaffold.Item}', '{warehouse ?? Warehouse}', '{stockStatus}', 'AdjustmentIn', {quantity}, {cost}, 0, '{postingDate}', '{postingDate}', '{scaffold.Line}', {(journalEntry is null ? "NULL" : $"'{journalEntry}'")}, gen_random_uuid(), now(), '{SystemUser}', {(reversalOf is null ? "NULL" : $"'{reversalOf}'")})";
+    private static string InventoryEntrySql(Scaffold scaffold, string quantity, string cost, string postingDate, Guid? journalEntry, string stockStatus = "Available", Guid? warehouse = null, Guid? id = null, Guid? reversalOf = null, Guid? lot = null) =>
+        $"INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, lot_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, command_id, recorded_at, recorded_by, reversal_of_entry_id) " +
+        $"VALUES ('{id ?? Guid.NewGuid()}', '{Company}', '{scaffold.Item}', '{warehouse ?? Warehouse}', {(lot is null ? "NULL" : $"'{lot}'")}, '{stockStatus}', 'AdjustmentIn', {quantity}, {cost}, 0, '{postingDate}', '{postingDate}', '{scaffold.Line}', {(journalEntry is null ? "NULL" : $"'{journalEntry}'")}, gen_random_uuid(), now(), '{SystemUser}', {(reversalOf is null ? "NULL" : $"'{reversalOf}'")})";
 
-    private static string StockBalanceSql(Scaffold scaffold, Guid warehouse, string stockStatus, string onHand) =>
-        $"INSERT INTO kernel.stock_balance (id, company_id, item_id, warehouse_id, stock_status, on_hand_base, reserved_base, created_at, created_by, updated_at, updated_by) " +
-        $"VALUES (gen_random_uuid(), '{Company}', '{scaffold.Item}', '{warehouse}', '{stockStatus}', {onHand}, 0, {Audit})";
+    private static string StockBalanceSql(Scaffold scaffold, Guid warehouse, string stockStatus, string onHand, Guid? lot = null) =>
+        $"INSERT INTO kernel.stock_balance (id, company_id, item_id, warehouse_id, lot_id, stock_status, on_hand_base, reserved_base, created_at, created_by, updated_at, updated_by) " +
+        $"VALUES (gen_random_uuid(), '{Company}', '{scaffold.Item}', '{warehouse}', {(lot is null ? "NULL" : $"'{lot}'")}, '{stockStatus}', {onHand}, 0, {Audit})";
 
     private static string CostStateSql(Scaffold scaffold, string quantity, string value) =>
         $"INSERT INTO kernel.item_cost_state (id, company_id, item_id, quantity_base, inventory_value, average_cost, created_at, created_by, updated_at, updated_by) " +

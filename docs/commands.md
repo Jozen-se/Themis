@@ -217,10 +217,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `CreateInventoryAdjustment` |
 | Permission | `INVENTORY_ADJUSTMENT.CREATE` |
 | If-Match | no |
-| Rules | R-DOC-01, R-INV-02, D-40 |
+| Rules | R-DOC-01, R-INV-02, D-40, D-76 |
 | Audits | Document, DocumentLine, InventoryAdjustment |
 | Events | `INVENTORY_ADJUSTMENT_CREATED` |
-| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
+| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Draft |
 
 ## INVENTORY_ADJUSTMENT.DISCARD
@@ -243,10 +243,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `PostInventoryAdjustment` |
 | Permission | `INVENTORY_ADJUSTMENT.POST` |
 | If-Match | required |
-| Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69, RR-67 |
+| Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69, D-76, RR-67 |
 | Audits | Document, DocumentLine |
 | Events | `INVENTORY_ADJUSTED` |
-| Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
+| Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Posted |
 
 ## INVENTORY_ADJUSTMENT.REVERSE
@@ -256,7 +256,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `ReverseInventoryAdjustment` |
 | Permission | `INVENTORY_ADJUSTMENT.REVERSE` |
 | If-Match | required |
-| Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-07, R-INV-09, R-PP-03, R-DOC-01, R-DOC-07, R-DOC-08, D-56, D-74 |
+| Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-07, R-INV-09, R-PP-03, R-DOC-01, R-DOC-07, R-DOC-08, D-56, D-74, D-76 |
 | Audits | Document |
 | Events | `INVENTORY_ADJUSTMENT_REVERSED` |
 | Errors | `reason_required`, `reason_too_long`, `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `reversal_without_original_accounts`, `account_inactive`, `number_series_missing`, `amount_out_of_range` |
@@ -269,10 +269,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `UpdateInventoryAdjustment` |
 | Permission | `INVENTORY_ADJUSTMENT.UPDATE` |
 | If-Match | required |
-| Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01 |
+| Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01, D-76 |
 | Audits | Document, DocumentLine, InventoryAdjustment |
 | Events | `INVENTORY_ADJUSTMENT_UPDATED` |
-| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `inventory_adjustment_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
+| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `inventory_adjustment_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Draft |
 
 ## ITEM.CREATE
@@ -294,7 +294,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `UpdateItem` |
 | Permission | `ITEM.UPDATE` |
 | If-Match | required |
-| Rules | R-API-02, R-MD-06, D-72, R-INV-02, R-PP-05, D-71, R-LED-08, D-43 |
+| Rules | R-API-02, R-MD-06, D-72, D-76, R-INV-02, R-PP-05, D-71, R-LED-08, D-43 |
 | Audits | Item |
 | Events | `ITEM_UPDATED` |
 | Errors | `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `item_type_required`, `lot_tracking_required`, `item_not_found`, `version_stale`, `item_number_fixed`, `base_unit_unknown`, `quantity_precision`, `item_type_fixed`, `base_unit_fixed`, `lot_tracking_fixed`, `posting_profile_incomplete` |
@@ -394,6 +394,54 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Audits | ItemPostingGroup |
 | Events | `ITEM_POSTING_GROUP_UPDATED` |
 | Errors | `item_posting_group_code_fixed`, `name_required`, `name_too_long`, `item_posting_group_not_found`, `version_stale` |
+
+## LOT.BLOCK_LOT
+
+| Field | Value |
+|---|---|
+| Command type | `BlockLot` |
+| Permission | `LOT.BLOCK_LOT` |
+| If-Match | required |
+| Rules | D-76, R-API-02, R-DOC-01, R-LED-08 |
+| Audits | Lot |
+| Events | `LOT_BLOCKED` |
+| Errors | `reason_required`, `reason_too_long`, `lot_not_found`, `version_stale`, `transition_not_allowed` |
+
+## LOT.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateLot` |
+| Permission | `LOT.CREATE` |
+| If-Match | no |
+| Rules | D-76, R-DOC-01, R-MD-05, RR-45, R-MD-06, R-LED-08, D-43 |
+| Audits | Lot |
+| Events | `LOT_CREATED` |
+| Errors | `item_required`, `lot_number_required`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `item_unknown`, `item_not_lot_tracked`, `lot_number_duplicate` |
+
+## LOT.RELEASE_LOT
+
+| Field | Value |
+|---|---|
+| Command type | `ReleaseLot` |
+| Permission | `LOT.RELEASE_LOT` |
+| If-Match | required |
+| Rules | D-76, R-API-02, R-DOC-01, R-LED-08 |
+| Audits | Lot |
+| Events | `LOT_RELEASED` |
+| Errors | `reason_required`, `reason_too_long`, `lot_not_found`, `version_stale`, `transition_not_allowed` |
+
+## LOT.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateLot` |
+| Permission | `LOT.UPDATE` |
+| If-Match | required |
+| Rules | D-76, R-API-02, R-LED-08 |
+| Audits | Lot |
+| Events | `LOT_UPDATED` |
+| Errors | `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `lot_not_found`, `version_stale` |
 
 ## MANUAL_JOURNAL.CREATE
 
@@ -659,10 +707,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `CreateStockStatusChange` |
 | Permission | `STOCK_STATUS_CHANGE.CREATE` |
 | If-Match | no |
-| Rules | R-DOC-01, R-INV-02, D-40, D-75 |
+| Rules | R-DOC-01, R-INV-02, D-40, D-75, D-76 |
 | Audits | Document, DocumentLine, StockStatusChange |
 | Events | `STOCK_STATUS_CHANGE_CREATED` |
-| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
+| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Draft |
 
 ## STOCK_STATUS_CHANGE.DISCARD
@@ -685,10 +733,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `PostStockStatusChange` |
 | Permission | `STOCK_STATUS_CHANGE.POST` |
 | If-Match | required |
-| Rules | R-INV-08, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-75, RR-67 |
+| Rules | R-INV-08, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-75, D-76, RR-67 |
 | Audits | Document, DocumentLine |
 | Events | `STOCK_STATUS_CHANGED` |
-| Errors | `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `stock_insufficient`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
+| Errors | `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `stock_insufficient`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Posted |
 
 ## STOCK_STATUS_CHANGE.REVERSE
@@ -698,7 +746,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `ReverseStockStatusChange` |
 | Permission | `STOCK_STATUS_CHANGE.REVERSE` |
 | If-Match | required |
-| Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-08, R-DOC-01, D-74, D-75 |
+| Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-08, R-DOC-01, D-74, D-75, D-76 |
 | Audits | Document |
 | Events | `STOCK_STATUS_CHANGE_REVERSED` |
 | Errors | `reason_required`, `reason_too_long`, `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `amount_out_of_range` |
@@ -711,10 +759,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `UpdateStockStatusChange` |
 | Permission | `STOCK_STATUS_CHANGE.UPDATE` |
 | If-Match | required |
-| Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01, D-75 |
+| Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01, D-75, D-76 |
 | Audits | Document, DocumentLine, StockStatusChange |
 | Events | `STOCK_STATUS_CHANGE_UPDATED` |
-| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `stock_status_change_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
+| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `stock_status_change_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Draft |
 
 ## WAREHOUSE.BLOCK

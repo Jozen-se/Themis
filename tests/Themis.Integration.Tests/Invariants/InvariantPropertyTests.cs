@@ -21,9 +21,10 @@ namespace Themis.Integration.Tests.Invariants;
 /// INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD, POST and, since milestone 2 step 9, REVERSE with random items, signed quantities, entered costs present
 /// or absent, stock statuses, reason codes (Scrap included), posting dates across the Open periods and the Closed
 /// period 1, two warehouses, and since milestone 2 step 10 (D-75) STOCK_STATUS_CHANGE CREATE, POST and REVERSE between the two
-/// stock statuses, and since milestone 2 step 11 (D-75) MANUAL_JOURNAL CREATE, POST and REVERSE over four accounts, the clerk and the preparer, interleaved with relay passes. A rejected command is a valid
+/// stock statuses, and since milestone 2 step 11 (D-75) MANUAL_JOURNAL CREATE, POST and REVERSE over four accounts, the clerk and the preparer, and since milestone 2 step 12 (D-76) LOT CREATE, BLOCK_LOT and RELEASE_LOT
+/// with lot-tracked items beside the others and lines with a lot, interleaved with relay passes. A rejected command is a valid
 /// outcome; an unhandled failure (500) is not. After every command every invariant query of db/invariants returns no
-/// rows (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15, I-16, I-17). Since MC-5 (merge controls task) the sequences also block, unblock,
+/// rows (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15, I-16, I-17, I-18). Since MC-5 (merge controls task) the sequences also block, unblock,
 /// deactivate and reactivate item company rows and warehouses and soft-close, reopen and close periods; every 422 carries a code its
 /// command declares; every reversal takes back exactly the quantities its document moved; and a status change leaves the stock value of every item
 /// unchanged (<see cref="StockWatch"/>). Since MC-4 costs and quantities are also drawn from a weighted set of edge values, and a
@@ -41,6 +42,7 @@ namespace Themis.Integration.Tests.Invariants;
 public sealed class InvariantPropertyTests : IAsyncLifetime
 {
     private const string Items = "/v1/kernel/items";
+    private const string LotsRoute = "/v1/kernel/lots";
     private const string Adjustments = "/v1/kernel/inventory-adjustments";
     private const string StatusChanges = "/v1/kernel/stock-status-changes";
     private const string ManualJournals = "/v1/kernel/manual-journals";
@@ -117,6 +119,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         JournalCreate,
         JournalPost,
         JournalReverse,
+        LotCreate,
+        LotBlock,
+        LotRelease,
         ItemBlock,
         ItemUnblock,
         ItemDeactivate,
@@ -146,6 +151,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         [Kind.JournalCreate] = typeof(CreateManualJournal),
         [Kind.JournalPost] = typeof(PostManualJournal),
         [Kind.JournalReverse] = typeof(ReverseManualJournal),
+        [Kind.LotCreate] = typeof(CreateLot),
+        [Kind.LotBlock] = typeof(BlockLot),
+        [Kind.LotRelease] = typeof(ReleaseLot),
         [Kind.ItemBlock] = typeof(BlockItemCompany),
         [Kind.ItemUnblock] = typeof(UnblockItemCompany),
         [Kind.ItemDeactivate] = typeof(DeactivateItemCompany),
@@ -175,12 +183,12 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>
     /// A line as generated: the item by its index in the sequence's pool (resolved at run time to a created item, or to
     /// an unknown id when the pool is empty or the line says so), the warehouse as 0 (main), 1 (second) or none (the
-    /// header's), the stock status and an optional entered unit cost.
+    /// header's), the stock status and an optional entered unit cost; since milestone 2 step 12 the lot by its index (<see cref="RunState.LotOf"/>).
     /// </summary>
-    private sealed record LineSpec(int Item, bool UnknownItem, decimal Quantity, int? Warehouse, string StockStatus, decimal? EnteredUnitCost)
+    private sealed record LineSpec(int Item, bool UnknownItem, decimal Quantity, int? Warehouse, string StockStatus, decimal? EnteredUnitCost, int? Lot = null)
     {
         public override string ToString() =>
-            $"{(UnknownItem ? "unknown-item" : $"item{Item}")} {Quantity.ToString(CultureInfo.InvariantCulture)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")}{(StockStatus == "Available" ? string.Empty : " " + StockStatus)}{(EnteredUnitCost is null ? string.Empty : " @" + EnteredUnitCost.Value.ToString(CultureInfo.InvariantCulture))}";
+            $"{(UnknownItem ? "unknown-item" : $"item{Item}")} {Quantity.ToString(CultureInfo.InvariantCulture)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")}{(StockStatus == "Available" ? string.Empty : " " + StockStatus)}{(EnteredUnitCost is null ? string.Empty : " @" + EnteredUnitCost.Value.ToString(CultureInfo.InvariantCulture))}{(Lot is null ? string.Empty : $" lot{Lot}")}";
     }
 
     private sealed record DraftSpec(string? ReasonCode, string? PostingDate, int? Warehouse, IReadOnlyList<LineSpec> Lines)
@@ -189,9 +197,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     }
 
     /// <summary>A line of a stock status change as generated; <paramref name="To"/> is the other status, but for a case that repeats <paramref name="From"/> (a 400).</summary>
-    private sealed record MoveSpec(int Item, decimal Quantity, int? Warehouse, string From, string To)
+    private sealed record MoveSpec(int Item, decimal Quantity, int? Warehouse, string From, string To, int? Lot = null)
     {
-        public override string ToString() => $"item{Item} {Quantity.ToString(CultureInfo.InvariantCulture)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")} {From}->{To}";
+        public override string ToString() => $"item{Item} {Quantity.ToString(CultureInfo.InvariantCulture)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")} {From}->{To}{(Lot is null ? string.Empty : $" lot{Lot}")}";
     }
 
     private sealed record StatusSpec(string? ReasonCode, string? PostingDate, int? Warehouse, IReadOnlyList<MoveSpec> Lines)
@@ -214,9 +222,10 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// A step; <paramref name="ReversalDate"/> is REVERSE's posting date, null for a missing one; <paramref name="Status"/> is the draft of a
     /// status change and <paramref name="Journal"/> that of a manual journal; <paramref name="Warehouse"/> and <paramref name="Period"/> are the row a lifecycle step targets (an item company row is
     /// the one of <paramref name="Item"/>); <paramref name="Company"/> is the index of the <see cref="PropertyCompany"/>, null for SE01, and the
-    /// same in every step of a sequence. <paramref name="Expect"/> is written by hand in a stored list only: the HTTP status the command must answer (MC-3).
+    /// same in every step of a sequence. <paramref name="LotTracked"/> makes the item of an ITEM.CREATE lot-tracked, and <paramref name="Lot"/> is the lot of
+    /// <paramref name="Item"/> a lot step targets, by index (milestone 2 step 12); both are left out of a stored list that has none. <paramref name="Expect"/> is written by hand in a stored list only: the HTTP status the command must answer (MC-3).
     /// </summary>
-    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null, JournalSpec? Journal = null)
+    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null, JournalSpec? Journal = null, bool? LotTracked = null, int? Lot = null)
     {
         public bool OnStatusChange => Kind is Kind.StatusCreate or Kind.StatusPost or Kind.StatusReverse;
 
@@ -224,7 +233,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         public override string ToString() => Kind switch
         {
-            Kind.CreateItem => $"ITEM.CREATE item{Item}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.CreateItem => $"ITEM.CREATE item{Item}{(LotTracked == true ? " lot-tracked" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
             Kind.Create => $"INVENTORY_ADJUSTMENT.CREATE slot{Slot} {Draft}",
             Kind.Update => $"INVENTORY_ADJUSTMENT.UPDATE slot{Slot}{(StaleVersion ? " stale version" : string.Empty)} {Draft}",
             Kind.Discard => $"INVENTORY_ADJUSTMENT.DISCARD slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}",
@@ -236,6 +245,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             Kind.JournalCreate => $"MANUAL_JOURNAL.CREATE slot{Slot} {Journal}",
             Kind.JournalPost => $"MANUAL_JOURNAL.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
             Kind.JournalReverse => $"MANUAL_JOURNAL.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.LotCreate or Kind.LotBlock or Kind.LotRelease => $"{CommandOf[Kind].GetCustomAttribute<CommandAttribute>()!.PermissionCode} item{Item} lot{Lot}{(StaleVersion ? " stale version" : string.Empty)}",
             Kind.Relay => "RELAY PASS",
             _ => $"{CommandOf[Kind].GetCustomAttribute<CommandAttribute>()!.PermissionCode} {(Period is not null ? $"period{Period}" : Warehouse is not null ? $"wh{Warehouse}" : $"item{Item}")}{(StaleVersion ? " stale version" : string.Empty)}",
         };
@@ -315,8 +325,17 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>An outbound line carries an entered cost in one case of ten, which R-INV-05 rejects; the other nine cost at the moving average.</summary>
     private static readonly Gen<bool> CostOnOutbound = Gen.Frequency((9, false), (1, true));
 
-    private static readonly Gen<LineSpec> Line = Gen.Select(ItemIndex, UnknownItem, Quantity, LineWarehouse, StockStatus, EnteredUnitCost, CostOnOutbound,
-        (item, unknown, quantity, warehouse, status, cost, costOnOutbound) => new LineSpec(item, unknown, quantity, warehouse, status, quantity < 0 && !costOnOutbound ? null : cost));
+    /// <summary>One ITEM.CREATE in three makes a lot-tracked item (milestone 2 step 12, D-76).</summary>
+    private static readonly Gen<bool?> LotTracked = Gen.Frequency((2, (bool?)null), (1, true));
+
+    /// <summary>The index of a lot number that a line uses for a lot of another item, or for an unknown lot when no other item has one.</summary>
+    private const int ForeignLot = 9;
+
+    /// <summary>The lot of a line: mostly the first or second lot of its item, sometimes none, which a lot-tracked item is refused for, or one that is not the item's (D-76).</summary>
+    private static readonly Gen<int?> LineLot = Gen.Frequency((9, (int?)0), (4, 1), (2, null), (1, ForeignLot));
+
+    private static readonly Gen<LineSpec> Line = Gen.Select(ItemIndex, UnknownItem, Quantity, LineWarehouse, StockStatus, EnteredUnitCost, CostOnOutbound, LineLot,
+        (item, unknown, quantity, warehouse, status, cost, costOnOutbound, lot) => new LineSpec(item, unknown, quantity, warehouse, status, quantity < 0 && !costOnOutbound ? null : cost, lot));
 
     private static readonly Gen<string?> ReasonCode = Gen.Frequency((14, "CountDifference"), (1, "Scrap"), (1, (string?)null), (1, "Other"));
 
@@ -337,8 +356,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private static readonly Gen<bool> Preparer = Gen.Frequency((9, false), (1, true));
 
     /// <summary>Two lines in three move Available stock to Blocked, the rest back; one in twenty names the same status twice.</summary>
-    private static readonly Gen<MoveSpec> Move = Gen.Select(ItemIndex, Gen.Frequency((6, Gen.Int[1, 10].Select(q => (decimal)q)), (1, Gen.Int[40, 200].Select(q => (decimal)q))), LineWarehouse, Gen.Frequency((2, "Available"), (1, "Blocked")), Gen.Frequency((19, false), (1, true)),
-        (item, quantity, warehouse, from, same) => new MoveSpec(item, quantity, warehouse, from, same == (from == "Available") ? "Available" : "Blocked"));
+    private static readonly Gen<MoveSpec> Move = Gen.Select(ItemIndex, Gen.Frequency((6, Gen.Int[1, 10].Select(q => (decimal)q)), (1, Gen.Int[40, 200].Select(q => (decimal)q))), LineWarehouse, Gen.Frequency((2, "Available"), (1, "Blocked")), Gen.Frequency((19, false), (1, true)), LineLot,
+        (item, quantity, warehouse, from, same, lot) => new MoveSpec(item, quantity, warehouse, from, same == (from == "Available") ? "Available" : "Blocked", lot));
 
     private static readonly Gen<StatusSpec> StatusDraft = Gen.Select(Gen.Frequency((8, "QualityHold"), (3, "Damaged"), (3, "Release"), (1, "Other"), (1, (string?)null)), PostingDate, HeaderWarehouse, Move.List[1, 3],
         (reason, date, warehouse, lines) => new StatusSpec(reason, date, warehouse, lines));
@@ -355,7 +374,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (date, lines, account, balanced) => new JournalSpec(date, balanced ? [.. lines, new PostingSpec(account, -lines.Sum(line => line.Amount))] : lines));
 
     private static readonly Gen<Step> StepGen = Gen.Frequency(
-        (3, Gen.Select(ItemIndex, Preparer, (item, preparer) => new Step(Kind.CreateItem, item, 0, null, false, preparer))),
+        (3, Gen.Select(ItemIndex, Preparer, LotTracked, (item, preparer, tracked) => new Step(Kind.CreateItem, item, 0, null, false, preparer, LotTracked: tracked))),
         (4, Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false))),
         (2, Gen.Select(SlotIndex, Draft, Stale, (slot, draft, stale) => new Step(Kind.Update, 0, slot, draft, stale, false))),
         (1, Gen.Select(SlotIndex, Stale, (slot, stale) => new Step(Kind.Discard, 0, slot, null, stale, false))),
@@ -367,6 +386,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (2, Gen.Select(SlotIndex, JournalDraft, (slot, draft) => new Step(Kind.JournalCreate, 0, slot, null, false, false, Journal: draft))),
         (2, Gen.Select(SlotIndex, Stale, Preparer, (slot, stale, preparer) => new Step(Kind.JournalPost, 0, slot, null, stale, preparer))),
         (2, Gen.Select(SlotIndex, Stale, Preparer, ReversalDate, (slot, stale, preparer, date) => new Step(Kind.JournalReverse, 0, slot, null, stale, preparer, date))),
+        (3, Gen.Select(ItemIndex, Gen.Frequency((3, Kind.LotCreate), (1, Kind.LotBlock), (1, Kind.LotRelease)), Gen.Int[0, 1], Stale, (item, kind, lot, stale) => new Step(kind, item, 0, null, kind != Kind.LotCreate && stale, false, Lot: lot))),
         (2, Gen.Const(new Step(Kind.Relay, 0, 0, null, false, false))),
         (2, Gen.Select(ItemIndex, OneOf(Kind.ItemBlock, Kind.ItemUnblock, Kind.ItemDeactivate, Kind.ItemReactivate), Stale, (item, kind, stale) => new Step(kind, item, 0, null, stale, false))),
         (2, Gen.Select(Gen.Frequency((1, 0), (3, 1)), OneOf(Kind.WarehouseBlock, Kind.WarehouseUnblock, Kind.WarehouseDeactivate, Kind.WarehouseReactivate), Stale, (warehouse, kind, stale) => new Step(kind, 0, 0, null, stale, false, Warehouse: warehouse))),
@@ -410,6 +430,23 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         })));
 
     /// <summary>
+    /// One sequence in six stocks two lots of a lot-tracked item and posts a status change of the first before its random steps (milestone 2
+    /// step 12), because an item, its lot and stock of that lot rarely line up by chance.
+    /// </summary>
+    private static readonly Gen<Step[]> LotOpening = Gen.Frequency(
+        (5, Gen.Const(Array.Empty<Step>())),
+        (1, Gen.Select(ItemIndex, SlotIndex, Gen.Int[1, 10], (item, slot, quantity) => new[]
+        {
+            new Step(Kind.CreateItem, item, 0, null, false, false, LotTracked: true),
+            new Step(Kind.LotCreate, item, 0, null, false, false, Lot: 0),
+            new Step(Kind.LotCreate, item, 0, null, false, false, Lot: 1),
+            new Step(Kind.Create, 0, slot, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(item, false, 20m, null, "Available", 2.35m, 0), new LineSpec(item, false, 7m, null, "Available", 1.1m, 1)]), false, false),
+            new Step(Kind.Post, 0, slot, null, false, false),
+            new Step(Kind.StatusCreate, 0, slot, null, false, false, Status: new StatusSpec("QualityHold", "2026-03-15", 0, [new MoveSpec(item, quantity, null, "Available", "Blocked", 0)])),
+            new Step(Kind.StatusPost, 0, slot, null, false, false),
+        })));
+
+    /// <summary>
     /// One sequence in five takes one row through its states in order (MC-5), because random steps alone rarely line up a CLOSE after a
     /// SOFT_CLOSE or a REACTIVATE after a DEACTIVATE of the same row.
     /// </summary>
@@ -421,8 +458,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
     /// <summary>
     /// Every lifecycle command once with success and, for each kind of row, once refused, around a posting, a status change and their reversals
-    /// (MC-5); then a manual journal posted and reversed, and one refused on each (milestone 2 step 11, P11-10). Each step expects its
-    /// answer. The random run starts with it in every company.
+    /// (MC-5); then a manual journal posted and reversed, and one refused on each (milestone 2 step 11, P11-10); then a lot
+    /// created, blocked and released around a posting and a status change of it and their reversals, each lot command also refused once
+    /// (milestone 2 step 12, D-76). Each step expects its answer. The random run starts with it in every company.
     /// </summary>
     private static readonly Step[] EveryLifecycleStep =
     [
@@ -458,16 +496,36 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         new(Kind.JournalPost, 0, 1, null, false, false, Expect: 422),
         new(Kind.JournalCreate, 0, 2, null, false, false, Journal: new JournalSpec("2026-05-15", [new PostingSpec(1, -7m), new PostingSpec(2, 7m)]), Expect: 200),
         new(Kind.JournalPost, 0, 2, null, false, false, Expect: 200),
+        new(Kind.CreateItem, 1, 0, null, false, false, Expect: 200, LotTracked: true),
+        new(Kind.LotCreate, 0, 0, null, false, false, Expect: 422, Lot: 0),
+        new(Kind.LotCreate, 1, 0, null, false, false, Expect: 200, Lot: 0),
+        new(Kind.LotCreate, 1, 0, null, false, false, Expect: 422, Lot: 0),
+        new(Kind.LotCreate, 1, 0, null, false, false, Expect: 200, Lot: 1),
+        new(Kind.Create, 0, 1, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(1, false, 5m, null, "Available", 2m, 0), new LineSpec(1, false, 4m, null, "Available", 3m, 1)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 1, null, false, false, Expect: 200),
+        // Both lots together hold 9, the first only 5 (R-INV-03 per lot).
+        new(Kind.Create, 0, 2, new DraftSpec("CountDifference", "2026-04-15", 0, [new LineSpec(1, false, -6m, null, "Available", null, 0)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 2, null, false, false, Expect: 422),
+        new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-04-15", 0, [new LineSpec(1, false, 1m, null, "Available", 2m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 3, null, false, false, Expect: 422),
+        new(Kind.LotBlock, 1, 0, null, false, false, Expect: 200, Lot: 0),
+        new(Kind.LotBlock, 1, 0, null, false, false, Expect: 422, Lot: 0),
+        new(Kind.StatusCreate, 0, 1, null, false, false, Status: new StatusSpec("QualityHold", "2026-04-15", 0, [new MoveSpec(1, 3m, null, "Available", "Blocked", 0)]), Expect: 200),
+        new(Kind.StatusPost, 0, 1, null, false, false, Expect: 200),
+        new(Kind.LotRelease, 1, 0, null, false, false, Expect: 200, Lot: 0),
+        new(Kind.LotRelease, 1, 0, null, false, false, Expect: 422, Lot: 0),
+        new(Kind.StatusReverse, 0, 1, null, false, false, "2026-12-20", Expect: 200),
+        new(Kind.Reverse, 0, 1, null, false, false, "2026-12-20", Expect: 200),
     ];
 
     /// <summary>Half of the sequences run in SE01, a quarter each in the company without currency decimals and in the one that rounds halves away from zero (MC-4).</summary>
     private static readonly Gen<int?> CompanyIndex = Gen.Frequency((2, (int?)null), (1, 1), (1, 2));
 
-    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, in one case of four with a posted status change, in one of four with a posted manual journal, in some with one of the two openings above, and goes on with up to 22 random steps.</summary>
+    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, in one case of four with a posted status change, in one of four with a posted manual journal, in one of six with stock of two lots, in some with one of the two openings above, and goes on with up to 22 random steps.</summary>
     private static readonly Gen<Sequence> SequenceGen = Gen.Select(
-        Gen.Select(ItemIndex, Preparer, (item, preparer) => new Step(Kind.CreateItem, item, 0, null, false, preparer)).List[1, 3],
+        Gen.Select(ItemIndex, Preparer, LotTracked, (item, preparer, tracked) => new Step(Kind.CreateItem, item, 0, null, false, preparer, LotTracked: tracked)).List[1, 3],
         Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false)),
-        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, JournalOpening, (zeroValue, lifecycle, status, journal) => (Step[])[.. zeroValue, .. lifecycle, .. status, .. journal]),
+        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, JournalOpening, LotOpening, (zeroValue, lifecycle, status, journal, lot) => (Step[])[.. zeroValue, .. lifecycle, .. status, .. journal, .. lot]),
         StepGen.List[0, 22],
         CompanyIndex,
         (items, draft, opening, steps, company) => new Sequence([.. items.Append(draft).Concat(opening).Concat(steps).Select(step => step with { Company = company })]));
@@ -475,7 +533,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     // ---- the properties --------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_I_16_and_I_17_true_after_every_command()
+    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_I_16_I_17_and_I_18_true_after_every_command()
     {
         string seed = Seed;
         int sequences = Sequences;
@@ -539,6 +597,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Assert.All(CommandOf.Keys.Where(kind => kind is >= Kind.ItemBlock and <= Kind.PeriodClose), kind => Assert.True(_fixedOutcomes.GetValueOrDefault($"{kind} 200") > 0, $"No {kind} succeeded in the run (MC-5)."));
         // Milestone 2 step 11 (P11-10): the same for the manual journals.
         Assert.All((string[])["JournalPost 200", "JournalPost 422", "JournalReverse 200", "JournalReverse 422"], outcome => Assert.True(_fixedOutcomes.Any(pair => pair.Key.StartsWith(outcome, StringComparison.Ordinal)), $"The run has no {outcome} (D-75)."));
+        // Milestone 2 step 12 (D-76): and for the lots.
+        Assert.All((string[])["LotCreate 200", "LotCreate 422", "LotBlock 200", "LotBlock 422", "LotRelease 200", "LotRelease 422", "Post 422 stock_insufficient", "Post 422 lot_required"], outcome => Assert.True(_fixedOutcomes.Any(pair => pair.Key.StartsWith(outcome, StringComparison.Ordinal)), $"The run has no {outcome} (D-76)."));
         Assert.All((string[])[StockWatch.ReversalChecked, StockWatch.QuantityCompared, StockWatch.StatusChangeChecked], check => Assert.True(_fixedChecks.GetValueOrDefault(check) > 0, $"The run never made the check '{check}' (MC-5)."));
     }
 
@@ -600,12 +660,12 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>Posted drafts of the concurrent variant: small signed quantities over the shared items, costed (edge values included, MC-4) or uncosted inbound and uncosted outbound, Open periods only.</summary>
     private static readonly Gen<DraftSpec> ConcurrentDraft = Gen.Select(
         Gen.Int[2, 12].Select(month => (string?)$"2026-{month:00}-15"),
-        Gen.Select(Gen.Int[0, 2], Gen.Frequency((1, Gen.Int[1, 20].Select(q => (decimal)q)), (1, Gen.Int[1, 20].Select(q => -(decimal)q))), Gen.Frequency((7, Gen.Const((decimal?)null)), (3, Gen.Const<decimal?>(1.25m)), (2, EdgeUnitCost)), (item, quantity, cost) => new LineSpec(item, false, quantity, null, "Available", quantity > 0 ? cost : null)).List[1, 3],
+        Gen.Select(Gen.Int[0, 2], Gen.Frequency((1, Gen.Int[1, 20].Select(q => (decimal)q)), (1, Gen.Int[1, 20].Select(q => -(decimal)q))), Gen.Frequency((7, Gen.Const((decimal?)null)), (3, Gen.Const<decimal?>(1.25m)), (2, EdgeUnitCost)), Gen.Int[0, 1], (item, quantity, cost, lot) => new LineSpec(item, false, quantity, null, "Available", quantity > 0 ? cost : null, lot)).List[1, 3],
         (date, lines) => new DraftSpec("CountDifference", date, 0, lines));
 
     /// <summary>Status changes of the concurrent variant: one to three small moves over the shared items in the main warehouse, in either direction.</summary>
     private static readonly Gen<StatusSpec> ConcurrentStatus = Gen.Select(
-        Gen.Select(Gen.Int[0, 2], Gen.Int[1, 20], Gen.Frequency((2, true), (1, false)), (item, quantity, block) => new MoveSpec(item, quantity, null, block ? "Available" : "Blocked", block ? "Blocked" : "Available")).List[1, 3],
+        Gen.Select(Gen.Int[0, 2], Gen.Int[1, 20], Gen.Frequency((2, true), (1, false)), Gen.Int[0, 1], (item, quantity, block, lot) => new MoveSpec(item, quantity, null, block ? "Available" : "Blocked", block ? "Blocked" : "Available", lot)).List[1, 3],
         lines => new StatusSpec("QualityHold", "2026-06-15", 0, lines));
 
     /// <summary>Half of the steps also reverse the list's last, second last or third last posted document (milestone 2 step 9).</summary>
@@ -654,6 +714,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         public Dictionary<int, (Guid Id, long Version)> PeriodRows { get; } = [];
 
+        /// <summary>The lot-tracked items, and the lots by item and index with the version the last reply gave (milestone 2 step 12).</summary>
+        public HashSet<Guid> LotTracked { get; } = [];
+
+        public Dictionary<(Guid Item, int Lot), (Guid Id, long Version)> Lots { get; } = [];
+
         public Dictionary<int, (Guid Id, long Version)> Slots { get; } = [];
 
         /// <summary>The stock status changes by slot, apart from the adjustments.</summary>
@@ -666,6 +731,25 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         /// <summary>The item of a line: the pool item by its index, another created item when that index was not created yet, an unknown id when none exists or the line asks for one.</summary>
         public Guid ItemOf(LineSpec line) => line.UnknownItem ? Guid.NewGuid() : ItemAt(line.Item);
+
+        /// <summary>The lot a line of the item sends: none for an item without lot tracking, so that such lines are not refused for it, another lot of the item when that index was not created yet, and <see cref="ForeignLot"/> a lot of another item, or an unknown one, whatever the item.</summary>
+        public Guid? LotOf(Guid item, int? index)
+        {
+            if (index is not { } lot)
+            {
+                return null;
+            }
+
+            if (lot == ForeignLot)
+            {
+                return Lots.OrderBy(pair => pair.Value.Id).FirstOrDefault(pair => pair.Key.Item != item) is { Value.Id: var foreign } && foreign != Guid.Empty ? foreign : Guid.NewGuid();
+            }
+
+            return !LotTracked.Contains(item) ? null
+                : Lots.TryGetValue((item, lot), out (Guid Id, long Version) exact) ? exact.Id
+                : Lots.TryGetValue((item, 1 - lot), out (Guid Id, long Version) other) ? other.Id
+                : null;
+        }
 
         public Guid ItemAt(int index)
         {
@@ -763,12 +847,18 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             string migrator = new NpgsqlConnectionStringBuilder(clone) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
             await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, database);
             RunState state = new() { Accounts = _accounts };
-            // Three shared items with opening stock, so that both lists lock the same cost state and balance rows (R-LED-08).
+            // Three shared items with opening stock, so that both lists lock the same cost state and balance rows (R-LED-08); the third is lot-tracked
+            // and its stock lies in two lots (D-76).
             for (int item = 0; item < 3; item++)
             {
-                CommandReply created = await ExecuteStepAsync(host, state, new Step(Kind.CreateItem, item, 0, null, false, false), $"con-item-{item}") ?? throw new InvalidOperationException("no reply");
+                CommandReply created = await ExecuteStepAsync(host, state, new Step(Kind.CreateItem, item, 0, null, false, false, LotTracked: item == 2 ? true : null), $"con-item-{item}") ?? throw new InvalidOperationException("no reply");
                 Assert.Equal(200, created.Status);
-                DraftSpec opening = new("CountDifference", "2026-02-15", 0, [new LineSpec(item, false, 500m, null, "Available", 2.00m)]);
+                for (int lot = 0; item == 2 && lot < 2; lot++)
+                {
+                    Assert.Equal(200, (await ExecuteStepAsync(host, state, new Step(Kind.LotCreate, item, 0, null, false, false, Lot: lot), $"con-lot-{lot}"))?.Status);
+                }
+
+                DraftSpec opening = new("CountDifference", "2026-02-15", 0, [new LineSpec(item, false, 250m, null, "Available", 2.00m, 0), new LineSpec(item, false, 250m, null, "Available", 2.00m, 1)]);
                 CommandReply posted = await PostNewAsync(host, state, opening, $"con-open-{item}");
                 Assert.Equal(200, posted.Status);
             }
@@ -895,11 +985,15 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             case Kind.CreateItem:
                 {
                     string number = $"PROP-{step.Item:000}";
-                    CommandReply reply = await host.PostAsync(Items, new { companyId = state.Company.Id, itemNumber = number, description = $"Property item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, key, subject: subject, cancellationToken: Ct);
+                    CommandReply reply = await host.PostAsync(Items, new { companyId = state.Company.Id, itemNumber = number, description = $"Property item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = step.LotTracked == true ? "Required" : "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, key, subject: subject, cancellationToken: Ct);
                     if (reply.Status == 200)
                     {
                         state.Items[step.Item] = reply.Json!["id"]!.GetValue<Guid>();
                         state.ItemRows[step.Item] = (reply.Json["company"]!["id"]!.GetValue<Guid>(), 1);
+                        if (step.LotTracked == true)
+                        {
+                            state.LotTracked.Add(state.Items[step.Item]);
+                        }
                     }
 
                     return reply;
@@ -993,6 +1087,39 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                     return reply;
                 }
 
+            case Kind.LotCreate:
+                {
+                    Guid item = state.ItemAt(step.Item);
+                    CommandReply reply = await host.PostAsync(LotsRoute, new { itemId = item, lotNumber = $"LOT-{step.Lot}" }, key, cancellationToken: Ct);
+                    if (reply.Status == 200)
+                    {
+                        state.Lots[(item, step.Lot!.Value)] = (reply.Json!["id"]!.GetValue<Guid>(), 1);
+                    }
+
+                    return reply;
+                }
+
+            case Kind.LotBlock:
+            case Kind.LotRelease:
+                {
+                    // The lot of the step, another one when it was not created yet, or an unknown id when there is none (a 404 is a valid outcome).
+                    (Guid Item, int Lot) lot = (state.ItemAt(step.Item), step.Lot!.Value);
+                    if (!state.Lots.ContainsKey(lot) && state.Lots.Count > 0)
+                    {
+                        lot = state.Lots.OrderBy(pair => pair.Value.Id).ElementAt(step.Item % state.Lots.Count).Key;
+                    }
+
+                    (Guid id, long current) = state.Lots.GetValueOrDefault(lot, (Guid.NewGuid(), 1));
+                    long version = step.StaleVersion ? Math.Max(1, current - 1) : current;
+                    CommandReply reply = await host.PostAsync($"{LotsRoute}/{id}/{(step.Kind == Kind.LotBlock ? "block" : "release")}", new { reason = "Property run" }, key, ifMatch: $"\"{version.ToString(CultureInfo.InvariantCulture)}\"", cancellationToken: Ct);
+                    if (reply.Status == 200)
+                    {
+                        state.Lots[lot] = (id, long.Parse(reply.ETag!.Trim('"'), CultureInfo.InvariantCulture));
+                    }
+
+                    return reply;
+                }
+
             case Kind.Relay:
                 await host.Relay.PublishPendingAsync(Ct);
                 return null;
@@ -1071,6 +1198,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             {
                 lineNumber = index + 1,
                 itemId = state.ItemAt(line.Item),
+                lotId = state.LotOf(state.ItemAt(line.Item), line.Lot),
                 quantity = line.Quantity.ToString(CultureInfo.InvariantCulture),
                 warehouseId = WarehouseOf(state, line.Warehouse),
                 stockStatus = line.From,
@@ -1082,14 +1210,15 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         new { companyId = state.Company.Id, documentDate = "2026-06-15", reasonCode = draft.ReasonCode, warehouseId = WarehouseOf(state, draft.Warehouse), postingDate = draft.PostingDate, lines = Lines(state, draft) };
 
     private static object[] Lines(RunState state, DraftSpec draft) =>
-        [.. draft.Lines.Select((line, index) => new
+        [.. draft.Lines.Select((line, index) => (Line: line, Index: index, Item: state.ItemOf(line))).Select(row => new
         {
-            lineNumber = index + 1,
-            itemId = state.ItemOf(line),
-            quantity = line.Quantity.ToString(CultureInfo.InvariantCulture),
-            warehouseId = WarehouseOf(state, line.Warehouse),
-            stockStatus = line.StockStatus,
-            enteredUnitCost = line.EnteredUnitCost?.ToString(CultureInfo.InvariantCulture),
+            lineNumber = row.Index + 1,
+            itemId = row.Item,
+            lotId = state.LotOf(row.Item, row.Line.Lot),
+            quantity = row.Line.Quantity.ToString(CultureInfo.InvariantCulture),
+            warehouseId = WarehouseOf(state, row.Line.Warehouse),
+            stockStatus = row.Line.StockStatus,
+            enteredUnitCost = row.Line.EnteredUnitCost?.ToString(CultureInfo.InvariantCulture),
         })];
 
     private static Guid? WarehouseOf(RunState state, int? index) => index is { } warehouse ? state.Company.Warehouse(warehouse) : null;
