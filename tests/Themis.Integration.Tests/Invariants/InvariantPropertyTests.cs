@@ -6,11 +6,13 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using CsCheck;
 using Npgsql;
+using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Posting;
 
 namespace Themis.Integration.Tests.Invariants;
 
@@ -19,9 +21,9 @@ namespace Themis.Integration.Tests.Invariants;
 /// INVENTORY_ADJUSTMENT CREATE, UPDATE, DISCARD, POST and, since milestone 2 step 9, REVERSE with random items, signed quantities, entered costs present
 /// or absent, stock statuses, reason codes (Scrap included), posting dates across the Open periods and the Closed
 /// period 1, two warehouses, and since milestone 2 step 10 (D-75) STOCK_STATUS_CHANGE CREATE, POST and REVERSE between the two
-/// stock statuses, the clerk and the preparer, interleaved with relay passes. A rejected command is a valid
+/// stock statuses, and since milestone 2 step 11 (D-75) MANUAL_JOURNAL CREATE, POST and REVERSE over four accounts, the clerk and the preparer, interleaved with relay passes. A rejected command is a valid
 /// outcome; an unhandled failure (500) is not. After every command every invariant query of db/invariants returns no
-/// rows (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15, I-16). Since MC-5 (merge controls task) the sequences also block, unblock,
+/// rows (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15, I-16, I-17). Since MC-5 (merge controls task) the sequences also block, unblock,
 /// deactivate and reactivate item company rows and warehouses and soft-close, reopen and close periods; every 422 carries a code its
 /// command declares; every reversal takes back exactly the quantities its document moved; and a status change leaves the stock value of every item
 /// unchanged (<see cref="StockWatch"/>). Since MC-4 costs and quantities are also drawn from a weighted set of edge values, and a
@@ -41,6 +43,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private const string Items = "/v1/kernel/items";
     private const string Adjustments = "/v1/kernel/inventory-adjustments";
     private const string StatusChanges = "/v1/kernel/stock-status-changes";
+    private const string ManualJournals = "/v1/kernel/manual-journals";
     private const string ItemCompanies = "/v1/kernel/item-companies";
     private const string Warehouses = "/v1/kernel/warehouses";
     private const string Periods = "/v1/kernel/fiscal-periods";
@@ -56,6 +59,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private readonly ConcurrentDictionary<string, long> _fixedOutcomes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _fixedChecks = new(StringComparer.Ordinal);
     private string _template = string.Empty;
+
+    /// <summary>The accounts of a journal line by index, in the chart all three companies share: 0 to 2 are not control accounts, 3 is (R-ACC-01).</summary>
+    private Guid[] _accounts = [];
 
     public InvariantPropertyTests(PostgresFixture db)
     {
@@ -85,6 +91,12 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         _template = await _db.CreateSeededDatabaseAsync(Ct);
         string migrator = new NpgsqlConnectionStringBuilder(_template) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
         await ExecuteAsync(migrator, PropertyCompany.TemplateSql());
+
+        // P11-10: the fixture has one account that is not a control account, and a journal needs more; they come from ACCOUNT.CREATE.
+        await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, new NpgsqlConnectionStringBuilder(_template).Database);
+        _accounts = [Milestone1GeneralLedgerFixture.AdjustmentAccountId, await AccountAsync("PROP-1"), await AccountAsync("PROP-2"), Milestone1GeneralLedgerFixture.InventoryAccountId];
+
+        async Task<Guid> AccountAsync(string number) => (await AccountTestData.CreateAccountAsync(host, number, cancellationToken: Ct)).Id;
     }
 
     public async ValueTask DisposeAsync() => await _db.DropDatabaseAsync(_template, CancellationToken.None);
@@ -102,6 +114,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         StatusCreate,
         StatusPost,
         StatusReverse,
+        JournalCreate,
+        JournalPost,
+        JournalReverse,
         ItemBlock,
         ItemUnblock,
         ItemDeactivate,
@@ -128,6 +143,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         [Kind.StatusCreate] = typeof(CreateStockStatusChange),
         [Kind.StatusPost] = typeof(PostStockStatusChange),
         [Kind.StatusReverse] = typeof(ReverseStockStatusChange),
+        [Kind.JournalCreate] = typeof(CreateManualJournal),
+        [Kind.JournalPost] = typeof(PostManualJournal),
+        [Kind.JournalReverse] = typeof(ReverseManualJournal),
         [Kind.ItemBlock] = typeof(BlockItemCompany),
         [Kind.ItemUnblock] = typeof(UnblockItemCompany),
         [Kind.ItemDeactivate] = typeof(DeactivateItemCompany),
@@ -181,15 +199,28 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         public override string ToString() => $"reason={ReasonCode ?? "none"} posting={PostingDate ?? "none"} wh={(Warehouse is null ? "none" : Warehouse.ToString())} lines=[{string.Join(" | ", Lines)}]";
     }
 
+    /// <summary>A line of a manual journal as generated: the account by its index and the signed amount, debit positive (D-15).</summary>
+    private sealed record PostingSpec(int Account, decimal Amount)
+    {
+        public override string ToString() => $"account{Account} {Amount.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    private sealed record JournalSpec(string? PostingDate, IReadOnlyList<PostingSpec> Lines)
+    {
+        public override string ToString() => $"posting={PostingDate ?? "none"} lines=[{string.Join(" | ", Lines)}]";
+    }
+
     /// <summary>
     /// A step; <paramref name="ReversalDate"/> is REVERSE's posting date, null for a missing one; <paramref name="Status"/> is the draft of a
-    /// status change; <paramref name="Warehouse"/> and <paramref name="Period"/> are the row a lifecycle step targets (an item company row is
+    /// status change and <paramref name="Journal"/> that of a manual journal; <paramref name="Warehouse"/> and <paramref name="Period"/> are the row a lifecycle step targets (an item company row is
     /// the one of <paramref name="Item"/>); <paramref name="Company"/> is the index of the <see cref="PropertyCompany"/>, null for SE01, and the
     /// same in every step of a sequence. <paramref name="Expect"/> is written by hand in a stored list only: the HTTP status the command must answer (MC-3).
     /// </summary>
-    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null)
+    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null, JournalSpec? Journal = null)
     {
         public bool OnStatusChange => Kind is Kind.StatusCreate or Kind.StatusPost or Kind.StatusReverse;
+
+        public bool OnJournal => Kind is Kind.JournalCreate or Kind.JournalPost or Kind.JournalReverse;
 
         public override string ToString() => Kind switch
         {
@@ -202,6 +233,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             Kind.StatusCreate => $"STOCK_STATUS_CHANGE.CREATE slot{Slot} {Status}",
             Kind.StatusPost => $"STOCK_STATUS_CHANGE.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
             Kind.StatusReverse => $"STOCK_STATUS_CHANGE.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.JournalCreate => $"MANUAL_JOURNAL.CREATE slot{Slot} {Journal}",
+            Kind.JournalPost => $"MANUAL_JOURNAL.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.JournalReverse => $"MANUAL_JOURNAL.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
             Kind.Relay => "RELAY PASS",
             _ => $"{CommandOf[Kind].GetCustomAttribute<CommandAttribute>()!.PermissionCode} {(Period is not null ? $"period{Period}" : Warehouse is not null ? $"wh{Warehouse}" : $"item{Item}")}{(StaleVersion ? " stale version" : string.Empty)}",
         };
@@ -309,6 +343,17 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private static readonly Gen<StatusSpec> StatusDraft = Gen.Select(Gen.Frequency((8, "QualityHold"), (3, "Damaged"), (3, "Release"), (1, "Other"), (1, (string?)null)), PostingDate, HeaderWarehouse, Move.List[1, 3],
         (reason, date, warehouse, lines) => new StatusSpec(reason, date, warehouse, lines));
 
+    /// <summary>The amount of a journal line: whole, with the two decimals SEK has and the test currency without decimals refuses (R-MON-02), or with three, which every company refuses.</summary>
+    private static readonly Gen<decimal> JournalAmount = Gen.Select(Gen.Frequency((6, Gen.Int[1, 5_000].Select(amount => (decimal)amount)), (3, Gen.Int[1, 99_999].Select(amount => amount / 100m)), (1, Gen.Int[1, 9].Select(amount => amount / 1_000m))), Gen.Bool,
+        (amount, debit) => debit ? amount : -amount);
+
+    /// <summary>One line in twelve is on the control account, which POST refuses (R-ACC-01).</summary>
+    private static readonly Gen<int> JournalAccount = Gen.Frequency((11, Gen.Int[0, 2]), (1, Gen.Const(3)));
+
+    /// <summary>One to four lines and the last one that balances them, left out in one journal of six, which is then refused (R-LED-02).</summary>
+    private static readonly Gen<JournalSpec> JournalDraft = Gen.Select(PostingDate, Gen.Select(JournalAccount, JournalAmount, (account, amount) => new PostingSpec(account, amount)).List[1, 4], JournalAccount, Gen.Frequency((5, true), (1, false)),
+        (date, lines, account, balanced) => new JournalSpec(date, balanced ? [.. lines, new PostingSpec(account, -lines.Sum(line => line.Amount))] : lines));
+
     private static readonly Gen<Step> StepGen = Gen.Frequency(
         (3, Gen.Select(ItemIndex, Preparer, (item, preparer) => new Step(Kind.CreateItem, item, 0, null, false, preparer))),
         (4, Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false))),
@@ -319,6 +364,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (4, Gen.Select(SlotIndex, StatusDraft, (slot, draft) => new Step(Kind.StatusCreate, 0, slot, null, false, false, Status: draft))),
         (4, Gen.Select(SlotIndex, Stale, Preparer, (slot, stale, preparer) => new Step(Kind.StatusPost, 0, slot, null, stale, preparer))),
         (3, Gen.Select(SlotIndex, Stale, Preparer, ReversalDate, (slot, stale, preparer, date) => new Step(Kind.StatusReverse, 0, slot, null, stale, preparer, date))),
+        (2, Gen.Select(SlotIndex, JournalDraft, (slot, draft) => new Step(Kind.JournalCreate, 0, slot, null, false, false, Journal: draft))),
+        (2, Gen.Select(SlotIndex, Stale, Preparer, (slot, stale, preparer) => new Step(Kind.JournalPost, 0, slot, null, stale, preparer))),
+        (2, Gen.Select(SlotIndex, Stale, Preparer, ReversalDate, (slot, stale, preparer, date) => new Step(Kind.JournalReverse, 0, slot, null, stale, preparer, date))),
         (2, Gen.Const(new Step(Kind.Relay, 0, 0, null, false, false))),
         (2, Gen.Select(ItemIndex, OneOf(Kind.ItemBlock, Kind.ItemUnblock, Kind.ItemDeactivate, Kind.ItemReactivate), Stale, (item, kind, stale) => new Step(kind, item, 0, null, stale, false))),
         (2, Gen.Select(Gen.Frequency((1, 0), (3, 1)), OneOf(Kind.WarehouseBlock, Kind.WarehouseUnblock, Kind.WarehouseDeactivate, Kind.WarehouseReactivate), Stale, (warehouse, kind, stale) => new Step(kind, 0, 0, null, stale, false, Warehouse: warehouse))),
@@ -352,6 +400,15 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             new Step(Kind.Reverse, 0, slot, null, false, false, "2026-12-20"),
         })));
 
+    /// <summary>One sequence in four posts a balanced manual journal before its random steps (milestone 2 step 11), so that a later JournalReverse finds one Posted.</summary>
+    private static readonly Gen<Step[]> JournalOpening = Gen.Frequency(
+        (3, Gen.Const(Array.Empty<Step>())),
+        (1, Gen.Select(SlotIndex, Gen.Int[0, 2], Gen.Int[1, 5_000], (slot, account, amount) => new[]
+        {
+            new Step(Kind.JournalCreate, 0, slot, null, false, false, Journal: new JournalSpec("2026-03-15", [new PostingSpec(account, amount), new PostingSpec((account + 1) % 3, -amount)])),
+            new Step(Kind.JournalPost, 0, slot, null, false, false),
+        })));
+
     /// <summary>
     /// One sequence in five takes one row through its states in order (MC-5), because random steps alone rarely line up a CLOSE after a
     /// SOFT_CLOSE or a REACTIVATE after a DEACTIVATE of the same row.
@@ -364,7 +421,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
     /// <summary>
     /// Every lifecycle command once with success and, for each kind of row, once refused, around a posting, a status change and their reversals
-    /// (MC-5). Each step expects its answer. The random run starts with it in every company.
+    /// (MC-5); then a manual journal posted and reversed, and one refused on each (milestone 2 step 11, P11-10). Each step expects its
+    /// answer. The random run starts with it in every company.
     /// </summary>
     private static readonly Step[] EveryLifecycleStep =
     [
@@ -392,16 +450,24 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         new(Kind.PeriodClose, 0, 0, null, false, false, Expect: 200, Period: 2),
         new(Kind.StatusReverse, 0, 0, null, false, false, "2026-12-20", Expect: 200),
         new(Kind.Reverse, 0, 0, null, false, false, "2026-12-20", Expect: 200),
+        new(Kind.JournalCreate, 0, 0, null, false, false, Journal: new JournalSpec("2026-04-15", [new PostingSpec(0, 1500m), new PostingSpec(1, -1000m), new PostingSpec(2, -500m)]), Expect: 200),
+        new(Kind.JournalPost, 0, 0, null, false, false, Expect: 200),
+        new(Kind.JournalReverse, 0, 0, null, false, false, "2026-04-14", Expect: 422),
+        new(Kind.JournalReverse, 0, 0, null, false, false, "2026-12-20", Expect: 200),
+        new(Kind.JournalCreate, 0, 1, null, false, false, Journal: new JournalSpec("2026-04-15", [new PostingSpec(0, 5m), new PostingSpec(3, -5m)]), Expect: 200),
+        new(Kind.JournalPost, 0, 1, null, false, false, Expect: 422),
+        new(Kind.JournalCreate, 0, 2, null, false, false, Journal: new JournalSpec("2026-05-15", [new PostingSpec(1, -7m), new PostingSpec(2, 7m)]), Expect: 200),
+        new(Kind.JournalPost, 0, 2, null, false, false, Expect: 200),
     ];
 
     /// <summary>Half of the sequences run in SE01, a quarter each in the company without currency decimals and in the one that rounds halves away from zero (MC-4).</summary>
     private static readonly Gen<int?> CompanyIndex = Gen.Frequency((2, (int?)null), (1, 1), (1, 2));
 
-    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, in one case of four with a posted status change, in some with one of the two openings above, and goes on with up to 22 random steps.</summary>
+    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, in one case of four with a posted status change, in one of four with a posted manual journal, in some with one of the two openings above, and goes on with up to 22 random steps.</summary>
     private static readonly Gen<Sequence> SequenceGen = Gen.Select(
         Gen.Select(ItemIndex, Preparer, (item, preparer) => new Step(Kind.CreateItem, item, 0, null, false, preparer)).List[1, 3],
         Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false)),
-        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, (zeroValue, lifecycle, status) => (Step[])[.. zeroValue, .. lifecycle, .. status]),
+        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, JournalOpening, (zeroValue, lifecycle, status, journal) => (Step[])[.. zeroValue, .. lifecycle, .. status, .. journal]),
         StepGen.List[0, 22],
         CompanyIndex,
         (items, draft, opening, steps, company) => new Sequence([.. items.Append(draft).Concat(opening).Concat(steps).Select(step => step with { Company = company })]));
@@ -409,7 +475,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     // ---- the properties --------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_and_I_16_true_after_every_command()
+    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_I_16_and_I_17_true_after_every_command()
     {
         string seed = Seed;
         int sequences = Sequences;
@@ -471,6 +537,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         // MC-5: these bars cannot fail by chance, because EveryLifecycleStep, whose answers are expected one by one, ran before the random
         // sequences and is counted apart from them.
         Assert.All(CommandOf.Keys.Where(kind => kind is >= Kind.ItemBlock and <= Kind.PeriodClose), kind => Assert.True(_fixedOutcomes.GetValueOrDefault($"{kind} 200") > 0, $"No {kind} succeeded in the run (MC-5)."));
+        // Milestone 2 step 11 (P11-10): the same for the manual journals.
+        Assert.All((string[])["JournalPost 200", "JournalPost 422", "JournalReverse 200", "JournalReverse 422"], outcome => Assert.True(_fixedOutcomes.Any(pair => pair.Key.StartsWith(outcome, StringComparison.Ordinal)), $"The run has no {outcome} (D-75)."));
         Assert.All((string[])[StockWatch.ReversalChecked, StockWatch.QuantityCompared, StockWatch.StatusChangeChecked], check => Assert.True(_fixedChecks.GetValueOrDefault(check) > 0, $"The run never made the check '{check}' (MC-5)."));
     }
 
@@ -484,6 +552,12 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Gen<List<ConcurrentSpec>> listGen = ConcurrentStep.List[2, 8];
         ConcurrentDictionary<int, long> reversals = new();
         ConcurrentDictionary<string, long> statusChanges = new(StringComparer.Ordinal);
+        ConcurrentDictionary<string, long> journals = new(StringComparer.Ordinal);
+
+        // Milestone 2 step 11: one fixed pair first, counted apart, so that what the run must have done with manual journals does not depend on the seed.
+        ConcurrentDictionary<string, long> fixedJournals = new(StringComparer.Ordinal);
+        await RunConcurrentPairAsync(FixedConcurrentList, FixedConcurrentList, new ConcurrentDictionary<int, long>(), new ConcurrentDictionary<string, long>(StringComparer.Ordinal), fixedJournals);
+        Assert.Equal((4L, 2L, 4L), (fixedJournals.GetValueOrDefault("POST 200"), fixedJournals.GetValueOrDefault("POST 422"), fixedJournals.GetValueOrDefault("REVERSE 200")));
         for (int pair = 1; pair <= pairs; pair++)
         {
             ulong state = pcg.State;
@@ -491,7 +565,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             List<ConcurrentSpec> second = listGen.Generate(pcg, null, out _);
             try
             {
-                await RunConcurrentPairAsync(first, second, reversals, statusChanges);
+                await RunConcurrentPairAsync(first, second, reversals, statusChanges, journals);
             }
             catch (Exception exception)
             {
@@ -509,16 +583,18 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Assert.True(statusChanges.GetValueOrDefault("POST 200") > 0, "No concurrent STOCK_STATUS_CHANGE.POST succeeded in the run (D-75).");
         Assert.True(statusChanges.GetValueOrDefault("REVERSE 200") > 0, "No concurrent STOCK_STATUS_CHANGE.REVERSE succeeded in the run (D-75).");
         Assert.True(statusChanges.Any(row => row.Key.EndsWith(" 422", StringComparison.Ordinal)), "No concurrent STOCK_STATUS_CHANGE was refused in the run (D-75).");
+        TestContext.Current.TestOutputHelper?.WriteLine("Concurrent MANUAL_JOURNAL per command and status: " + string.Join(", ", journals.OrderBy(row => row.Key, StringComparer.Ordinal).Select(row => $"{row.Key}={row.Value}")));
     }
 
     /// <summary>
     /// A step of a concurrent list: a draft to create and post, then, when <paramref name="Reverse"/> is set, the reversal of what the
     /// list posted that many documents back; then a status change to create and post, when <paramref name="Status"/> is set, and to
-    /// reverse again when <paramref name="ReverseStatus"/> is (milestone 2 step 10).
+    /// reverse again when <paramref name="ReverseStatus"/> is (milestone 2 step 10); before it a manual journal to create and post, and to
+    /// reverse again, in the same way (milestone 2 step 11).
     /// </summary>
-    private sealed record ConcurrentSpec(DraftSpec Draft, int? Reverse, StatusSpec? Status, bool ReverseStatus)
+    private sealed record ConcurrentSpec(DraftSpec Draft, int? Reverse, StatusSpec? Status, bool ReverseStatus, JournalSpec? Journal = null, bool ReverseJournal = false)
     {
-        public override string ToString() => $"CREATE and POST {Draft}{(Reverse is null ? string.Empty : $", then REVERSE the document posted {Reverse} back")}{(Status is null ? string.Empty : $", then STOCK_STATUS_CHANGE {Status}{(ReverseStatus ? " and its REVERSE" : string.Empty)}")}";
+        public override string ToString() => $"CREATE and POST {Draft}{(Reverse is null ? string.Empty : $", then REVERSE the document posted {Reverse} back")}{(Journal is null ? string.Empty : $", then MANUAL_JOURNAL {Journal}{(ReverseJournal ? " and its REVERSE" : string.Empty)}")}{(Status is null ? string.Empty : $", then STOCK_STATUS_CHANGE {Status}{(ReverseStatus ? " and its REVERSE" : string.Empty)}")}";
     }
 
     /// <summary>Posted drafts of the concurrent variant: small signed quantities over the shared items, costed (edge values included, MC-4) or uncosted inbound and uncosted outbound, Open periods only.</summary>
@@ -534,7 +610,16 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
     /// <summary>Half of the steps also reverse the list's last, second last or third last posted document (milestone 2 step 9).</summary>
     private static readonly Gen<ConcurrentSpec> ConcurrentStep = Gen.Select(ConcurrentDraft, Gen.Frequency((1, Gen.Const((int?)null)), (1, Gen.Int[0, 2].Select(back => (int?)back))),
-        Gen.Frequency((1, Gen.Const((StatusSpec?)null)), (3, ConcurrentStatus.Select(status => (StatusSpec?)status))), Gen.Bool, (draft, reverse, status, reverseStatus) => new ConcurrentSpec(draft, reverse, status, reverseStatus));
+        Gen.Frequency((1, Gen.Const((StatusSpec?)null)), (3, ConcurrentStatus.Select(status => (StatusSpec?)status))), Gen.Bool, Gen.Frequency((1, Gen.Const((JournalSpec?)null)), (1, JournalDraft.Select(journal => (JournalSpec?)journal))), Gen.Bool,
+        (draft, reverse, status, reverseStatus, journal, reverseJournal) => new ConcurrentSpec(draft, reverse, status, reverseStatus, journal, reverseJournal));
+
+    /// <summary>Two manual journals posted and reversed and one refused, each beside an adjustment that takes a journal entry number too; run as both lists at once.</summary>
+    private static readonly ConcurrentSpec[] FixedConcurrentList =
+    [
+        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(0, false, 1m, null, "Available", 1.25m)]), null, null, false, new JournalSpec("2026-06-15", [new PostingSpec(1, 40m), new PostingSpec(2, -40m)]), true),
+        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(1, false, 1m, null, "Available", 1.25m)]), null, null, false, new JournalSpec("2026-06-15", [new PostingSpec(1, 40m), new PostingSpec(2, -39m)])),
+        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(0, false, 1m, null, "Available", 1.25m)]), null, null, false, new JournalSpec("2026-07-15", [new PostingSpec(2, 12.5m), new PostingSpec(0, -12.5m)]), true),
+    ];
 
     // ---- known failures (MC-3) -------------------------------------------------------------------------------------
 
@@ -573,6 +658,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         /// <summary>The stock status changes by slot, apart from the adjustments.</summary>
         public Dictionary<int, (Guid Id, long Version)> StatusSlots { get; } = [];
+
+        /// <summary>The manual journals by slot, and the accounts their lines name by index (milestone 2 step 11).</summary>
+        public Dictionary<int, (Guid Id, long Version)> JournalSlots { get; } = [];
+
+        public Guid[] Accounts { get; init; } = [];
 
         /// <summary>The item of a line: the pool item by its index, another created item when that index was not created yet, an unknown id when none exists or the line asks for one.</summary>
         public Guid ItemOf(LineSpec line) => line.UnknownItem ? Guid.NewGuid() : ItemAt(line.Item);
@@ -620,7 +710,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             string database = new NpgsqlConnectionStringBuilder(clone).Database!;
             string migrator = new NpgsqlConnectionStringBuilder(clone) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
             await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, database);
-            RunState state = new() { Company = PropertyCompany.All[sequence.Steps.Count == 0 ? 0 : sequence.Steps[0].Company ?? 0] };
+            RunState state = new() { Accounts = _accounts, Company = PropertyCompany.All[sequence.Steps.Count == 0 ? 0 : sequence.Steps[0].Company ?? 0] };
             StockWatch watch = new(migrator, checks);
             for (int i = 0; i < sequence.Steps.Count; i++)
             {
@@ -664,7 +754,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
     }
 
-    private async Task RunConcurrentPairAsync(IReadOnlyList<ConcurrentSpec> first, IReadOnlyList<ConcurrentSpec> second, ConcurrentDictionary<int, long> reversals, ConcurrentDictionary<string, long> statusChanges)
+    private async Task RunConcurrentPairAsync(IReadOnlyList<ConcurrentSpec> first, IReadOnlyList<ConcurrentSpec> second, ConcurrentDictionary<int, long> reversals, ConcurrentDictionary<string, long> statusChanges, ConcurrentDictionary<string, long> journals)
     {
         string clone = await _db.CloneDatabaseAsync(_template, Ct);
         try
@@ -672,7 +762,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             string database = new NpgsqlConnectionStringBuilder(clone).Database!;
             string migrator = new NpgsqlConnectionStringBuilder(clone) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
             await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, database);
-            RunState state = new();
+            RunState state = new() { Accounts = _accounts };
             // Three shared items with opening stock, so that both lists lock the same cost state and balance rows (R-LED-08).
             for (int item = 0; item < 3; item++)
             {
@@ -684,8 +774,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             }
 
             long deadlockRetriesBefore = host.RetriesBySqlState.GetValueOrDefault("40P01");
-            Task<List<CommandReply>> left = RunListAsync(host, state, first, "con-a", reversals, statusChanges);
-            Task<List<CommandReply>> right = RunListAsync(host, state, second, "con-b", reversals, statusChanges);
+            Task<List<CommandReply>> left = RunListAsync(host, state, first, "con-a", reversals, statusChanges, journals);
+            Task<List<CommandReply>> right = RunListAsync(host, state, second, "con-b", reversals, statusChanges, journals);
             await Task.WhenAll(left, right);
 
             foreach (CommandReply reply in left.Result.Concat(right.Result))
@@ -714,7 +804,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
     }
 
-    private static async Task<List<CommandReply>> RunListAsync(PipelineTestHost host, RunState state, IReadOnlyList<ConcurrentSpec> steps, string keyPrefix, ConcurrentDictionary<int, long> reversals, ConcurrentDictionary<string, long> statusChanges)
+    private static async Task<List<CommandReply>> RunListAsync(PipelineTestHost host, RunState state, IReadOnlyList<ConcurrentSpec> steps, string keyPrefix, ConcurrentDictionary<int, long> reversals, ConcurrentDictionary<string, long> statusChanges, ConcurrentDictionary<string, long> journals)
     {
         List<CommandReply> replies = [];
         List<(Guid Id, string ETag)> posted = [];
@@ -737,6 +827,25 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 if (reversed.Status == 200)
                 {
                     posted.RemoveAt(posted.Count - 1 - back);
+                }
+            }
+
+            if (steps[i].Journal is { } journal)
+            {
+                CommandReply entered = await host.PostAsync(ManualJournals, JournalBody(state, journal), $"{keyPrefix}-{i + 1}-journal", cancellationToken: Ct);
+                replies.Add(entered);
+                if (entered.Status == 200)
+                {
+                    string route = $"{ManualJournals}/{entered.Json!["id"]!.GetValue<Guid>()}";
+                    entered = await host.PostAsync($"{route}/post", null, $"{keyPrefix}-{i + 1}-journal-post", ifMatch: entered.ETag, cancellationToken: Ct);
+                    replies.Add(entered);
+                    journals.AddOrUpdate($"POST {entered.Status}", 1, (_, count) => count + 1);
+                    if (entered.Status == 200 && steps[i].ReverseJournal)
+                    {
+                        entered = await host.PostAsync($"{route}/reverse", new { postingDate = "2026-12-20", reason = "Property run" }, $"{keyPrefix}-{i + 1}-journal-reverse", ifMatch: entered.ETag, cancellationToken: Ct);
+                        replies.Add(entered);
+                        journals.AddOrUpdate($"REVERSE {entered.Status}", 1, (_, count) => count + 1);
+                    }
                 }
             }
 
@@ -862,6 +971,28 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                     return reply;
                 }
 
+            case Kind.JournalCreate:
+                {
+                    CommandReply reply = await host.PostAsync(ManualJournals, JournalBody(state, step.Journal!), key, cancellationToken: Ct);
+                    if (reply.Status == 200)
+                    {
+                        state.JournalSlots[step.Slot] = (reply.Json!["id"]!.GetValue<Guid>(), 1);
+                    }
+
+                    return reply;
+                }
+
+            case Kind.JournalPost:
+            case Kind.JournalReverse:
+                {
+                    (Guid id, string ifMatch) = Target(state, step);
+                    CommandReply reply = step.Kind == Kind.JournalPost
+                        ? await host.PostAsync($"{ManualJournals}/{id}/post", null, key, ifMatch: ifMatch, subject: subject, cancellationToken: Ct)
+                        : await host.PostAsync($"{ManualJournals}/{id}/reverse", new { postingDate = step.ReversalDate, reason = "Property run" }, key, ifMatch: ifMatch, subject: subject, cancellationToken: Ct);
+                    Advance(state, step, reply);
+                    return reply;
+                }
+
             case Kind.Relay:
                 await host.Relay.PublishPendingAsync(Ct);
                 return null;
@@ -916,7 +1047,17 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
     }
 
-    private static Dictionary<int, (Guid Id, long Version)> SlotsOf(RunState state, Step step) => step.OnStatusChange ? state.StatusSlots : state.Slots;
+    private static Dictionary<int, (Guid Id, long Version)> SlotsOf(RunState state, Step step) => step.OnStatusChange ? state.StatusSlots : step.OnJournal ? state.JournalSlots : state.Slots;
+
+    private static object JournalBody(RunState state, JournalSpec draft) =>
+        new
+        {
+            companyId = state.Company.Id,
+            documentDate = "2026-06-15",
+            description = "Property journal",
+            postingDate = draft.PostingDate,
+            lines = draft.Lines.Select((line, index) => new { lineNumber = index + 1, accountId = state.Accounts[line.Account], amount = line.Amount.ToString(CultureInfo.InvariantCulture) }).ToArray(),
+        };
 
     private static object StatusBody(RunState state, StatusSpec draft) =>
         new

@@ -292,7 +292,9 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         Guid year2027 = y2027.Json!["id"]!.GetValue<Guid>();
         Assert.Equal("JE2027-|JE{fiscal_year}-|6|1|True|PerFiscalYear", await SeriesAsync(Se01, DocumentTypes.JournalEntry, year2027));
         Assert.Equal("IA2027/|IA{fiscal_year}/|4|1|False|PerFiscalYear", await SeriesAsync(Se01, DocumentTypes.InventoryAdjustment, year2027));
-        Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE fiscal_year_id = @year", Ct, ("year", year2027)));
+        // The fixture's MANUAL_JOURNAL series is copied the same way (milestone 2 step 11, P11-3).
+        Assert.Equal("MJ2027-|MJ{fiscal_year}-|6|1|True|PerFiscalYear", await SeriesAsync(Se01, DocumentTypes.ManualJournal, year2027));
+        Assert.Equal(3L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE fiscal_year_id = @year", Ct, ("year", year2027)));
 
         // The next year copies the latest series (2027's), not the earliest.
         await _db.ExecuteAsMigratorAsync($"UPDATE kernel.number_series SET prefix_template = 'J{{fiscal_year}}-', padding = 8 WHERE fiscal_year_id = '{year2027}' AND document_type = 'JOURNAL_ENTRY'", Ct);
@@ -321,7 +323,7 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         Assert.Contains(group, rejected.Body, StringComparison.Ordinal);
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_year WHERE company_id = @id", Ct, ("id", Se01)));
         Assert.Equal(12L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_period WHERE company_id = @id", Ct, ("id", Se01)));
-        Assert.Equal(3L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id", Ct, ("id", Se01)));
+        Assert.Equal(4L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE company_id = @id", Ct, ("id", Se01)));
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE event_type LIKE 'FISCAL_%' OR event_type = 'NUMBER_SERIES_CREATED'", Ct));
     }
 
@@ -441,13 +443,16 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
         Assert.True(replay.Replayed);
         Assert.Equal(created.Body, replay.Body);
         Guid year = created.Json!["id"]!.GetValue<Guid>();
-        Guid series = (Guid)(await _host.ScalarAsync("SELECT id FROM kernel.number_series WHERE fiscal_year_id = @year", Ct, ("year", year)))!;
+        Guid journalSeries = (Guid)(await _host.ScalarAsync("SELECT id FROM kernel.number_series WHERE fiscal_year_id = @year AND document_type = 'MANUAL_JOURNAL'", Ct, ("year", year)))!;
+        Guid series = (Guid)(await _host.ScalarAsync("SELECT id FROM kernel.number_series WHERE fiscal_year_id = @year AND document_type = 'JOURNAL_ENTRY'", Ct, ("year", year)))!;
         Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.fiscal_year WHERE company_id = @id", Ct, ("id", Se01)));
 
         Assert.Equal(1L, await OutboxCountAsync("FISCAL_YEAR_CREATED", year));
         Assert.Equal(1L, await AuditCountAsync("FiscalYear", year));
         Assert.Equal(1L, await OutboxCountAsync("NUMBER_SERIES_CREATED", series));
         Assert.Equal(1L, await AuditCountAsync("NumberSeries", series));
+        Assert.Equal(1L, await OutboxCountAsync("NUMBER_SERIES_CREATED", journalSeries));
+        Assert.Equal(1L, await AuditCountAsync("NumberSeries", journalSeries));
         foreach (JsonNode? period in created.Json["periods"]!.AsArray())
         {
             Guid periodId = period!["id"]!.GetValue<Guid>();
@@ -455,9 +460,9 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
             Assert.Equal(1L, await AuditCountAsync("FiscalPeriod", periodId));
         }
 
-        // Exactly 14 rows changed, so 14 events and 14 audit events, each with the year's company.
-        Assert.Equal(14L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE command_name = 'FISCAL_YEAR.CREATE' AND company_id = @id", Ct, ("id", Se01)));
-        Assert.Equal(14L, await _host.ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE command_name = 'FISCAL_YEAR.CREATE'", Ct));
+        // Exactly 15 rows changed (the year, 12 periods and the JOURNAL_ENTRY and MANUAL_JOURNAL series), so 15 events and 15 audit events, each with the year's company.
+        Assert.Equal(15L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE command_name = 'FISCAL_YEAR.CREATE' AND company_id = @id", Ct, ("id", Se01)));
+        Assert.Equal(15L, await _host.ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE command_name = 'FISCAL_YEAR.CREATE'", Ct));
         Assert.Equal("2027", (string?)await _host.ScalarAsync("SELECT changes->'code'->>'after' FROM kernel.audit_event WHERE entity_id = @id", Ct, ("id", year)));
         Assert.Equal("JE2027-", (string?)await _host.ScalarAsync("SELECT payload->>'prefix' FROM kernel.outbox_event WHERE aggregate_id = @id", Ct, ("id", series)));
     }

@@ -35,12 +35,19 @@ internal static class NumberSeriesStore
         return rows.Count == 1;
     }
 
-    /// <summary>R-MD-05 (P6-6): whether the company already has a series of the document type; read after the company row lock.</summary>
-    public static async Task<bool> ExistsAsync(IUnitOfWork unitOfWork, Guid companyId, string documentType, CancellationToken cancellationToken) =>
+    /// <summary>R-MD-05 (P6-6, P11-3): whether the company already has a series of the document type and, for a PerFiscalYear one, the fiscal year; read after the company row lock.</summary>
+    public static async Task<bool> ExistsAsync(IUnitOfWork unitOfWork, Guid companyId, string documentType, Guid? fiscalYearId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
-            "SELECT EXISTS (SELECT 1 FROM kernel.number_series WHERE company_id = @company AND document_type = @type)",
-            new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType },
+            "SELECT EXISTS (SELECT 1 FROM kernel.number_series WHERE company_id = @company AND document_type = @type AND fiscal_year_id IS NOT DISTINCT FROM @year::uuid)",
+            new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType, ["year"] = fiscalYearId },
             cancellationToken) is true;
+
+    /// <summary>P11-3: the code of a fiscal year of the company, whatever the state of its periods; null when the company has no such year.</summary>
+    public static async Task<string?> FiscalYearCodeAsync(IUnitOfWork unitOfWork, Guid companyId, Guid fiscalYearId, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
+            "SELECT code FROM kernel.fiscal_year WHERE id = @id AND company_id = @company",
+            new Dictionary<string, object?> { ["id"] = fiscalYearId, ["company"] = companyId },
+            cancellationToken) as string;
 
     public static async Task<StoredNumberSeries?> FindAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken)
     {
@@ -76,17 +83,17 @@ internal static class NumberSeriesStore
             new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType },
             cancellationToken) is Guid id ? id : null;
 
-    /// <summary>P6-21: whether another series of the company and type, other than <paramref name="except"/>, already has the prefix.</summary>
-    public static async Task<bool> PrefixTakenAsync(IUnitOfWork unitOfWork, Guid companyId, string documentType, string? prefix, Guid except, CancellationToken cancellationToken) =>
+    /// <summary>P6-21: whether another series of the company and type, other than <paramref name="except"/> (none for a new series), already has the prefix.</summary>
+    public static async Task<bool> PrefixTakenAsync(IUnitOfWork unitOfWork, Guid companyId, string documentType, string? prefix, Guid? except, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
             """
             SELECT EXISTS (SELECT 1 FROM kernel.number_series
-                           WHERE company_id = @company AND document_type = @type AND prefix = @prefix AND id <> @except)
+                           WHERE company_id = @company AND document_type = @type AND prefix = @prefix AND id IS DISTINCT FROM @except::uuid)
             """,
             new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType, ["prefix"] = prefix, ["except"] = except },
             cancellationToken) is true;
 
-    /// <summary>The insert of a new company series (P6-6): Continuous, with the gapless flag and type_requires_gapless from the registry.</summary>
+    /// <summary>The insert of a new company series (P6-6, P11-3), with the gapless flag and type_requires_gapless from the registry.</summary>
     public static Task InsertAsync(IUnitOfWork unitOfWork, NumberSeriesView series, bool typeRequiresGapless, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """

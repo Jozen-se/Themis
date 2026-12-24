@@ -37,10 +37,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `DeactivateAccount` |
 | Permission | `ACCOUNT.DEACTIVATE` |
 | If-Match | required |
-| Rules | D-56, D-69, R-API-02, R-DOC-01, R-PP-05 |
+| Rules | D-56, D-69, D-75, R-API-02, R-DOC-01, R-PP-05 |
 | Audits | Account |
 | Events | `ACCOUNT_DEACTIVATED` |
-| Errors | `account_not_found`, `version_stale`, `transition_not_allowed`, `account_used_by_posting_rule`, `account_balance_not_zero` |
+| Errors | `account_not_found`, `version_stale`, `transition_not_allowed`, `account_used_by_posting_rule`, `account_balance_not_zero`, `open_documents` |
 
 ## ACCOUNT.REACTIVATE
 
@@ -395,6 +395,71 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `ITEM_POSTING_GROUP_UPDATED` |
 | Errors | `item_posting_group_code_fixed`, `name_required`, `name_too_long`, `item_posting_group_not_found`, `version_stale` |
 
+## MANUAL_JOURNAL.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateManualJournal` |
+| Permission | `MANUAL_JOURNAL.CREATE` |
+| If-Match | no |
+| Rules | R-DOC-01, D-15, D-40, D-75 |
+| Audits | Document, DocumentLine, ManualJournal |
+| Events | `MANUAL_JOURNAL_CREATED` |
+| Errors | `company_required`, `description_required`, `description_too_long`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `account_required`, `line_amount_required`, `line_amount_zero`, `line_amount_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `account_unknown`, `company_not_active`, `account_other_chart` |
+| Transition | MANUAL_JOURNAL: Draft to Draft |
+
+## MANUAL_JOURNAL.DISCARD
+
+| Field | Value |
+|---|---|
+| Command type | `DiscardManualJournal` |
+| Permission | `MANUAL_JOURNAL.DISCARD` |
+| If-Match | required |
+| Rules | R-DOC-01, R-DOC-06, R-API-02 |
+| Audits | Document |
+| Events | `MANUAL_JOURNAL_DISCARDED` |
+| Errors | `manual_journal_not_found`, `version_stale`, `transition_not_allowed` |
+| Transition | MANUAL_JOURNAL: Draft to Discarded |
+
+## MANUAL_JOURNAL.POST
+
+| Field | Value |
+|---|---|
+| Command type | `PostManualJournal` |
+| Permission | `MANUAL_JOURNAL.POST` |
+| If-Match | required |
+| Rules | R-LED-02, R-LED-04, R-LED-05, R-LED-07, R-LED-08, R-ACC-01, R-MON-02, R-DOC-01, R-DOC-07, R-DOC-08, D-65, D-75 |
+| Audits | Document |
+| Events | `JOURNAL_POSTED` |
+| Errors | `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `company_not_active`, `no_open_lines`, `journal_too_few_lines`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `amount_precision_exceeded`, `journal_not_balanced`, `account_other_chart`, `account_not_active`, `control_account_not_allowed`, `number_series_missing` |
+| Transition | MANUAL_JOURNAL: Draft to Posted |
+
+## MANUAL_JOURNAL.REVERSE
+
+| Field | Value |
+|---|---|
+| Command type | `ReverseManualJournal` |
+| Permission | `MANUAL_JOURNAL.REVERSE` |
+| If-Match | required |
+| Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-07, R-LED-08, R-PP-03, R-DOC-01, R-DOC-07, R-DOC-08, D-56, D-74, D-75 |
+| Audits | Document |
+| Events | `MANUAL_JOURNAL_REVERSED` |
+| Errors | `reason_required`, `reason_too_long`, `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `account_inactive`, `number_series_missing` |
+| Transition | MANUAL_JOURNAL: Posted to Reversed |
+
+## MANUAL_JOURNAL.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateManualJournal` |
+| Permission | `MANUAL_JOURNAL.UPDATE` |
+| If-Match | required |
+| Rules | R-DOC-02, R-API-02, R-DOC-01, D-15, D-75 |
+| Audits | Document, DocumentLine, ManualJournal |
+| Events | `MANUAL_JOURNAL_UPDATED` |
+| Errors | `description_required`, `description_too_long`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `account_required`, `line_amount_required`, `line_amount_zero`, `line_amount_precision`, `value_out_of_range`, `line_limit_exceeded`, `manual_journal_not_found`, `version_stale`, `document_not_draft`, `account_unknown`, `account_other_chart` |
+| Transition | MANUAL_JOURNAL: Draft to Draft |
+
 ## NUMBER_SERIES.CREATE
 
 | Field | Value |
@@ -402,10 +467,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `CreateNumberSeries` |
 | Permission | `NUMBER_SERIES.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, R-DOC-07, R-LED-08, RR-45 |
+| Rules | R-MD-05, R-DOC-01, R-DOC-07, R-LED-08, RR-45, D-75 |
 | Audits | NumberSeries |
 | Events | `NUMBER_SERIES_CREATED` |
-| Errors | `company_required`, `document_type_required`, `document_type_unknown`, `number_series_type_not_allowed`, `number_series_scope_not_allowed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `start_number_out_of_range`, `company_unknown`, `number_series_exists` |
+| Errors | `company_required`, `document_type_required`, `document_type_unknown`, `number_series_type_not_allowed`, `number_series_scope_not_allowed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `start_number_out_of_range`, `number_series_field_fixed`, `prefix_template_required`, `prefix_template_invalid`, `prefix_template_not_allowed`, `company_unknown`, `fiscal_year_unknown`, `number_series_exists`, `number_series_prefix_taken` |
 
 ## NUMBER_SERIES.UPDATE
 

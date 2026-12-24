@@ -134,6 +134,25 @@ internal static class AccountStore
             reader => Code.From(reader.GetString(0)),
             cancellationToken);
 
+    /// <summary>
+    /// R-DOC-01 (D-75, P11-12): the codes of the companies with a Draft MANUAL_JOURNAL that has an Open line on the account, ordered
+    /// by company code; the drafts themselves are not named, for the same reason as the amounts above (R-SEC-01, RR-52). A draft
+    /// written while this command runs does not wait for it: POST then refuses the Inactive account.
+    /// </summary>
+    public static Task<IReadOnlyList<Code>> OpenJournalCompaniesAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT DISTINCT c.code
+            FROM kernel.document_line l
+            JOIN kernel.document d ON d.id = l.document_id
+            JOIN kernel.company c ON c.id = d.company_id
+            WHERE l.account_id = @id AND l.line_status = 'Open' AND d.document_type = 'MANUAL_JOURNAL' AND d.status = 'Draft'
+            ORDER BY c.code
+            """,
+            Id(id),
+            reader => Code.From(reader.GetString(0)),
+            cancellationToken);
+
     private static AccountView Read(DbDataReader reader) => new(
         reader.GetGuid(0),
         reader.GetGuid(1),

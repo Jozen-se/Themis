@@ -116,6 +116,10 @@ public sealed class SegregationOfDutiesTests
         Assert.Superset(new HashSet<string> { "STOCK_STATUS_CHANGE.POST", "STOCK_STATUS_CHANGE.REVERSE" }, clerk);
         Assert.DoesNotContain("STOCK_STATUS_CHANGE.POST", preparer);
         Assert.DoesNotContain("STOCK_STATUS_CHANGE.REVERSE", preparer);
+        // P11-1 (D-75): the manual journal is split between two roles of its own, held by the same two users.
+        Assert.Superset(new HashSet<string> { "MANUAL_JOURNAL.CREATE", "MANUAL_JOURNAL.UPDATE", "MANUAL_JOURNAL.DISCARD", "MANUAL_JOURNAL.READ", "MANUAL_JOURNAL.POST", "MANUAL_JOURNAL.REVERSE" }, clerk);
+        Assert.DoesNotContain("MANUAL_JOURNAL.POST", preparer);
+        Assert.DoesNotContain("MANUAL_JOURNAL.REVERSE", preparer);
         Assert.DoesNotContain("ITEM.CREATE", preparer);
         Assert.Contains("ITEM.READ", preparer);
         // RR-101: the settings administrator holds the settings permissions and nothing else; the clerk is back to milestone 1.
@@ -139,7 +143,7 @@ public sealed class SegregationOfDutiesTests
             organisationAdministrator.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(clerk, p => p.StartsWith("COMPANY.", StringComparison.Ordinal) && p != "COMPANY.READ");
         Assert.DoesNotContain(clerk, p => p.StartsWith("SITE.", StringComparison.Ordinal) || p.StartsWith("WAREHOUSE.", StringComparison.Ordinal) || p.StartsWith("CHART_OF_ACCOUNTS.", StringComparison.Ordinal) || p.StartsWith("ACCOUNT.", StringComparison.Ordinal));
-        Assert.Equal(clerk.Where(p => p is not "INVENTORY_ADJUSTMENT.POST" and not "INVENTORY_ADJUSTMENT.REVERSE" and not "STOCK_STATUS_CHANGE.POST" and not "STOCK_STATUS_CHANGE.REVERSE" and not "ITEM.CREATE").Order(), preparer.Order());
+        Assert.Equal(clerk.Where(p => p is not "INVENTORY_ADJUSTMENT.POST" and not "INVENTORY_ADJUSTMENT.REVERSE" and not "STOCK_STATUS_CHANGE.POST" and not "STOCK_STATUS_CHANGE.REVERSE" and not "MANUAL_JOURNAL.POST" and not "MANUAL_JOURNAL.REVERSE" and not "ITEM.CREATE").Order(), preparer.Order());
         Assert.All(fixture.Assignments, assignment => Assert.Null(assignment.SiteId));
         Assert.All(fixture.Assignments, assignment => Assert.Equal(Milestone1OrganisationFixture.CompanyId, assignment.CompanyId));
         Assert.All(fixture.Roles.SelectMany(role => role.Permissions), permission => Assert.True(PermissionCatalog.Contains(permission)));

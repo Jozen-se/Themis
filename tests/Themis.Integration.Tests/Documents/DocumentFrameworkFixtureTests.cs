@@ -119,14 +119,15 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
         const string seedAudit = "FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_FIXTURE' AND entity_type = 'NumberSeries'";
 
-        // The three company series of the fixture (STOCK_STATUS_CHANGE since milestone 2 step 10, P10-1) and the installation-level PARTY series of milestone 2 step 3 (D-64).
-        Assert.Equal(4L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.number_series"));
+        // The four company series of the fixture (STOCK_STATUS_CHANGE since milestone 2 step 10, P10-1; MANUAL_JOURNAL since step 11, P11-1) and the installation-level PARTY series of milestone 2 step 3 (D-64).
+        Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.number_series"));
         Assert.Equal(("IA-", 6, 1L, false, "Continuous", null, false), await SeriesAsync(connection, Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId));
         Assert.Equal(("JE2026-", 6, 1L, true, "PerFiscalYear", (Guid?)FiscalYear, true), await SeriesAsync(connection, Milestone1NumberSeriesFixture.JournalEntrySeriesId));
         Assert.Equal(Company, await ScalarAsync(connection, "SELECT DISTINCT company_id FROM kernel.number_series WHERE company_id IS NOT NULL"));
         Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'"));
         Assert.Equal(("SSC-", 6, 1L, false, "Continuous", null, false), await SeriesAsync(connection, Milestone1NumberSeriesFixture.StockStatusChangeSeriesId));
-        Assert.Equal(3L, await ScalarAsync(connection, $"SELECT count(*) {seedAudit}"));
+        Assert.Equal(("MJ2026-", 6, 1L, true, "PerFiscalYear", (Guid?)FiscalYear, true), await SeriesAsync(connection, Milestone1NumberSeriesFixture.ManualJournalSeriesId));
+        Assert.Equal(4L, await ScalarAsync(connection, $"SELECT count(*) {seedAudit}"));
         Assert.Equal("JE2026-", await ScalarAsync(connection, $"SELECT changes->'prefix'->>'after' {seedAudit} AND entity_id = @id", ("id", Milestone1NumberSeriesFixture.JournalEntrySeriesId)));
         Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.outbox_event WHERE aggregate_id IN (SELECT id FROM kernel.number_series)"));
 
@@ -246,8 +247,8 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
             Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", migrator], PostgresFixture.MigratorEnvironment));
             Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.__ef_migrations_history WHERE \"MigrationId\" LIKE '%DocumentFrameworkTables'"));
             // The registry rows the migrations themselves write: the two step 7 types and the PARTY type with its installation-level series (milestone 2 step 3, D-64);
-            // the catalogue seeder adds STOCK_STATUS_CHANGE since milestone 2 step 10 (P10-1).
-            Assert.Equal(4L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
+            // the catalogue seeder adds STOCK_STATUS_CHANGE since milestone 2 step 10 (P10-1) and MANUAL_JOURNAL since step 11 (P11-1).
+            Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
             Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.number_series"));
             Assert.Equal("P-", await ScalarAsync(connection, "SELECT prefix FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'"));
         }

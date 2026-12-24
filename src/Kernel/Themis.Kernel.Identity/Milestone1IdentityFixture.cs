@@ -26,12 +26,17 @@ internal static class Milestone1IdentityFixture
     public static Guid ItemMaintainerRoleId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000303");
     public static Guid SettingsAdministratorRoleId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000304");
     public static Guid OrganisationAdministratorRoleId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000305");
+    public static Guid JournalPreparerRoleId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000306");
+    public static Guid JournalPosterRoleId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000307");
     public static Guid ClerkPreparerAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000401");
     public static Guid ClerkPosterAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000402");
     public static Guid PreparerAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000403");
     public static Guid ClerkItemMaintainerAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000404");
     public static Guid SettingsAdministratorAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000406");
     public static Guid OrganisationAdministratorAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000407");
+    public static Guid ClerkJournalPreparerAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000408");
+    public static Guid ClerkJournalPosterAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000409");
+    public static Guid PreparerJournalPreparerAssignmentId { get; } = Guid.Parse("00000000-0000-7000-8000-000000000410");
 
     /// <summary>The Keycloak user ids of the realm export, which the provider issues as the <c>sub</c> claim.</summary>
     public const string ClerkSubject = "cccccccc-1111-4111-8111-cccccccccccc";
@@ -68,6 +73,16 @@ internal static class Milestone1IdentityFixture
     /// milestone 1 proves. Its company-wide assignment in SE01 satisfies the installation-scope commands (RR-52).
     /// </summary>
     public const string OrganisationAdministratorRoleCode = "ORGANISATION_ADMINISTRATOR";
+
+    /// <summary>Prepares manual journals (milestone 2 step 11, P11-2): drafts and read, held in SE01 by the holders of the inventory preparer role.</summary>
+    public const string JournalPreparerRoleCode = "JOURNAL_PREPARER";
+
+    /// <summary>
+    /// Posts and reverses manual journals (P11-2), held in SE01 by the holder of the inventory poster role, who holds no account
+    /// command and no FISCAL_PERIOD.REOPEN (R-SEC-02). The clerk holds both journal roles and can create and post alone, a stated
+    /// limit until step 13 (R-SEC-03, P11-11).
+    /// </summary>
+    public const string JournalPosterRoleCode = "JOURNAL_POSTER";
 
     /// <summary>Assignments start with the fixture's fiscal year and never end.</summary>
     public static BusinessDate ValidFrom { get; } = BusinessDate.Parse("2026-01-01");
@@ -184,6 +199,19 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.PartyAnonymise,
                 PermissionCatalog.PartyRead,
             ]),
+            new RoleDefinition(JournalPreparerRoleId, Code.From(JournalPreparerRoleCode), "Journal preparer",
+            [
+                PermissionCatalog.ManualJournalCreate,
+                PermissionCatalog.ManualJournalUpdate,
+                PermissionCatalog.ManualJournalDiscard,
+                PermissionCatalog.ManualJournalRead,
+            ]),
+            new RoleDefinition(JournalPosterRoleId, Code.From(JournalPosterRoleCode), "Journal poster",
+            [
+                PermissionCatalog.ManualJournalPost,
+                PermissionCatalog.ManualJournalReverse,
+                PermissionCatalog.ManualJournalRead,
+            ]),
         ],
         [
             new RoleAssignmentDefinition(ClerkPreparerAssignmentId, ClerkId, PreparerRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
@@ -192,5 +220,8 @@ internal static class Milestone1IdentityFixture
             new RoleAssignmentDefinition(ClerkItemMaintainerAssignmentId, ClerkId, ItemMaintainerRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
             new RoleAssignmentDefinition(SettingsAdministratorAssignmentId, SettingsAdministratorId, SettingsAdministratorRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
             new RoleAssignmentDefinition(OrganisationAdministratorAssignmentId, OrganisationAdministratorId, OrganisationAdministratorRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
+            new RoleAssignmentDefinition(ClerkJournalPreparerAssignmentId, ClerkId, JournalPreparerRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
+            new RoleAssignmentDefinition(ClerkJournalPosterAssignmentId, ClerkId, JournalPosterRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
+            new RoleAssignmentDefinition(PreparerJournalPreparerAssignmentId, PreparerId, JournalPreparerRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
         ]);
 }

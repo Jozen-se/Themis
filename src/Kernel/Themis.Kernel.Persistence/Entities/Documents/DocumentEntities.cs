@@ -106,6 +106,12 @@ internal sealed class DocumentLine : MasterDataRow
 
     public decimal? CostAmount { get; set; }
 
+    /// <summary>The account of a line of type Account, and only of one (D-75, P11-1).</summary>
+    public Guid? AccountId { get; set; }
+
+    /// <summary>The signed amount of a line of type Account, debit positive (D-15, P11-1).</summary>
+    public decimal? Amount { get; set; }
+
     public required string LineStatus { get; set; }
 }
 
@@ -123,6 +129,14 @@ internal sealed class StockStatusChange : MasterDataRow
     public required Guid CompanyId { get; set; }
 
     public string? ReasonCode { get; set; }
+}
+
+/// <summary>Phase 0 Specification, type-specific header extension of MANUAL_JOURNAL (D-16, D-39, D-75): one row per document, keyed by the document id.</summary>
+internal sealed class ManualJournal : MasterDataRow
+{
+    public required Guid CompanyId { get; set; }
+
+    public required string Description { get; set; }
 }
 
 /// <summary>Phase 0 Specification, NumberSeries: the locked row every number is taken from (R-DOC-07).</summary>

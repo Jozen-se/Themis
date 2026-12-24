@@ -116,6 +116,7 @@ public sealed class Program
         app.MapCommandRoutes(DocumentRoutes.Commands);
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
         app.MapQuery<GetStockStatusChange, StockStatusChangeView>(DocumentRoutes.StockStatusChange);
+        app.MapQuery<GetManualJournal, ManualJournalView>(DocumentRoutes.ManualJournal);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
 

@@ -171,9 +171,9 @@ internal sealed class UnblockAccountHandler : ICommandHandler<UnblockAccount, Ac
 /// <summary>
 /// ACCOUNT.DEACTIVATE (step 4 brief, item 2; D-56, D-69): Active or Blocked to Inactive. The versioned update first,
 /// then each guard in its own statement: the R-PP-05 active-rule guard and the R-DOC-01 balance guard (zero over all
-/// history in every company, code account_balance_not_zero). For an account these replace the generic lifecycle
-/// guards (open documents, stock, open items, reservations), which do not apply to accounts. Every failing guard is
-/// reported.
+/// history in every company, code account_balance_not_zero) and, since milestone 2 step 11, the R-DOC-01 guard on Draft
+/// manual journals with an Open line on the account (D-75, P11-12, code open_documents). The other generic lifecycle guards
+/// (stock, open items, reservations) do not apply to accounts. Every failing guard is reported.
 /// </summary>
 internal sealed class DeactivateAccountHandler : ICommandHandler<DeactivateAccount, AccountView>
 {
@@ -205,6 +205,15 @@ internal sealed class DeactivateAccountHandler : ICommandHandler<DeactivateAccou
                 // R-SEC-01: the companies only, never the amounts, since the caller may hold no assignment in them (RR-52).
                 string named = string.Join(", ", companies.Select(company => company.Value));
                 errors.Add(Error.Rule(OrganisationErrors.RuleGuard, OrganisationErrors.AccountBalanceNotZero, $"Account {account.AccountNumber} cannot be deactivated while its balance over all history is not zero in company {named} (R-DOC-01, D-69)."));
+            }
+
+            // D-75 (P11-12): only DEACTIVATE checks drafts, as for an item; ACCOUNT.BLOCK does not.
+            IReadOnlyList<Code> drafting = await AccountStore.OpenJournalCompaniesAsync(context.UnitOfWork, account.Id, ct);
+            if (drafting.Count > 0)
+            {
+                // R-SEC-01: the companies only, never a draft, since the caller may hold no assignment in them (RR-52).
+                string named = string.Join(", ", drafting.Select(company => company.Value));
+                errors.Add(Error.Rule(OrganisationErrors.RuleGuard, DeactivationGuards.OpenDocuments, $"Account {account.AccountNumber} cannot be deactivated while a Draft manual journal has an Open line on it in company {named} (R-DOC-01, D-75)."));
             }
 
             return errors;

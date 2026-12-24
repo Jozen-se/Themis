@@ -12,7 +12,7 @@ namespace Themis.Kernel.Posting;
 
 /// <summary>
 /// The kernel posting service (R-LED-05, R-LED-07; milestone 1 step 8, made general in milestone 2 step 9, P9-12). It takes a
-/// <see cref="NewPosting"/> or a <see cref="ReversalPosting"/> after the document framework ran the guards and locked the document
+/// <see cref="NewPosting"/>, a <see cref="JournalPosting"/> or a <see cref="ReversalPosting"/> after the document framework ran the guards and locked the document
 /// row (class 1), and derives its guards from that kind. For both, in this order: it reads the company row FOR SHARE (class 1b,
 /// D-65), taking the base currency, its minor units, the rounding mode and the company status from that locked read, and refuses
 /// an Inactive company (R-DOC-01, P7-7); reads the lines' master data in the next statement and applies the guards of the kind
@@ -41,8 +41,12 @@ namespace Themis.Kernel.Posting;
 /// JOURNAL_ENTRY number. The cost state rows are locked and not written (P10-6, P10-7). Its reversal works the lines in
 /// descending line number order with two linked entries per line (P10-8).
 /// </para>
+/// <para>
+/// A manual journal and its reversal (milestone 2 step 11; D-75) share the company lock, the period check, the account lock and the
+/// number series with the others and take no lock of classes 2 and 3; they are in InventoryPostingService.Journals.cs.
+/// </para>
 /// </summary>
-internal sealed class InventoryPostingService : IPostingService
+internal sealed partial class InventoryPostingService : IPostingService
 {
     public const string StockInsufficient = "stock_insufficient";
     public const string SeriesMissing = "number_series_missing";
@@ -99,7 +103,8 @@ internal sealed class InventoryPostingService : IPostingService
         DateTimeOffset now = context.Now;
         UserId by = context.Principal.UserId;
         NewPosting? posting = request as NewPosting;
-        if (posting is null && request is not ReversalPosting)
+        JournalPosting? journal = request as JournalPosting;
+        if (posting is null && journal is null && request is not ReversalPosting)
         {
             throw new ArgumentException($"{request.GetType().Name} is not a kind of posting this service knows (P9-12).", nameof(request));
         }
@@ -109,6 +114,12 @@ internal sealed class InventoryPostingService : IPostingService
             && (statusMovements.Length != posting.Movements.Count || statusMovements.Any(movement => movement.QuantityBase <= 0 || movement.ToStockStatus == movement.StockStatus)))
         {
             throw new ArgumentException("A posting holds costed movements or status moves, never both, and a status move takes a positive quantity to another status (P10-5).", nameof(request));
+        }
+
+        // P11-6: a document posts either stock movements or journal lines, as its type says; the other kind is a caller's mistake.
+        if ((posting?.DocumentNumberSeries ?? journal?.DocumentNumberSeries) is { } documentType && PostsJournalLines(DocumentTypes.Get(documentType)) != journal is not null)
+        {
+            throw new ArgumentException($"A {documentType} document is not posted by a {request.GetType().Name}: stock movements and journal lines never mix (P11-6).", nameof(request));
         }
 
         // R-LED-08, class 1b (D-65): the company row FOR SHARE, after the document row and before ItemCostState; the base
@@ -123,6 +134,12 @@ internal sealed class InventoryPostingService : IPostingService
         if (terms.Status != CompanyStatus.Active)
         {
             return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.CompanyNotActive, $"Company {request.CompanyId} is {terms.Status}; an Inactive company posts nothing until it is reactivated.");
+        }
+
+        // P11-6, P11-9: a manual journal by its request, its reversal by the document's type, read before any line is.
+        if (journal is not null || (posting is null && PostsJournalLines(await ReversalStore.DocumentTypeAsync(unitOfWork, request.CompanyId, request.DocumentId, cancellationToken))))
+        {
+            return await PostJournalAsync(request, journal, terms, context, cancellationToken);
         }
 
         // The movements in the order they are worked: a new posting's in line order, a reversal's from the document's posted lines (P9-3).
@@ -411,13 +428,9 @@ internal sealed class InventoryPostingService : IPostingService
         }
 
         Guid[] accounts = [.. work.JournalLines.Select(journalLine => journalLine.AccountId).Distinct()];
-        IReadOnlyList<(Guid Id, MasterDataStatus Status)> locked = await LedgerStore.LockAccountsAsync(unitOfWork, accounts, cancellationToken);
-        if (locked.Count != accounts.Length)
-        {
-            throw new InvalidOperationException("An account of the posting has no row to lock; accounts are never deleted (R-MD-03).");
-        }
+        IReadOnlyList<LockedJournalAccount> locked = await LockAccountsAsync(unitOfWork, accounts, cancellationToken);
 
-        foreach ((Guid accountId, MasterDataStatus status) in locked)
+        foreach ((Guid accountId, MasterDataStatus status, _, _, _) in locked)
         {
             if (status == MasterDataStatus.Active || (reversal && status == MasterDataStatus.Blocked))
             {
@@ -432,6 +445,15 @@ internal sealed class InventoryPostingService : IPostingService
         }
 
         return null;
+    }
+
+    /// <summary>The one statement of the account lock class (D-69, P11-7), with a row for every account asked for.</summary>
+    private static async Task<IReadOnlyList<LockedJournalAccount>> LockAccountsAsync(IUnitOfWork unitOfWork, Guid[] accounts, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<LockedJournalAccount> locked = await LedgerStore.LockAccountsAsync(unitOfWork, accounts, cancellationToken);
+        return locked.Count == accounts.Length
+            ? locked
+            : throw new InvalidOperationException("An account of the posting has no row to lock; accounts are never deleted (R-MD-03).");
     }
 
     private static Dictionary<string, string> LineDetails(StockLine line) => LineDetails(line.LineNumber);

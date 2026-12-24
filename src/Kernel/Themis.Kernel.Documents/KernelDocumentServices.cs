@@ -7,7 +7,7 @@ using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Documents;
 
-/// <summary>Registers the state machine engine, the inventory adjustment and stock status change commands (drafts, POST and REVERSE) and reads, and the numbering service. Called by the composition root only.</summary>
+/// <summary>Registers the state machine engine, the inventory adjustment, stock status change and manual journal commands (drafts, POST and REVERSE) and reads, and the numbering service. Called by the composition root only.</summary>
 internal static class KernelDocumentServices
 {
     public static IServiceCollection AddKernelDocuments(this IServiceCollection services)
@@ -42,6 +42,20 @@ internal static class KernelDocumentServices
         services.AddSingleton<IScopeResolver<PostStockStatusChange>, StockStatusChangeScopeResolver>();
         services.AddSingleton<IScopeResolver<ReverseStockStatusChange>, StockStatusChangeScopeResolver>();
         services.AddScoped<IQueryHandler<GetStockStatusChange, StockStatusChangeView>, GetStockStatusChangeHandler>();
+        // Milestone 2 step 11 (P11-2): the manual journal commands and read.
+        services.AddScoped<ICommandHandler<CreateManualJournal, ManualJournalView>, CreateManualJournalHandler>();
+        services.AddScoped<ICommandHandler<UpdateManualJournal, ManualJournalView>, UpdateManualJournalHandler>();
+        services.AddScoped<ICommandHandler<DiscardManualJournal, ManualJournalView>, DiscardManualJournalHandler>();
+        services.AddScoped<ICommandHandler<PostManualJournal, ManualJournalView>, PostManualJournalHandler>();
+        services.AddScoped<ICommandHandler<ReverseManualJournal, ManualJournalView>, ReverseManualJournalHandler>();
+        services.AddSingleton<ICommandValidator<CreateManualJournal>, CreateManualJournalValidator>();
+        services.AddSingleton<ICommandValidator<UpdateManualJournal>, UpdateManualJournalValidator>();
+        services.AddSingleton<ICommandValidator<ReverseManualJournal>, ReverseManualJournalValidator>();
+        services.AddSingleton<IScopeResolver<UpdateManualJournal>, ManualJournalScopeResolver>();
+        services.AddSingleton<IScopeResolver<DiscardManualJournal>, ManualJournalScopeResolver>();
+        services.AddSingleton<IScopeResolver<PostManualJournal>, ManualJournalScopeResolver>();
+        services.AddSingleton<IScopeResolver<ReverseManualJournal>, ManualJournalScopeResolver>();
+        services.AddScoped<IQueryHandler<GetManualJournal, ManualJournalView>, GetManualJournalHandler>();
         // Milestone 2 step 6: the number series command seam (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<INumberSeriesCommandSeam, NoNumberSeriesCommandSeam>();
         // Milestone 2 step 6 (P6-2, P6-6): the number series commands and reads.

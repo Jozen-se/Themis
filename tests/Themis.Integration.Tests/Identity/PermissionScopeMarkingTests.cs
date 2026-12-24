@@ -115,7 +115,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     [Fact]
     public async Task RR_150_P5_14_every_request_types_declared_scope_kinds_are_exactly_the_kinds_its_resolver_or_own_scope_gives_on_the_registry_samples()
     {
-        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync());
+        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync(), await ManualJournalDraftAsync());
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.Empty(requests.Where(type => !Registry.ContainsKey(type)).Select(type => type.Name));
         Assert.Empty(Registry.Keys.Where(type => !requests.Contains(type)).Select(type => type.Name));
@@ -218,6 +218,13 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(PostStockStatusChange)] = drafts => [Sample<PostStockStatusChange>(("Id", drafts.StatusChange))],
         [typeof(ReverseStockStatusChange)] = drafts => [Sample<ReverseStockStatusChange>(("Id", drafts.StatusChange))],
         [typeof(GetStockStatusChange)] = drafts => [Sample<GetStockStatusChange>(("CompanyId", Company), ("Id", drafts.StatusChange))],
+        // Milestone 2 step 11 (P11-2): the manual journal commands and read, company scope as the other documents'.
+        [typeof(CreateManualJournal)] = _ => [Sample<CreateManualJournal>(("CompanyId", Company))],
+        [typeof(UpdateManualJournal)] = drafts => [Sample<UpdateManualJournal>(("Id", drafts.ManualJournal))],
+        [typeof(DiscardManualJournal)] = drafts => [Sample<DiscardManualJournal>(("Id", drafts.ManualJournal))],
+        [typeof(PostManualJournal)] = drafts => [Sample<PostManualJournal>(("Id", drafts.ManualJournal))],
+        [typeof(ReverseManualJournal)] = drafts => [Sample<ReverseManualJournal>(("Id", drafts.ManualJournal))],
+        [typeof(GetManualJournal)] = drafts => [Sample<GetManualJournal>(("CompanyId", Company), ("Id", drafts.ManualJournal))],
         // Milestone 2 step 7a: the warehouse lifecycle commands take the warehouse's site, the company commands the company, and the
         // ITEM_COMPANY commands and read the row's company (an id that names no row gives 404 in the resolver, so the read's own scope is sampled).
         [typeof(BlockWarehouse)] = _ => [Sample<BlockWarehouse>(("Id", Warehouse))],
@@ -306,11 +313,18 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     private static Guid SampleItemCompanyRow { get; set; }
 
     /// <summary>One draft of each document type, whose ids the samples of its commands name.</summary>
-    private sealed record Drafts(Guid Adjustment, Guid StatusChange);
+    private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal);
 
     private async Task<Guid> StatusChangeDraftAsync()
     {
         CommandReply reply = await _host.PostAsync("/v1/kernel/stock-status-changes", new { companyId = Company, documentDate = "2026-06-15" }, "scope-status-change", cancellationToken: Ct);
+        Assert.True(reply.Status == 200, reply.Body);
+        return reply.Json!["id"]!.GetValue<Guid>();
+    }
+
+    private async Task<Guid> ManualJournalDraftAsync()
+    {
+        CommandReply reply = await _host.PostAsync("/v1/kernel/manual-journals", new { companyId = Company, documentDate = "2026-06-15", description = "Scope sample" }, "scope-manual-journal", cancellationToken: Ct);
         Assert.True(reply.Status == 200, reply.Body);
         return reply.Json!["id"]!.GetValue<Guid>();
     }

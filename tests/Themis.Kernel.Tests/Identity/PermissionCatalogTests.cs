@@ -86,6 +86,8 @@ public sealed class PermissionCatalogTests
             "PARTY.ANONYMISE", "PARTY.OVERRIDE_DUPLICATE",
             // Milestone 2 step 9 (P9-9, D-74): INVENTORY_ADJUSTMENT.REVERSE, company scope and in no conflict pair.
             "INVENTORY_ADJUSTMENT.REVERSE",
+            // Milestone 2 step 11 (P11-2, D-75): MANUAL_JOURNAL.POST and REVERSE; POST is in five conflict pairs since milestone 2 step 4.
+            "MANUAL_JOURNAL.POST", "MANUAL_JOURNAL.REVERSE",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -113,8 +115,8 @@ public sealed class PermissionCatalogTests
                 ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.CREATE"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.END"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.UPDATE"),
             ],
             PermissionCatalog.Definition.Conflicts.Select(pair => (pair.PermissionA, pair.PermissionB)).Order());
-        // P9-9, P10-2: POST_SOFT_CLOSED is checked by the handlers of POST and REVERSE of both stock document types.
-        Assert.Equal(["INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.REVERSE", "STOCK_STATUS_CHANGE.POST", "STOCK_STATUS_CHANGE.REVERSE"], PermissionCatalog.HandlerChecked["FISCAL_PERIOD.POST_SOFT_CLOSED"]);
+        // P9-9, P10-2, P11-2: POST_SOFT_CLOSED is checked by the handlers of POST and REVERSE of all three document types.
+        Assert.Equal(["INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.REVERSE", "STOCK_STATUS_CHANGE.POST", "STOCK_STATUS_CHANGE.REVERSE", "MANUAL_JOURNAL.POST", "MANUAL_JOURNAL.REVERSE"], PermissionCatalog.HandlerChecked["FISCAL_PERIOD.POST_SOFT_CLOSED"]);
         Assert.Equal(PermissionCatalog.Pair("B.X", "A.Y"), PermissionCatalog.Pair("A.Y", "B.X"));
         Assert.Throws<ArgumentException>(() => PermissionCatalog.Pair("A.Y", "A.Y"));
     }

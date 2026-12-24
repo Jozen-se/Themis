@@ -171,7 +171,7 @@ internal sealed class SoftCloseFiscalPeriodHandler : ICommandHandler<SoftCloseFi
 /// FISCAL_PERIOD.REOPEN (step 6 brief, Build item 5; P6-1, P6-10, P6-12, P6-13): SoftClosed to Open under the shared lock order,
 /// with the reason the validator checked. No R-PP-05 check: it only leaves SoftClosed, and Closed periods are final in v1
 /// (R-PER-01), so a Closed period is refused as a wrong state. Permission FISCAL_PERIOD.REOPEN (R-SEC-01, R-SEC-02: its
-/// conflict pair with MANUAL_JOURNAL.POST takes effect in step 11, P6-12).
+/// conflict pair with MANUAL_JOURNAL.POST is in effect since step 11, P6-12, P11-2).
 /// </summary>
 internal sealed class ReopenFiscalPeriodHandler : ICommandHandler<ReopenFiscalPeriod, FiscalPeriodView>
 {

@@ -86,6 +86,8 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<StockStatusChange> StockStatusChanges => Set<StockStatusChange>();
 
+    public DbSet<ManualJournal> ManualJournals => Set<ManualJournal>();
+
     public DbSet<NumberSeries> NumberSeries => Set<NumberSeries>();
 
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
