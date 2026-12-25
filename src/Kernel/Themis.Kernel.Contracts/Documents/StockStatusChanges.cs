@@ -21,11 +21,11 @@ public enum StockStatusReasonCode
 /// positive and unique in the request.
 /// </summary>
 public sealed record StockStatusChangeLineInput(
-    int LineNumber,
+    [property: RequiredMember] int? LineNumber,
     Guid ItemId,
-    decimal Quantity,
+    [property: RequiredMember] decimal? Quantity,
     Guid? WarehouseId = null,
-    StockStatus StockStatus = StockStatus.Available,
+    [property: RequiredMember] StockStatus? StockStatus = null,
     StockStatus? ToStockStatus = null,
     Guid? LotId = null);
 
@@ -37,13 +37,13 @@ public sealed record StockStatusChangeLineInput(
 [CommandRules("R-DOC-01", "R-INV-02", "D-40", "D-75", "D-76")]
 [CommandAudits("Document", "DocumentLine", "StockStatusChange")]
 [CommandEvents("STOCK_STATUS_CHANGE_CREATED")]
-[CommandErrors("company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "company_not_active", "warehouse_not_active", "item_not_active")]
+[CommandErrors("document_date_required", "date_out_of_range", "line_number_required", "line_quantity_required", "stock_status_required", "company_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "company_unknown", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "company_not_active", "warehouse_not_active", "item_not_active")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Draft", "Draft")]
 [Command("STOCK_STATUS_CHANGE.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateStockStatusChange(
     Guid CompanyId,
-    BusinessDate DocumentDate,
+    [property: RequiredMember] BusinessDate? DocumentDate,
     StockStatusReasonCode? ReasonCode = null,
     Guid? WarehouseId = null,
     string? ExternalReference = null,
@@ -61,14 +61,14 @@ public sealed record CreateStockStatusChange(
 [CommandRules("R-DOC-02", "R-API-02", "R-INV-02", "R-DOC-01", "D-75", "D-76")]
 [CommandAudits("Document", "DocumentLine", "StockStatusChange")]
 [CommandEvents("STOCK_STATUS_CHANGE_UPDATED")]
-[CommandErrors("external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "stock_status_change_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "warehouse_not_active", "item_not_active")]
+[CommandErrors("document_date_required", "date_out_of_range", "line_number_required", "line_quantity_required", "stock_status_required", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "line_item_required", "line_quantity_not_positive", "to_stock_status_required", "to_stock_status_same", "value_out_of_range", "line_limit_exceeded", "stock_status_change_not_found", "version_stale", "document_not_draft", "warehouse_unknown", "warehouse_other_company", "line_item_unknown", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_lot_unknown", "line_lot_other_item", "quantity_precision", "warehouse_not_active", "item_not_active")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Draft", "Draft")]
 [Command("STOCK_STATUS_CHANGE.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateStockStatusChange(
     Guid Id,
     long ExpectedVersion,
-    BusinessDate DocumentDate,
+    [property: RequiredMember] BusinessDate? DocumentDate,
     StockStatusReasonCode? ReasonCode = null,
     Guid? WarehouseId = null,
     string? ExternalReference = null,
@@ -95,7 +95,7 @@ public sealed record DiscardStockStatusChange(Guid Id, long ExpectedVersion) : I
 [CommandRules("R-INV-08", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-75", "D-76", "RR-67")]
 [CommandAudits("Document", "DocumentLine")]
 [CommandEvents("STOCK_STATUS_CHANGED")]
-[CommandErrors("stock_status_change_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "lot_not_allowed", "lot_not_of_item", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "stock_insufficient", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
+[CommandErrors("number_already_issued", "stock_status_change_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "lot_not_allowed", "lot_not_of_item", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "stock_insufficient", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Draft", "Posted")]
 [Command("STOCK_STATUS_CHANGE.POST")]
 [ScopeKinds(ScopeKind.Company)]
@@ -111,7 +111,7 @@ public sealed record PostStockStatusChange(Guid Id, long ExpectedVersion) : ICom
 [CommandRules("R-LED-01", "R-LED-04", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-INV-08", "R-DOC-01", "D-74", "D-75", "D-76")]
 [CommandAudits("Document")]
 [CommandEvents("STOCK_STATUS_CHANGE_REVERSED")]
-[CommandErrors("reason_required", "reason_too_long", "stock_status_change_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "reversal_date_before_original", "company_not_active", "item_not_active", "warehouse_not_active", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "stock_insufficient", "amount_out_of_range")]
+[CommandErrors("date_out_of_range", "reason_required", "reason_too_long", "stock_status_change_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "reversal_date_before_original", "company_not_active", "item_not_active", "warehouse_not_active", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "stock_insufficient", "amount_out_of_range")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Posted", "Reversed")]
 [Command("STOCK_STATUS_CHANGE.REVERSE")]
 [ScopeKinds(ScopeKind.Company)]

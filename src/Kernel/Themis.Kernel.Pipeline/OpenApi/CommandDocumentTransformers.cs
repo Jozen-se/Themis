@@ -1,6 +1,8 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Themis.Kernel.Contracts.Commands;
@@ -176,5 +178,63 @@ internal sealed class CommandRequestBodyTransformer : IOpenApiDocumentTransforme
         }
 
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Publishes every member marked <see cref="RequiredMemberAttribute"/> as required and not nullable (R-API-05, RR-146): it is
+/// declared nullable only so that the validator can tell an absent value from a sent 0 or false, and no command accepts it
+/// absent or null. It runs on the document, where each command body and each line type of one is a component by its type name.
+/// </summary>
+internal sealed class RequiredMemberTransformer : IOpenApiDocumentTransformer
+{
+    public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(context);
+        IEnumerable<Type> bodies = context.DescriptionGroups
+            .SelectMany(group => group.Items)
+            .SelectMany(endpoint => endpoint.ActionDescriptor.EndpointMetadata.OfType<IAcceptsMetadata>())
+            .Select(accepts => accepts.RequestType)
+            .OfType<Type>();
+        foreach (Type type in bodies.SelectMany(WithLineTypes).Distinct())
+        {
+            if (document.Components?.Schemas?.TryGetValue(type.Name, out IOpenApiSchema? component) != true || component is not OpenApiSchema schema || schema.Properties is null)
+            {
+                continue;
+            }
+
+            foreach (PropertyInfo member in type.GetProperties().Where(member => member.IsDefined(typeof(RequiredMemberAttribute), inherit: false)))
+            {
+                string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);
+                schema.Properties[name] = NotNullable(schema.Properties[name]);
+                schema.Required ??= new HashSet<string>(StringComparer.Ordinal);
+                schema.Required.Add(name);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static IEnumerable<Type> WithLineTypes(Type command) =>
+        command.GetProperties().Select(member => member.PropertyType)
+            .Where(member => member.IsGenericType && member.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
+            .Select(list => list.GetGenericArguments()[0])
+            .Prepend(command);
+
+    /// <summary>The generator writes a nullable component as "null or the component" and a nullable simple type as a type list with null.</summary>
+    private static IOpenApiSchema NotNullable(IOpenApiSchema schema)
+    {
+        if (schema.OneOf is { Count: > 0 } choices)
+        {
+            return choices.Single(choice => choice.Type != JsonSchemaType.Null);
+        }
+
+        if (schema is OpenApiSchema inline)
+        {
+            inline.Type &= ~JsonSchemaType.Null;
+        }
+
+        return schema;
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Primitives;
@@ -18,7 +17,7 @@ internal static class ManualJournalValidation
 
     public const string DescriptionTooLong = "description_too_long";
 
-    public static IEnumerable<Error> Header(string? description, string? externalReference)
+    public static IEnumerable<Error> Header(BusinessDate? documentDate, BusinessDate? postingDate, string? description, string? externalReference)
     {
         Dictionary<string, string> field = new(StringComparer.Ordinal) { ["field"] = "description" };
         if (string.IsNullOrWhiteSpace(description))
@@ -30,7 +29,7 @@ internal static class ManualJournalValidation
             yield return Error.Validation(DescriptionTooLong, $"A description holds at most {DescriptionMaxLength} characters.", details: field);
         }
 
-        foreach (Error error in InventoryAdjustmentValidation.Header(externalReference))
+        foreach (Error error in InventoryAdjustmentValidation.Header(documentDate, postingDate, externalReference))
         {
             yield return error;
         }
@@ -41,18 +40,14 @@ internal static class ManualJournalValidation
         HashSet<int> numbers = [];
         foreach (ManualJournalLineInput line in lines ?? [])
         {
-            if (line.LineNumber <= 0)
+            if (InventoryAdjustmentValidation.LineNumber(line.LineNumber, numbers) is { } numberError)
             {
-                yield return Error.Validation("line_number_not_positive", "A line number is above zero.", details: Details(line, "lineNumber"));
-            }
-            else if (!numbers.Add(line.LineNumber))
-            {
-                yield return Error.Validation("line_number_duplicate", $"Line number {line.LineNumber} appears twice.", details: Details(line, "lineNumber"));
+                yield return numberError;
             }
 
             if (line.AccountId is null || line.AccountId == Guid.Empty)
             {
-                yield return Error.Validation("account_required", "A line names an account.", details: Details(line, "accountId"));
+                yield return Error.Validation("account_required", "A line names an account.", details: InventoryAdjustmentValidation.LineDetails(line.LineNumber, "accountId"));
             }
 
             if (AmountError(line) is { } amountError)
@@ -62,7 +57,7 @@ internal static class ManualJournalValidation
 
             if (line.Description is { } description && description.Trim().Length > DescriptionMaxLength)
             {
-                yield return Error.Validation(DescriptionTooLong, $"A line description holds at most {DescriptionMaxLength} characters.", details: Details(line, "description"));
+                yield return Error.Validation(DescriptionTooLong, $"A line description holds at most {DescriptionMaxLength} characters.", details: InventoryAdjustmentValidation.LineDetails(line.LineNumber, "description"));
             }
         }
     }
@@ -71,27 +66,24 @@ internal static class ManualJournalValidation
     {
         if (line.Amount is not { } amount)
         {
-            return Error.Validation("line_amount_required", "A line has an amount, debit positive.", details: Details(line, "amount"));
+            return Error.Validation("line_amount_required", "A line has an amount, debit positive.", details: InventoryAdjustmentValidation.LineDetails(line.LineNumber, "amount"));
         }
 
         if (amount == 0)
         {
-            return Error.Validation("line_amount_zero", "A line's amount is not zero.", details: Details(line, "amount"));
+            return Error.Validation("line_amount_zero", "A line's amount is not zero.", details: InventoryAdjustmentValidation.LineDetails(line.LineNumber, "amount"));
         }
 
         // The column would round a finer amount silently (R-MON-02).
         if (DecimalRounding.Scale(DecimalRounding.Trim(amount)) > InventoryAdjustmentValidation.AmountScale)
         {
-            return Error.Validation("line_amount_precision", $"An amount has at most {InventoryAdjustmentValidation.AmountScale} decimals.", details: Details(line, "amount"));
+            return Error.Validation("line_amount_precision", $"An amount has at most {InventoryAdjustmentValidation.AmountScale} decimals.", details: InventoryAdjustmentValidation.LineDetails(line.LineNumber, "amount"));
         }
 
         return DecimalBounds.FitsNumeric(amount, InventoryAdjustmentValidation.AmountPrecision, InventoryAdjustmentValidation.AmountScale)
             ? null
-            : Error.Validation(InventoryAdjustmentValidation.ValueOutOfRangeCode, $"An amount holds at most {InventoryAdjustmentValidation.AmountPrecision - InventoryAdjustmentValidation.AmountScale} digits before the decimal point.", details: Details(line, "amount"));
+            : Error.Validation(InventoryAdjustmentValidation.ValueOutOfRangeCode, $"An amount holds at most {InventoryAdjustmentValidation.AmountPrecision - InventoryAdjustmentValidation.AmountScale} digits before the decimal point.", details: InventoryAdjustmentValidation.LineDetails(line.LineNumber, "amount"));
     }
-
-    private static Dictionary<string, string> Details(ManualJournalLineInput line, string field) =>
-        new(StringComparer.Ordinal) { ["lineNumber"] = line.LineNumber.ToString(CultureInfo.InvariantCulture), ["field"] = field };
 }
 
 internal sealed class CreateManualJournalValidator : ICommandValidator<CreateManualJournal>
@@ -101,10 +93,10 @@ internal sealed class CreateManualJournalValidator : ICommandValidator<CreateMan
         ArgumentNullException.ThrowIfNull(command);
         if (command.CompanyId == Guid.Empty)
         {
-            yield return Error.Validation("company_required", "A manual journal is created in a company.");
+            yield return Error.Validation("company_required", "A manual journal is created in a company.", details: InventoryAdjustmentValidation.LineDetails(null, "companyId"));
         }
 
-        foreach (Error error in ManualJournalValidation.Header(command.Description, command.ExternalReference).Concat(ManualJournalValidation.Lines(command.Lines)))
+        foreach (Error error in ManualJournalValidation.Header(command.DocumentDate, command.PostingDate, command.Description, command.ExternalReference).Concat(ManualJournalValidation.Lines(command.Lines)))
         {
             yield return error;
         }
@@ -116,6 +108,6 @@ internal sealed class UpdateManualJournalValidator : ICommandValidator<UpdateMan
     public IEnumerable<Error> Validate(UpdateManualJournal command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return ManualJournalValidation.Header(command.Description, command.ExternalReference).Concat(ManualJournalValidation.Lines(command.Lines));
+        return ManualJournalValidation.Header(command.DocumentDate, command.PostingDate, command.Description, command.ExternalReference).Concat(ManualJournalValidation.Lines(command.Lines));
     }
 }

@@ -15,10 +15,10 @@ namespace Themis.Kernel.Contracts.Organisation;
 /// naming up to 10 matches by party number and id, unless the command carries overrideDuplicate with an overrideReason and
 /// the caller holds PARTY.OVERRIDE_DUPLICATE (otherwise 403 override_not_permitted, R-SEC-01).
 /// </summary>
-[CommandRules("D-61", "D-66", "D-73", "R-MD-01", "R-SEC-01", "R-LED-08")]
+[CommandRules("D-61", "D-66", "D-73", "R-MD-01", "R-DOC-01", "R-SEC-01", "R-LED-08")]
 [CommandAudits("Party")]
 [CommandEvents("PARTY_CREATED")]
-[CommandErrors("party_type_required", "name_required", "name_too_long", "country_code_required", "organisation_number_too_long", "vat_number_too_long", "language_too_long", "sole_trader_not_applicable", "reason_required", "reason_too_long", "override_reason_without_override", "duplicate_party", "override_not_permitted", "number_series_missing")]
+[CommandErrors("is_sole_trader_required", "number_already_issued", "party_type_required", "name_required", "name_too_long", "country_code_required", "organisation_number_too_long", "vat_number_too_long", "language_too_long", "sole_trader_not_applicable", "reason_required", "reason_too_long", "override_reason_without_override", "duplicate_party", "override_not_permitted", "number_series_missing")]
 [Command("PARTY.CREATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateParty(
@@ -28,7 +28,7 @@ public sealed record CreateParty(
     string? OrganisationNumber = null,
     string? VatNumber = null,
     string? Language = null,
-    bool IsSoleTrader = false,
+    [property: RequiredMember] bool? IsSoleTrader = null,
     bool OverrideDuplicate = false,
     string? OverrideReason = null) : ICommand<PartyView>, IScopedRequest, IDuplicateOverrideRequest
 {

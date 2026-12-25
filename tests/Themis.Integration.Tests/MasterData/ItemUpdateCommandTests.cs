@@ -241,8 +241,8 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
         CommandReply noLot = await _host.PostAsync(ItemUpdate(item), new { description = "No lot", itemType = "NonStocked", baseUnit = "H87" }, "req-no-lot", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply noFlags = await _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = "TRADE_GOODS", taxClass = "Reduced" }, "req-no-flags", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply noTax = await _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = "TRADE_GOODS", salesAllowed = true, purchaseAllowed = true }, "req-no-tax", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply createNoTax = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", costingMethod = "MovingAverage" }, "req-create-no-tax", cancellationToken: Ct);
-        CommandReply createNoCosting = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard" }, "req-create-no-costing", cancellationToken: Ct);
+        CommandReply createNoTax = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "req-create-no-tax", cancellationToken: Ct);
+        CommandReply createNoCosting = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", salesAllowed = true, purchaseAllowed = true }, "req-create-no-costing", cancellationToken: Ct);
 
         Assert.Equal((400, "item_type_required", "itemType"), (noType.Status, noType.Code, Field(noType)));
         Assert.Equal((400, "lot_tracking_required", "lotTracking"), (noLot.Status, noLot.Code, Field(noLot)));
@@ -267,14 +267,14 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
         CommandReply type = await _host.PostAsync(ItemUpdate(item), new { description = "Bad type", itemType = 9, baseUnit = "H87", lotTracking = "None" }, "enum-type", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply lot = await _host.PostAsync(ItemUpdate(item), new { description = "Bad lot", itemType = "Stocked", baseUnit = "H87", lotTracking = 9 }, "enum-lot", ifMatch: "\"1\"", cancellationToken: Ct);
         CommandReply tax = await _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = "TRADE_GOODS", taxClass = 9, salesAllowed = true, purchaseAllowed = true }, "enum-tax", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply costing = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = 9 }, "enum-costing", cancellationToken: Ct);
-        CommandReply createTax = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = 9, costingMethod = "MovingAverage" }, "enum-create-tax", cancellationToken: Ct);
+        CommandReply costing = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = 9, salesAllowed = true, purchaseAllowed = true }, "enum-costing", cancellationToken: Ct);
+        CommandReply createTax = await _host.PostAsync("/v1/kernel/item-companies", new { companyId = se02, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = 9, costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "enum-create-tax", cancellationToken: Ct);
 
-        Assert.Equal((400, "item_type_required"), (type.Status, type.Code));
-        Assert.Equal((400, "lot_tracking_required"), (lot.Status, lot.Code));
-        Assert.Equal((400, "tax_class_required"), (tax.Status, tax.Code));
-        Assert.Equal((400, "costing_method_required"), (costing.Status, costing.Code));
-        Assert.Equal((400, "tax_class_required"), (createTax.Status, createTax.Code));
+        Assert.Equal((400, "request_body_invalid"), (type.Status, type.Code));
+        Assert.Equal((400, "request_body_invalid"), (lot.Status, lot.Code));
+        Assert.Equal((400, "request_body_invalid"), (tax.Status, tax.Code));
+        Assert.Equal((400, "request_body_invalid"), (costing.Status, costing.Code));
+        Assert.Equal((400, "request_body_invalid"), (createTax.Status, createTax.Code));
         Assert.Equal(("Stocked", "H87", "None", 1L), await ItemAsync(item));
     }
 

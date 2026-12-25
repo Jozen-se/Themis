@@ -68,7 +68,7 @@ internal sealed class CreateManualJournalHandler : ICommandHandler<CreateManualJ
         }
 
         // The currency is the company's base currency, set by the system; the draft reference is the id as text (Specification, Document).
-        DocumentRow document = new(id, command.CompanyId, DocumentTypes.ManualJournal, transition.Value.To, DocumentNumber: null, id.ToString(), command.DocumentDate.Value, command.PostingDate?.Value,
+        DocumentRow document = new(id, command.CompanyId, DocumentTypes.ManualJournal, transition.Value.To, DocumentNumber: null, id.ToString(), command.DocumentDate!.Value.Value, command.PostingDate?.Value,
             company.BaseCurrency.Value, WarehouseId: null, DocumentDrafts.Trimmed(command.ExternalReference), PostedAt: null, PostedBy: null, Version: 1, ReasonCode: null, ExtensionVersion: 1, JournalDescription: description);
 
         await DocumentStore.InsertDocumentAsync(unitOfWork, document, context.Now, context.Principal.UserId, cancellationToken);
@@ -158,7 +158,7 @@ internal sealed class UpdateManualJournalHandler : ICommandHandler<UpdateManualJ
         DocumentRow after = before with
         {
             Status = transition.Value.To,
-            DocumentDate = command.DocumentDate.Value,
+            DocumentDate = command.DocumentDate!.Value.Value,
             PostingDate = command.PostingDate?.Value,
             ExternalReference = DocumentDrafts.Trimmed(command.ExternalReference),
             Version = before.Version + 1,

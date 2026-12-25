@@ -22,7 +22,7 @@ namespace Themis.Kernel.Contracts.Documents;
 [CommandRules("R-MD-05", "R-DOC-01", "R-DOC-07", "R-LED-08", "RR-45", "D-75")]
 [CommandAudits("NumberSeries")]
 [CommandEvents("NUMBER_SERIES_CREATED")]
-[CommandErrors("company_required", "document_type_required", "document_type_unknown", "number_series_type_not_allowed", "number_series_scope_not_allowed", "padding_required", "prefix_too_long", "padding_out_of_range", "number_format_too_long", "start_number_out_of_range", "number_series_field_fixed", "prefix_template_required", "prefix_template_invalid", "prefix_template_not_allowed", "company_unknown", "fiscal_year_unknown", "number_series_exists", "number_series_prefix_taken")]
+[CommandErrors("start_number_required", "series_scope_required", "company_required", "document_type_required", "document_type_unknown", "number_series_type_not_allowed", "number_series_scope_not_allowed", "padding_required", "prefix_too_long", "padding_out_of_range", "number_format_too_long", "start_number_out_of_range", "number_series_field_fixed", "prefix_template_required", "prefix_template_invalid", "prefix_template_not_allowed", "company_unknown", "fiscal_year_unknown", "number_series_exists", "number_series_prefix_taken")]
 [Command("NUMBER_SERIES.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateNumberSeries(
@@ -30,8 +30,8 @@ public sealed record CreateNumberSeries(
     string DocumentType,
     string? Prefix,
     int? Padding,
-    long StartNumber = 1,
-    NumberSeriesScope SeriesScope = NumberSeriesScope.Continuous,
+    [property: RequiredMember] long? StartNumber = null,
+    [property: RequiredMember] NumberSeriesScope? SeriesScope = null,
     Guid? FiscalYearId = null,
     string? PrefixTemplate = null) : ICommand<NumberSeriesView>, IScopedRequest
 {

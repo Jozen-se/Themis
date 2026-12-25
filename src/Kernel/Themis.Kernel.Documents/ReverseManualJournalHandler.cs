@@ -114,6 +114,11 @@ internal sealed class ReverseManualJournalValidator : ICommandValidator<ReverseM
     public IEnumerable<Error> Validate(ReverseManualJournal command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        foreach (Error error in BusinessDateRange.Check(("postingDate", command.PostingDate)))
+        {
+            yield return error;
+        }
+
         Dictionary<string, string> field = new(StringComparer.Ordinal) { ["field"] = "reason" };
         if (string.IsNullOrWhiteSpace(command.Reason))
         {

@@ -41,6 +41,57 @@ public sealed class JsonAndProblemTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Sample>(json, ThemisJson.Options));
     }
 
+    [Theory]
+    [InlineData("1234567890123456789012345678", true)]
+    [InlineData("-0.0000000000000000000000000001", true)]
+    [InlineData("0000001.5", true)]
+    [InlineData("12345678901234567890123456789", false)]
+    [InlineData("1.0000000000000000000000000001", false)]
+    [InlineData("0.00000000000000000000000000001", false)]
+    [InlineData("79228162514264337593543950336", false)]
+    [InlineData("1e1", false)]
+    [InlineData("1E1", false)]
+    public void RT_07_D_37_D_77_a_decimal_of_at_most_28_significant_digits_and_28_decimals_is_read_exactly_and_any_other_is_refused(string text, bool accepted)
+    {
+        string json = $$"""{"amount":"{{text}}","optional":null,"version":1,"count":1}""";
+
+        if (accepted)
+        {
+            Assert.Equal(decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture), JsonSerializer.Deserialize<Sample>(json, ThemisJson.Options)!.Amount);
+        }
+        else
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Sample>(json, ThemisJson.Options));
+        }
+    }
+
+    [Theory]
+    [InlineData("Tuesday", true)]
+    [InlineData("Monday,Tuesday", false)]
+    [InlineData("Monday,Saturday", false)]
+    [InlineData("Tuesday,", false)]
+    [InlineData(" Tuesday", false)]
+    [InlineData("tuesday", false)]
+    [InlineData("2", false)]
+    public void RT_02_R_API_03_D_77_an_enum_value_is_read_from_exactly_one_defined_name(string text, bool accepted)
+    {
+        if (accepted)
+        {
+            Assert.Equal(DayOfWeek.Tuesday, JsonSerializer.Deserialize<DayOfWeek>($"\"{text}\"", ThemisJson.Options));
+            Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(DayOfWeek.Tuesday, ThemisJson.Options));
+        }
+        else
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DayOfWeek>($"\"{text}\"", ThemisJson.Options));
+        }
+    }
+
+    [Fact]
+    public void RT_02_D_77_a_member_given_twice_in_another_letter_case_is_refused_and_never_the_last_value()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Sample>("""{"amount":"1","Amount":"2","version":1,"count":1}""", ThemisJson.Options));
+    }
+
     [Fact]
     public void Codes_and_business_dates_travel_as_plain_JSON_strings()
     {

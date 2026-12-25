@@ -12,7 +12,7 @@ namespace Themis.Kernel.Contracts.Documents;
 /// positive and unique in the request.
 /// </summary>
 public sealed record ManualJournalLineInput(
-    int LineNumber,
+    [property: RequiredMember] int? LineNumber,
     Guid? AccountId = null,
     decimal? Amount = null,
     string? Description = null);
@@ -26,13 +26,13 @@ public sealed record ManualJournalLineInput(
 [CommandRules("R-DOC-01", "D-15", "D-40", "D-75")]
 [CommandAudits("Document", "DocumentLine", "ManualJournal")]
 [CommandEvents("MANUAL_JOURNAL_CREATED")]
-[CommandErrors("company_required", "description_required", "description_too_long", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "account_required", "line_amount_required", "line_amount_zero", "line_amount_precision", "value_out_of_range", "line_limit_exceeded", "company_unknown", "account_unknown", "company_not_active", "account_other_chart")]
+[CommandErrors("document_date_required", "date_out_of_range", "line_number_required", "company_required", "description_required", "description_too_long", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "account_required", "line_amount_required", "line_amount_zero", "line_amount_precision", "value_out_of_range", "line_limit_exceeded", "company_unknown", "account_unknown", "company_not_active", "account_other_chart")]
 [CommandTransition("MANUAL_JOURNAL", "Draft", "Draft")]
 [Command("MANUAL_JOURNAL.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateManualJournal(
     Guid CompanyId,
-    BusinessDate DocumentDate,
+    [property: RequiredMember] BusinessDate? DocumentDate,
     string? Description = null,
     string? ExternalReference = null,
     BusinessDate? PostingDate = null,
@@ -49,14 +49,14 @@ public sealed record CreateManualJournal(
 [CommandRules("R-DOC-02", "R-API-02", "R-DOC-01", "D-15", "D-75")]
 [CommandAudits("Document", "DocumentLine", "ManualJournal")]
 [CommandEvents("MANUAL_JOURNAL_UPDATED")]
-[CommandErrors("description_required", "description_too_long", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "account_required", "line_amount_required", "line_amount_zero", "line_amount_precision", "value_out_of_range", "line_limit_exceeded", "manual_journal_not_found", "version_stale", "document_not_draft", "account_unknown", "account_other_chart")]
+[CommandErrors("document_date_required", "date_out_of_range", "line_number_required", "description_required", "description_too_long", "external_reference_too_long", "line_number_not_positive", "line_number_duplicate", "account_required", "line_amount_required", "line_amount_zero", "line_amount_precision", "value_out_of_range", "line_limit_exceeded", "manual_journal_not_found", "version_stale", "document_not_draft", "account_unknown", "account_other_chart")]
 [CommandTransition("MANUAL_JOURNAL", "Draft", "Draft")]
 [Command("MANUAL_JOURNAL.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateManualJournal(
     Guid Id,
     long ExpectedVersion,
-    BusinessDate DocumentDate,
+    [property: RequiredMember] BusinessDate? DocumentDate,
     string? Description = null,
     string? ExternalReference = null,
     BusinessDate? PostingDate = null,
@@ -83,7 +83,7 @@ public sealed record DiscardManualJournal(Guid Id, long ExpectedVersion) : IComm
 [CommandRules("R-LED-02", "R-LED-04", "R-LED-05", "R-LED-07", "R-LED-08", "R-ACC-01", "R-MON-02", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-65", "D-75")]
 [CommandAudits("Document")]
 [CommandEvents("JOURNAL_POSTED")]
-[CommandErrors("manual_journal_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "company_not_active", "no_open_lines", "journal_too_few_lines", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "amount_precision_exceeded", "journal_not_balanced", "account_other_chart", "account_not_active", "control_account_not_allowed", "number_series_missing")]
+[CommandErrors("number_already_issued", "manual_journal_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "company_not_active", "no_open_lines", "journal_too_few_lines", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "amount_precision_exceeded", "journal_not_balanced", "account_other_chart", "account_not_active", "control_account_not_allowed", "number_series_missing")]
 [CommandTransition("MANUAL_JOURNAL", "Draft", "Posted")]
 [Command("MANUAL_JOURNAL.POST")]
 [ScopeKinds(ScopeKind.Company)]
@@ -99,7 +99,7 @@ public sealed record PostManualJournal(Guid Id, long ExpectedVersion) : ICommand
 [CommandRules("R-LED-01", "R-LED-04", "R-LED-05", "R-LED-07", "R-LED-08", "R-PP-03", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-56", "D-74", "D-75")]
 [CommandAudits("Document")]
 [CommandEvents("MANUAL_JOURNAL_REVERSED")]
-[CommandErrors("reason_required", "reason_too_long", "manual_journal_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "reversal_date_before_original", "company_not_active", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "account_inactive", "number_series_missing")]
+[CommandErrors("number_already_issued", "date_out_of_range", "reason_required", "reason_too_long", "manual_journal_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "reversal_date_before_original", "company_not_active", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "account_inactive", "number_series_missing")]
 [CommandTransition("MANUAL_JOURNAL", "Posted", "Reversed")]
 [Command("MANUAL_JOURNAL.REVERSE")]
 [ScopeKinds(ScopeKind.Company)]

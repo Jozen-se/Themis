@@ -156,6 +156,8 @@ public sealed class InterimFixTests : IAsyncLifetime
         ["itemPostingGroup"] = "TRADE_GOODS",
         ["taxClass"] = "Standard",
         ["costingMethod"] = "MovingAverage",
+        ["salesAllowed"] = true,
+        ["purchaseAllowed"] = true,
     };
 
     private static Dictionary<string, object?> DraftFields() => new(StringComparer.Ordinal)

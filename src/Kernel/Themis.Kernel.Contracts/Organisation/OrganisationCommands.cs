@@ -55,7 +55,7 @@ public sealed record ChartOfAccountsView(Guid Id, Code Code, string Name, string
 [CommandRules("D-64", "D-65", "D-73", "R-MD-01", "R-MD-05", "R-DOC-01", "R-DOC-08", "R-SEC-01", "R-LED-08", "RR-45")]
 [CommandAudits("Party", "Company")]
 [CommandEvents("PARTY_CREATED", "PARTY_UPDATED", "COMPANY_CREATED")]
-[CommandErrors("code_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "reason_required", "reason_too_long", "override_reason_without_override", "party_version_required", "party_version_without_party", "base_currency_unknown", "chart_of_accounts_unknown", "party_not_found", "version_stale", "party_not_linkable", "company_code_duplicate", "organisation_number_duplicate", "party_already_company_party", "duplicate_party", "override_not_permitted", "number_series_missing")]
+[CommandErrors("number_already_issued", "fiscal_year_start_month_required", "code_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "reason_required", "reason_too_long", "override_reason_without_override", "party_version_required", "party_version_without_party", "base_currency_unknown", "chart_of_accounts_unknown", "party_not_found", "version_stale", "party_not_linkable", "company_code_duplicate", "organisation_number_duplicate", "party_already_company_party", "duplicate_party", "override_not_permitted", "number_series_missing")]
 [Command("COMPANY.CREATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateCompany(
@@ -65,7 +65,7 @@ public sealed record CreateCompany(
     CountryCode CountryCode,
     CurrencyCode BaseCurrency,
     string TimeZone,
-    int FiscalYearStartMonth,
+    [property: RequiredMember] int? FiscalYearStartMonth,
     Guid ChartOfAccountsId,
     TaxRoundingLevel? TaxRoundingLevel,
     string? VatNumber = null,
@@ -92,7 +92,7 @@ public sealed record CreateCompany(
 [CommandRules("D-64", "D-65", "D-73", "R-API-02", "R-MD-01", "R-MD-05", "R-MD-06", "RR-130", "R-DOC-01", "R-SEC-01", "R-LED-08")]
 [CommandAudits("Company", "Party")]
 [CommandEvents("COMPANY_UPDATED", "PARTY_UPDATED")]
-[CommandErrors("legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed", "transition_not_allowed", "reason_required", "reason_too_long", "override_reason_without_override", "duplicate_party", "override_not_permitted")]
+[CommandErrors("fiscal_year_start_month_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed", "transition_not_allowed", "reason_required", "reason_too_long", "override_reason_without_override", "duplicate_party", "override_not_permitted")]
 [Command("COMPANY.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateCompany(
@@ -102,7 +102,7 @@ public sealed record UpdateCompany(
     CountryCode CountryCode,
     CurrencyCode BaseCurrency,
     string TimeZone,
-    int FiscalYearStartMonth,
+    [property: RequiredMember] int? FiscalYearStartMonth,
     Guid ChartOfAccountsId,
     RoundingMode? RoundingMode,
     TaxRoundingLevel? TaxRoundingLevel,
@@ -148,10 +148,10 @@ public sealed record UpdateSite(Guid Id, string Name, long ExpectedVersion, stri
 [CommandRules("R-MD-05", "R-SEC-01", "R-DOC-01", "RR-133")]
 [CommandAudits("Warehouse")]
 [CommandEvents("WAREHOUSE_CREATED", "WAREHOUSE_UPDATED")]
-[CommandErrors("company_required", "site_required", "code_required", "name_required", "name_too_long", "site_unknown", "site_other_company", "warehouse_code_duplicate", "warehouse_default_taken")]
+[CommandErrors("is_default_required", "company_required", "site_required", "code_required", "name_required", "name_too_long", "site_unknown", "site_other_company", "warehouse_code_duplicate", "warehouse_default_taken")]
 [Command("WAREHOUSE.CREATE")]
 [ScopeKinds(ScopeKind.Company, ScopeKind.Site)]
-public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, string Name, bool IsDefault = false) : ICommand<WarehouseView>;
+public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, string Name, [property: RequiredMember] bool? IsDefault = null) : ICommand<WarehouseView>;
 
 /// <summary>
 /// WAREHOUSE.UPDATE (step 3 brief, item 7): name and default flag on the current version; the site and the code
@@ -163,10 +163,10 @@ public sealed record CreateWarehouse(Guid CompanyId, Guid SiteId, Code Code, str
 [CommandRules("R-API-02", "R-MD-06", "R-DOC-01")]
 [CommandAudits("Warehouse")]
 [CommandEvents("WAREHOUSE_UPDATED")]
-[CommandErrors("name_required", "name_too_long", "warehouse_not_found", "version_stale", "warehouse_code_fixed", "warehouse_not_active", "warehouse_default_taken", "transition_not_allowed")]
+[CommandErrors("is_default_required", "name_required", "name_too_long", "warehouse_not_found", "version_stale", "warehouse_code_fixed", "warehouse_not_active", "warehouse_default_taken", "transition_not_allowed")]
 [Command("WAREHOUSE.UPDATE")]
 [ScopeKinds(ScopeKind.Site)]
-public sealed record UpdateWarehouse(Guid Id, string Name, bool IsDefault, long ExpectedVersion, Code? Code = null) : ICommand<WarehouseView>, IVersionedCommand;
+public sealed record UpdateWarehouse(Guid Id, string Name, [property: RequiredMember] bool? IsDefault, long ExpectedVersion, Code? Code = null) : ICommand<WarehouseView>, IVersionedCommand;
 
 /// <summary>
 /// WAREHOUSE.BLOCK (milestone 2 step 7a; P7-6, P7-8): Active to Blocked on the current version, with a reason of at most

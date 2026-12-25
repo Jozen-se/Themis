@@ -206,7 +206,7 @@ public sealed class StockStatusChangeTests : IAsyncLifetime
     public async Task P10_3_D_75_R_DOC_02_a_draft_is_created_updated_as_a_whole_and_discarded_with_its_audit_and_events()
     {
         (Guid item, _) = await _data.StockedItemAsync("SC-DRAFT");
-        CommandReply created = await _data.CreateAsync("draft", [new { lineNumber = 1, itemId = item, quantity = "3", toStockStatus = "Blocked" }, Move(2, item, "2", "Blocked", "Available")], postingDate: null, reasonCode: null, warehouse: LifecycleTestData.DefaultWarehouse);
+        CommandReply created = await _data.CreateAsync("draft", [new { lineNumber = 1, itemId = item, quantity = "3", toStockStatus = "Blocked", stockStatus = "Available" }, Move(2, item, "2", "Blocked", "Available")], postingDate: null, reasonCode: null, warehouse: LifecycleTestData.DefaultWarehouse);
         Guid id = Id(created);
 
         // The from status defaults to Available and the warehouse to the header's; reason code and posting date may wait until POST.
@@ -273,7 +273,7 @@ public sealed class StockStatusChangeTests : IAsyncLifetime
 
         CommandReply fine = await _data.CreateAsync("g-fine", [Move(1, item, "0.5")]);
         CommandReply unknown = await _data.CreateAsync("g-unknown", [Move(1, Guid.NewGuid(), "1")]);
-        CommandReply noWarehouse = await _data.CreateAsync("g-none", [new { lineNumber = 1, itemId = item, quantity = "1", toStockStatus = "Blocked" }]);
+        CommandReply noWarehouse = await _data.CreateAsync("g-none", [new { lineNumber = 1, itemId = item, quantity = "1", toStockStatus = "Blocked", stockStatus = "Available" }]);
         CommandReply blockedWarehouse = await _data.CreateAsync("g-wh", [Move(1, item, "1", warehouse: warehouse)]);
         Assert.Equal(200, (await _data.MasterData.ItemCompanyAsync(row, "block", 1, "sc-guard-item", "Quality hold")).Status);
         CommandReply blockedItem = await _data.CreateAsync("g-item", [Move(1, item, "1")]);
@@ -376,7 +376,7 @@ public sealed class StockStatusChangeTests : IAsyncLifetime
         Guid id = Id(await _data.CreateAsync("series", [Move(1, item, "4", warehouse: warehouse)], company: other));
 
         await _data.AssertRefusedAsync(await _data.PostAsync(id, "series-none"), id, "R-DOC-08", "number_series_missing");
-        CommandReply series = await _host.PostAsync("/v1/kernel/number-series", new { companyId = other, documentType = "STOCK_STATUS_CHANGE", prefix = "SE02SC-", padding = 4 }, "sc-series-create", cancellationToken: Ct);
+        CommandReply series = await _host.PostAsync("/v1/kernel/number-series", new { companyId = other, documentType = "STOCK_STATUS_CHANGE", prefix = "SE02SC-", padding = 4, seriesScope = "Continuous", startNumber = 1 }, "sc-series-create", cancellationToken: Ct);
         Assert.True(series.Status == 200, series.Body);
         CommandReply posted = await _data.PostAsync(id, "series");
 

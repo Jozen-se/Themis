@@ -187,9 +187,9 @@ public sealed class AccountPostingLockTests : IAsyncLifetime
     [Fact]
     public async Task RR_133_both_WAREHOUSE_CREATE_400s_carry_details_field()
     {
-        CommandReply unknown = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = Se01, siteId = Guid.NewGuid(), code = "W9", name = "Nowhere" }, "rr133-unknown", cancellationToken: Ct);
+        CommandReply unknown = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = Se01, siteId = Guid.NewGuid(), code = "W9", name = "Nowhere", isDefault = false }, "rr133-unknown", cancellationToken: Ct);
         Guid se02 = await CreateCompanyAsync(_host, "SE02", "556000-0002", Bas, Ct);
-        CommandReply other = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = se02, siteId = Milestone1OrganisationFixture.SiteId, code = "W9", name = "Other company" }, "rr133-other", cancellationToken: Ct);
+        CommandReply other = await _host.PostAsync(OrganisationBodies.Warehouses, new { companyId = se02, siteId = Milestone1OrganisationFixture.SiteId, code = "W9", name = "Other company", isDefault = false }, "rr133-other", cancellationToken: Ct);
 
         Assert.Equal((400, "site_unknown"), (unknown.Status, unknown.Code));
         Assert.Equal("siteId", unknown.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>());
@@ -205,7 +205,7 @@ public sealed class AccountPostingLockTests : IAsyncLifetime
 
     private async Task<Guid> DraftAsync(string key)
     {
-        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = "LOCK-" + key.ToUpperInvariant(), description = "Lock test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "item-" + key, subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = "LOCK-" + key.ToUpperInvariant(), description = "Lock test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-" + key, subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(item.Status == 200, item.Body);
         Guid itemId = item.Json!["id"]!.GetValue<Guid>();
         CommandReply draft = await _host.PostAsync(Adjustments, new { companyId = Se01, documentDate = June, reasonCode = "CountDifference", warehouseId = Warehouse, postingDate = June, lines = new[] { new { lineNumber = 1, itemId, quantity = "10", warehouseId = Warehouse, stockStatus = "Available", enteredUnitCost = "1.00" } } }, "draft-" + key, subject: TestUsers.ClerkSubject, cancellationToken: Ct);

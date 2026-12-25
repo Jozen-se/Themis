@@ -122,9 +122,9 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             MasterDataStatus.Active,
             command.ItemPostingGroup,
             command.TaxClass!.Value,
-            command.CostingMethod,
-            command.SalesAllowed,
-            command.PurchaseAllowed,
+            command.CostingMethod!.Value,
+            command.SalesAllowed!.Value,
+            command.PurchaseAllowed!.Value,
             command.DefaultWarehouseId,
             Version: 1);
         // Quantities in the base unit are shown at the unit's decimals and the net weight without trailing zeros, on
@@ -135,7 +135,7 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             command.Description.Trim(),
             command.ItemType!.Value,
             command.BaseUnit,
-            command.LotTracking,
+            command.LotTracking!.Value,
             command.NetWeightKg is { } weight ? DecimalRounding.Trim(weight) : null,
             command.SalesMultiple is { } salesMultiple ? DecimalRounding.AtScale(salesMultiple, unitDecimals.Value) : null,
             command.MinOrderQty is { } minOrderQty ? DecimalRounding.AtScale(minOrderQty, unitDecimals.Value) : null,
@@ -180,10 +180,15 @@ internal sealed class CreateItemValidator : ICommandValidator<CreateItem>
         ArgumentNullException.ThrowIfNull(command);
         if (command.CompanyId == Guid.Empty)
         {
-            yield return Error.Validation("company_required", "An item is created in a company.");
+            yield return Error.Validation("company_required", "An item is created in a company.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "companyId" });
         }
 
-        foreach (Error error in Attributes(command.Description, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty))
+        if (command.ItemNumber.Value is null)
+        {
+            yield return Error.Validation("item_number_required", "An item has a number.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "itemNumber" });
+        }
+
+        foreach (Error error in Attributes(command.Description, command.BaseUnit, command.NetWeightKg, command.SalesMultiple, command.MinOrderQty))
         {
             yield return error;
         }
@@ -195,32 +200,33 @@ internal sealed class CreateItemValidator : ICommandValidator<CreateItem>
             yield return Error.Validation("item_type_required", "An item type (Stocked, NonStocked or Service) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "itemType" });
         }
 
-        if (!Enum.IsDefined(command.LotTracking))
+        if (command.LotTracking is not { } lotTracking || !Enum.IsDefined(lotTracking))
         {
             yield return Error.Validation("lot_tracking_required", "Lot tracking (None or Required) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "lotTracking" });
         }
 
-        if (command.TaxClass is not { } taxClass || !Enum.IsDefined(taxClass))
+        // The members of the item's row in the company, the same as ITEM_COMPANY.CREATE's (R-API-05).
+        foreach (Error error in ItemCompanyChecks.Required(command.ItemPostingGroup, command.TaxClass, command.CostingMethod, checkCostingMethod: true, command.SalesAllowed, command.PurchaseAllowed))
         {
-            yield return Error.Validation("tax_class_required", "A tax class (Standard, Reduced, Zero or Exempt) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "taxClass" });
-        }
-
-        if (!Enum.IsDefined(command.CostingMethod))
-        {
-            yield return Error.Validation("costing_method_required", "A costing method (MovingAverage) is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "costingMethod" });
+            yield return error;
         }
     }
 
     /// <summary>The shape checks of the item's own attributes, shared by ITEM.CREATE and, since milestone 2 step 7b, ITEM.UPDATE.</summary>
-    public static IEnumerable<Error> Attributes(string? description, decimal? netWeightKg, decimal? salesMultiple, decimal? minOrderQty)
+    public static IEnumerable<Error> Attributes(string? description, UnitCode baseUnit, decimal? netWeightKg, decimal? salesMultiple, decimal? minOrderQty)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
-            yield return Error.Validation("description_required", "A description is required.");
+            yield return Error.Validation("description_required", "A description is required.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "description" });
         }
         else if (description.Trim().Length > DescriptionMaxLength)
         {
             yield return Error.Validation("description_too_long", $"A description holds at most {DescriptionMaxLength} characters.");
+        }
+
+        if (baseUnit.Value is null)
+        {
+            yield return Error.Validation("base_unit_required", "An item has a base unit.", details: new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = "baseUnit" });
         }
 
         if (netWeightKg is < 0)

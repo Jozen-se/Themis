@@ -15,10 +15,10 @@ namespace Themis.Kernel.Contracts.Organisation;
 [CommandRules("D-69", "R-MD-05", "RR-45")]
 [CommandAudits("Account")]
 [CommandEvents("ACCOUNT_CREATED")]
-[CommandErrors("chart_required", "account_number_required", "name_required", "name_too_long", "account_type_required", "chart_of_accounts_unknown", "account_number_duplicate")]
+[CommandErrors("is_control_required", "chart_required", "account_number_required", "name_required", "name_too_long", "account_type_required", "chart_of_accounts_unknown", "account_number_duplicate")]
 [Command("ACCOUNT.CREATE")]
 [ScopeKinds(ScopeKind.Installation)]
-public sealed record CreateAccount(Guid ChartId, Code AccountNumber, string Name, AccountType? AccountType, bool IsControl = false) : ICommand<AccountView>, IScopedRequest
+public sealed record CreateAccount(Guid ChartId, Code AccountNumber, string Name, AccountType? AccountType, [property: RequiredMember] bool? IsControl = null) : ICommand<AccountView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
 }

@@ -172,7 +172,7 @@ public sealed class PipelineHardeningTests : IAsyncLifetime
             Assert.Equal(field, reply.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>());
         }
 
-        CommandReply itemReply = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "RR46-BIG", description = "Big", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesMultiple = "100000000000000" }, "rr46-item", cancellationToken: Ct);
+        CommandReply itemReply = await _host.PostAsync(Items, new { companyId = Company, itemNumber = "RR46-BIG", description = "Big", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true, salesMultiple = "100000000000000" }, "rr46-item", cancellationToken: Ct);
         Assert.Equal(400, itemReply.Status);
         Assert.Equal("value_out_of_range", itemReply.Code);
 
@@ -266,7 +266,7 @@ public sealed class PipelineHardeningTests : IAsyncLifetime
     }
 
     private static object ItemBody(string number) =>
-        new { companyId = Company, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" };
+        new { companyId = Company, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true };
 
     private async Task<Guid> CreateItemAsync(string number)
     {

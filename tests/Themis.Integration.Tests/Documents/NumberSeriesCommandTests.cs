@@ -58,7 +58,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     {
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
 
-        CommandReply created = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "ADJ-", padding = 4, startNumber = 500 }, "ns-create", cancellationToken: Ct);
+        CommandReply created = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "ADJ-", padding = 4, startNumber = 500, seriesScope = "Continuous" }, "ns-create", cancellationToken: Ct);
 
         Assert.True(created.Status == 200, created.Body);
         Assert.Equal("\"1\"", created.ETag);
@@ -89,7 +89,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_MD_05_P6_6_R_API_01_a_second_company_series_for_the_same_document_type_is_422_number_series_exists_and_a_repeated_key_replays_its_result()
     {
-        object body = new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "SECOND-", padding = 6 };
+        object body = new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "SECOND-", padding = 6, seriesScope = "Continuous", startNumber = 1 };
 
         CommandReply duplicate = await _host.PostAsync(Series, body, "ns-dup", cancellationToken: Ct);
         CommandReply replay = await _host.PostAsync(Series, body, "ns-dup", cancellationToken: Ct);
@@ -109,7 +109,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     public async Task R_API_01_P6_6_a_repeated_idempotency_key_replays_the_created_series_and_creates_nothing_more()
     {
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
-        object body = new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA2-", padding = 6 };
+        object body = new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA2-", padding = 6, seriesScope = "Continuous", startNumber = 1 };
 
         CommandReply first = await _host.PostAsync(Series, body, "ns-replay", cancellationToken: Ct);
         CommandReply again = await _host.PostAsync(Series, body, "ns-replay", cancellationToken: Ct);
@@ -128,19 +128,19 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
     {
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
 
-        CommandReply journal = await _host.PostAsync(Series, new { companyId = Se01, documentType = "JOURNAL_ENTRY", prefix = "JE-", padding = 6 }, "ns-bad-je", cancellationToken: Ct);
-        CommandReply perYear = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, seriesScope = "PerFiscalYear" }, "ns-bad-scope", cancellationToken: Ct);
-        CommandReply unknown = await _host.PostAsync(Series, new { companyId = Se01, documentType = "NO_SUCH_TYPE", prefix = "X-", padding = 6 }, "ns-bad-type", cancellationToken: Ct);
+        CommandReply journal = await _host.PostAsync(Series, new { companyId = Se01, documentType = "JOURNAL_ENTRY", prefix = "JE-", padding = 6, seriesScope = "Continuous", startNumber = 1 }, "ns-bad-je", cancellationToken: Ct);
+        CommandReply perYear = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, seriesScope = "PerFiscalYear", startNumber = 1 }, "ns-bad-scope", cancellationToken: Ct);
+        CommandReply unknown = await _host.PostAsync(Series, new { companyId = Se01, documentType = "NO_SUCH_TYPE", prefix = "X-", padding = 6, seriesScope = "Continuous", startNumber = 1 }, "ns-bad-type", cancellationToken: Ct);
         // The owner's answer of 2026-12-18 (a): every numbering-only type is refused, PARTY as well as JOURNAL_ENTRY.
-        CommandReply party = await _host.PostAsync(Series, new { companyId = Se01, documentType = "PARTY", prefix = "CP-", padding = 6 }, "ns-bad-party", cancellationToken: Ct);
-        CommandReply start = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, startNumber = 0 }, "ns-bad-start", cancellationToken: Ct);
-        CommandReply all = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 41), padding = 21, startNumber = -5 }, "ns-bad-all", cancellationToken: Ct);
+        CommandReply party = await _host.PostAsync(Series, new { companyId = Se01, documentType = "PARTY", prefix = "CP-", padding = 6, seriesScope = "Continuous", startNumber = 1 }, "ns-bad-party", cancellationToken: Ct);
+        CommandReply start = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, startNumber = 0, seriesScope = "Continuous" }, "ns-bad-start", cancellationToken: Ct);
+        CommandReply all = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 41), padding = 21, startNumber = -5, seriesScope = "Continuous" }, "ns-bad-all", cancellationToken: Ct);
         // P6-17 and P6-18: the prefix plus the wider of the padding and 19 digits holds at most 40 characters, and a start
         // number is below 10^18. One over each boundary is refused; exactly at it is accepted. P6-22: a padding is 0 to 18, so 19 is refused.
-        CommandReply paddingOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 21), padding = 19 }, "ns-bad-e3-padding", cancellationToken: Ct);
-        CommandReply prefixOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 22), padding = 6 }, "ns-bad-d1-prefix", cancellationToken: Ct);
-        CommandReply startOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, startNumber = 1_000_000_000_000_000_000 }, "ns-bad-d2-start", cancellationToken: Ct);
-        CommandReply edge = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 21), padding = 18, startNumber = 999_999_999_999_999_999 }, "ns-edge", cancellationToken: Ct);
+        CommandReply paddingOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 21), padding = 19, seriesScope = "Continuous", startNumber = 1 }, "ns-bad-e3-padding", cancellationToken: Ct);
+        CommandReply prefixOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 22), padding = 6, seriesScope = "Continuous", startNumber = 1 }, "ns-bad-d1-prefix", cancellationToken: Ct);
+        CommandReply startOver = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = 6, startNumber = 1_000_000_000_000_000_000, seriesScope = "Continuous" }, "ns-bad-d2-start", cancellationToken: Ct);
+        CommandReply edge = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = new string('P', 21), padding = 18, startNumber = 999_999_999_999_999_999, seriesScope = "Continuous" }, "ns-edge", cancellationToken: Ct);
 
         AssertInvalid(journal, "number_series_type_not_allowed");
         AssertInvalid(party, "number_series_type_not_allowed");
@@ -167,9 +167,9 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
         // P6-15: as NUMBER_SERIES.UPDATE, an absent padding is invalid input, never a default.
         await NumberSeriesTestData.RemoveInventoryAdjustmentSeriesAsync(_db, Ct);
 
-        CommandReply noPadding = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-" }, "ns-bad-no-padding", cancellationToken: Ct);
-        CommandReply nullPadding = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = (int?)null }, "ns-bad-null-padding", cancellationToken: Ct);
-        CommandReply noPrefix = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", padding = 0 }, "ns-no-prefix-create", cancellationToken: Ct);
+        CommandReply noPadding = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", seriesScope = "Continuous", startNumber = 1 }, "ns-bad-no-padding", cancellationToken: Ct);
+        CommandReply nullPadding = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix = "IA-", padding = (int?)null, seriesScope = "Continuous", startNumber = 1 }, "ns-bad-null-padding", cancellationToken: Ct);
+        CommandReply noPrefix = await _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", padding = 0, seriesScope = "Continuous", startNumber = 1 }, "ns-no-prefix-create", cancellationToken: Ct);
 
         AssertInvalid(noPadding, "padding_required");
         AssertInvalid(nullPadding, "padding_required");
@@ -459,7 +459,7 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
             CommandReply otherRead = await _host.GetAsync($"{Series}/{otherSeries}", cancellationToken: Ct);
             CommandReply otherUpdate = await _host.PostAsync(UpdateRoute(otherSeries), new { prefix = "X-", padding = 6 }, "ns-sec-other-update", ifMatch: "\"1\"", cancellationToken: Ct);
             CommandReply otherList = await _host.GetAsync($"/v1/kernel/companies/{data.OtherCompany}/number-series", cancellationToken: Ct);
-            CommandReply otherCreate = await _host.PostAsync(Series, new { companyId = data.OtherCompany, documentType = "INVENTORY_ADJUSTMENT", prefix = "X-", padding = 6 }, "ns-sec-other-create", cancellationToken: Ct);
+            CommandReply otherCreate = await _host.PostAsync(Series, new { companyId = data.OtherCompany, documentType = "INVENTORY_ADJUSTMENT", prefix = "X-", padding = 6, seriesScope = "Continuous", startNumber = 1 }, "ns-sec-other-create", cancellationToken: Ct);
             // The clerk holds none of the number series permissions anywhere.
             CommandReply clerkRead = await _host.GetAsync($"{Series}/{IaSeries}", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
             CommandReply clerkUpdate = await _host.PostAsync(UpdateRoute(IaSeries), new { prefix = "X-", padding = 6 }, "ns-sec-clerk-update", ifMatch: "\"1\"", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
@@ -571,7 +571,7 @@ internal static class NumberSeriesTestData
     {
         Guid company = Milestone1OrganisationFixture.CompanyId;
         Guid warehouse = Milestone1OrganisationFixture.WarehouseId;
-        CommandReply item = await host.PostAsync("/v1/kernel/items", new { companyId = company, itemNumber, description = "Number series test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "ns-item-" + key, subject: TestUsers.ClerkSubject, cancellationToken: cancellationToken);
+        CommandReply item = await host.PostAsync("/v1/kernel/items", new { companyId = company, itemNumber, description = "Number series test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "ns-item-" + key, subject: TestUsers.ClerkSubject, cancellationToken: cancellationToken);
         Assert.True(item.Status == 200, item.Body);
         Guid itemId = item.Json!["id"]!.GetValue<Guid>();
         CommandReply draft = await host.PostAsync("/v1/kernel/inventory-adjustments", new { companyId = company, documentDate = June, reasonCode = "CountDifference", warehouseId = warehouse, postingDate = June, lines = new[] { new { lineNumber = 1, itemId, quantity = "10", warehouseId = warehouse, stockStatus = "Available", enteredUnitCost = "1.00" } } }, "ns-draft-" + key, subject: TestUsers.ClerkSubject, cancellationToken: cancellationToken);

@@ -47,7 +47,7 @@ internal static class ScopeSources
     {
         if (request is IScopedRequest scoped)
         {
-            return scoped.Scope;
+            return Own(scoped);
         }
 
         IScopeResolver<TRequest>? resolver = services.GetService<IScopeResolver<TRequest>>();
@@ -57,5 +57,21 @@ internal static class ScopeSources
         }
 
         return await resolver.ResolveAsync(request, unitOfWork, cancellationToken);
+    }
+
+    /// <summary>
+    /// D-77: a request that names the all-zero company id, which <see cref="RequestScope"/> refuses as no scope at all, is
+    /// answered as one with an unknown id (404). A command's validator has already refused the member as absent (400, R-API-05).
+    /// </summary>
+    private static Result<RequestScope> Own(IScopedRequest request)
+    {
+        try
+        {
+            return request.Scope;
+        }
+        catch (ArgumentException)
+        {
+            return Error.NotFound("company_not_found", $"Company {Guid.Empty} does not exist.");
+        }
     }
 }

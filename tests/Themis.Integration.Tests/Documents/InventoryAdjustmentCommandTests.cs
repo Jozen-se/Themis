@@ -77,7 +77,7 @@ public sealed class InventoryAdjustmentCommandTests : IAsyncLifetime
 
     private async Task<Guid> CreateItemAsync(string number, string unit)
     {
-        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = unit, lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "item-" + number, cancellationToken: Ct);
+        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = unit, lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-" + number, cancellationToken: Ct);
         Assert.Equal(200, reply.Status);
         return reply.Json!["id"]!.GetValue<Guid>();
     }

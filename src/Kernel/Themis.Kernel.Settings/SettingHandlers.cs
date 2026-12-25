@@ -161,25 +161,50 @@ internal static class SettingWrites
 
     public static Dictionary<string, string> Field(string field) => new(StringComparer.Ordinal) { ["field"] = field };
 
-    /// <summary>Validation before the transaction opens (RR-51): the key's form and the target columns the level needs, never a lookup.</summary>
-    public static IEnumerable<Error> ValidateShape(string key, SettingLevel level, Guid? companyId, Guid? siteId, Guid? warehouseId)
+    /// <summary>
+    /// Validation before the transaction opens (RR-51), never a lookup: the key and its form, the level, the targets the level
+    /// needs, each with its own code when absent (R-API-05), no target it does not use, and the date (D-77).
+    /// </summary>
+    public static IEnumerable<Error> ValidateShape(string? key, SettingLevel? level, Guid? companyId, Guid? siteId, Guid? warehouseId, BusinessDate? validFrom)
     {
-        if (!SettingKeys.IsValid(key))
+        if (key is null)
+        {
+            yield return Error.Validation("key_required", "The command names the setting.", details: Field("key"));
+        }
+        else if (!SettingKeys.IsValid(key))
         {
             yield return Error.Validation("setting_key_invalid", $"A setting key is lower case words joined by '_' with at least one '.', at most {SettingKeys.MaxLength} characters.", details: Field("key"));
         }
 
-        bool consistent = level switch
+        foreach (Error error in BusinessDateRange.Check(("validFrom", validFrom)))
         {
-            SettingLevel.Installation => companyId is null && siteId is null && warehouseId is null,
-            SettingLevel.Company => companyId is not null && siteId is null && warehouseId is null,
-            SettingLevel.Site => companyId is not null && siteId is not null && warehouseId is null,
-            SettingLevel.Warehouse => companyId is not null && siteId is null && warehouseId is not null,
-            _ => false,
-        };
-        if (!consistent)
+            yield return error;
+        }
+
+        if (level is not { } given)
         {
-            yield return Error.Validation("setting_target_invalid", $"A {level} value names {Needs(level)} and nothing else.", details: Field("level"));
+            yield return Error.Validation("level_required", "The command names the level of the value (Installation, Company, Site or Warehouse).", details: Field("level"));
+            yield break;
+        }
+
+        if (companyId is null && given != SettingLevel.Installation)
+        {
+            yield return Error.Validation("company_required", $"A {given} value names its company.", details: Field("companyId"));
+        }
+
+        if (siteId is null && given == SettingLevel.Site)
+        {
+            yield return Error.Validation("site_required", "A Site value names its site.", details: Field("siteId"));
+        }
+
+        if (warehouseId is null && given == SettingLevel.Warehouse)
+        {
+            yield return Error.Validation("warehouse_required", "A Warehouse value names its warehouse.", details: Field("warehouseId"));
+        }
+
+        if ((companyId is not null && given == SettingLevel.Installation) || (siteId is not null && given != SettingLevel.Site) || (warehouseId is not null && given != SettingLevel.Warehouse))
+        {
+            yield return Error.Validation("setting_target_invalid", $"A {given} value names {Needs(given)} and nothing else.", details: Field("level"));
         }
 
         if (companyId == Guid.Empty || siteId == Guid.Empty || warehouseId == Guid.Empty)
@@ -215,7 +240,7 @@ internal sealed class SetSettingHandler : ICommandHandler<SetSetting, SettingVal
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(context);
-        Result<SettingWrites.Prepared> prepared = await SettingWrites.PrepareAsync(_definitions, _reader, _seam, context.UnitOfWork, command.Key, command.Level, command.CompanyId, command.SiteId, command.WarehouseId, command.ValidFrom, command.ExpectedVersion, cancellationToken);
+        Result<SettingWrites.Prepared> prepared = await SettingWrites.PrepareAsync(_definitions, _reader, _seam, context.UnitOfWork, command.Key, command.Level!.Value, command.CompanyId, command.SiteId, command.WarehouseId, command.ValidFrom, command.ExpectedVersion, cancellationToken);
         if (prepared.IsFailure)
         {
             return Result<SettingValueView>.Failure(prepared.Errors);
@@ -231,7 +256,7 @@ internal sealed class SetSettingHandler : ICommandHandler<SetSetting, SettingVal
     }
 }
 
-/// <summary>SETTING.CLEAR (step 2 brief; D-58): a Cleared row at the slot, which has at least one row to clear (400 otherwise).</summary>
+/// <summary>SETTING.CLEAR (step 2 brief; D-58): a Cleared row at the slot, whose current row holds a value to clear (400 setting_value_absent otherwise).</summary>
 internal sealed class ClearSettingHandler : ICommandHandler<ClearSetting, SettingValueView>
 {
     private readonly SettingDefinitions _definitions;
@@ -249,13 +274,14 @@ internal sealed class ClearSettingHandler : ICommandHandler<ClearSetting, Settin
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(context);
-        Result<SettingWrites.Prepared> prepared = await SettingWrites.PrepareAsync(_definitions, _reader, _seam, context.UnitOfWork, command.Key, command.Level, command.CompanyId, command.SiteId, command.WarehouseId, command.ValidFrom, command.ExpectedVersion, cancellationToken);
+        Result<SettingWrites.Prepared> prepared = await SettingWrites.PrepareAsync(_definitions, _reader, _seam, context.UnitOfWork, command.Key, command.Level!.Value, command.CompanyId, command.SiteId, command.WarehouseId, command.ValidFrom, command.ExpectedVersion, cancellationToken);
         if (prepared.IsFailure)
         {
             return Result<SettingValueView>.Failure(prepared.Errors);
         }
 
-        if (prepared.Value.Rows.Count == 0)
+        // The current row is the one with the slot's highest version; a slot without rows, or whose current row is itself a CLEAR, holds no value.
+        if (prepared.Value.Rows.MaxBy(row => row.Version) is not { Kind: SettingValueKind.Set })
         {
             return Error.Validation(SettingWrites.NothingToClearCode, $"Setting {command.Key} has no value at {command.Level} for this target; there is nothing to clear.");
         }
@@ -269,7 +295,7 @@ internal sealed class SetSettingValidator : ICommandValidator<SetSetting>
     public IEnumerable<Error> Validate(SetSetting command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        foreach (Error error in SettingWrites.ValidateShape(command.Key, command.Level, command.CompanyId, command.SiteId, command.WarehouseId))
+        foreach (Error error in SettingWrites.ValidateShape(command.Key, command.Level, command.CompanyId, command.SiteId, command.WarehouseId, command.ValidFrom))
         {
             yield return error;
         }
@@ -286,7 +312,7 @@ internal sealed class ClearSettingValidator : ICommandValidator<ClearSetting>
     public IEnumerable<Error> Validate(ClearSetting command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return SettingWrites.ValidateShape(command.Key, command.Level, command.CompanyId, command.SiteId, command.WarehouseId);
+        return SettingWrites.ValidateShape(command.Key, command.Level, command.CompanyId, command.SiteId, command.WarehouseId, command.ValidFrom);
     }
 }
 

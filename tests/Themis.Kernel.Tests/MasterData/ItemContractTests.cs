@@ -21,7 +21,7 @@ public sealed class ItemContractTests
     private static readonly Guid Company = Guid.Parse("00000000-0000-7000-8000-000000000104");
 
     private static CreateItem Command(string description = "Hex bolt M8", decimal? weight = null, decimal? multiple = null, decimal? minimum = null, Guid? company = null) =>
-        new(company ?? Company, Code.From("TEST-001"), description, ItemType.Stocked, UnitCode.From("H87"), LotTracking.None, Code.From("TRADE_GOODS"), TaxClass.Standard, CostingMethod.MovingAverage, NetWeightKg: weight, SalesMultiple: multiple, MinOrderQty: minimum);
+        new(company ?? Company, Code.From("TEST-001"), description, ItemType.Stocked, UnitCode.From("H87"), LotTracking.None, Code.From("TRADE_GOODS"), TaxClass.Standard, CostingMethod.MovingAverage, SalesAllowed: true, PurchaseAllowed: true, NetWeightKg: weight, SalesMultiple: multiple, MinOrderQty: minimum);
 
     [Fact]
     public void A_well_formed_command_passes_and_its_scope_is_the_company_in_the_body()
@@ -99,7 +99,7 @@ public sealed class ItemContractTests
 
         string json = JsonSerializer.Serialize(item, ThemisJson.Options);
         using JsonDocument document = JsonDocument.Parse(json);
-        CreateItem command = JsonSerializer.Deserialize<CreateItem>($$"""{"companyId": "{{Company}}", "itemNumber": "test-001", "description": "x", "itemType": "Stocked", "baseUnit": "h87", "lotTracking": "None", "itemPostingGroup": "trade_goods", "taxClass": "Standard", "costingMethod": "MovingAverage", "netWeightKg": 0.5, "salesMultiple": "10"}""", ThemisJson.Options)!;
+        CreateItem command = JsonSerializer.Deserialize<CreateItem>($$"""{"companyId": "{{Company}}", "itemNumber": "test-001", "description": "x", "itemType": "Stocked", "baseUnit": "h87", "lotTracking": "None", "itemPostingGroup": "trade_goods", "taxClass": "Standard", "costingMethod": "MovingAverage", "salesAllowed": true, "purchaseAllowed": true, "netWeightKg": 0.5, "salesMultiple": "10"}""", ThemisJson.Options)!;
 
         Assert.Equal("0.0120", document.RootElement.GetProperty("netWeightKg").GetString());
         Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("salesMultiple").ValueKind);
@@ -113,7 +113,7 @@ public sealed class ItemContractTests
         Assert.Equal(0.5m, command.NetWeightKg);
         Assert.Equal(10m, command.SalesMultiple);
         Assert.True(command.SalesAllowed);
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CreateItem>($$"""{"companyId": "{{Company}}", "itemNumber": "x", "description": "x", "itemType": "Stocked", "baseUnit": "H87", "lotTracking": "None", "itemPostingGroup": "G", "taxClass": "Standard", "costingMethod": "Fifo"}""", ThemisJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CreateItem>($$"""{"companyId": "{{Company}}", "itemNumber": "x", "description": "x", "itemType": "Stocked", "baseUnit": "H87", "lotTracking": "None", "itemPostingGroup": "G", "taxClass": "Standard", "costingMethod": "Fifo", "salesAllowed": true, "purchaseAllowed": true}""", ThemisJson.Options));
     }
 
     [Fact]

@@ -17,7 +17,7 @@ namespace Themis.Kernel.Contracts.Posting;
 [CommandRules("D-55", "D-69", "D-71", "R-PP-04", "R-PP-06", "R-PP-07", "R-MD-02", "R-MD-06", "R-LED-08", "RR-150")]
 [CommandAudits("PostingProfileRule")]
 [CommandEvents("POSTING_PROFILE_RULE_CREATED")]
-[CommandErrors("company_required", "account_role_required", "account_role_unknown", "account_role_not_rule_mapped", "account_required", "valid_from_required", "valid_to_not_after_valid_from", "company_unknown", "account_unknown", "item_posting_group_unknown",
+[CommandErrors("date_out_of_range", "company_required", "account_role_required", "account_role_unknown", "account_role_not_rule_mapped", "account_required", "valid_from_required", "valid_to_not_after_valid_from", "company_unknown", "account_unknown", "item_posting_group_unknown",
     "ship_to_scope_not_available", "tax_code_not_available", "account_not_active", "account_other_chart", "account_control_mismatch", "key_not_in_role", "posting_rule_overlap", "posting_rule_used_after_date")]
 [Command("POSTING_PROFILE_RULE.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
@@ -53,7 +53,7 @@ public sealed record CreatePostingProfileRule(
 [CommandRules("D-69", "D-71", "R-API-02", "R-PP-04", "R-PP-07", "R-MD-02", "R-LED-08", "RR-150")]
 [CommandAudits("PostingProfileRule")]
 [CommandEvents("POSTING_PROFILE_RULE_UPDATED")]
-[CommandErrors("posting_rule_field_fixed", "account_required", "effective_from_required", "posting_rule_not_found", "version_stale", "account_unknown", "account_not_active", "account_other_chart", "account_control_mismatch", "posting_rule_date_out_of_range", "posting_rule_used_after_date")]
+[CommandErrors("date_out_of_range", "posting_rule_field_fixed", "account_required", "effective_from_required", "posting_rule_not_found", "version_stale", "account_unknown", "account_not_active", "account_other_chart", "account_control_mismatch", "posting_rule_date_out_of_range", "posting_rule_used_after_date")]
 [Command("POSTING_PROFILE_RULE.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdatePostingProfileRule(
@@ -82,7 +82,7 @@ public sealed record UpdatePostingProfileRule(
 [CommandRules("D-71", "R-API-02", "R-PP-05", "R-MD-02", "R-LED-08", "RR-144")]
 [CommandAudits("PostingProfileRule")]
 [CommandEvents("POSTING_PROFILE_RULE_ENDED")]
-[CommandErrors("posting_rule_field_fixed", "valid_to_required", "posting_rule_not_found", "version_stale", "posting_rule_date_out_of_range", "posting_rule_used_after_date", "posting_profile_incomplete")]
+[CommandErrors("date_out_of_range", "posting_rule_field_fixed", "valid_to_required", "posting_rule_not_found", "version_stale", "posting_rule_date_out_of_range", "posting_rule_used_after_date", "posting_profile_incomplete")]
 [Command("POSTING_PROFILE_RULE.END")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record EndPostingProfileRule(

@@ -365,6 +365,11 @@ internal sealed class CreatePostingProfileRuleValidator : ICommandValidator<Crea
             yield return Error.Validation("account_required", "A rule names its account.", details: PostingRules.Field("accountId"));
         }
 
+        foreach (Error error in BusinessDateRange.Check(("validFrom", command.ValidFrom), ("validTo", command.ValidTo)))
+        {
+            yield return error;
+        }
+
         if (command.ValidFrom is null)
         {
             yield return Error.Validation("valid_from_required", "A rule has a valid_from date.", details: PostingRules.Field("validFrom"));
@@ -391,6 +396,12 @@ internal sealed class UpdatePostingProfileRuleValidator : ICommandValidator<Upda
             yield return Error.Validation("account_required", "The update names the new account.", details: PostingRules.Field("accountId"));
         }
 
+        // A valid_from or valid_to given here is refused as a fixed field, whatever its date.
+        foreach (Error error in BusinessDateRange.Check(("effectiveFrom", command.EffectiveFrom)))
+        {
+            yield return error;
+        }
+
         if (command.EffectiveFrom is null)
         {
             yield return Error.Validation("effective_from_required", "The update names the date the new account applies from.", details: PostingRules.Field("effectiveFrom"));
@@ -406,6 +417,11 @@ internal sealed class EndPostingProfileRuleValidator : ICommandValidator<EndPost
         if (FixedFields.Error(command.AccountRole, command.ItemPostingGroup, command.PartyPostingGroup, command.ShipToScope, command.TaxCodeId, command.ReasonCode, command.ValidFrom, validTo: null) is { } fixedError)
         {
             yield return fixedError;
+        }
+
+        foreach (Error error in BusinessDateRange.Check(("validTo", command.ValidTo)))
+        {
+            yield return error;
         }
 
         if (command.ValidTo is null)

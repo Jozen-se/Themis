@@ -54,12 +54,12 @@ internal sealed class CreateWarehouseHandler : ICommandHandler<CreateWarehouse, 
 
         await _seam.AfterDuplicateChecksAsync(OrganisationAudit.WarehouseEntity, command.Code, cancellationToken);
 
-        if (command.IsDefault)
+        if (command.IsDefault!.Value)
         {
             await WarehouseDefaults.MoveAsync(unitOfWork, context, site.Id, keep: null, cancellationToken);
         }
 
-        WarehouseView warehouse = new(EntityId.New(), site.Id, site.CompanyId, command.Code, command.Name.Trim(), command.IsDefault, MasterDataStatus.Active, Version: 1);
+        WarehouseView warehouse = new(EntityId.New(), site.Id, site.CompanyId, command.Code, command.Name.Trim(), command.IsDefault!.Value, MasterDataStatus.Active, Version: 1);
         await OrganisationStore.InsertWarehouseAsync(unitOfWork, warehouse, context.Now, context.Principal.UserId, cancellationToken);
         context.Audit.Record(OrganisationAudit.WarehouseEntity, warehouse.Id, OrganisationAudit.WarehouseChanges(null, warehouse));
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.WarehouseType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.WarehouseType, warehouse.Id, warehouse.CompanyId, warehouse);
@@ -104,7 +104,7 @@ internal sealed class UpdateWarehouseHandler : ICommandHandler<UpdateWarehouse, 
             return Error.Rule(OrganisationErrors.RuleFixed, OrganisationErrors.WarehouseCodeFixed, $"The code of warehouse {before.Code} never changes (R-MD-06).");
         }
 
-        bool becomesDefault = command.IsDefault && !before.IsDefault;
+        bool becomesDefault = command.IsDefault!.Value && !before.IsDefault;
         if (becomesDefault && before.Status != MasterDataStatus.Active)
         {
             return Error.Rule(OrganisationErrors.RuleGuard, OrganisationErrors.WarehouseNotActive, $"Warehouse {before.Code} is {before.Status}; only an Active warehouse can be the site's default.");
@@ -116,7 +116,7 @@ internal sealed class UpdateWarehouseHandler : ICommandHandler<UpdateWarehouse, 
             await WarehouseDefaults.MoveAsync(unitOfWork, context, before.SiteId, keep: before.Id, cancellationToken);
         }
 
-        WarehouseView after = before with { Name = command.Name.Trim(), IsDefault = command.IsDefault, Version = before.Version + 1 };
+        WarehouseView after = before with { Name = command.Name.Trim(), IsDefault = command.IsDefault!.Value, Version = before.Version + 1 };
         if (await OrganisationStore.UpdateWarehouseAsync(unitOfWork, after, command.ExpectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Warehouse {command.Id} changed since version {command.ExpectedVersion} was read.");
@@ -210,6 +210,11 @@ internal sealed class CreateWarehouseValidator : ICommandValidator<CreateWarehou
         {
             yield return error;
         }
+
+        if (command.IsDefault is null)
+        {
+            yield return Error.Validation("is_default_required", "The command names whether the warehouse is its site's default.", details: OrganisationValidation.Field("isDefault"));
+        }
     }
 }
 
@@ -218,7 +223,15 @@ internal sealed class UpdateWarehouseValidator : ICommandValidator<UpdateWarehou
     public IEnumerable<Error> Validate(UpdateWarehouse command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return OrganisationValidation.Name(command.Name, "name", "The name");
+        foreach (Error error in OrganisationValidation.Name(command.Name, "name", "The name"))
+        {
+            yield return error;
+        }
+
+        if (command.IsDefault is null)
+        {
+            yield return Error.Validation("is_default_required", "The update names whether the warehouse is its site's default.", details: OrganisationValidation.Field("isDefault"));
+        }
     }
 }
 

@@ -34,7 +34,7 @@ public sealed class DocumentLineLimitTests : IAsyncLifetime
     {
         await _db.TruncateAsync(Ct);
         _host = await PipelineTestHost.StartAsync(_db);
-        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = "LIMIT-BOLT", description = "Bolt", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "item-limit-bolt", cancellationToken: Ct);
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = "LIMIT-BOLT", description = "Bolt", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-limit-bolt", cancellationToken: Ct);
         Assert.Equal(200, item.Status);
         _bolt = item.Json!["id"]!.GetValue<Guid>();
     }

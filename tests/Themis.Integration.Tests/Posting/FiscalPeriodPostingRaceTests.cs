@@ -382,7 +382,7 @@ public sealed class FiscalPeriodPostingRaceTests : IAsyncLifetime
     private async Task<Guid> CreateItemAsync()
     {
         string number = $"FPR-ITEM-{++_sequence}";
-        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "item-" + number, subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-" + number, subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(reply.Status == 200, reply.Body);
         return reply.Json!["id"]!.GetValue<Guid>();
     }

@@ -28,7 +28,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-69, R-MD-05, RR-45 |
 | Audits | Account |
 | Events | `ACCOUNT_CREATED` |
-| Errors | `chart_required`, `account_number_required`, `name_required`, `name_too_long`, `account_type_required`, `chart_of_accounts_unknown`, `account_number_duplicate` |
+| Errors | `is_control_required`, `chart_required`, `account_number_required`, `name_required`, `name_too_long`, `account_type_required`, `chart_of_accounts_unknown`, `account_number_duplicate` |
 
 ## ACCOUNT.DEACTIVATE
 
@@ -112,7 +112,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-64, D-65, D-73, R-MD-01, R-MD-05, R-DOC-01, R-DOC-08, R-SEC-01, R-LED-08, RR-45 |
 | Audits | Party, Company |
 | Events | `PARTY_CREATED`, `PARTY_UPDATED`, `COMPANY_CREATED` |
-| Errors | `code_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `party_version_required`, `party_version_without_party`, `base_currency_unknown`, `chart_of_accounts_unknown`, `party_not_found`, `version_stale`, `party_not_linkable`, `company_code_duplicate`, `organisation_number_duplicate`, `party_already_company_party`, `duplicate_party`, `override_not_permitted`, `number_series_missing` |
+| Errors | `number_already_issued`, `fiscal_year_start_month_required`, `code_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `party_version_required`, `party_version_without_party`, `base_currency_unknown`, `chart_of_accounts_unknown`, `party_not_found`, `version_stale`, `party_not_linkable`, `company_code_duplicate`, `organisation_number_duplicate`, `party_already_company_party`, `duplicate_party`, `override_not_permitted`, `number_series_missing` |
 
 ## COMPANY.DEACTIVATE
 
@@ -148,7 +148,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-64, D-65, D-73, R-API-02, R-MD-01, R-MD-05, R-MD-06, RR-130, R-DOC-01, R-SEC-01, R-LED-08 |
 | Audits | Company, Party |
 | Events | `COMPANY_UPDATED`, `PARTY_UPDATED` |
-| Errors | `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `rounding_mode_required`, `company_not_found`, `version_stale`, `base_currency_unknown`, `chart_of_accounts_unknown`, `organisation_number_duplicate`, `company_code_fixed`, `company_base_currency_fixed`, `company_time_zone_fixed`, `company_country_code_fixed`, `company_organisation_number_fixed`, `company_rounding_mode_fixed`, `company_chart_of_accounts_fixed`, `company_fiscal_year_start_month_fixed`, `transition_not_allowed`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted` |
+| Errors | `fiscal_year_start_month_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `rounding_mode_required`, `company_not_found`, `version_stale`, `base_currency_unknown`, `chart_of_accounts_unknown`, `organisation_number_duplicate`, `company_code_fixed`, `company_base_currency_fixed`, `company_time_zone_fixed`, `company_country_code_fixed`, `company_organisation_number_fixed`, `company_rounding_mode_fixed`, `company_chart_of_accounts_fixed`, `company_fiscal_year_start_month_fixed`, `transition_not_allowed`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted` |
 
 ## FISCAL_PERIOD.CLOSE
 
@@ -196,7 +196,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-01, R-DOC-08, R-MD-05, R-MD-06, R-PP-05, R-LED-08, D-52, D-71 |
 | Audits | FiscalYear, FiscalPeriod, NumberSeries |
 | Events | `FISCAL_YEAR_CREATED`, `FISCAL_PERIOD_CREATED`, `NUMBER_SERIES_CREATED` |
-| Errors | `company_required`, `code_required`, `fiscal_year_length_invalid`, `prefix_template_invalid`, `padding_out_of_range`, `prefix_too_long`, `number_format_too_long`, `fiscal_year_argument_not_allowed`, `company_unknown`, `fiscal_year_code_exists`, `fiscal_year_end_not_aligned`, `number_series_missing`, `number_series_prefix_taken`, `posting_profile_incomplete` |
+| Errors | `date_out_of_range`, `company_required`, `code_required`, `fiscal_year_length_invalid`, `prefix_template_invalid`, `padding_out_of_range`, `prefix_too_long`, `number_format_too_long`, `fiscal_year_argument_not_allowed`, `company_unknown`, `fiscal_year_code_exists`, `fiscal_year_end_not_aligned`, `number_series_missing`, `number_series_prefix_taken`, `posting_profile_incomplete` |
 
 ## INSTALLATION_NUMBER_SERIES.UPDATE
 
@@ -220,7 +220,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-01, R-INV-02, D-40, D-76 |
 | Audits | Document, DocumentLine, InventoryAdjustment |
 | Events | `INVENTORY_ADJUSTMENT_CREATED` |
-| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
+| Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `line_quantity_required`, `stock_status_required`, `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Draft |
 
 ## INVENTORY_ADJUSTMENT.DISCARD
@@ -246,7 +246,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69, D-76, RR-67 |
 | Audits | Document, DocumentLine |
 | Events | `INVENTORY_ADJUSTED` |
-| Errors | `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
+| Errors | `number_already_issued`, `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Posted |
 
 ## INVENTORY_ADJUSTMENT.REVERSE
@@ -259,7 +259,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-07, R-INV-09, R-PP-03, R-DOC-01, R-DOC-07, R-DOC-08, D-56, D-74, D-76 |
 | Audits | Document |
 | Events | `INVENTORY_ADJUSTMENT_REVERSED` |
-| Errors | `reason_required`, `reason_too_long`, `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `reversal_without_original_accounts`, `account_inactive`, `number_series_missing`, `amount_out_of_range` |
+| Errors | `number_already_issued`, `date_out_of_range`, `reason_required`, `reason_too_long`, `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `reversal_without_original_accounts`, `account_inactive`, `number_series_missing`, `amount_out_of_range` |
 | Transition | INVENTORY_ADJUSTMENT: Posted to Reversed |
 
 ## INVENTORY_ADJUSTMENT.UPDATE
@@ -272,7 +272,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01, D-76 |
 | Audits | Document, DocumentLine, InventoryAdjustment |
 | Events | `INVENTORY_ADJUSTMENT_UPDATED` |
-| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `inventory_adjustment_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
+| Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `line_quantity_required`, `stock_status_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_zero`, `line_entered_unit_cost_negative`, `line_entered_unit_cost_precision`, `value_out_of_range`, `line_limit_exceeded`, `inventory_adjustment_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Draft |
 
 ## ITEM.CREATE
@@ -285,7 +285,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, R-LED-08, R-DOC-01 |
 | Audits | Item, ItemCompany |
 | Events | `ITEM_CREATED`, `ITEM_COMPANY_CREATED` |
-| Errors | `company_required`, `item_type_required`, `lot_tracking_required`, `tax_class_required`, `costing_method_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
+| Errors | `item_number_required`, `base_unit_required`, `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_type_required`, `lot_tracking_required`, `tax_class_required`, `costing_method_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
 
 ## ITEM.UPDATE
 
@@ -297,7 +297,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-API-02, R-MD-06, D-72, D-76, R-INV-02, R-PP-05, D-71, R-LED-08, D-43 |
 | Audits | Item |
 | Events | `ITEM_UPDATED` |
-| Errors | `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `item_type_required`, `lot_tracking_required`, `item_not_found`, `version_stale`, `item_number_fixed`, `base_unit_unknown`, `quantity_precision`, `item_type_fixed`, `base_unit_fixed`, `lot_tracking_fixed`, `posting_profile_incomplete` |
+| Errors | `base_unit_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `item_type_required`, `lot_tracking_required`, `item_not_found`, `version_stale`, `item_number_fixed`, `base_unit_unknown`, `quantity_precision`, `item_type_fixed`, `base_unit_fixed`, `lot_tracking_fixed`, `posting_profile_incomplete` |
 
 ## ITEM_COMPANY.BLOCK
 
@@ -321,7 +321,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-MD-05, RR-45, R-PP-05, D-71, D-72, RR-145, R-LED-08, R-DOC-01, D-43, R-SEC-01 |
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_CREATED` |
-| Errors | `company_required`, `item_required`, `tax_class_required`, `costing_method_required`, `default_unit_not_supported`, `item_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `company_unknown`, `item_company_duplicate`, `posting_profile_incomplete` |
+| Errors | `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_required`, `tax_class_required`, `costing_method_required`, `default_unit_not_supported`, `item_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `company_unknown`, `item_company_duplicate`, `posting_profile_incomplete` |
 
 ## ITEM_COMPANY.DEACTIVATE
 
@@ -369,7 +369,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, R-LED-08, D-43, R-SEC-01 |
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_UPDATED` |
-| Errors | `tax_class_required`, `sales_allowed_required`, `purchase_allowed_required`, `default_unit_not_supported`, `item_company_not_found`, `version_stale`, `transition_not_allowed`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `posting_profile_incomplete` |
+| Errors | `item_posting_group_required`, `tax_class_required`, `sales_allowed_required`, `purchase_allowed_required`, `default_unit_not_supported`, `item_company_not_found`, `version_stale`, `transition_not_allowed`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `posting_profile_incomplete` |
 
 ## ITEM_POSTING_GROUP.CREATE
 
@@ -417,7 +417,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-76, R-DOC-01, R-MD-05, RR-45, R-MD-06, R-LED-08, D-43 |
 | Audits | Lot |
 | Events | `LOT_CREATED` |
-| Errors | `item_required`, `lot_number_required`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `item_unknown`, `item_not_lot_tracked`, `lot_number_duplicate` |
+| Errors | `date_out_of_range`, `item_required`, `lot_number_required`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `item_unknown`, `item_not_lot_tracked`, `lot_number_duplicate` |
 
 ## LOT.RELEASE_LOT
 
@@ -441,7 +441,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-76, R-API-02, R-LED-08 |
 | Audits | Lot |
 | Events | `LOT_UPDATED` |
-| Errors | `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `lot_not_found`, `version_stale` |
+| Errors | `date_out_of_range`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `lot_not_found`, `version_stale` |
 
 ## MANUAL_JOURNAL.CREATE
 
@@ -453,7 +453,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-01, D-15, D-40, D-75 |
 | Audits | Document, DocumentLine, ManualJournal |
 | Events | `MANUAL_JOURNAL_CREATED` |
-| Errors | `company_required`, `description_required`, `description_too_long`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `account_required`, `line_amount_required`, `line_amount_zero`, `line_amount_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `account_unknown`, `company_not_active`, `account_other_chart` |
+| Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `company_required`, `description_required`, `description_too_long`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `account_required`, `line_amount_required`, `line_amount_zero`, `line_amount_precision`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `account_unknown`, `company_not_active`, `account_other_chart` |
 | Transition | MANUAL_JOURNAL: Draft to Draft |
 
 ## MANUAL_JOURNAL.DISCARD
@@ -479,7 +479,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-LED-02, R-LED-04, R-LED-05, R-LED-07, R-LED-08, R-ACC-01, R-MON-02, R-DOC-01, R-DOC-07, R-DOC-08, D-65, D-75 |
 | Audits | Document |
 | Events | `JOURNAL_POSTED` |
-| Errors | `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `company_not_active`, `no_open_lines`, `journal_too_few_lines`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `amount_precision_exceeded`, `journal_not_balanced`, `account_other_chart`, `account_not_active`, `control_account_not_allowed`, `number_series_missing` |
+| Errors | `number_already_issued`, `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `company_not_active`, `no_open_lines`, `journal_too_few_lines`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `amount_precision_exceeded`, `journal_not_balanced`, `account_other_chart`, `account_not_active`, `control_account_not_allowed`, `number_series_missing` |
 | Transition | MANUAL_JOURNAL: Draft to Posted |
 
 ## MANUAL_JOURNAL.REVERSE
@@ -492,7 +492,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-07, R-LED-08, R-PP-03, R-DOC-01, R-DOC-07, R-DOC-08, D-56, D-74, D-75 |
 | Audits | Document |
 | Events | `MANUAL_JOURNAL_REVERSED` |
-| Errors | `reason_required`, `reason_too_long`, `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `account_inactive`, `number_series_missing` |
+| Errors | `number_already_issued`, `date_out_of_range`, `reason_required`, `reason_too_long`, `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `account_inactive`, `number_series_missing` |
 | Transition | MANUAL_JOURNAL: Posted to Reversed |
 
 ## MANUAL_JOURNAL.UPDATE
@@ -505,7 +505,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-02, R-API-02, R-DOC-01, D-15, D-75 |
 | Audits | Document, DocumentLine, ManualJournal |
 | Events | `MANUAL_JOURNAL_UPDATED` |
-| Errors | `description_required`, `description_too_long`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `account_required`, `line_amount_required`, `line_amount_zero`, `line_amount_precision`, `value_out_of_range`, `line_limit_exceeded`, `manual_journal_not_found`, `version_stale`, `document_not_draft`, `account_unknown`, `account_other_chart` |
+| Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `description_required`, `description_too_long`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `account_required`, `line_amount_required`, `line_amount_zero`, `line_amount_precision`, `value_out_of_range`, `line_limit_exceeded`, `manual_journal_not_found`, `version_stale`, `document_not_draft`, `account_unknown`, `account_other_chart` |
 | Transition | MANUAL_JOURNAL: Draft to Draft |
 
 ## NUMBER_SERIES.CREATE
@@ -518,7 +518,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-MD-05, R-DOC-01, R-DOC-07, R-LED-08, RR-45, D-75 |
 | Audits | NumberSeries |
 | Events | `NUMBER_SERIES_CREATED` |
-| Errors | `company_required`, `document_type_required`, `document_type_unknown`, `number_series_type_not_allowed`, `number_series_scope_not_allowed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `start_number_out_of_range`, `number_series_field_fixed`, `prefix_template_required`, `prefix_template_invalid`, `prefix_template_not_allowed`, `company_unknown`, `fiscal_year_unknown`, `number_series_exists`, `number_series_prefix_taken` |
+| Errors | `start_number_required`, `series_scope_required`, `company_required`, `document_type_required`, `document_type_unknown`, `number_series_type_not_allowed`, `number_series_scope_not_allowed`, `padding_required`, `prefix_too_long`, `padding_out_of_range`, `number_format_too_long`, `start_number_out_of_range`, `number_series_field_fixed`, `prefix_template_required`, `prefix_template_invalid`, `prefix_template_not_allowed`, `company_unknown`, `fiscal_year_unknown`, `number_series_exists`, `number_series_prefix_taken` |
 
 ## NUMBER_SERIES.UPDATE
 
@@ -563,10 +563,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `CreateParty` |
 | Permission | `PARTY.CREATE` |
 | If-Match | no |
-| Rules | D-61, D-66, D-73, R-MD-01, R-SEC-01, R-LED-08 |
+| Rules | D-61, D-66, D-73, R-MD-01, R-DOC-01, R-SEC-01, R-LED-08 |
 | Audits | Party |
 | Events | `PARTY_CREATED` |
-| Errors | `party_type_required`, `name_required`, `name_too_long`, `country_code_required`, `organisation_number_too_long`, `vat_number_too_long`, `language_too_long`, `sole_trader_not_applicable`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted`, `number_series_missing` |
+| Errors | `is_sole_trader_required`, `number_already_issued`, `party_type_required`, `name_required`, `name_too_long`, `country_code_required`, `organisation_number_too_long`, `vat_number_too_long`, `language_too_long`, `sole_trader_not_applicable`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted`, `number_series_missing` |
 
 ## PARTY.DEACTIVATE
 
@@ -626,7 +626,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-55, D-69, D-71, R-PP-04, R-PP-06, R-PP-07, R-MD-02, R-MD-06, R-LED-08, RR-150 |
 | Audits | PostingProfileRule |
 | Events | `POSTING_PROFILE_RULE_CREATED` |
-| Errors | `company_required`, `account_role_required`, `account_role_unknown`, `account_role_not_rule_mapped`, `account_required`, `valid_from_required`, `valid_to_not_after_valid_from`, `company_unknown`, `account_unknown`, `item_posting_group_unknown`, `ship_to_scope_not_available`, `tax_code_not_available`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `key_not_in_role`, `posting_rule_overlap`, `posting_rule_used_after_date` |
+| Errors | `date_out_of_range`, `company_required`, `account_role_required`, `account_role_unknown`, `account_role_not_rule_mapped`, `account_required`, `valid_from_required`, `valid_to_not_after_valid_from`, `company_unknown`, `account_unknown`, `item_posting_group_unknown`, `ship_to_scope_not_available`, `tax_code_not_available`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `key_not_in_role`, `posting_rule_overlap`, `posting_rule_used_after_date` |
 
 ## POSTING_PROFILE_RULE.END
 
@@ -638,7 +638,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-71, R-API-02, R-PP-05, R-MD-02, R-LED-08, RR-144 |
 | Audits | PostingProfileRule |
 | Events | `POSTING_PROFILE_RULE_ENDED` |
-| Errors | `posting_rule_field_fixed`, `valid_to_required`, `posting_rule_not_found`, `version_stale`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date`, `posting_profile_incomplete` |
+| Errors | `date_out_of_range`, `posting_rule_field_fixed`, `valid_to_required`, `posting_rule_not_found`, `version_stale`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date`, `posting_profile_incomplete` |
 
 ## POSTING_PROFILE_RULE.UPDATE
 
@@ -650,7 +650,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-69, D-71, R-API-02, R-PP-04, R-PP-07, R-MD-02, R-LED-08, RR-150 |
 | Audits | PostingProfileRule |
 | Events | `POSTING_PROFILE_RULE_UPDATED` |
-| Errors | `posting_rule_field_fixed`, `account_required`, `effective_from_required`, `posting_rule_not_found`, `version_stale`, `account_unknown`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date` |
+| Errors | `date_out_of_range`, `posting_rule_field_fixed`, `account_required`, `effective_from_required`, `posting_rule_not_found`, `version_stale`, `account_unknown`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date` |
 
 ## SETTING.CLEAR
 
@@ -662,7 +662,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-SET-01, D-63, R-API-02 |
 | Audits | SettingValue |
 | Events | `SETTING_CHANGED` |
-| Errors | `setting_key_invalid`, `setting_target_invalid`, `setting_unknown`, `setting_not_settable`, `setting_locked`, `setting_level_not_allowed`, `valid_from_required`, `valid_from_not_allowed`, `version_stale`, `company_unknown`, `site_unknown`, `site_other_company`, `warehouse_unknown`, `warehouse_other_company`, `setting_value_absent` |
+| Errors | `key_required`, `level_required`, `company_required`, `site_required`, `warehouse_required`, `date_out_of_range`, `setting_key_invalid`, `setting_target_invalid`, `setting_unknown`, `setting_not_settable`, `setting_locked`, `setting_level_not_allowed`, `valid_from_required`, `valid_from_not_allowed`, `version_stale`, `company_unknown`, `site_unknown`, `site_other_company`, `warehouse_unknown`, `warehouse_other_company`, `setting_value_absent` |
 
 ## SETTING.SET
 
@@ -674,7 +674,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-SET-01, D-63, R-API-02 |
 | Audits | SettingValue |
 | Events | `SETTING_CHANGED` |
-| Errors | `setting_key_invalid`, `setting_target_invalid`, `setting_value_required`, `setting_value_invalid`, `setting_unknown`, `setting_not_settable`, `setting_locked`, `setting_level_not_allowed`, `valid_from_required`, `valid_from_not_allowed`, `version_stale`, `company_unknown`, `site_unknown`, `site_other_company`, `warehouse_unknown`, `warehouse_other_company` |
+| Errors | `key_required`, `level_required`, `company_required`, `site_required`, `warehouse_required`, `date_out_of_range`, `setting_key_invalid`, `setting_target_invalid`, `setting_value_required`, `setting_value_invalid`, `setting_unknown`, `setting_not_settable`, `setting_locked`, `setting_level_not_allowed`, `valid_from_required`, `valid_from_not_allowed`, `version_stale`, `company_unknown`, `site_unknown`, `site_other_company`, `warehouse_unknown`, `warehouse_other_company` |
 
 ## SITE.CREATE
 
@@ -710,7 +710,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-01, R-INV-02, D-40, D-75, D-76 |
 | Audits | Document, DocumentLine, StockStatusChange |
 | Events | `STOCK_STATUS_CHANGE_CREATED` |
-| Errors | `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
+| Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `line_quantity_required`, `stock_status_required`, `company_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `company_unknown`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `company_not_active`, `warehouse_not_active`, `item_not_active` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Draft |
 
 ## STOCK_STATUS_CHANGE.DISCARD
@@ -736,7 +736,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-INV-08, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-75, D-76, RR-67 |
 | Audits | Document, DocumentLine |
 | Events | `STOCK_STATUS_CHANGED` |
-| Errors | `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `stock_insufficient`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
+| Errors | `number_already_issued`, `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `stock_insufficient`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Posted |
 
 ## STOCK_STATUS_CHANGE.REVERSE
@@ -749,7 +749,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-LED-01, R-LED-04, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-INV-08, R-DOC-01, D-74, D-75, D-76 |
 | Audits | Document |
 | Events | `STOCK_STATUS_CHANGE_REVERSED` |
-| Errors | `reason_required`, `reason_too_long`, `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `amount_out_of_range` |
+| Errors | `date_out_of_range`, `reason_required`, `reason_too_long`, `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `reversal_date_before_original`, `company_not_active`, `item_not_active`, `warehouse_not_active`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `stock_insufficient`, `amount_out_of_range` |
 | Transition | STOCK_STATUS_CHANGE: Posted to Reversed |
 
 ## STOCK_STATUS_CHANGE.UPDATE
@@ -762,7 +762,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-02, R-API-02, R-INV-02, R-DOC-01, D-75, D-76 |
 | Audits | Document, DocumentLine, StockStatusChange |
 | Events | `STOCK_STATUS_CHANGE_UPDATED` |
-| Errors | `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `stock_status_change_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
+| Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `line_quantity_required`, `stock_status_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `stock_status_change_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Draft |
 
 ## WAREHOUSE.BLOCK
@@ -787,7 +787,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-MD-05, R-SEC-01, R-DOC-01, RR-133 |
 | Audits | Warehouse |
 | Events | `WAREHOUSE_CREATED`, `WAREHOUSE_UPDATED` |
-| Errors | `company_required`, `site_required`, `code_required`, `name_required`, `name_too_long`, `site_unknown`, `site_other_company`, `warehouse_code_duplicate`, `warehouse_default_taken` |
+| Errors | `is_default_required`, `company_required`, `site_required`, `code_required`, `name_required`, `name_too_long`, `site_unknown`, `site_other_company`, `warehouse_code_duplicate`, `warehouse_default_taken` |
 
 ## WAREHOUSE.DEACTIVATE
 
@@ -835,4 +835,4 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-API-02, R-MD-06, R-DOC-01 |
 | Audits | Warehouse |
 | Events | `WAREHOUSE_UPDATED` |
-| Errors | `name_required`, `name_too_long`, `warehouse_not_found`, `version_stale`, `warehouse_code_fixed`, `warehouse_not_active`, `warehouse_default_taken`, `transition_not_allowed` |
+| Errors | `is_default_required`, `name_required`, `name_too_long`, `warehouse_not_found`, `version_stale`, `warehouse_code_fixed`, `warehouse_not_active`, `warehouse_default_taken`, `transition_not_allowed` |

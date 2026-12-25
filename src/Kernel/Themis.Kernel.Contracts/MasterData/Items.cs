@@ -18,7 +18,7 @@ namespace Themis.Kernel.Contracts.MasterData;
 [CommandRules("R-MD-05", "R-INV-02", "RR-45", "R-PP-05", "D-71", "R-LED-08", "R-DOC-01")]
 [CommandAudits("Item", "ItemCompany")]
 [CommandEvents("ITEM_CREATED", "ITEM_COMPANY_CREATED")]
-[CommandErrors("company_required", "item_type_required", "lot_tracking_required", "tax_class_required", "costing_method_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active")]
+[CommandErrors("item_number_required", "base_unit_required", "item_posting_group_required", "sales_allowed_required", "purchase_allowed_required", "company_required", "item_type_required", "lot_tracking_required", "tax_class_required", "costing_method_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active")]
 [Command("ITEM.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateItem(
@@ -27,12 +27,12 @@ public sealed record CreateItem(
     string Description,
     ItemType? ItemType,
     UnitCode BaseUnit,
-    LotTracking LotTracking,
+    [property: RequiredMember] LotTracking? LotTracking,
     Code ItemPostingGroup,
     TaxClass? TaxClass,
-    CostingMethod CostingMethod,
-    bool SalesAllowed = true,
-    bool PurchaseAllowed = true,
+    [property: RequiredMember] CostingMethod? CostingMethod,
+    [property: RequiredMember] bool? SalesAllowed = null,
+    [property: RequiredMember] bool? PurchaseAllowed = null,
     Guid? DefaultWarehouseId = null,
     decimal? NetWeightKg = null,
     decimal? SalesMultiple = null,
@@ -55,7 +55,7 @@ public sealed record CreateItem(
 [CommandRules("R-API-02", "R-MD-06", "D-72", "D-76", "R-INV-02", "R-PP-05", "D-71", "R-LED-08", "D-43")]
 [CommandAudits("Item")]
 [CommandEvents("ITEM_UPDATED")]
-[CommandErrors("description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "item_type_required", "lot_tracking_required", "item_not_found", "version_stale", "item_number_fixed", "base_unit_unknown", "quantity_precision", "item_type_fixed", "base_unit_fixed", "lot_tracking_fixed", "posting_profile_incomplete")]
+[CommandErrors("base_unit_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "item_type_required", "lot_tracking_required", "item_not_found", "version_stale", "item_number_fixed", "base_unit_unknown", "quantity_precision", "item_type_fixed", "base_unit_fixed", "lot_tracking_fixed", "posting_profile_incomplete")]
 [Command("ITEM.UPDATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record UpdateItem(

@@ -338,7 +338,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
 
     private async Task<Guid> DraftAsync()
     {
-        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Milestone1OrganisationFixture.CompanyId, itemNumber = "SCOPE-ITEM", description = "Scope sample", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "scope-item", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Milestone1OrganisationFixture.CompanyId, itemNumber = "SCOPE-ITEM", description = "Scope sample", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "scope-item", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(item.Status == 200, item.Body);
         SampleItemCompanyRow = item.Json!["company"]!["id"]!.GetValue<Guid>();
 

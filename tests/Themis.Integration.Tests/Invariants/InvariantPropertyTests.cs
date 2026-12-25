@@ -985,7 +985,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             case Kind.CreateItem:
                 {
                     string number = $"PROP-{step.Item:000}";
-                    CommandReply reply = await host.PostAsync(Items, new { companyId = state.Company.Id, itemNumber = number, description = $"Property item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = step.LotTracked == true ? "Required" : "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, key, subject: subject, cancellationToken: Ct);
+                    CommandReply reply = await host.PostAsync(Items, new { companyId = state.Company.Id, itemNumber = number, description = $"Property item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = step.LotTracked == true ? "Required" : "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, key, subject: subject, cancellationToken: Ct);
                     if (reply.Status == 200)
                     {
                         state.Items[step.Item] = reply.Json!["id"]!.GetValue<Guid>();

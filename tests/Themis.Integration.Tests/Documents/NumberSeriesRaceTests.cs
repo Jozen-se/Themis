@@ -175,7 +175,7 @@ public sealed class NumberSeriesRaceTests : IAsyncLifetime
     }
 
     private Task<CommandReply> Create(string prefix, string key) =>
-        _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix, padding = 6 }, key, cancellationToken: Ct);
+        _host.PostAsync(Series, new { companyId = Se01, documentType = "INVENTORY_ADJUSTMENT", prefix, padding = 6, seriesScope = "Continuous", startNumber = 1 }, key, cancellationToken: Ct);
 
     private Task<CommandReply> Update(string prefix, int padding, string key) =>
         _host.PostAsync($"{Series}/{IaSeries}/update", new { prefix, padding }, key, ifMatch: "\"1\"", cancellationToken: Ct);

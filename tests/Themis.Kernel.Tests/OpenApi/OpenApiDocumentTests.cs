@@ -74,6 +74,25 @@ public sealed class OpenApiDocumentTests
     }
 
     [Fact]
+    public async Task RT_06_RR_146_R_API_05_D_77_every_member_marked_RequiredMember_is_published_as_required_and_not_nullable()
+    {
+        JsonObject schemas = JsonNode.Parse(await GenerateAsync())!["components"]!["schemas"]!.AsObject();
+        System.Reflection.PropertyInfo[] marked = [.. typeof(Themis.Kernel.Contracts.Commands.RequiredMemberAttribute).Assembly.GetTypes().SelectMany(type => type.GetProperties())
+            .Where(member => Attribute.IsDefined(member, typeof(Themis.Kernel.Contracts.Commands.RequiredMemberAttribute)))];
+
+        Assert.True(marked.Length >= 29, $"Only {marked.Length} marked members found.");
+        Assert.All(marked, member =>
+        {
+            JsonObject schema = schemas[member.DeclaringType!.Name]!.AsObject();
+            string name = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(member.Name);
+            Assert.Contains(name, schema["required"]!.AsArray().Select(value => (string)value!));
+            string published = schema["properties"]![name]!.ToJsonString();
+            Assert.DoesNotContain("null", published, StringComparison.Ordinal);
+            Assert.DoesNotContain("default", published, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task RR_10_RR_73_no_command_body_holds_a_route_value_or_the_computed_scope_and_a_command_with_nothing_left_in_its_body_takes_it_as_optional()
     {
         JsonNode document = JsonNode.Parse(await GenerateAsync())!;

@@ -216,6 +216,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("document", "kernel", t =>
                         {
+                            t.HasCheckConstraint("ck_document_dates_finite", "isfinite(document_date) AND (posting_date IS NULL OR isfinite(posting_date)) AND (reversal_posting_date IS NULL OR isfinite(reversal_posting_date))");
+
                             t.HasCheckConstraint("ck_document_reversal", "(status = 'Reversed') = (reversed_at IS NOT NULL) AND (status = 'Reversed') = (reversed_by IS NOT NULL) AND (status = 'Reversed') = (reversal_posting_date IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_document_status", "status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
@@ -2834,6 +2836,8 @@ namespace Themis.Kernel.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_inventory_entry_cost_sign", "cost_amount = 0 OR sign(cost_amount) = sign(quantity_base)");
 
+                            t.HasCheckConstraint("ck_inventory_entry_dates_finite", "isfinite(document_date) AND isfinite(posting_date)");
+
                             t.HasCheckConstraint("ck_inventory_entry_journal_entry", "cost_amount = 0 OR journal_entry_id IS NOT NULL");
 
                             t.HasCheckConstraint("ck_inventory_entry_movement_type", "movement_type IN ('AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn')");
@@ -3007,7 +3011,10 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("SourceDocumentId", "CompanyId");
 
-                    b.ToTable("journal_entry", "kernel");
+                    b.ToTable("journal_entry", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_journal_entry_dates_finite", "isfinite(document_date) AND isfinite(posting_date)");
+                        });
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Posting.JournalLine", b =>

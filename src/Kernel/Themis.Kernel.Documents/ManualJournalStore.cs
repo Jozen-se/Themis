@@ -136,18 +136,19 @@ internal static class ManualJournalDrafts
         foreach (ManualJournalLineInput input in given)
         {
             Guid account = input.AccountId!.Value;
-            Dictionary<string, string> details = new(StringComparer.Ordinal) { ["lineNumber"] = input.LineNumber.ToString(CultureInfo.InvariantCulture), ["field"] = "accountId" };
+            int lineNumber = input.LineNumber!.Value;
+            Dictionary<string, string> details = new(StringComparer.Ordinal) { ["lineNumber"] = lineNumber.ToString(CultureInfo.InvariantCulture), ["field"] = "accountId" };
             if (!charts.TryGetValue(account, out Guid chart))
             {
-                return Error.Validation(AccountUnknown, $"Line {input.LineNumber}: account {account} does not exist.", details: details);
+                return Error.Validation(AccountUnknown, $"Line {lineNumber}: account {account} does not exist.", details: details);
             }
 
             if (chart != chartId)
             {
-                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.AccountOtherChart, $"Line {input.LineNumber}: account {account} is not in the chart of accounts of company {companyId}.", details);
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.AccountOtherChart, $"Line {lineNumber}: account {account} is not in the chart of accounts of company {companyId}.", details);
             }
 
-            lines.Add(new AccountLineRow(EntityId.New(), documentId, input.LineNumber, LineStatus.Open, account, DecimalRounding.Trim(input.Amount!.Value), DocumentDrafts.Trimmed(input.Description) ?? description, Version: 1));
+            lines.Add(new AccountLineRow(EntityId.New(), documentId, lineNumber, LineStatus.Open, account, DecimalRounding.Trim(input.Amount!.Value), DocumentDrafts.Trimmed(input.Description) ?? description, Version: 1));
         }
 
         return lines;

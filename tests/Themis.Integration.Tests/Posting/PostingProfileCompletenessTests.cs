@@ -94,6 +94,8 @@ public sealed class PostingProfileCompletenessTests : IAsyncLifetime
         itemPostingGroup = group,
         taxClass = "Standard",
         costingMethod = "MovingAverage",
+        salesAllowed = true,
+        purchaseAllowed = true,
     };
 
     private Task<CommandReply> CreateItemAsync(string number, string group, string itemType = "Stocked", Guid? company = null, string? key = null) =>

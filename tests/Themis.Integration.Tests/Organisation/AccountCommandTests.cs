@@ -514,7 +514,7 @@ public sealed class AccountCommandTests : IAsyncLifetime
 
     private async Task PostCountDifferenceAsync(string quantity, string cost)
     {
-        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = "ACC-ITEM", description = "Account test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "acc-item", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Se01, itemNumber = "ACC-ITEM", description = "Account test item", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "acc-item", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(item.Status == 200, item.Body);
         Guid itemId = item.Json!["id"]!.GetValue<Guid>();
         CommandReply draft = await _host.PostAsync("/v1/kernel/inventory-adjustments", new { companyId = Se01, documentDate = "2026-06-15", reasonCode = "CountDifference", warehouseId = Milestone1OrganisationFixture.WarehouseId, postingDate = "2026-06-15", lines = new[] { new { lineNumber = 1, itemId, quantity, warehouseId = Milestone1OrganisationFixture.WarehouseId, stockStatus = "Available", enteredUnitCost = cost } } }, "acc-draft", subject: TestUsers.ClerkSubject, cancellationToken: Ct);

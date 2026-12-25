@@ -133,7 +133,7 @@ internal sealed class ManualJournalTestData
     }
 
     public Task<CommandReply> CreateSeriesAsync(Guid company, Guid fiscalYear, string key, string template = "MJ{fiscal_year}-") =>
-        _host.PostAsync(NumberSeries, new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = fiscalYear, prefixTemplate = template, padding = 6 }, "mj-series-" + key, cancellationToken: _ct);
+        _host.PostAsync(NumberSeries, new { companyId = company, documentType = "MANUAL_JOURNAL", seriesScope = "PerFiscalYear", fiscalYearId = fiscalYear, prefixTemplate = template, padding = 6, startNumber = 1 }, "mj-series-" + key, cancellationToken: _ct);
 
     public async Task<Guid> FiscalYearAsync(Guid company, string code) =>
         (Guid)(await _host.ScalarAsync("SELECT id FROM kernel.fiscal_year WHERE company_id = @company AND code = @code", _ct, ("company", company), ("code", code)))!;

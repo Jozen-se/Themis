@@ -120,7 +120,7 @@ internal sealed class CreatePartyHandler : ICommandHandler<CreateParty, PartyVie
         }
 
         PartyRow party = new(EntityId.New(), numbers.Value[0].Number, command.PartyType!.Value, name, organisationNumber, vatNumber, command.CountryCode, language, MasterDataStatus.Active,
-            keys, command.IsSoleTrader, Version: 1);
+            keys, command.IsSoleTrader!.Value, Version: 1);
         await OrganisationStore.InsertPartyAsync(unitOfWork, party, context.Now, context.Principal.UserId, cancellationToken);
 
         // R-AUD-01, D-44, D-50: one audit event and PARTY_CREATED, whose payload carries no classified field (D-66, P8-5).
@@ -512,8 +512,13 @@ internal sealed class CreatePartyValidator : ICommandValidator<CreateParty>
             yield return error;
         }
 
+        if (command.IsSoleTrader is null)
+        {
+            yield return Error.Validation(PartyErrors.IsSoleTraderRequired, "A party names whether it is a sole trader (true or false).", details: OrganisationValidation.Field("isSoleTrader"));
+        }
+
         // P8-12: a Person party is personal data as a whole; the sole trader flag marks an Organisation party only.
-        if (command.IsSoleTrader && command.PartyType == PartyType.Person)
+        if (command.IsSoleTrader == true && command.PartyType == PartyType.Person)
         {
             yield return Error.Validation(PartyErrors.SoleTraderNotApplicable, "Only an Organisation party is marked as a sole trader.", details: OrganisationValidation.Field("isSoleTrader"));
         }

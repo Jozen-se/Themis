@@ -276,7 +276,7 @@ public sealed class CompanyPostingTests : IAsyncLifetime
 
     private async Task<Guid> CreateItemAsync(string number)
     {
-        CommandReply reply = await _host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "item-" + number, cancellationToken: Ct);
+        CommandReply reply = await _host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-" + number, cancellationToken: Ct);
         Assert.True(reply.Status == 200, reply.Body);
         return reply.Json!["id"]!.GetValue<Guid>();
     }

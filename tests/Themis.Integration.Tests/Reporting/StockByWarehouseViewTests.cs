@@ -122,6 +122,21 @@ public sealed class StockByWarehouseViewTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RT_05_D_54_I_15_the_share_of_a_large_value_is_cut_to_the_minor_unit_and_never_rounded_up()
+    {
+        // 400,000,000.02 over 1,000,000.000 kg: the exact share of 499,999.999 kg is 199,999,999.60999..., which a numeric division
+        // with 16 significant digits rounded to 199,999,999.61 before it was cut.
+        Guid item = await CreateItemAsync("RPT-BIG", "KGM");
+        await PostAsync(Line(1, item, "499999.999", Second, enteredUnitCost: "400.00000002"), Line(2, item, "500000.001", Main, enteredUnitCost: "400.00000002"));
+
+        Assert.Equal((1_000_000m, 400_000_000.02m), await CostStateAsync(item));
+        IReadOnlyList<ViewRow> rows = await RowsAsync(item);
+        Assert.Equal((499_999.999m, 199_999_999.60m), rows.Where(row => row.WarehouseId == Second).Select(row => (row.OnHandTotal, row.StockValue)).Single());
+        Assert.Equal((500_000.001m, 200_000_000.42m), rows.Where(row => row.WarehouseId == Main).Select(row => (row.OnHandTotal, row.StockValue)).Single());
+        await AssertInvariantsAsync();
+    }
+
+    [Fact]
     public async Task Blocked_and_Available_stock_of_one_warehouse_split_into_their_columns_and_both_count_in_the_total_and_the_value()
     {
         Guid item = await CreateItemAsync("RPT-C");
@@ -183,10 +198,10 @@ public sealed class StockByWarehouseViewTests : IAsyncLifetime
 
     private sealed record ViewRow(Guid CompanyId, string CompanyCode, Guid ItemId, string ItemNumber, string ItemDescription, Guid WarehouseId, string WarehouseCode, string UnitCode, decimal OnHandTotal, decimal OnHandAvailable, decimal OnHandBlocked, decimal Reserved, decimal StockValue, string CurrencyCode, decimal? ItemAverageCost);
 
-    private async Task<Guid> CreateItemAsync(string number)
+    private async Task<Guid> CreateItemAsync(string number, string unit = "H87")
     {
         string unique = $"{number}-{++_sequence}";
-        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = unique, description = $"Item {unique}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage" }, "rpt-item-" + unique, cancellationToken: Ct);
+        CommandReply reply = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = unique, description = $"Item {unique}", itemType = "Stocked", baseUnit = unit, lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "rpt-item-" + unique, cancellationToken: Ct);
         Assert.True(reply.Status == 200, reply.Body);
         return reply.Json!["id"]!.GetValue<Guid>();
     }

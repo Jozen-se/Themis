@@ -97,6 +97,8 @@ internal static class DocumentModel
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("ck_document_status", "status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
+                // D-77: no date is one of PostgreSQL's infinities, which the first and last calendar day would be stored as (RT-01).
+                table.HasCheckConstraint("ck_document_dates_finite", "isfinite(document_date) AND (posting_date IS NULL OR isfinite(posting_date)) AND (reversal_posting_date IS NULL OR isfinite(reversal_posting_date))");
                 // D-74 (P9-1): the three reversal fields are set together, exactly in status Reversed; reason is not part of it, since other commands will set it.
                 table.HasCheckConstraint("ck_document_reversal", "(status = 'Reversed') = (reversed_at IS NOT NULL) AND (status = 'Reversed') = (reversed_by IS NOT NULL) AND (status = 'Reversed') = (reversal_posting_date IS NOT NULL)");
             });

@@ -89,7 +89,7 @@ public sealed record ReactivateItemCompany(Guid Id, long ExpectedVersion) : ICom
 [CommandRules("R-MD-05", "RR-45", "R-PP-05", "D-71", "D-72", "RR-145", "R-LED-08", "R-DOC-01", "D-43", "R-SEC-01")]
 [CommandAudits("ItemCompany")]
 [CommandEvents("ITEM_COMPANY_CREATED")]
-[CommandErrors("company_required", "item_required", "tax_class_required", "costing_method_required", "default_unit_not_supported", "item_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "company_unknown", "item_company_duplicate", "posting_profile_incomplete")]
+[CommandErrors("item_posting_group_required", "sales_allowed_required", "purchase_allowed_required", "company_required", "item_required", "tax_class_required", "costing_method_required", "default_unit_not_supported", "item_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "company_unknown", "item_company_duplicate", "posting_profile_incomplete")]
 [Command("ITEM_COMPANY.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateItemCompany(
@@ -98,8 +98,8 @@ public sealed record CreateItemCompany(
     Code ItemPostingGroup,
     TaxClass? TaxClass,
     CostingMethod? CostingMethod,
-    bool SalesAllowed = true,
-    bool PurchaseAllowed = true,
+    [property: RequiredMember] bool? SalesAllowed = null,
+    [property: RequiredMember] bool? PurchaseAllowed = null,
     Guid? DefaultWarehouseId = null,
     UnitCode? DefaultSalesUnit = null,
     UnitCode? DefaultPurchaseUnit = null) : ICommand<ItemCompanyRow>, IScopedRequest
@@ -119,7 +119,7 @@ public sealed record CreateItemCompany(
 [CommandRules("R-API-02", "R-DOC-01", "R-PP-05", "D-71", "RR-145", "R-LED-08", "D-43", "R-SEC-01")]
 [CommandAudits("ItemCompany")]
 [CommandEvents("ITEM_COMPANY_UPDATED")]
-[CommandErrors("tax_class_required", "sales_allowed_required", "purchase_allowed_required", "default_unit_not_supported", "item_company_not_found", "version_stale", "transition_not_allowed", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "posting_profile_incomplete")]
+[CommandErrors("item_posting_group_required", "tax_class_required", "sales_allowed_required", "purchase_allowed_required", "default_unit_not_supported", "item_company_not_found", "version_stale", "transition_not_allowed", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "warehouse_not_active", "posting_profile_incomplete")]
 [Command("ITEM_COMPANY.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateItemCompany(

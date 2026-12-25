@@ -19,13 +19,13 @@ internal sealed class SettingScopeResolver : IScopeResolver<SetSetting>, IScopeR
     public Task<Result<RequestScope>> ResolveAsync(SetSetting request, IUnitOfWork unitOfWork, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ForLevelAsync(request.Level, request.CompanyId, request.SiteId, request.WarehouseId, unitOfWork, cancellationToken);
+        return ForLevelAsync(request.Level!.Value, request.CompanyId, request.SiteId, request.WarehouseId, unitOfWork, cancellationToken);
     }
 
     public Task<Result<RequestScope>> ResolveAsync(ClearSetting request, IUnitOfWork unitOfWork, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ForLevelAsync(request.Level, request.CompanyId, request.SiteId, request.WarehouseId, unitOfWork, cancellationToken);
+        return ForLevelAsync(request.Level!.Value, request.CompanyId, request.SiteId, request.WarehouseId, unitOfWork, cancellationToken);
     }
 
     /// <summary>A read names its target, not a level: the most specific target given decides, as for a write at that level.</summary>

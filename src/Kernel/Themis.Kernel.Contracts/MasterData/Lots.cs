@@ -16,7 +16,7 @@ namespace Themis.Kernel.Contracts.MasterData;
 [CommandRules("D-76", "R-DOC-01", "R-MD-05", "RR-45", "R-MD-06", "R-LED-08", "D-43")]
 [CommandAudits("Lot")]
 [CommandEvents("LOT_CREATED")]
-[CommandErrors("item_required", "lot_number_required", "heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "item_unknown", "item_not_lot_tracked", "lot_number_duplicate")]
+[CommandErrors("date_out_of_range", "item_required", "lot_number_required", "heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "item_unknown", "item_not_lot_tracked", "lot_number_duplicate")]
 [Command("LOT.CREATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateLot(
@@ -38,7 +38,7 @@ public sealed record CreateLot(
 [CommandRules("D-76", "R-API-02", "R-LED-08")]
 [CommandAudits("Lot")]
 [CommandEvents("LOT_UPDATED")]
-[CommandErrors("heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "lot_not_found", "version_stale")]
+[CommandErrors("date_out_of_range", "heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "lot_not_found", "version_stale")]
 [Command("LOT.UPDATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record UpdateLot(
