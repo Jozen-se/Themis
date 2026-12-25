@@ -86,6 +86,9 @@ internal sealed class ReverseInventoryAdjustmentHandler : ICommandHandler<Revers
             return Error.PreconditionFailed(InventoryAdjustmentDrafts.VersionStale, $"Inventory adjustment {command.Id} changed since version {command.ExpectedVersion} was read.");
         }
 
+        // R-LED-08, D-61: the lines the answer shows, read on the locked document before the posting service takes the journal entry number; a reversal does not touch them.
+        IReadOnlyList<DocumentLineRow> lines = await DocumentStore.LinesAsync(unitOfWork, before.Id, cancellationToken);
+
         // R-LED-01, R-LED-05: the posting service writes the opposite entries, or the whole command rolls back. It gets no amount, account or entry id (P9-12).
         ReversalPosting reversal = new(before.Id, before.CompanyId, reversalDate, mayPostSoftClosed.IsSuccess, $"Reversal of inventory adjustment {before.DocumentNumber}");
         Result<PostingOutcome> outcome = await _posting.PostAsync(reversal, context, cancellationToken);
@@ -108,7 +111,6 @@ internal sealed class ReverseInventoryAdjustmentHandler : ICommandHandler<Revers
         context.Audit.Record(DocumentAudit.DocumentEntity, after.Id, changes);
         context.Outbox.Publish(transition.Value.EventName, EventNames.DefaultSchemaVersion, DocumentTypes.InventoryAdjustment, after.Id, after.CompanyId,
             new DocumentEvent(after.Id, after.DocumentType, after.Status, after.Version, changes, []));
-        IReadOnlyList<DocumentLineRow> lines = await DocumentStore.LinesAsync(unitOfWork, after.Id, cancellationToken);
         return InventoryAdjustmentDrafts.View(after, lines);
     }
 }
