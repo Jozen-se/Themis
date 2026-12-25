@@ -4,8 +4,8 @@ using Themis.Kernel.Persistence.Privileges;
 namespace Themis.Integration.Tests;
 
 /// <summary>
-/// The catalogue test of the brief (Grant hygiene, I-14): every table privilege held by a Themis role in the kernel,
-/// reporting and fixture schemas must be declared in <see cref="KernelPrivilegeMatrix"/> (or, for the test-only
+/// The catalogue test of the brief (Grant hygiene, I-14): every table privilege held by anyone but the owner, PUBLIC and a role
+/// nobody declared included (RT-15), in any schema of the database must be declared in <see cref="KernelPrivilegeMatrix"/> (or, for the test-only
 /// fixture table, in <see cref="FixtureSchema"/>), and every declared privilege must exist. A new ledger table can
 /// therefore never silently receive UPDATE.
 /// </summary>
@@ -13,9 +13,6 @@ namespace Themis.Integration.Tests;
 [Trait("Category", "Integration")]
 public sealed class PrivilegeMatrixTests
 {
-    private static readonly string[] Schemas = ["kernel", "reporting", "fixture"];
-    private static readonly string[] Roles = ["themis_app", "themis_kernel", "themis_fixture", "themis_reporting"];
-
     private readonly PostgresFixture _db;
 
     public PrivilegeMatrixTests(PostgresFixture db)
@@ -92,29 +89,120 @@ public sealed class PrivilegeMatrixTests
         }
     }
 
+    [Fact]
+    public async Task I_14_RT_15_a_grant_to_PUBLIC_and_to_a_role_nobody_declared_is_seen_on_tables_columns_and_views()
+    {
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        HashSet<string> before = await RowsAsync(connection, ActualPrivilegesSql);
+        await ExecuteAsync(connection,
+            """
+            CREATE ROLE themis_rt15 NOLOGIN;
+            GRANT DELETE ON kernel.document TO PUBLIC;
+            GRANT SELECT ON kernel.personal_data_value TO themis_rt15;
+            GRANT UPDATE (changes) ON kernel.audit_event TO PUBLIC;
+            GRANT SELECT ON reporting.stock_by_lot TO PUBLIC;
+            """);
+
+        HashSet<string> after = await RowsAsync(connection, ActualPrivilegesSql);
+
+        Assert.Equal(
+            ["PUBLIC kernel.audit_event UPDATE(changes)", "PUBLIC kernel.document DELETE", "PUBLIC reporting.stock_by_lot SELECT", "themis_rt15 kernel.personal_data_value SELECT"],
+            after.Except(before, StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        await transaction.RollbackAsync(Ct);
+    }
+
+    [Fact]
+    public async Task I_14_RT_15_the_bootstrap_leaves_the_database_and_its_schemas_to_the_roles_it_names_and_nothing_to_PUBLIC()
+    {
+        // Every grantee but the owner, from db/bootstrap/01-roles.sql: only the three login roles connect, PUBLIC cannot connect or create
+        // temporary tables, and nobody but the owner creates in a schema. PUBLIC keeps USAGE on schema public, which holds no Themis object.
+        // themis_fixture and schema fixture come from the test-only fixture-bootstrap.sql.
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+
+        Assert.Equal(
+            ["themis_app CONNECT", "themis_migrator CONNECT", "themis_reporting CONNECT"],
+            (await RowsAsync(connection,
+                """
+                SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || a.privilege_type
+                FROM pg_database d CROSS JOIN LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+                WHERE d.datname = current_database() AND a.grantee <> d.datdba
+                """)).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["PUBLIC public USAGE", "themis_fixture fixture USAGE", "themis_fixture kernel USAGE", "themis_kernel kernel USAGE", "themis_reporting reporting USAGE"],
+            (await RowsAsync(connection,
+                """
+                SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || n.nspname || ' ' || a.privilege_type
+                FROM pg_namespace n CROSS JOIN LATERAL aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+                WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND a.grantee <> n.nspowner
+                """)).Order(StringComparer.Ordinal));
+        // The owner is the exception above, so who owns is asserted: themis_migrator owns the schemas and everything in them.
+        Assert.Equal(["themis_migrator"], await RowsAsync(connection,
+            """
+            SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname IN ('kernel', 'reporting', 'fixture')
+            UNION SELECT pg_get_userbyid(c.relowner) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting', 'fixture')
+            UNION SELECT pg_get_userbyid(p.proowner) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('kernel', 'reporting', 'fixture')
+            """));
+    }
+
+    [Fact]
+    public async Task I_14_RT_15_nobody_but_the_owner_executes_a_function_of_the_migrations_and_RT_23_a_function_without_its_own_REVOKE_would_be_open_to_PUBLIC()
+    {
+        const string executable =
+            """
+            SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || n.nspname || '.' || p.proname
+            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+            WHERE n.nspname IN ('kernel', 'reporting') AND a.grantee <> p.proowner
+            """;
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
+        Assert.NotEmpty(await RowsAsync(connection, "SELECT p.proname::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'kernel'"));
+        Assert.Empty(await RowsAsync(connection, executable));
+
+        // RT-23, open until release R3 of the retest fix brief: the two ALTER DEFAULT PRIVILEGES ... IN SCHEMA statements of the bootstrap
+        // have no effect, since PostgreSQL cannot revoke per schema what is granted globally. This asserts what is true today; the release
+        // that repairs the bootstrap turns it round, to an empty list.
+        Assert.Empty(await RowsAsync(connection, "SELECT defaclobjtype::text FROM pg_default_acl"));
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        await ExecuteAsync(connection, "CREATE FUNCTION kernel.rt23_probe() RETURNS integer LANGUAGE sql AS 'SELECT 1'");
+        Assert.Equal(["PUBLIC kernel.rt23_probe"], await RowsAsync(connection, executable));
+        await transaction.RollbackAsync(Ct);
+    }
+
+    /// <summary>
+    /// Every privilege on a table, view or sequence outside the system schemas that is not its owner's, from the catalogue itself:
+    /// information_schema leaves out what it does not know, such as MAINTAIN. A column privilege shows with its column.
+    /// </summary>
+    private const string ActualPrivilegesSql =
+        """
+        SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || n.nspname || '.' || c.relname || ' ' || a.privilege_type
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a
+        WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND a.grantee <> c.relowner
+        UNION
+        SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || n.nspname || '.' || c.relname || ' ' || a.privilege_type || '(' || t.attname || ')'
+        FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN LATERAL aclexplode(t.attacl) a
+        WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND a.grantee <> c.relowner
+        """;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private async Task<HashSet<string>> ActualPrivilegesAsync()
     {
-        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, TestContext.Current.CancellationToken);
-        await using NpgsqlCommand command = new(
-            """
-            SELECT grantee || ' ' || table_schema || '.' || table_name || ' ' || privilege_type
-            FROM information_schema.role_table_grants
-            WHERE table_schema = ANY(@schemas) AND grantee = ANY(@roles)
-            UNION
-            SELECT c.grantee || ' ' || c.table_schema || '.' || c.table_name || ' ' || c.privilege_type || '(' || c.column_name || ')'
-            FROM information_schema.role_column_grants c
-            WHERE c.table_schema = ANY(@schemas) AND c.grantee = ANY(@roles)
-              AND NOT EXISTS (
-                  SELECT 1 FROM information_schema.role_table_grants t
-                  WHERE t.grantee = c.grantee AND t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.privilege_type = c.privilege_type)
-            """,
-            connection);
-        command.Parameters.AddWithValue("schemas", Schemas);
-        command.Parameters.AddWithValue("roles", Roles);
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        return await RowsAsync(connection, ActualPrivilegesSql);
+    }
 
+    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
+    {
+        await using NpgsqlCommand command = new(sql, connection);
+        await command.ExecuteNonQueryAsync(Ct);
+    }
+
+    private static async Task<HashSet<string>> RowsAsync(NpgsqlConnection connection, string sql)
+    {
+        await using NpgsqlCommand command = new(sql, connection);
         HashSet<string> result = new(StringComparer.Ordinal);
-        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
-        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(Ct);
+        while (await reader.ReadAsync(Ct))
         {
             result.Add(reader.GetString(0));
         }

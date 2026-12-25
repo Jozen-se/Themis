@@ -187,3 +187,28 @@ namespace Themis.Modules.Beta.Infrastructure
     {
     }
 }
+
+namespace Themis.Kernel.Posting.Entities.Posting
+{
+    internal sealed class JournalEntry
+    {
+    }
+}
+
+namespace Themis.Kernel.Posting
+{
+    /// <summary>Allowed: the class that maps the ledger entities uses them.</summary>
+    internal sealed class LedgerModel
+    {
+        public object Map() => new Themis.Kernel.Posting.Entities.Posting.JournalEntry();
+    }
+}
+
+namespace Themis.Kernel.Documents
+{
+    /// <summary>R-LED-07: nothing but the mapping uses a ledger entity.</summary>
+    internal sealed class WritesLedgerEntity
+    {
+        public object Write() => new Themis.Kernel.Posting.Entities.Posting.JournalEntry();
+    }
+}
