@@ -172,6 +172,46 @@ public sealed class CostRoundingTests : IClassFixture<CostRoundingTests.Companie
         await AssertInvariantsAsync();
     }
 
+    /// <summary>
+    /// RT-10: an item another company has set up is no item of this one. A draft cannot name it, and fk_document_line_item_company keeps such a
+    /// line out, so the item's row is taken from the company with the foreign keys off once the draft stands: before POST, or at the seam, where
+    /// only the posting service's own read after the company row lock sees it.
+    /// </summary>
+    [Theory]
+    [InlineData(Adjustments, false)]
+    [InlineData(Adjustments, true)]
+    [InlineData(StatusChanges, false)]
+    [InlineData(StatusChanges, true)]
+    public async Task R_DOC_01_D_43_an_item_set_up_only_in_other_companies_is_refused_on_a_draft_and_at_POST_and_nothing_is_written(string route, bool afterTheHandlersRead)
+    {
+        Guid item = await ItemAsync($"ELSEWHERE-{route.Length}-{afterTheHandlersRead}", HalfEven);
+        CommandReply unknown = await DraftOneLineAsync(route, HalfAway, item);
+        Assert.Equal((400, "line_item_unknown"), (unknown.Status, unknown.Code));
+
+        await AddToCompanyAsync(item, HalfAway);
+        CommandReply draft = await DraftOneLineAsync(route, HalfAway, item);
+        Assert.True(draft.Status == 200, draft.Body);
+        string before = await WrittenAsync(HalfAway, item);
+        if (afterTheHandlersRead)
+        {
+            _host.PostingLockSeam.BeforeCompanyLock = (_, _, ct) => MoveItemCompanyAsync(item, HalfAway, WithoutDecimals, ct);
+        }
+        else
+        {
+            await MoveItemCompanyAsync(item, HalfAway, WithoutDecimals, Ct);
+        }
+
+        CommandReply refused = await _host.PostAsync($"{route}/{Id(draft)}/post", null, Key(), ifMatch: "\"1\"", cancellationToken: Ct);
+        _host.PostingLockSeam.BeforeCompanyLock = null;
+
+        Assert.True(refused.Status == 422, refused.Body);
+        Assert.Equal(("R-DOC-01", "item_not_stocked", "1"), (refused.RuleId, refused.Code, refused.Json!["errors"]![0]!["details"]!["lineNumber"]!.GetValue<string>()));
+        Assert.Equal(before, await WrittenAsync(HalfAway, item));
+        Assert.Equal("Draft|1", await ScalarAsync("SELECT status || '|' || version FROM kernel.document WHERE id = @id", ("id", Id(draft))));
+        // The row was gone from the company when POST read it; back where it belongs, the database is whole for the other tests.
+        await MoveItemCompanyAsync(item, WithoutDecimals, HalfAway, Ct);
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
     private static PropertyCompany Company(int index) => PropertyCompany.All[index];
@@ -214,6 +254,36 @@ public sealed class CostRoundingTests : IClassFixture<CostRoundingTests.Companie
         CommandReply posted = await _host.PostAsync($"{Adjustments}/{Id(draft)}/post", null, Key(), ifMatch: "\"1\"", cancellationToken: Ct);
         Assert.True(posted.Status == 200, posted.Body);
         return Id(draft);
+    }
+
+    private Task<CommandReply> DraftOneLineAsync(string route, int company, Guid item) =>
+        _host.PostAsync(route, new
+        {
+            companyId = Company(company).Id,
+            documentDate = "2026-06-15",
+            reasonCode = route == Adjustments ? "CountDifference" : "QualityHold",
+            warehouseId = Company(company).Warehouse(0),
+            postingDate = "2026-06-15",
+            lines = new object[] { route == Adjustments ? new { lineNumber = 1, itemId = item, quantity = "2", stockStatus = "Available", enteredUnitCost = "1.00" } : new { lineNumber = 1, itemId = item, quantity = "2", stockStatus = "Available", toStockStatus = "Blocked" } },
+        }, Key(), cancellationToken: Ct);
+
+    /// <summary>What a posting would write in the company: its ledger rows and number series, and the cache rows of the item.</summary>
+    private async Task<string> WrittenAsync(int company, Guid item) => (string)(await ScalarAsync("""
+        SELECT concat_ws('|',
+            (SELECT count(*) FROM kernel.inventory_entry WHERE company_id = @company),
+            (SELECT count(*) FROM kernel.journal_entry WHERE company_id = @company),
+            (SELECT count(*) FROM kernel.journal_line WHERE company_id = @company),
+            (SELECT count(*) FROM kernel.item_cost_state WHERE item_id = @item),
+            (SELECT count(*) FROM kernel.stock_balance WHERE item_id = @item),
+            (SELECT string_agg(next_number::text, ',' ORDER BY id) FROM kernel.number_series WHERE company_id = @company))
+        """, ("company", Company(company).Id), ("item", item)))!;
+
+    /// <summary>Gives the item's row in one company to another company. No command does this and the foreign keys forbid it, so they are off in this session.</summary>
+    private async Task MoveItemCompanyAsync(Guid item, int from, int to, CancellationToken cancellationToken)
+    {
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_companies.ConnectionString, cancellationToken);
+        await using NpgsqlCommand command = new($"SET session_replication_role = replica; UPDATE kernel.item_company SET company_id = '{Company(to).Id}' WHERE item_id = '{item}' AND company_id = '{Company(from).Id}'; RESET session_replication_role", connection);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(cancellationToken));
     }
 
     private async Task<Guid> ReversedAsync(Guid document)

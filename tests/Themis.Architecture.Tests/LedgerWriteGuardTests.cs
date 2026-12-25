@@ -34,7 +34,7 @@ public sealed partial class LedgerWriteGuardTests : IClassFixture<ArchitectureFi
     private static partial Regex LedgerInsert();
 
     /// <summary>A statement that adds rows to a table whose name comes from an interpolation hole or from another text.</summary>
-    [GeneratedRegex(@"\b(?:INSERT|MERGE)" + Gap + "INTO(?:" + Gap + Schema + @")?[\\""]*(?:\u0001|\z)", RegexOptions.Singleline)]
+    [GeneratedRegex(@"\b(?:INSERT|MERGE)" + Gap + "INTO(?:" + Gap + Schema + @")?[\\""]*(?:\u0001|\z)", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex UnreadableInsert();
 
     [Fact]
@@ -76,6 +76,8 @@ public sealed partial class LedgerWriteGuardTests : IClassFixture<ArchitectureFi
     [InlineData("string sql = $\"INSERT INTO kernel.{table} (id) VALUES (@id)\";", null)]
     [InlineData("string sql = \"INSERT INTO \" + table;", null)]
     [InlineData("string sql = \"INSERT INTO kernel.\" + table;", null)]
+    [InlineData("string sql = $\"insert into kernel.{table} (id) values (@id)\";", null)]
+    [InlineData("string sql = \"insert into \" + table;", null)]
     public void R_LED_07_the_scan_finds_each_way_a_ledger_insert_is_written(string source, string? table)
     {
         LedgerWrite found = Assert.Single(Scan("src/Planted.cs", source));

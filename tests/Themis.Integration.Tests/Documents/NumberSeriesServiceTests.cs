@@ -214,6 +214,8 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
         Result<IReadOnlyList<NumberTaken>> otherYear = await TakeAsync(unitOfWork, Adjustment, new NumberRequest(DocumentTypes.JournalEntry, Guid.NewGuid()));
         Result<IReadOnlyList<NumberTaken>> otherCompany = await _service.TakeAsync(unitOfWork, Guid.NewGuid(), [Adjustment], Now, WellKnownUsers.System, Ct);
         Result<IReadOnlyList<NumberTaken>> none = await TakeAsync(unitOfWork);
+        // Read inside the transaction: after the rollback the series stands at 1 whatever the refused requests did (RT-17).
+        object? nextInTheTransaction = await NextNumberAsync(unitOfWork, Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId);
         await unitOfWork.RollbackAsync(Ct);
 
         Assert.Equal(NumberSeriesService.SeriesMissing, otherYear.Primary!.Code);
@@ -221,6 +223,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
         Assert.Equal(NumberSeriesService.SeriesMissing, otherCompany.Primary!.Code);
         Assert.True(none.IsSuccess);
         Assert.Empty(none.Value);
+        Assert.Equal(1L, nextInTheTransaction);
         Assert.Equal(1L, await ScalarAsync($"SELECT next_number FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'"));
     }
 }
