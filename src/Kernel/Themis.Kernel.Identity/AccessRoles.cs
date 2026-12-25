@@ -13,7 +13,7 @@ internal sealed record DomainOwner(string Domain, SystemRoleDefinition Role);
 /// </summary>
 internal static class AccessRoles
 {
-    /// <summary>Every USER, ROLE and ROLE_ASSIGNMENT command and read, and nothing else.</summary>
+    /// <summary>Every USER, ROLE, ROLE_ASSIGNMENT, SOD_CONFLICT and MASTER_DATA_DOMAIN command and read, and AUDIT.READ; not AUDIT.READ_PERSONAL_DATA, which is given on purpose (P13-4).</summary>
     public static SystemRoleDefinition AccessAdministrator { get; } = new(Code.From(SystemRoles.AccessAdministrator), "Access administrator",
     [
         PermissionCatalog.UserCreate,
@@ -29,6 +29,11 @@ internal static class AccessRoles
         PermissionCatalog.RoleAssignmentAssign,
         PermissionCatalog.RoleAssignmentEnd,
         PermissionCatalog.RoleAssignmentRead,
+        PermissionCatalog.SodConflictCreate,
+        PermissionCatalog.SodConflictRead,
+        PermissionCatalog.MasterDataDomainSetOwner,
+        PermissionCatalog.MasterDataDomainRead,
+        PermissionCatalog.AuditRead,
     ]);
 
     /// <summary>

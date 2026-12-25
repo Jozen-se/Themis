@@ -91,11 +91,12 @@ public sealed record DiscardStockStatusChange(Guid Id, long ExpectedVersion) : I
 /// document's number and leaves the item's cost state and the general ledger as they are, or nothing happens (R-LED-05, R-LED-07).
 /// Lines are worked in line number order: the status the stock leaves must hold the quantity (R-INV-03), and Available stock its
 /// reservations (R-INV-04). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04).
+/// With the company's four-eyes setting of this document type on, the user who created the document or last changed it is refused (R-SEC-03, D-62).
 /// </summary>
-[CommandRules("R-INV-08", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-75", "D-76", "RR-67")]
+[CommandRules("R-INV-08", "R-LED-05", "R-LED-08", "R-INV-03", "R-INV-04", "R-LED-04", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-75", "D-76", "RR-67", "R-SEC-03")]
 [CommandAudits("Document", "DocumentLine")]
 [CommandEvents("STOCK_STATUS_CHANGED")]
-[CommandErrors("number_already_issued", "stock_status_change_not_found", "version_stale", "transition_not_allowed", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "lot_not_allowed", "lot_not_of_item", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "stock_insufficient", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
+[CommandErrors("number_already_issued", "stock_status_change_not_found", "version_stale", "transition_not_allowed", "four_eyes_required", "no_open_lines", "reason_code_required", "item_not_stocked", "item_not_active", "lot_required", "lot_not_allowed", "lot_not_of_item", "posting_date_required", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "stock_insufficient", "amount_out_of_range", "number_series_missing", "company_not_active", "warehouse_not_active", "line_unit_not_base_unit")]
 [CommandTransition("STOCK_STATUS_CHANGE", "Draft", "Posted")]
 [Command("STOCK_STATUS_CHANGE.POST")]
 [ScopeKinds(ScopeKind.Company)]

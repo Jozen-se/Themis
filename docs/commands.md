@@ -279,10 +279,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `PostInventoryAdjustment` |
 | Permission | `INVENTORY_ADJUSTMENT.POST` |
 | If-Match | required |
-| Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69, D-76, RR-67 |
+| Rules | R-LED-05, R-LED-08, R-INV-03, R-INV-05, R-PP-02, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-69, D-76, RR-67, R-SEC-03 |
 | Audits | Document, DocumentLine |
 | Events | `INVENTORY_ADJUSTED` |
-| Errors | `number_already_issued`, `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
+| Errors | `number_already_issued`, `inventory_adjustment_not_found`, `version_stale`, `transition_not_allowed`, `four_eyes_required`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `entered_unit_cost_on_outbound`, `entered_unit_cost_required`, `document_currency_not_base_currency`, `stock_insufficient`, `posting_rule_missing`, `posting_rule_account_not_active`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | INVENTORY_ADJUSTMENT: Draft to Posted |
 
 ## INVENTORY_ADJUSTMENT.REVERSE
@@ -512,10 +512,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `PostManualJournal` |
 | Permission | `MANUAL_JOURNAL.POST` |
 | If-Match | required |
-| Rules | R-LED-02, R-LED-04, R-LED-05, R-LED-07, R-LED-08, R-ACC-01, R-MON-02, R-DOC-01, R-DOC-07, R-DOC-08, D-65, D-75 |
+| Rules | R-LED-02, R-LED-04, R-LED-05, R-LED-07, R-LED-08, R-ACC-01, R-MON-02, R-DOC-01, R-DOC-07, R-DOC-08, D-65, D-75, R-SEC-03 |
 | Audits | Document |
 | Events | `JOURNAL_POSTED` |
-| Errors | `number_already_issued`, `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `posting_date_required`, `company_not_active`, `no_open_lines`, `journal_too_few_lines`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `amount_precision_exceeded`, `journal_not_balanced`, `account_other_chart`, `account_not_active`, `control_account_not_allowed`, `number_series_missing` |
+| Errors | `number_already_issued`, `manual_journal_not_found`, `version_stale`, `transition_not_allowed`, `four_eyes_required`, `posting_date_required`, `company_not_active`, `no_open_lines`, `journal_too_few_lines`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `amount_precision_exceeded`, `journal_not_balanced`, `account_other_chart`, `account_not_active`, `control_account_not_allowed`, `number_series_missing` |
 | Transition | MANUAL_JOURNAL: Draft to Posted |
 
 ## MANUAL_JOURNAL.REVERSE
@@ -543,6 +543,18 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `MANUAL_JOURNAL_UPDATED` |
 | Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `description_required`, `description_too_long`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `account_required`, `line_amount_required`, `line_amount_zero`, `line_amount_precision`, `value_out_of_range`, `line_limit_exceeded`, `manual_journal_not_found`, `version_stale`, `document_not_draft`, `account_unknown`, `account_other_chart` |
 | Transition | MANUAL_JOURNAL: Draft to Draft |
+
+## MASTER_DATA_DOMAIN.SET_OWNER
+
+| Field | Value |
+|---|---|
+| Command type | `SetMasterDataDomainOwner` |
+| Permission | `MASTER_DATA_DOMAIN.SET_OWNER` |
+| If-Match | required |
+| Rules | D-78, R-API-02, R-MD-04 |
+| Audits | MasterDataDomain |
+| Events | `MASTER_DATA_DOMAIN_OWNER_CHANGED` |
+| Errors | `role_required`, `master_data_domain_not_found`, `version_stale`, `role_unknown` |
 
 ## NUMBER_SERIES.CREATE
 
@@ -808,6 +820,18 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `SITE_UPDATED` |
 | Errors | `name_required`, `name_too_long`, `time_zone_invalid`, `site_not_found`, `version_stale`, `site_code_fixed` |
 
+## SOD_CONFLICT.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateSodConflict` |
+| Permission | `SOD_CONFLICT.CREATE` |
+| If-Match | no |
+| Rules | D-70, D-78, R-LED-08, R-SEC-02, RR-45, RR-64 |
+| Audits | SodConflict |
+| Events | `SOD_CONFLICT_CREATED` |
+| Errors | `permission_unknown`, `permission_repeated`, `sod_conflict_exists`, `segregation_of_duties_conflict` |
+
 ## STOCK_STATUS_CHANGE.CREATE
 
 | Field | Value |
@@ -841,10 +865,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `PostStockStatusChange` |
 | Permission | `STOCK_STATUS_CHANGE.POST` |
 | If-Match | required |
-| Rules | R-INV-08, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-75, D-76, RR-67 |
+| Rules | R-INV-08, R-LED-05, R-LED-08, R-INV-03, R-INV-04, R-LED-04, R-DOC-01, R-DOC-07, R-DOC-08, D-75, D-76, RR-67, R-SEC-03 |
 | Audits | Document, DocumentLine |
 | Events | `STOCK_STATUS_CHANGED` |
-| Errors | `number_already_issued`, `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `stock_insufficient`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
+| Errors | `number_already_issued`, `stock_status_change_not_found`, `version_stale`, `transition_not_allowed`, `four_eyes_required`, `no_open_lines`, `reason_code_required`, `item_not_stocked`, `item_not_active`, `lot_required`, `lot_not_allowed`, `lot_not_of_item`, `posting_date_required`, `fiscal_period_not_found`, `fiscal_period_not_open`, `fiscal_period_soft_closed`, `document_currency_not_base_currency`, `stock_insufficient`, `amount_out_of_range`, `number_series_missing`, `company_not_active`, `warehouse_not_active`, `line_unit_not_base_unit` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Posted |
 
 ## STOCK_STATUS_CHANGE.REVERSE

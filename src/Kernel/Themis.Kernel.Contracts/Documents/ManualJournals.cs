@@ -79,11 +79,12 @@ public sealed record DiscardManualJournal(Guid Id, long ExpectedVersion) : IComm
 /// (R-LED-05, R-LED-07, R-DOC-07). The Open lines are at least two and sum to 0 (R-LED-02), no amount has more decimals than the
 /// currency (R-MON-02), and every account is in the company's chart, Active and not a control account (R-ACC-01), decided on the
 /// locked account rows (R-LED-08). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04).
+/// With the company's four-eyes setting of this document type on, the user who created the document or last changed it is refused (R-SEC-03, D-62).
 /// </summary>
-[CommandRules("R-LED-02", "R-LED-04", "R-LED-05", "R-LED-07", "R-LED-08", "R-ACC-01", "R-MON-02", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-65", "D-75")]
+[CommandRules("R-LED-02", "R-LED-04", "R-LED-05", "R-LED-07", "R-LED-08", "R-ACC-01", "R-MON-02", "R-DOC-01", "R-DOC-07", "R-DOC-08", "D-65", "D-75", "R-SEC-03")]
 [CommandAudits("Document")]
 [CommandEvents("JOURNAL_POSTED")]
-[CommandErrors("number_already_issued", "manual_journal_not_found", "version_stale", "transition_not_allowed", "posting_date_required", "company_not_active", "no_open_lines", "journal_too_few_lines", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "amount_precision_exceeded", "journal_not_balanced", "account_other_chart", "account_not_active", "control_account_not_allowed", "number_series_missing")]
+[CommandErrors("number_already_issued", "manual_journal_not_found", "version_stale", "transition_not_allowed", "four_eyes_required", "posting_date_required", "company_not_active", "no_open_lines", "journal_too_few_lines", "fiscal_period_not_found", "fiscal_period_not_open", "fiscal_period_soft_closed", "document_currency_not_base_currency", "amount_precision_exceeded", "journal_not_balanced", "account_other_chart", "account_not_active", "control_account_not_allowed", "number_series_missing")]
 [CommandTransition("MANUAL_JOURNAL", "Draft", "Posted")]
 [Command("MANUAL_JOURNAL.POST")]
 [ScopeKinds(ScopeKind.Company)]

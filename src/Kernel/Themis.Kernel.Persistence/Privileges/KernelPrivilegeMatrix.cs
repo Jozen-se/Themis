@@ -35,16 +35,17 @@ internal static class KernelPrivilegeMatrix
 
         // Security entities (milestone 1 step 4): SELECT, INSERT, UPDATE; never DELETE, but for the permission rows of a role, which
         // ROLE.SET_PERMISSIONS replaces and its audit event keeps before and after (milestone 2 step 13, P13-6). Users are Disabled and
-        // assignments end by valid_to (step 4 brief; R-MD-03). The permission catalogue and the SoD pairs are system
-        // catalogues the migrator writes, read-only for the kernel (RR-64); the pair grant returns with step 13.
+        // assignments end by valid_to (step 4 brief; R-MD-03). The permission catalogue is a system
+        // catalogue the migrator writes, read-only for the kernel (RR-64); SOD_CONFLICT.CREATE inserts pairs beside the shipped ones, and no
+        // role changes or deletes one (release 13-2, P13-9).
         TableGrant.Mutable(Kernel, "user_account", KernelRole),
         TableGrant.ReadOnly(Kernel, "permission", KernelRole),
         TableGrant.Mutable(Kernel, "role", KernelRole),
         new(Kernel, "role_permission", KernelRole, new HashSet<TablePrivilege> { TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update, TablePrivilege.Delete }),
         TableGrant.Mutable(Kernel, "role_assignment", KernelRole),
-        TableGrant.ReadOnly(Kernel, "sod_conflict", KernelRole),
-        // Milestone 2 step 13, release 13-1 (D-78): the bootstrap inserts the five rows; UPDATE comes with its command in release 13-2.
-        TableGrant.AppendOnly(Kernel, "master_data_domain", KernelRole),
+        TableGrant.AppendOnly(Kernel, "sod_conflict", KernelRole),
+        // Milestone 2 step 13 (D-78): the bootstrap inserts the five rows; MASTER_DATA_DOMAIN.SET_OWNER changes the owner role and nothing else.
+        new(Kernel, "master_data_domain", KernelRole, new HashSet<TablePrivilege> { TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update }, ["owner_role_id", "version", "updated_at", "updated_by"]),
 
         // Master data (milestone 1 step 5): reference lists, posting groups, items and their company rows; never DELETE (R-MD-03).
         TableGrant.Mutable(Kernel, "unit_of_measure", KernelRole),

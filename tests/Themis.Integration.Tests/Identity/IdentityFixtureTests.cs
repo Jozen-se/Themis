@@ -60,8 +60,8 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         // the preparer and poster roles hold the six stock status change permissions since step 10 (P10-2); the JOURNAL_PREPARER and
         // JOURNAL_POSTER roles hold four and three manual journal permissions since step 11, READ in both (P11-2); the
         // organisation administrator holds the five lot permissions since step 12 (P12-2).
-        // The shipped role holds 13 permissions and the five owner roles 59 together (step 13, P13-2, P13-4).
-        Assert.Equal(89L + 13L + 59L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
+        // The shipped role holds 18 permissions, five of them since release 13-2, and the five owner roles 59 together (step 13, P13-2, P13-4).
+        Assert.Equal(89L + 18L + 59L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal("ACCESS_ADMINISTRATOR", await ScalarAsync(connection, "SELECT string_agg(code, ',') FROM kernel.role WHERE is_system"));
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.master_data_domain d JOIN kernel.role r ON r.id = d.owner_role_id AND r.code IN ('ORGANISATION_OWNER', 'CHART_OWNER', 'PARTY_OWNER', 'ITEM_OWNER', 'POSTING_PROFILE_OWNER')"));
         Assert.Equal(9L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_assignment WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
@@ -140,7 +140,8 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         Assert.Equal(PermissionCatalog.Definition.Permissions.Count + PermissionCatalog.Definition.Conflicts.Count + registryRows + SettingCatalog.Definitions.Count + 1, await ScalarAsync(connection, $"SELECT count(*) {catalogueAudit}"));
         Assert.Equal(WellKnownUsers.System.Value, await ScalarAsync(connection, $"SELECT DISTINCT user_id {fixtureAudit}"));
         Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.audit_event WHERE command_name = 'SYSTEM.MIGRATE' AND entity_type = 'User'"));
-        Assert.Equal(Milestone1IdentityFixture.ClerkSubject, await ScalarAsync(connection, $"SELECT changes->'externalSubject'->>'after' {fixtureAudit} AND entity_id = @id", ("id", Milestone1IdentityFixture.ClerkId)));
+        // The external subject is a reference since release 13-2 (P13-10, D-73).
+        Assert.Equal(Milestone1IdentityFixture.ClerkSubject, await ScalarAsync(connection, $"SELECT (SELECT value FROM kernel.personal_data_value WHERE id = (changes->'externalSubject'->'after'->>'ref')::uuid) {fixtureAudit} AND entity_id = @id", ("id", Milestone1IdentityFixture.ClerkId)));
 
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", _db.ConnectionStringFor("themis_migrator"), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
 
@@ -167,7 +168,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(migrator, PostgresFixture.MigratorEnvironment));
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(migrator, PostgresFixture.MigratorEnvironment));
 
-        Assert.Equal(13L, await ScalarAsync(connection, held));
+        Assert.Equal(18L, await ScalarAsync(connection, held));
         Assert.Equal(auditsBefore + 1, await ScalarAsync(connection, audits));
         Assert.Equal(versionBefore + 1, await ScalarAsync(connection, "SELECT version FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR'"));
     }
@@ -218,7 +219,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
     [Theory]
     [InlineData("permission")]
     [InlineData("sod_conflict")]
-    public async Task RR_64_the_kernel_role_reads_a_system_catalogue_and_is_refused_INSERT_and_UPDATE_on_it(string table)
+    public async Task RR_64_P13_9_the_kernel_role_reads_a_system_catalogue_and_is_refused_UPDATE_and_DELETE_on_it_and_INSERT_too_except_of_a_conflict_pair(string table)
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), Ct);
         string system = WellKnownUsers.System.Value.ToString();
@@ -227,9 +228,20 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
             : $"INSERT INTO kernel.sod_conflict (id, permission_a, permission_b, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'A.X', 'B.Y', now(), '{system}', now(), '{system}')";
 
         Assert.True((long)(await ScalarAsync(connection, $"SET LOCAL ROLE themis_kernel; SELECT count(*) FROM kernel.{table}"))! > 0);
-        PostgresException inserted = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, $"SET LOCAL ROLE themis_kernel; {insert}"));
         PostgresException updated = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, $"SET LOCAL ROLE themis_kernel; UPDATE kernel.{table} SET id = id WHERE false"));
-        Assert.Equal((InsufficientPrivilege, InsufficientPrivilege), (inserted.SqlState, updated.SqlState));
+        PostgresException deleted = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, $"SET LOCAL ROLE themis_kernel; DELETE FROM kernel.{table} WHERE false"));
+        Assert.Equal((InsufficientPrivilege, InsufficientPrivilege), (updated.SqlState, deleted.SqlState));
+
+        // SOD_CONFLICT.CREATE inserts pairs since release 13-2; the permission catalogue stays the migrator's. Every statement here is rolled back.
+        Exception? inserted = await Record.ExceptionAsync(() => ExecuteAsync(connection, $"SET LOCAL ROLE themis_kernel; {insert}"));
+        if (table == "permission")
+        {
+            Assert.Equal(InsufficientPrivilege, Assert.IsType<PostgresException>(inserted).SqlState);
+        }
+        else
+        {
+            Assert.Null(inserted);
+        }
     }
 
     [Fact]

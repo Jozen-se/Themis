@@ -7,7 +7,7 @@ namespace Themis.Kernel.Identity;
 /// The segregation-of-duties check (R-SEC-02, D-70, D-78) as a pure function over permission sets and dates: a role, or the
 /// roles one user holds in one company at the same time, may not contain both permissions of a conflict pair; a pair with an
 /// installation-scope permission is checked over all of the user's assignments. The fixture seeder runs it before any insert;
-/// ROLE_ASSIGNMENT.ASSIGN and RECOVER, ROLE.SET_PERMISSIONS and INSTALLATION.BOOTSTRAP run the same function on the rows as
+/// ROLE_ASSIGNMENT.ASSIGN and RECOVER, ROLE.SET_PERMISSIONS, SOD_CONFLICT.CREATE and INSTALLATION.BOOTSTRAP run the same function on the rows as
 /// they would stand, under the access control lock. Each violated pair is one error; its details name the pair and the user
 /// ids, never a name.
 /// </summary>
@@ -93,6 +93,15 @@ internal static class SegregationOfDuties
             .Any(first => rows.Any(second => (acrossInstallation || first.CompanyId == second.CompanyId)
                 && second.Permissions.Contains(pair.PermissionB, StringComparer.Ordinal)
                 && first.OverlapsWith(second)));
+
+    /// <summary>The refusal of a new pair both of whose permissions the named roles hold (R-SEC-02, SOD_CONFLICT.CREATE); the details name the roles in place of users.</summary>
+    public static Error RoleConflict(SodConflictDefinition pair, IReadOnlyList<Guid> roleIds) =>
+        Error.Rule(RuleId, ConflictCode, $"Role {string.Join(", ", roleIds)} holds both permissions of the pair: {pair.PermissionA} with {pair.PermissionB}.", new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["permissionA"] = pair.PermissionA,
+            ["permissionB"] = pair.PermissionB,
+            ["roleIds"] = string.Join(",", roleIds),
+        });
 
     private static Error Conflict(string subject, SodConflictDefinition pair, IReadOnlyList<Guid> userIds) =>
         Error.Rule(RuleId, ConflictCode, $"{subject} would hold conflicting permissions: {pair.PermissionA} with {pair.PermissionB}.", new Dictionary<string, string>(StringComparer.Ordinal)

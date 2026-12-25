@@ -90,6 +90,8 @@ public static partial class EventNames
             Generated("ROLE", "CREATE"),
             Generated("ROLE", "UPDATE"),
             Generated("ROLE_PERMISSIONS", "CHANGE"),
+            Generated("SOD_CONFLICT", "CREATE"),
+            Generated("MASTER_DATA_DOMAIN_OWNER", "CHANGE"),
             Generated("ROLE_ASSIGNMENT", "ASSIGN"),
             Generated("ROLE_ASSIGNMENT", "END"),
             Generated("INSTALLATION", "CREATE"),

@@ -8,7 +8,7 @@ namespace Themis.Kernel.Contracts.Persistence;
 /// <c>{"ref": "&lt;row id&gt;"}</c> in place of each value that is not null, for every audit event the audit store writes and
 /// for the rows the organisation fixture seeder seeds, so no handler marks a field and none can forget one. The party's
 /// duplicate keys are classified too, but they are never audited (P8-3). Field names are the audit changes' names.
-/// The user's display name, email and the reason of its commands joined with step 13; contacts, address attention lines and bank accounts when they are built.
+/// The user's external subject, display name, email and the reason of its commands joined with step 13; contacts, address attention lines and bank accounts when they are built.
 /// </summary>
 public static class PersonalDataRegistry
 {
@@ -21,7 +21,7 @@ public static class PersonalDataRegistry
     {
         [PartyEntity] = new HashSet<string>(StringComparer.Ordinal) { "name", "organisationNumber", "vatNumber", "reason", "duplicateOverrideReason" },
         [CompanyEntity] = new HashSet<string>(StringComparer.Ordinal) { "legalName", "organisationNumber", "vatNumber", "duplicateOverrideReason" },
-        [UserEntity] = new HashSet<string>(StringComparer.Ordinal) { "displayName", "email", "reason" },
+        [UserEntity] = new HashSet<string>(StringComparer.Ordinal) { "externalSubject", "displayName", "email", "reason" },
     };
 
     public static bool IsRegistered(string entityType, string field) =>
@@ -53,8 +53,8 @@ public sealed record PersonalDataResolution(PersonalDataState State, string? Val
 /// <summary>
 /// Resolves audit references to personal data values (milestone 2 step 8a; D-66, D-73, P8-14), on the caller's unit of work
 /// as themis_kernel. AUDIT.READ_PERSONAL_DATA is checked once per call at installation scope; an erased row answers erased
-/// for every caller. An id with no PersonalDataValue row is left out of the answer. No route uses it before the step 13
-/// audit trail query.
+/// for every caller. An id with no PersonalDataValue row is left out of the answer, which the audit
+/// trail query (AUDIT.READ) shows as unavailable.
 /// </summary>
 public interface IPersonalDataResolver
 {

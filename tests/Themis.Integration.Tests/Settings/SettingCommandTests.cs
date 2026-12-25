@@ -34,7 +34,7 @@ public sealed class SettingCommandTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _db.TruncateAsync(Ct);
+        await _db.TruncateAsync(Ct, fourEyesOff: false);
         _host = await PipelineTestHost.StartAsync(_db);
     }
 
@@ -280,14 +280,15 @@ public sealed class SettingCommandTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RR_64_SETTING_READ_of_security_sod_conflicts_still_returns_the_pairs_now_that_the_catalogue_is_read_only()
+    public async Task RR_64_SETTING_READ_of_security_sod_conflicts_returns_the_pairs_which_the_kernel_role_adds_to_and_neither_changes_nor_deletes()
     {
         CommandReply read = await _host.GetAsync("/v1/kernel/settings/security.sod_conflicts", cancellationToken: Ct);
 
         Assert.True(read.Status == 200, read.Body);
         Assert.Equal(await _host.ScalarAsync("SELECT count(*) FROM kernel.sod_conflict", Ct), (long)read.Json!["conflictPairs"]!.AsArray().Count);
         Assert.NotEmpty(read.Json["conflictPairs"]!.AsArray());
-        Assert.Equal(false, await _host.ScalarAsync("SELECT has_table_privilege('themis_kernel', 'kernel.sod_conflict', 'INSERT')", Ct));
+        // Release 13-2 (P13-9): SOD_CONFLICT.CREATE inserts a pair; nothing changes or deletes one.
+        Assert.Equal("true false false", await _host.ScalarAsync("SELECT concat_ws(' ', has_table_privilege('themis_kernel', 'kernel.sod_conflict', 'INSERT')::text, has_table_privilege('themis_kernel', 'kernel.sod_conflict', 'UPDATE')::text, has_table_privilege('themis_kernel', 'kernel.sod_conflict', 'DELETE')::text)", Ct));
     }
 
     [Fact]
@@ -311,7 +312,7 @@ public sealed class SettingCommandTests : IAsyncLifetime
         }
 
         // A Planned definition has no value type either, and a definition that is not Data carries no pairs.
-        CommandReply planned = await _host.GetAsync($"/v1/kernel/settings/security.four_eyes_posting?companyId={Company}", cancellationToken: Ct);
+        CommandReply planned = await _host.GetAsync($"/v1/kernel/settings/sales.credit_check_mode?companyId={Company}", cancellationToken: Ct);
         Assert.True(planned.Status == 200, planned.Body);
         Assert.Null(planned.Json!["valueType"]);
         Assert.Equal("Default", planned.Json["source"]!.GetValue<string>());

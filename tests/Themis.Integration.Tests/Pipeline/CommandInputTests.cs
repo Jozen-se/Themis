@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Pipeline.Dispatch;
 using Themis.Kernel.Primitives;
 
@@ -151,6 +152,9 @@ public sealed class CommandInputTests : IAsyncLifetime
         ["ROLE_ASSIGNMENT.ASSIGN"] = Of($$"""{"userId": "{{Id}}", "roleId": "{{Id}}", "companyId": "{{Id}}", "validFrom": "2027-01-01", "validTo": "2028-01-01", "siteId": "{{Id}}"}""",
             "userId:user_required roleId:role_required companyId:company_required validFrom:valid_from_required", "validTo siteId"),
         ["ROLE_ASSIGNMENT.END"] = Of("""{"validTo": "2027-01-01"}""", "validTo:valid_to_required", string.Empty),
+        // Release 13-2 (P13-9, P13-11): an absent code of a conflict pair is no permission of the catalogue, so it has the code of an unknown one.
+        ["SOD_CONFLICT.CREATE"] = Of("""{"permissionA": "AUDIT.READ_PERSONAL_DATA", "permissionB": "ITEM.READ"}""", "permissionA:permission_unknown permissionB:permission_unknown", string.Empty),
+        ["MASTER_DATA_DOMAIN.SET_OWNER"] = Of($$"""{"roleId": "{{Id}}"}""", "roleId:role_required", string.Empty),
         // The target ids follow the level: RT_06_..._setting_target below.
         ["SETTING.SET"] = Of($$"""{"key": "document.max_lines", "level": "Company", "value": "50", "companyId": "{{Id}}", "siteId": null, "warehouseId": null, "validFrom": null}""", "key:key_required level:level_required value:setting_value_required companyId:company_required", "siteId warehouseId validFrom"),
         ["SETTING.CLEAR"] = Of($$"""{"key": "document.max_lines", "level": "Company", "companyId": "{{Id}}", "siteId": null, "warehouseId": null, "validFrom": null}""", "key:key_required level:level_required companyId:company_required", "siteId warehouseId validFrom"),
@@ -363,12 +367,13 @@ public sealed class CommandInputTests : IAsyncLifetime
             .Where(endpoint => endpoint.Metadata.GetMetadata<CommandMetadata>() is not null && endpoint.RoutePattern.RawText!.StartsWith("/v1/kernel/", StringComparison.Ordinal))
             .Select(endpoint => (Metadata: endpoint.Metadata.GetMetadata<CommandMetadata>()!, Name: endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName, Route: endpoint.RoutePattern.RawText!))
             .Select(entry => (entry.Metadata.Name, Type: typeof(CommandAttribute).Assembly.GetTypes().Single(type => type.Name == entry.Name), entry.Route))
-            .Select(entry => new Command(entry.Name, entry.Type, entry.Route.Replace("{id}", Id, StringComparison.Ordinal), Samples.TryGetValue(entry.Name, out Sample? sample) ? sample : throw new InvalidOperationException($"{entry.Name} is not in the list of commands (D-77).")))];
+            .Select(entry => new Command(entry.Name, entry.Type, entry.Route.Replace("{id}", Id, StringComparison.Ordinal).Replace("{code}", "ITEM", StringComparison.Ordinal), Samples.TryGetValue(entry.Name, out Sample? sample) ? sample : throw new InvalidOperationException($"{entry.Name} is not in the list of commands (D-77).")))];
 
-    /// <summary>The members a client sends: the route's id, the header's version and the computed scope are not among them.</summary>
+    /// <summary>The members a client sends: the route's id, or the code a master data domain is addressed by, the header's version and the computed scope are not among them.</summary>
     private static IEnumerable<PropertyInfo> Members(Type type) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(member => member.SetMethod is not null && member.Name is not ("Id" or "ExpectedVersion"));
+            .Where(member => member.SetMethod is not null && member.Name is not ("Id" or "ExpectedVersion")
+                && !(type == typeof(SetMasterDataDomainOwner) && member.Name == nameof(SetMasterDataDomainOwner.Code)));
 
     private static Type LineType(Type command) => command.GetProperty("Lines")!.PropertyType.GetGenericArguments()[0];
 

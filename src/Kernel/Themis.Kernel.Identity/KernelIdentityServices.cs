@@ -121,7 +121,7 @@ internal static class KernelIdentityServices
     public static IServiceCollection AddKernelAccessControl(this IServiceCollection services)
     {
         services.Replace(ServiceDescriptor.Singleton<IAccessControl, AccessControl>());
-        // D-73, P8-14 (milestone 2 step 8a): the personal data resolver checks AUDIT.READ_PERSONAL_DATA; no route uses it before step 13.
+        // D-73, P8-14 (milestone 2 step 8a): the personal data resolver checks AUDIT.READ_PERSONAL_DATA for the audit trail query (step 13).
         services.Replace(ServiceDescriptor.Singleton<IPersonalDataResolver, PersonalDataResolver>());
         services.AddIdentityCommands();
         return services;
@@ -137,7 +137,7 @@ internal static class KernelIdentityServices
         return services;
     }
 
-    /// <summary>The user, role and role assignment commands and reads (milestone 2 step 13; D-78, P13-5 to P13-7), with their test seam (docs/development/test-seams.md).</summary>
+    /// <summary>The user, role, role assignment, conflict pair and master data domain commands and reads and the audit trail query (milestone 2 step 13; D-78, P13-5 to P13-12), with their test seam (docs/development/test-seams.md).</summary>
     private static void AddIdentityCommands(this IServiceCollection services)
     {
         services.TryAddSingleton<IIdentitySeam, NoIdentitySeam>();
@@ -154,6 +154,8 @@ internal static class KernelIdentityServices
         services.AddScoped<ICommandHandler<AssignRole, RoleAssignmentView>, AssignRoleHandler>();
         services.AddScoped<ICommandHandler<EndRoleAssignment, RoleAssignmentView>, EndRoleAssignmentHandler>();
         services.AddScoped<ICommandHandler<RecoverAccessAdministrator, RoleAssignmentView>, RecoverAccessAdministratorHandler>();
+        services.AddScoped<ICommandHandler<CreateSodConflict, SodConflictView>, CreateSodConflictHandler>();
+        services.AddScoped<ICommandHandler<SetMasterDataDomainOwner, MasterDataDomainView>, SetMasterDataDomainOwnerHandler>();
 
         services.AddSingleton<ICommandValidator<CreateUser>, CreateUserValidator>();
         services.AddSingleton<ICommandValidator<UpdateUser>, UpdateUserValidator>();
@@ -166,6 +168,8 @@ internal static class KernelIdentityServices
         services.AddSingleton<ICommandValidator<AssignRole>, AssignRoleValidator>();
         services.AddSingleton<ICommandValidator<EndRoleAssignment>, EndRoleAssignmentValidator>();
         services.AddSingleton<ICommandValidator<RecoverAccessAdministrator>, RecoverAccessAdministratorValidator>();
+        services.AddSingleton<ICommandValidator<CreateSodConflict>, CreateSodConflictValidator>();
+        services.AddSingleton<ICommandValidator<SetMasterDataDomainOwner>, SetMasterDataDomainOwnerValidator>();
 
         services.AddSingleton<IScopeResolver<UpdateUser>, UserScopeResolver>();
         services.AddSingleton<IScopeResolver<DisableUser>, UserScopeResolver>();
@@ -175,9 +179,10 @@ internal static class KernelIdentityServices
         services.AddSingleton<IScopeResolver<SetRolePermissions>, RoleScopeResolver>();
         services.AddSingleton<IScopeResolver<EndRoleAssignment>, RoleAssignmentScopeResolver>();
 
-        // RR-45: the unique indexes behind R-MD-05, so a race past the handler's check is the rule's rejection, not a 500.
+        // RR-45: the unique indexes behind R-MD-05 and R-SEC-02, so a race past the handler's check is the rule's rejection, not a 500.
         services.AddSingleton(new UniqueConstraintRule("ux_user_account_external_subject", IdentityErrors.RuleUnique, IdentityErrors.UserSubjectTaken, "A user already has this external subject."));
         services.AddSingleton(new UniqueConstraintRule("ux_role_code", IdentityErrors.RuleUnique, IdentityErrors.RoleCodeTaken, "The role code already exists."));
+        services.AddSingleton(new UniqueConstraintRule("ux_sod_conflict_pair", SegregationOfDuties.RuleId, IdentityErrors.SodConflictExists, "The conflict pair already exists."));
 
         services.AddScoped<IQueryHandler<GetUser, UserView>, GetUserHandler>();
         services.AddScoped<IQueryHandler<ListUsers, UserPage>, ListUsersHandler>();
@@ -185,5 +190,9 @@ internal static class KernelIdentityServices
         services.AddScoped<IQueryHandler<ListRoles, IReadOnlyList<RoleSummary>>, ListRolesHandler>();
         services.AddScoped<IQueryHandler<GetRoleAssignment, RoleAssignmentView>, GetRoleAssignmentHandler>();
         services.AddScoped<IQueryHandler<ListRoleAssignments, RoleAssignmentPage>, ListRoleAssignmentsHandler>();
+        services.AddScoped<IQueryHandler<ListSodConflicts, IReadOnlyList<SodConflictView>>, ListSodConflictsHandler>();
+        services.AddScoped<IQueryHandler<GetMasterDataDomain, MasterDataDomainView>, GetMasterDataDomainHandler>();
+        services.AddScoped<IQueryHandler<ListMasterDataDomains, IReadOnlyList<MasterDataDomainView>>, ListMasterDataDomainsHandler>();
+        services.AddScoped<IQueryHandler<ListAuditEvents, AuditEventPage>, ListAuditEventsHandler>();
     }
 }

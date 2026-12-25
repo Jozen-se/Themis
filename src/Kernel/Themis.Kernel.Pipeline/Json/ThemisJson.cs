@@ -55,6 +55,7 @@ internal static class ThemisJson
         if (queryIntegers)
         {
             options.Converters.Add(new QueryIntegerConverter());
+            options.Converters.Add(new QueryInstantConverter());
         }
 
         Apply(options);
@@ -78,6 +79,23 @@ internal sealed class QueryIntegerConverter : JsonConverter<int>
     }
 
     public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+}
+
+/// <summary>
+/// Reads an instant of a query from its text (milestone 2 step 13, P13-12): ISO 8601 with a UTC offset or Z. Without one the text would
+/// be read in the time zone of the server, so the same request would mean another moment on another machine; it is a 400 instead.
+/// </summary>
+internal sealed class QueryInstantConverter : JsonConverter<DateTimeOffset>
+{
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        // A DateTime read from text without an offset has no kind; both reads take the same ISO 8601 forms.
+        return reader.TokenType == JsonTokenType.String && reader.TryGetDateTimeOffset(out DateTimeOffset value) && reader.GetDateTime().Kind != DateTimeKind.Unspecified
+            ? value
+            : throw new JsonException("Expected an instant with a UTC offset, such as 2026-01-31T08:00:00Z.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) => writer.WriteStringValue(value);
 }
 
 /// <summary>

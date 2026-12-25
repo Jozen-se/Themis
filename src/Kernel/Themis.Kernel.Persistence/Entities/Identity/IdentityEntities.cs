@@ -85,7 +85,7 @@ internal sealed class SodConflict : MasterDataRow
 
 /// <summary>
 /// Phase 0 Specification, MasterDataDomain (D-78): one of the five fixed domains of master data and the role that owns it.
-/// INSTALLATION.BOOTSTRAP and the fixture create the five rows; release 13-2 adds the command that changes the owner.
+/// INSTALLATION.BOOTSTRAP and the fixture create the five rows; MASTER_DATA_DOMAIN.SET_OWNER changes the owner.
 /// </summary>
 internal sealed class MasterDataDomain : MasterDataRow
 {

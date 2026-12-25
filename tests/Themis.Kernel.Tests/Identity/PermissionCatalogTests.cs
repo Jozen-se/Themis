@@ -65,7 +65,8 @@ public sealed class PermissionCatalogTests
         Assert.All(owners.SelectMany(role => role.Permissions).Concat(AccessRoles.AccessAdministrator.Permissions), code => Assert.True(PermissionCatalog.Contains(code), code));
 
         Assert.Equal(
-            ["ROLE.CREATE", "ROLE.READ", "ROLE.SET_PERMISSIONS", "ROLE.UPDATE", "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ", "USER.ANONYMISE", "USER.CREATE", "USER.DISABLE", "USER.ENABLE", "USER.READ", "USER.UPDATE"],
+            // Release 13-2 (P13-4, P13-9, P13-11, P13-12): and the conflict pair and domain permissions with AUDIT.READ, but not AUDIT.READ_PERSONAL_DATA.
+            ["AUDIT.READ", "MASTER_DATA_DOMAIN.READ", "MASTER_DATA_DOMAIN.SET_OWNER", "ROLE.CREATE", "ROLE.READ", "ROLE.SET_PERMISSIONS", "ROLE.UPDATE", "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ", "SOD_CONFLICT.CREATE", "SOD_CONFLICT.READ", "USER.ANONYMISE", "USER.CREATE", "USER.DISABLE", "USER.ENABLE", "USER.READ", "USER.UPDATE"],
             AccessRoles.AccessAdministrator.Permissions.Order(StringComparer.Ordinal));
         // The planner's ruling of 2026-12-25: the party owner takes neither the anonymisation nor the override of the duplicate check.
         SystemRoleDefinition party = Assert.Single(owners, role => role.Permissions.Contains("PARTY.CREATE"));
@@ -113,7 +114,7 @@ public sealed class PermissionCatalogTests
             "NUMBER_SERIES.CREATE", "NUMBER_SERIES.UPDATE", "INSTALLATION_NUMBER_SERIES.UPDATE",
             // Milestone 2 step 7a (P7-10): COMPANY.DEACTIVATE and COMPANY.REACTIVATE; the other lifecycle commands are Normal.
             "COMPANY.DEACTIVATE", "COMPANY.REACTIVATE",
-            // Milestone 2 step 8a (D-73, P8-14): AUDIT.READ_PERSONAL_DATA, awaiting the step 13 audit trail query.
+            // Milestone 2 step 8a (D-73, P8-14): AUDIT.READ_PERSONAL_DATA, checked for the audit trail query.
             "AUDIT.READ_PERSONAL_DATA",
             // Milestone 2 step 8b (P8-12, P8-14): PARTY.ANONYMISE and the handler-checked PARTY.OVERRIDE_DUPLICATE.
             "PARTY.ANONYMISE", "PARTY.OVERRIDE_DUPLICATE",
@@ -123,6 +124,8 @@ public sealed class PermissionCatalogTests
             "MANUAL_JOURNAL.POST", "MANUAL_JOURNAL.REVERSE",
             // Milestone 2 step 13 (P13-5 to P13-7, D-78): every command on users, roles and role assignments.
             "USER.CREATE", "USER.UPDATE", "USER.DISABLE", "USER.ENABLE", "USER.ANONYMISE", "ROLE.CREATE", "ROLE.UPDATE", "ROLE.SET_PERMISSIONS", "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END",
+            // Release 13-2 (P13-9, P13-11, P13-12).
+            "SOD_CONFLICT.CREATE", "MASTER_DATA_DOMAIN.SET_OWNER", "AUDIT.READ",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -144,6 +147,8 @@ public sealed class PermissionCatalogTests
             // Milestone 2 step 13 (P13-5 to P13-7, D-78): users, roles and role assignments with their reads.
             "USER.CREATE", "USER.UPDATE", "USER.DISABLE", "USER.ENABLE", "USER.ANONYMISE", "USER.READ", "ROLE.CREATE", "ROLE.UPDATE", "ROLE.SET_PERMISSIONS", "ROLE.READ",
             "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ",
+            // Release 13-2 (P13-9, P13-11, P13-12): conflict pairs, master data domains and the audit trail query.
+            "SOD_CONFLICT.CREATE", "SOD_CONFLICT.READ", "MASTER_DATA_DOMAIN.SET_OWNER", "MASTER_DATA_DOMAIN.READ", "AUDIT.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

@@ -8,7 +8,7 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Documents;
 
-/// <summary>A document header as stored, with the reason code of its INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE extension or the description of its MANUAL_JOURNAL one, and that extension's version.</summary>
+/// <summary>A document header as stored, with the reason code of its INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE extension or the description of its MANUAL_JOURNAL one, and that extension's version. CreatedBy and UpdatedBy are the creator and the last changer as read (R-SEC-03), null on a row a command builds itself.</summary>
 internal sealed record DocumentRow(
     Guid Id,
     Guid CompanyId,
@@ -31,7 +31,9 @@ internal sealed record DocumentRow(
     Guid? ReversedBy = null,
     DateOnly? ReversalPostingDate = null,
     StockStatusReasonCode? StatusReasonCode = null,
-    string? JournalDescription = null);
+    string? JournalDescription = null,
+    Guid? CreatedBy = null,
+    Guid? UpdatedBy = null);
 
 /// <summary>An Item line as stored, with its unit's decimals for presentation (D-37).</summary>
 internal sealed record DocumentLineRow(
@@ -68,7 +70,7 @@ internal sealed record ItemPostingData(ItemType ItemType, LotTracking LotTrackin
 /// </summary>
 internal static class DocumentStore
 {
-    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, coalesce(a.version, s.version, m.version), d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date, s.reason_code, m.description";
+    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, coalesce(a.version, s.version, m.version), d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date, s.reason_code, m.description, d.created_by, d.updated_by";
     private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals, l.to_stock_status, l.lot_id";
 
     public static async Task<DocumentRow?> FindAsync(IUnitOfWork unitOfWork, Guid id, Guid? companyId, CancellationToken cancellationToken)
@@ -338,7 +340,9 @@ internal static class DocumentStore
         reader.IsDBNull(18) ? null : reader.GetGuid(18),
         reader.IsDBNull(19) ? null : reader.GetFieldValue<DateOnly>(19),
         reader.IsDBNull(20) ? null : Enum.Parse<StockStatusReasonCode>(reader.GetString(20)),
-        reader.IsDBNull(21) ? null : reader.GetString(21));
+        reader.IsDBNull(21) ? null : reader.GetString(21),
+        reader.GetGuid(22),
+        reader.GetGuid(23));
 
     /// <summary>Quantities read back at the unit's decimals, costs without trailing zeros (D-37).</summary>
     private static DocumentLineRow ReadLine(DbDataReader reader)

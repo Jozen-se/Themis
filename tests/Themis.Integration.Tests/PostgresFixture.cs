@@ -66,7 +66,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             throw new InvalidOperationException($"Themis.Migrator exited with {MigratorExitCode}.");
         }
 
-        await ExecuteAsMigratorAsync(FixtureSchema.CreateSql, CancellationToken.None);
+        await ExecuteAsMigratorAsync(FixtureSchema.CreateSql + FourEyesTestSettings.OffSql(Milestone1OrganisationFixture.CompanyId), CancellationToken.None);
     }
 
     /// <summary>Exit code of the migrator run that prepared the database; 0 when the migrations applied.</summary>
@@ -84,12 +84,18 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// Since step 8a it first runs the D-66 leak guard (<see cref="PersonalDataLeakGuard"/>) on what the previous test class
     /// left, then wipes, then throws when the guard found a leak, so the failure is the next test class's ordinary test failure
     /// and the classes after it start clean; and it removes the PersonalDataValue rows the test commands wrote, keeping the
-    /// rows the seeded audit events refer to.
+    /// rows the seeded audit events refer to. Since step 13 it leaves four-eyes posting switched off for SE01
+    /// (<see cref="FourEyesTestSettings"/>); a class that tests the settings themselves asks for a table without any value.
     /// </summary>
-    public async Task TruncateAsync(CancellationToken cancellationToken)
+    public async Task TruncateAsync(CancellationToken cancellationToken, bool fourEyesOff = true)
     {
         string? leak = await PersonalDataLeakGuard.FindAsync(this, cancellationToken);
         await WipeAsync(cancellationToken);
+        if (fourEyesOff)
+        {
+            await FourEyesTestSettings.SwitchOffAsync(this, Milestone1OrganisationFixture.CompanyId, cancellationToken);
+        }
+
         if (leak is not null)
         {
             throw new InvalidOperationException(leak);
