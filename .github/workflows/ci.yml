@@ -140,8 +140,8 @@ jobs:
         run: .github/scripts/require-tests.sh Integration TestResults/integration
 
       - name: Replay of known failures (MC-3)
-        # Every random sequence that once failed, from its stored commands; new random sequences run in the job
-        # "Random sequences". Every test stage reports, as the architecture tests above (guards task, item 3).
+        # Every random sequence that once failed, from its stored commands, in every run of this job; new random sequences
+        # run in the job "Random sequences" at the same time, neither before the other. Every test stage reports, as the architecture tests above (guards task, item 3).
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           status=0
@@ -191,8 +191,10 @@ jobs:
         id: sequences
         run: |
           count=200
+          # The runner of the invariant queries is on the list because a change to it can drop a query from every run without
+          # a failure; the rest of the test folder is not (RT-21).
           # Any answer but "no difference", an error included, takes the larger run.
-          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && ! git diff --quiet HEAD^1 HEAD -- src/Kernel/Themis.Kernel.Posting src/Kernel/Themis.Kernel.Documents src/Kernel/Themis.Kernel.Primitives; then
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && ! git diff --quiet HEAD^1 HEAD -- src/Kernel/Themis.Kernel.Posting src/Kernel/Themis.Kernel.Documents src/Kernel/Themis.Kernel.Primitives src/Kernel/Themis.Kernel.Persistence src/Kernel/Themis.Kernel.Pipeline db/invariants tests/Themis.Integration.Tests/Invariants/InvariantQueries.cs; then
             count=2000
           fi
           echo "Random sequences: $count"

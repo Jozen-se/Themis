@@ -146,7 +146,7 @@ public sealed class PrivilegeMatrixTests
     }
 
     [Fact]
-    public async Task I_14_RT_15_nobody_but_the_owner_executes_a_function_of_the_migrations_and_RT_23_a_function_without_its_own_REVOKE_would_be_open_to_PUBLIC()
+    public async Task I_14_RT_15_nobody_but_the_owner_executes_a_function_of_the_migrations_and_RT_23_neither_would_PUBLIC_a_function_without_its_own_REVOKE()
     {
         const string executable =
             """
@@ -158,13 +158,16 @@ public sealed class PrivilegeMatrixTests
         Assert.NotEmpty(await RowsAsync(connection, "SELECT p.proname::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'kernel'"));
         Assert.Empty(await RowsAsync(connection, executable));
 
-        // RT-23, open until release R3 of the retest fix brief: the two ALTER DEFAULT PRIVILEGES ... IN SCHEMA statements of the bootstrap
-        // have no effect, since PostgreSQL cannot revoke per schema what is granted globally. This asserts what is true today; the release
-        // that repairs the bootstrap turns it round, to an empty list.
-        Assert.Empty(await RowsAsync(connection, "SELECT defaclobjtype::text FROM pg_default_acl"));
+        // RT-23, D-77: the bootstrap's one default privilege names no schema (defaclnamespace 0) and leaves PUBLIC out, so a function that a
+        // migration forgets to REVOKE is closed all the same, in both schemas.
+        Assert.Equal(["themis_migrator 0 f {themis_migrator=X/themis_migrator}"], await RowsAsync(connection,
+            "SELECT pg_get_userbyid(defaclrole) || ' ' || defaclnamespace::text || ' ' || defaclobjtype::text || ' ' || defaclacl::text FROM pg_default_acl"));
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
         await ExecuteAsync(connection, "CREATE FUNCTION kernel.rt23_probe() RETURNS integer LANGUAGE sql AS 'SELECT 1'");
-        Assert.Equal(["PUBLIC kernel.rt23_probe"], await RowsAsync(connection, executable));
+        await ExecuteAsync(connection, "CREATE FUNCTION reporting.rt23_probe() RETURNS integer LANGUAGE sql AS 'SELECT 1'");
+        Assert.Equal(["kernel.rt23_probe", "reporting.rt23_probe"], (await RowsAsync(connection,
+            "SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = 'rt23_probe'")).Order(StringComparer.Ordinal));
+        Assert.Empty(await RowsAsync(connection, executable));
         await transaction.RollbackAsync(Ct);
     }
 

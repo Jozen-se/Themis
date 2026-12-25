@@ -5,7 +5,7 @@
 -- R-LED-06 (no UPDATE or DELETE on ledger and audit tables), invariant I-14, proven by
 -- tests/Themis.Integration.Tests/DatabaseRoleModelTests.cs and PrivilegeMatrixTests.cs, which run this file.
 --
--- Run once per database as a superuser. Docker Compose and Podman Compose apply it on the first start through
+-- Run once per database as a superuser, and again on an existing database when this file changes (docs/development.md). Docker Compose and Podman Compose apply it on the first start through
 -- docker/postgres/initdb/10-themis-bootstrap.sh; the integration tests apply it to a fresh database. The script is
 -- idempotent and plain SQL, so the tests can run it through Npgsql.
 -- It sets no password (RR-65): the three LOGIN roles get theirs from 02-role-passwords.psql, which takes them from
@@ -23,14 +23,14 @@
 --   themis_fixture   NOLOGIN         Test-only module role, created by the integration tests, never here.
 --
 -- Grant hygiene
---   No default privileges. Every table and view gets its grants explicitly in the migration that creates it, through
+--   No default privileges but one. Every table and view gets its grants explicitly in the migration that creates it, through
 --   the grant helper in Themis.Kernel.Persistence, and the privilege matrix test (I-14) fails on anything extra or
 --   missing. Ledger and audit tables receive SELECT and INSERT only (R-LED-01, R-LED-06, R-AUD-01); DELETE exists only
 --   on kernel.idempotency_record; UPDATE on kernel.outbox_event covers the delivery columns published_at and attempts
 --   only. Business numbers come from number series rows, not sequences (R-DOC-07). No REFERENCES grants are needed:
 --   themis_migrator owns both sides of every foreign key.
---   The one default kept (confirmed by the owner 2026-10-17, Build Brief, grant hygiene): functions created by migrations are not executable by
---   PUBLIC.
+--   The one default kept (confirmed by the owner 2026-10-17, Build Brief, grant hygiene; its form, with no schema named, D-77): functions created
+--   by migrations are not executable by PUBLIC. Every function keeps its own REVOKE as well, in the migration that creates it.
 --
 -- Adding a module <name> (Phase 1 and later): create role themis_<name> NOLOGIN, schema <name> owned by
 -- themis_migrator with USAGE for themis_<name>, GRANT themis_<name> TO themis_app WITH INHERIT FALSE, SET TRUE, and
@@ -88,6 +88,7 @@ GRANT USAGE ON SCHEMA reporting TO themis_reporting;
 -- fails loudly when it is missing.
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
--- Functions created by the migrations are not executable by PUBLIC (Build Brief, grant hygiene; confirmed by the owner 2026-10-17).
-ALTER DEFAULT PRIVILEGES FOR ROLE themis_migrator IN SCHEMA kernel REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE themis_migrator IN SCHEMA reporting REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+-- Functions created by the migrations are not executable by PUBLIC (Build Brief, grant hygiene; confirmed by the owner 2026-10-17). No schema is
+-- named: PostgreSQL grants EXECUTE to PUBLIC globally and cannot revoke per schema what is granted globally, so a form with IN SCHEMA does
+-- nothing (RT-23, D-77). It holds for functions created after it ran, in this database.
+ALTER DEFAULT PRIVILEGES FOR ROLE themis_migrator REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;

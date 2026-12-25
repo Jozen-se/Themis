@@ -249,9 +249,10 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task<string> CreateBareDatabaseAsync() => await CreateDatabaseAsync(SuperuserConnectionString);
 
     /// <summary>A second, empty database on the same server for a test that needs the migrator's work from scratch; the caller drops it.</summary>
-    public async Task<string> CreateEmptyDatabaseAsync(CancellationToken cancellationToken)
+    public async Task<string> CreateEmptyDatabaseAsync(CancellationToken cancellationToken, bool linguisticCollation = false)
     {
-        string connectionString = await CreateDatabaseAsync(SuperuserConnectionString);
+        // With linguisticCollation the database sorts text by ICU's en-US rules, whatever the server's own default is (RT-23).
+        string connectionString = await CreateDatabaseAsync(SuperuserConnectionString, linguisticCollation ? " TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE 'en-US'" : string.Empty);
         await using NpgsqlConnection connection = await OpenAsync(connectionString, cancellationToken);
         await using NpgsqlCommand bootstrap = new(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "db", "bootstrap", "01-roles.sql"), cancellationToken), connection);
         await bootstrap.ExecuteNonQueryAsync(cancellationToken);
@@ -359,13 +360,13 @@ public sealed class PostgresFixture : IAsyncLifetime
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task<string> CreateDatabaseAsync(string superuserConnectionString)
+    private static async Task<string> CreateDatabaseAsync(string superuserConnectionString, string options = "")
     {
         string databaseName = "themis_test_" + Guid.NewGuid().ToString("N")[..12];
         await using (NpgsqlConnection connection = new(superuserConnectionString))
         {
             await connection.OpenAsync();
-            await using NpgsqlCommand command = new($"CREATE DATABASE \"{databaseName}\"", connection);
+            await using NpgsqlCommand command = new($"CREATE DATABASE \"{databaseName}\"{options}", connection);
             await command.ExecuteNonQueryAsync();
         }
 

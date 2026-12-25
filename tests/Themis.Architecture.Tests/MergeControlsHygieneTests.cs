@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Themis.Architecture.Tests;
 
 /// <summary>
@@ -78,23 +80,39 @@ public sealed class MergeControlsHygieneTests
     }
 
     [Fact]
-    public void MC_3_ci_replays_the_known_failures_before_the_random_sequences()
+    public void MC_3_ci_replays_the_known_failures_in_Build_and_test_and_runs_the_random_sequences_in_a_job_of_their_own_on_every_pull_request()
     {
+        const string replay = "--filter-trait \"Category=Replay\"";
+        const string random = "--filter-trait \"Category=Invariant\"";
         string ci = Workflow("ci.yml");
-        int replay = ci.IndexOf("--filter-trait \"Category=Replay\"", StringComparison.Ordinal);
-        int random = ci.IndexOf("--filter-trait \"Category=Invariant\"", StringComparison.Ordinal);
-        Assert.True(replay >= 0 && random > replay, "ci.yml does not replay the known failures before the random sequences (MC-3).");
+        string build = Job(ci, "Build and test");
+        string sequences = Job(ci, "Random sequences");
+        Assert.Equal((1, 1), (Count(ci, replay), Count(ci, random)));
+        Assert.Contains(replay, build, StringComparison.Ordinal);
+        Assert.Contains(random, sequences, StringComparison.Ordinal);
+
+        // On every pull request: no path or branch filter on the trigger, no condition on either job, none on the random run, and on the
+        // replay only the one that keeps it running after another test stage failed.
+        Assert.Contains("\n  pull_request:\n  workflow_dispatch:\n", ci, StringComparison.Ordinal);
+        Assert.All([build, sequences], job => Assert.DoesNotContain("\n    if:", job, StringComparison.Ordinal));
+        Assert.Equal(["if: ${{ !cancelled() && steps.build.outcome == 'success' }}"], Conditions(build, replay));
+        Assert.Empty(Conditions(sequences, random));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(RepositoryRoot(), "tests", "Themis.Integration.Tests", "Invariants", "known-failures"), "*.json"));
     }
 
     [Fact]
-    public void MC_3_a_pull_request_that_changes_posting_documents_or_primitives_runs_2000_random_sequences()
+    public void MC_3_a_pull_request_that_changes_posting_documents_or_primitives_runs_2000_random_sequences_and_so_does_one_that_changes_persistence_pipeline_or_the_invariant_queries_and_their_runner_RT_21()
     {
         string root = RepositoryRoot();
         string ci = Workflow("ci.yml");
-        string[] projects = ["src/Kernel/Themis.Kernel.Posting", "src/Kernel/Themis.Kernel.Documents", "src/Kernel/Themis.Kernel.Primitives"];
-        Assert.All(projects, project => Assert.True(Directory.Exists(Path.Combine(root, project)), $"{project} does not exist; the paths of ci.yml's sequences step are out of date (MC-3)."));
-        Assert.Contains($"if [ \"${{GITHUB_EVENT_NAME}}\" = \"pull_request\" ] && ! git diff --quiet HEAD^1 HEAD -- {string.Join(' ', projects)}; then\n            count=2000\n", ci, StringComparison.Ordinal);
+        string[] paths =
+        [
+            "src/Kernel/Themis.Kernel.Posting", "src/Kernel/Themis.Kernel.Documents", "src/Kernel/Themis.Kernel.Primitives",
+            "src/Kernel/Themis.Kernel.Persistence", "src/Kernel/Themis.Kernel.Pipeline",
+            "db/invariants", "tests/Themis.Integration.Tests/Invariants/InvariantQueries.cs",
+        ];
+        Assert.All(paths, path => Assert.True(Path.Exists(Path.Combine(root, path)), $"{path} does not exist; the paths of ci.yml's sequences step are out of date (MC-3)."));
+        Assert.Contains($"if [ \"${{GITHUB_EVENT_NAME}}\" = \"pull_request\" ] && ! git diff --quiet HEAD^1 HEAD -- {string.Join(' ', paths)}; then\n            count=2000\n", ci, StringComparison.Ordinal);
         // The comparison needs the merge commit's parents, and the count reaches the step that runs the random sequences.
         Assert.Contains("          fetch-depth: 2\n", ci, StringComparison.Ordinal);
         int random = ci.IndexOf("- name: Invariant tests (property-based, I-xx)", StringComparison.Ordinal);
@@ -110,6 +128,14 @@ public sealed class MergeControlsHygieneTests
             .SelectMany(entry => lines[(entry.index + 1)..].TakeWhile(line => Indent(line) > Indent(entry.line)))
             .Select(line => line.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
+
+    /// <summary>One job of a workflow, by its name: from its key to the next job's.</summary>
+    private static string Job(string workflow, string name) =>
+        Assert.Single(Regex.Split(workflow[workflow.IndexOf("\njobs:\n", StringComparison.Ordinal)..], @"\n(?=  [a-z][a-z0-9-]*:\n)"), job => job.Contains($"\n    name: {name}\n", StringComparison.Ordinal));
+
+    /// <summary>The conditions of the one step of a job that holds a text.</summary>
+    private static string[] Conditions(string job, string text) =>
+        [.. Assert.Single(job.Split("\n      - "), step => step.Contains(text, StringComparison.Ordinal)).Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("if:", StringComparison.Ordinal))];
 
     private static int Indent(string line) => line.Length - line.TrimStart().Length;
 

@@ -80,6 +80,9 @@ internal sealed class ReverseStockStatusChangeHandler : ICommandHandler<ReverseS
             return Error.PreconditionFailed(StockStatusChangeDrafts.VersionStale, $"Stock status change {command.Id} changed since version {command.ExpectedVersion} was read.");
         }
 
+        // R-LED-08, D-61: the lines the answer shows, read on the locked document before the posting service takes the journal entry number; a reversal does not touch them.
+        IReadOnlyList<DocumentLineRow> lines = await DocumentStore.LinesAsync(unitOfWork, before.Id, cancellationToken);
+
         // R-LED-01, R-LED-05: the posting service finds the entries and writes the opposite ones, or the whole command rolls back (P10-8).
         ReversalPosting reversal = new(before.Id, before.CompanyId, reversalDate, mayPostSoftClosed.IsSuccess, $"Reversal of stock status change {before.DocumentNumber}");
         Result<PostingOutcome> outcome = await _posting.PostAsync(reversal, context, cancellationToken);
@@ -102,7 +105,6 @@ internal sealed class ReverseStockStatusChangeHandler : ICommandHandler<ReverseS
         context.Audit.Record(DocumentAudit.DocumentEntity, after.Id, changes);
         context.Outbox.Publish(transition.Value.EventName, EventNames.DefaultSchemaVersion, DocumentTypes.StockStatusChange, after.Id, after.CompanyId,
             new DocumentEvent(after.Id, after.DocumentType, after.Status, after.Version, changes, []));
-        IReadOnlyList<DocumentLineRow> lines = await DocumentStore.LinesAsync(unitOfWork, after.Id, cancellationToken);
         return StockStatusChangeDrafts.View(after, lines);
     }
 }

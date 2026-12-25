@@ -1200,7 +1200,7 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("sod_conflict", "kernel", t =>
                         {
-                            t.HasCheckConstraint("ck_sod_conflict_order", "permission_a < permission_b");
+                            t.HasCheckConstraint("ck_sod_conflict_order", "permission_a COLLATE \"C\" < permission_b COLLATE \"C\"");
                         });
                 });
 
@@ -2630,7 +2630,10 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasIndex("EntityType", "EntityId")
                         .HasDatabaseName("ix_personal_data_value_entity");
 
-                    b.ToTable("personal_data_value", "kernel");
+                    b.ToTable("personal_data_value", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_personal_data_value_erased", "erased_at IS NULL OR value IS NULL");
+                        });
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Posting.Account", b =>

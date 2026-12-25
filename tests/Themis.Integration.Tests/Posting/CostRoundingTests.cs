@@ -192,24 +192,41 @@ public sealed class CostRoundingTests : IClassFixture<CostRoundingTests.Companie
         CommandReply draft = await DraftOneLineAsync(route, HalfAway, item);
         Assert.True(draft.Status == 200, draft.Body);
         string before = await WrittenAsync(HalfAway, item);
-        if (afterTheHandlersRead)
+        bool taken = false;
+        async Task TakeAsync(CancellationToken cancellationToken)
         {
-            _host.PostingLockSeam.BeforeCompanyLock = (_, _, ct) => MoveItemCompanyAsync(item, HalfAway, WithoutDecimals, ct);
-        }
-        else
-        {
-            await MoveItemCompanyAsync(item, HalfAway, WithoutDecimals, Ct);
+            await MoveItemCompanyAsync(item, HalfAway, WithoutDecimals, cancellationToken);
+            taken = true;
         }
 
-        CommandReply refused = await _host.PostAsync($"{route}/{Id(draft)}/post", null, Key(), ifMatch: "\"1\"", cancellationToken: Ct);
-        _host.PostingLockSeam.BeforeCompanyLock = null;
+        try
+        {
+            if (afterTheHandlersRead)
+            {
+                _host.PostingLockSeam.BeforeCompanyLock = (_, _, ct) => TakeAsync(ct);
+            }
+            else
+            {
+                await TakeAsync(Ct);
+            }
 
-        Assert.True(refused.Status == 422, refused.Body);
-        Assert.Equal(("R-DOC-01", "item_not_stocked", "1"), (refused.RuleId, refused.Code, refused.Json!["errors"]![0]!["details"]!["lineNumber"]!.GetValue<string>()));
-        Assert.Equal(before, await WrittenAsync(HalfAway, item));
-        Assert.Equal("Draft|1", await ScalarAsync("SELECT status || '|' || version FROM kernel.document WHERE id = @id", ("id", Id(draft))));
-        // The row was gone from the company when POST read it; back where it belongs, the database is whole for the other tests.
-        await MoveItemCompanyAsync(item, WithoutDecimals, HalfAway, Ct);
+            CommandReply refused = await _host.PostAsync($"{route}/{Id(draft)}/post", null, Key(), ifMatch: "\"1\"", cancellationToken: Ct);
+
+            Assert.True(refused.Status == 422, refused.Body);
+            Assert.Equal(("R-DOC-01", "item_not_stocked", "1"), (refused.RuleId, refused.Code, refused.Json!["errors"]![0]!["details"]!["lineNumber"]!.GetValue<string>()));
+            Assert.Equal(before, await WrittenAsync(HalfAway, item));
+            Assert.Equal("Draft|1", await ScalarAsync("SELECT status || '|' || version FROM kernel.document WHERE id = @id", ("id", Id(draft))));
+        }
+        finally
+        {
+            // The row was gone from the company when POST read it; back where it belongs, the database is whole for the other tests, also
+            // when this one fails.
+            _host.PostingLockSeam.BeforeCompanyLock = null;
+            if (taken)
+            {
+                await MoveItemCompanyAsync(item, WithoutDecimals, HalfAway, CancellationToken.None);
+            }
+        }
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------

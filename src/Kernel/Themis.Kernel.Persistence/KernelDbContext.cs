@@ -161,6 +161,8 @@ internal sealed class KernelDbContext : DbContext
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.ErasedAt).HasColumnName("erased_at");
             entity.HasIndex(e => new { e.EntityType, e.EntityId }).HasDatabaseName("ix_personal_data_value_entity");
+            // D-66, D-73 (RT-23): an erased row keeps no value, on INSERT as on UPDATE.
+            entity.ToTable(table => table.HasCheckConstraint("ck_personal_data_value_erased", "erased_at IS NULL OR value IS NULL"));
         });
 
         modelBuilder.Entity<OutboxEvent>(entity =>

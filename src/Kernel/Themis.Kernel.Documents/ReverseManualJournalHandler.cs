@@ -81,6 +81,9 @@ internal sealed class ReverseManualJournalHandler : ICommandHandler<ReverseManua
             return Error.PreconditionFailed(ManualJournalDrafts.VersionStale, $"Manual journal {command.Id} changed since version {command.ExpectedVersion} was read.");
         }
 
+        // R-LED-08, D-61: the lines the answer shows, read on the locked document before the posting service takes the journal entry number; a reversal does not touch them.
+        IReadOnlyList<AccountLineRow> lines = await ManualJournalStore.LinesAsync(unitOfWork, before.Id, cancellationToken);
+
         // R-LED-01, R-LED-05: the posting service finds the entry and writes the opposite one, or the whole command rolls back (P11-9).
         ReversalPosting reversal = new(before.Id, before.CompanyId, reversalDate, mayPostSoftClosed.IsSuccess, $"Reversal of manual journal {before.DocumentNumber}");
         Result<PostingOutcome> outcome = await _posting.PostAsync(reversal, context, cancellationToken);
@@ -103,7 +106,6 @@ internal sealed class ReverseManualJournalHandler : ICommandHandler<ReverseManua
         context.Audit.Record(DocumentAudit.DocumentEntity, after.Id, changes);
         context.Outbox.Publish(transition.Value.EventName, EventNames.DefaultSchemaVersion, DocumentTypes.ManualJournal, after.Id, after.CompanyId,
             new DocumentEvent(after.Id, after.DocumentType, after.Status, after.Version, changes, []));
-        IReadOnlyList<AccountLineRow> lines = await ManualJournalStore.LinesAsync(unitOfWork, after.Id, cancellationToken);
         return ManualJournalDrafts.View(after, lines);
     }
 }
