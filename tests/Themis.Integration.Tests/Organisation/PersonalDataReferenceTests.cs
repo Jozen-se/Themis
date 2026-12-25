@@ -182,6 +182,32 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task D_66_RT_23_a_personal_data_value_with_erased_at_set_and_its_value_kept_is_refused_on_insert_and_on_update_also_for_the_owner()
+    {
+        await using NpgsqlConnection owner = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
+        await using NpgsqlTransaction transaction = await owner.BeginTransactionAsync(Ct);
+        Guid row = Guid.NewGuid();
+        string insert = "INSERT INTO kernel.personal_data_value (id, entity_type, entity_id, field, value, created_at, erased_at) VALUES ";
+        await ExecuteAsync(owner, $"{insert}('{row}', 'Party', gen_random_uuid(), 'name', 'Planted {TestPersonalData.Sentinel}', now(), NULL)");
+
+        foreach (string statement in new[]
+        {
+            $"UPDATE kernel.personal_data_value SET erased_at = now() WHERE id = '{row}'",
+            $"{insert}(gen_random_uuid(), 'Party', gen_random_uuid(), 'name', 'Planted {TestPersonalData.Sentinel}', now(), now())",
+        })
+        {
+            await transaction.SaveAsync("before", Ct);
+            PostgresException refused = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(owner, statement));
+            Assert.Equal((CheckViolation, "ck_personal_data_value_erased"), (refused.SqlState, refused.ConstraintName));
+            await transaction.RollbackAsync("before", Ct);
+        }
+
+        // What ANONYMISE writes stays accepted.
+        await ExecuteAsync(owner, $"UPDATE kernel.personal_data_value SET value = NULL, erased_at = now() WHERE id = '{row}'");
+        await transaction.RollbackAsync(Ct);
+    }
+
+    [Fact]
     public async Task P8_6_the_migrated_schema_has_the_three_nullable_key_columns_and_is_sole_trader_and_no_duplicate_key_column_or_index()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);

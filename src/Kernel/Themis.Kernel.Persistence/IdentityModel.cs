@@ -85,8 +85,8 @@ internal static class IdentityModel
             entity.Property(e => e.PermissionA).HasColumnName("permission_a").HasMaxLength(PermissionCodes.MaxLength);
             entity.Property(e => e.PermissionB).HasColumnName("permission_b").HasMaxLength(PermissionCodes.MaxLength);
             entity.HasIndex(e => new { e.PermissionA, e.PermissionB }).IsUnique().HasDatabaseName("ux_sod_conflict_pair");
-            // R-SEC-02: the pair is stored in code order, so (a, b) and (b, a) cannot both exist.
-            entity.ToTable(table => table.HasCheckConstraint("ck_sod_conflict_order", "permission_a < permission_b"));
+            // R-SEC-02: the pair is stored in code order, so (a, b) and (b, a) cannot both exist; ordinal, as the code orders it, whatever the database's collation (RT-23).
+            entity.ToTable(table => table.HasCheckConstraint("ck_sod_conflict_order", "permission_a COLLATE \"C\" < permission_b COLLATE \"C\""));
         });
 
         // R-AUD-01 and the step 4 brief: every audit event and idempotency record names a User.

@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using Npgsql;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Identity;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Persistence;
 
@@ -23,6 +25,9 @@ public sealed partial class MigrationDriftTests
     private const string MigrationBeforeHardening = "20261018212855_ReportingStockByWarehouse";
     private const string PrefixTemplateMigration = "20261217224841_NumberSeriesPrefixTemplate";
     private const string MigrationBeforePrefixTemplate = "20261217172316_PostingProfileRuleChart";
+
+    private const string DatabaseHardeningMigration = "20261225173634_DatabaseHardening";
+    private const string MigrationBeforeDatabaseHardening = "20261224122347_FiniteDatesAndStockValueShares";
 
     private readonly PostgresFixture _db;
 
@@ -155,6 +160,55 @@ public sealed partial class MigrationDriftTests
                 "SELECT count(*) FROM kernel.audit_event WHERE command_name = 'SYSTEM.MIGRATE' AND entity_type = 'NumberSeries' AND entity_id = '" + series + "' " +
                 $"AND user_id = '{system}' AND changes->'prefixTemplate'->>'before' IS NULL AND changes->'prefixTemplate'->>'after' = 'JE{{fiscal_year}}-'"));
             Assert.Equal(1L, await ScalarAsync(database, "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_number_series_prefix_template'"));
+        }
+        finally
+        {
+            await _db.DropDatabaseAsync(database, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task R_SEC_02_RT_23_a_conflict_pair_is_ordered_as_the_code_orders_it_under_a_linguistic_collation_and_the_migration_stops_on_a_pair_in_the_other_order()
+    {
+        // Audit probe P09h: ordinally '.' sorts before '_', so the code writes ITEM.UPDATE first; the linguistic order is the other way round.
+        const string First = "ITEM.UPDATE";
+        const string Second = "ITEM_COMPANY.UPDATE";
+        SodConflictDefinition pair = PermissionCatalog.Pair(Second, First);
+        Assert.Equal((First, Second), (pair.PermissionA, pair.PermissionB));
+
+        string system = WellKnownUsers.System.Value.ToString();
+        string audit = $"now(), '{system}', now(), '{system}'";
+        string InsertPair(string a, string b) => $"INSERT INTO kernel.sod_conflict (id, permission_a, permission_b, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), '{a}', '{b}', {audit})";
+        string database = await _db.CreateEmptyDatabaseAsync(Ct, linguisticCollation: true);
+        try
+        {
+            Assert.Equal(true, await ScalarAsync(database, $"SELECT '{Second}' < '{First}'"));
+            await KernelMigrations.ApplyUpToAsync(Migrator(database), MigrationBeforeDatabaseHardening, Ct);
+            foreach (string code in new[] { First, Second })
+            {
+                await ExecuteAsync(Migrator(database), $"INSERT INTO kernel.permission (id, code, risk_level, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), '{code}', 'Normal', {audit})");
+            }
+
+            // The finding: the check before this migration refuses the pair as the code orders it, and takes it only the other way round.
+            PostgresException before = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(Migrator(database), InsertPair(First, Second)));
+            Assert.Equal("ck_sod_conflict_order", before.ConstraintName);
+            await ExecuteAsync(Migrator(database), InsertPair(Second, First));
+
+            // The guard names the pair and applies nothing.
+            (int exitCode, string error) = await RunMigratorAsync(database);
+            Assert.Equal(8, exitCode);
+            Assert.Contains("PostgreSQL error P0001", error, StringComparison.Ordinal);
+            Assert.Contains($"{Second} / {First}", error, StringComparison.Ordinal);
+            Assert.Equal(0L, await ScalarAsync(database, $"SELECT count(*) FROM kernel.__ef_migrations_history WHERE \"MigrationId\" = '{DatabaseHardeningMigration}'"));
+            Assert.Equal(0L, await ScalarAsync(database, "SELECT count(*) FROM pg_proc WHERE pronamespace = 'kernel'::regnamespace AND array_to_string(proconfig, ';') LIKE '%pg_temp%'"));
+
+            // Resolved by the operator, the same run applies it, and from then on the database orders a pair as the code does.
+            await ExecuteAsync(Migrator(database), "DELETE FROM kernel.sod_conflict");
+            (int resolvedExitCode, string resolvedError) = await RunMigratorAsync(database);
+            Assert.True(resolvedExitCode == 0, resolvedError);
+            PostgresException reversed = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(Migrator(database), InsertPair(Second, First)));
+            Assert.Equal("ck_sod_conflict_order", reversed.ConstraintName);
+            await ExecuteAsync(Migrator(database), InsertPair(First, Second));
         }
         finally
         {

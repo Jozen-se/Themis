@@ -137,7 +137,8 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
         Assert.Equal(["kernel.journal_entry_balance_check", "kernel.ledger_row_immutable", "kernel.personal_data_value_immutable"], rows.Select(row => row.Name));
         foreach ((string name, string owner, bool securityDefiner, string? config, string acl, string signature) in rows)
         {
-            Assert.Equal((name, "themis_migrator", true, "search_path=pg_catalog, kernel"), (name, owner, securityDefiner, config));
+            // RT-23: pg_temp is named, last; left out, PostgreSQL searches it first for tables.
+            Assert.Equal((name, "themis_migrator", true, "search_path=pg_catalog, kernel, pg_temp"), (name, owner, securityDefiner, config));
             // An empty access list: not the default (owner all, PUBLIC execute), nobody. A trigger fires without EXECUTE.
             Assert.Equal((name, "{}"), (name, acl));
             foreach (string role in new[] { "public", "themis_app", "themis_kernel", "themis_reporting", "themis_fixture", "themis_migrator" })

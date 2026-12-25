@@ -74,6 +74,16 @@ PostgreSQL runs the init scripts only on an empty volume. To reset the database,
 to this bootstrap (it used `/var/lib/postgresql/data` and mounted `db/bootstrap` directly before milestone 2 step 2a),
 run `docker compose down`, then `docker volume rm themis_postgres-data` (above); the next start re-runs the bootstrap.
 
+When `db/bootstrap/01-roles.sql` changes, an existing development or test database needs the file run again: once per
+database, as a superuser. It is safe to re-run and touches no table, row or password. The last change is release R3 of the
+retest fixes (RT-23, D-77): the default privilege that keeps PUBLIC from executing a function the migrations create names
+no schema now, because the earlier form had no effect. Without the re-run nothing breaks, since every function also
+has a REVOKE of its own, but `PrivilegeMatrixTests` describes a database that has it. For the local stack:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d themis -v ON_ERROR_STOP=1 < db/bootstrap/01-roles.sql
+```
+
 ### Podman
 
 `podman compose up -d` runs the same stack. Two optional settings help with rootless Podman:
@@ -188,6 +198,13 @@ triggers inside its own script and needs the owner's review. `ReadOnlySystemCata
 UPDATE on `permission` and `sod_conflict` from `themis_kernel`; the migrator still writes both. A development
 database from before step 2b is migrated forward; nothing is recreated. Tests clean their database through
 `PostgresFixture.CleanupAsync` (docs/development/test-seams.md).
+
+Release R3 of the retest fixes adds `DatabaseHardening` (RT-23, D-77). The three SECURITY DEFINER trigger functions name
+`pg_temp` last in their search path, because PostgreSQL otherwise searches it first for tables. `ck_sod_conflict_order`
+compares its two codes with collation "C", so the database orders a conflict pair as the code does, under any database
+collation; the migration stops with a message that names the pairs on a database that holds one in the other order. And
+`ck_personal_data_value_erased` refuses a personal data row that has `erased_at` set and keeps its value (D-66). A
+development or test database is migrated forward; nothing is recreated.
 
 The migrator's exit codes:
 
