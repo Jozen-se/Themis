@@ -504,7 +504,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>
     /// The cases of costing a random run may miss, once in every company with their answers (RT-09, RT-10, RT-11): a reversal of a document that
     /// took out before it brought in, whose cost depends on the order the lines are undone in (D-74); one item stocked in two companies and moved
-    /// in each after the other; and an item in kilograms, posted, moved between the statuses and reversed in fractions.
+    /// in each after the other; an item in kilograms, posted, moved between the statuses and reversed in fractions; and exact halves in and out.
     /// </summary>
     private static readonly Step[] EveryCostStep =
     [
@@ -532,6 +532,13 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         new(Kind.StatusReverse, 0, 0, null, false, false, "2026-12-20", Expect: 200, ExpectCosts: [0m, 0m]),
         new(Kind.Reverse, 0, 3, null, false, false, "2026-12-20", Expect: 200),
         new(Kind.Reverse, 0, 2, null, false, false, "2026-12-20", Expect: 200, ExpectCosts: [-10m]),
+        // Exact halves of a cent, in at 2.125 and out at 6.03 / 6: each company rounds them in its own mode and decimals (RR-74, RT-08).
+        new(Kind.CreateItem, 2, 0, null, false, false, Expect: 200),
+        new(Kind.CreateItem, 3, 0, null, false, false, Expect: 200),
+        new(Kind.Create, 0, 2, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(2, false, 6m, null, "Available", 1.005m), new LineSpec(3, false, 1m, null, "Available", 2.125m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 2, null, false, false, Expect: 200),
+        new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(2, false, -1m, null, "Available", null)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 3, null, false, false, Expect: 200),
     ];
 
     /// <summary>
