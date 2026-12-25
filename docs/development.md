@@ -1204,7 +1204,8 @@ runs two random lists of posted adjustments, status changes and manual journals 
 command retried after a deadlock (SQLSTATE 40P01, R-LED-08); on failure it logs the seed and both lists and does not
 shrink. Settings, all environment variables: `THEMIS_PROPERTY_SEQUENCES` (200 by default, the pull request run),
 `THEMIS_PROPERTY_SEED`, `THEMIS_PROPERTY_THREADS` (2), `THEMIS_PROPERTY_SHRINK_ITERATIONS` (100). The test output
-lists the seed, the outcomes per command and status, and the checks made and skipped. The workflow `.github/workflows/invariants-long-run.yml` runs
+lists the seed, the outcomes per command and status, and the checks made and skipped. On a pull request and on main the
+category `Invariant` runs in the CI job "Random sequences", beside "Build and test", which runs the other test categories. The workflow `.github/workflows/invariants-long-run.yml` runs
 the same tests with many more sequences on manual start; a nightly schedule comes when the repository goes public.
 
 Since the merge controls task (MC-4, MC-5) a sequence runs in one of three companies: SE01 (HalfEven, two decimals), one in a
