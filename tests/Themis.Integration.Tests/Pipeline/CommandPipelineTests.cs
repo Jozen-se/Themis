@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using Themis.FixtureModule.Application;
 using Themis.FixtureModule.Contracts;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Organisation;
@@ -179,6 +180,20 @@ public sealed class CommandPipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R_API_01_R_API_02_an_idempotency_key_with_a_character_outside_its_set_and_an_If_Match_that_is_no_version_are_400_and_nothing_runs()
+    {
+        Guid id = await CreateAsync("malformed-create");
+
+        CommandReply key = await _host.PostAsync(Counters, new { companyId = Company, initialValue = 1, sample = "1" }, "bad key!", cancellationToken: Ct);
+        CommandReply version = await _host.PostAsync($"{Counters}/{id}/touch", new { increment = 1 }, "malformed-version", ifMatch: "abc", cancellationToken: Ct);
+
+        Assert.Equal((400, "R-API-01", "idempotency_key_invalid"), (key.Status, key.RuleId, key.Code));
+        Assert.Equal((400, "R-API-02", "if_match_invalid"), (version.Status, version.RuleId, version.Code));
+        Assert.Equal(1L, await _host.CountAsync("fixture.counter", Ct));
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT version FROM fixture.counter WHERE id = @id", Ct, ("id", id)));
+    }
+
+    [Fact]
     public async Task R_SEC_01_an_anonymous_request_is_rejected_with_401()
     {
         CommandReply reply = await _host.PostAnonymousAsync(Counters, new { companyId = Company, initialValue = 1, sample = "1" }, "anonymous-1", Ct);
@@ -308,6 +323,24 @@ public sealed class CommandPipelineTests : IAsyncLifetime
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE command_name = 'FIXTURE.TOUCH'", Ct));
         Assert.Equal(1L, _host.Retries - retriesBefore);
         Assert.Contains(_host.Logs.Lines, line => line.Level == LogLevel.Warning && line.Message.Contains("40001", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task D_41_a_command_that_fails_to_serialize_every_time_runs_three_times_and_no_more_and_leaves_nothing_behind()
+    {
+        Guid id = await CreateAsync("retry-all-create");
+        long retriesBefore = _host.Retries;
+
+        CommandReply reply = await _host.PostAsync($"{Counters}/{id}/touch", new { increment = 7, failure = "SerializationFailureOnEveryAttempt" }, "retry-all", ifMatch: "\"1\"", cancellationToken: Ct);
+
+        // D-41: at most two retries, so three attempts; then the failure is the answer and the key stays free for the client's own retry.
+        Assert.Equal(500, reply.Status);
+        Assert.Equal((3, 2L), (_host.Services.GetRequiredService<FixtureFailureInjector>().AttemptsOf("retry-all"), _host.Retries - retriesBefore));
+        Assert.Equal((5L, 1L), ((long)(await _host.ScalarAsync("SELECT value FROM fixture.counter WHERE id = @id", Ct, ("id", id)))!, (long)(await _host.ScalarAsync("SELECT version FROM fixture.counter WHERE id = @id", Ct, ("id", id)))!));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.idempotency_record WHERE key = 'retry-all'", Ct));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE event_type = 'FIXTURE_COUNTER_TOUCHED'", Ct));
+        CommandReply again = await _host.PostAsync($"{Counters}/{id}/touch", new { increment = 7 }, "retry-all", ifMatch: "\"1\"", cancellationToken: Ct);
+        Assert.Equal((200, false), (again.Status, again.Replayed));
     }
 
     [Fact]

@@ -219,6 +219,25 @@ public sealed class FiscalYearCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task P6_5_a_later_year_after_one_that_does_not_end_in_December_starts_the_day_after_it_and_its_last_period_ends_with_February_in_a_leap_year_too()
+    {
+        const string number = "556100-0303";
+        Guid company = await FiscalYearTestData.CreateCompanyAsync(_host, "FYMAR", number, Ct);
+        CommandReply march = await _host.PostAsync(OrganisationBodies.CompanyUpdate(company), FiscalYearTestData.CompanyUpdate("FYMAR", number, fiscalYearStartMonth: 3), "fy-mar-month", ifMatch: "\"1\"", cancellationToken: Ct);
+        Assert.True(march.Status == 200, march.Body);
+
+        CommandReply first = await FirstYearAsync(company, "2026-27", "2026-03-01", 12, "JE{fiscal_year}-", 6, "fy-mar-1");
+        CommandReply leap = await CreateAsync(new { companyId = company, code = "2027-28" }, "fy-mar-2");
+        CommandReply third = await CreateAsync(new { companyId = company, code = "2028-29" }, "fy-mar-3");
+
+        AssertYear(first, company, "2026-27", "2026-03-01", "2027-02-28", 12);
+        AssertYear(leap, company, "2027-28", "2027-03-01", "2028-02-29", 12);
+        AssertYear(third, company, "2028-29", "2028-03-01", "2029-02-28", 12);
+        Assert.Equal("2028-02-01", leap.Json!["periods"]![11]!["startDate"]!.GetValue<string>());
+        Assert.Equal(("2027-12-01", "2027-12-31"), (leap.Json["periods"]![9]!["startDate"]!.GetValue<string>(), leap.Json["periods"]![9]!["endDate"]!.GetValue<string>()));
+    }
+
+    [Fact]
     public async Task R_MD_05_a_duplicate_fiscal_year_code_in_the_company_is_422_fiscal_year_code_exists_and_the_same_code_in_another_company_is_accepted()
     {
         CommandReply duplicate = await CreateAsync(new { companyId = Se01, code = "2026" }, "fy-dup");

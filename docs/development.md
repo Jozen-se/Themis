@@ -238,8 +238,10 @@ The integration tests apply the bootstrap to a fresh database, run `Themis.Migra
 against it and create the fixture module's table, then attempt the writes the role model must refuse (I-14): the login role writing a table, a
 module role writing outside its schema, a module role updating or deleting where only SELECT and INSERT were granted,
 the reporting role touching `kernel`, and the login role assuming the migrator role. The privilege matrix test
-compares every table privilege in `kernel`, `reporting` and `fixture` with the declared matrix in
-`Themis.Kernel.Persistence` (plus the fixture table's own), so a migration cannot grant more than it declares.
+compares every table and column privilege of every grantee but the owner, `PUBLIC` and roles nobody declared among them, in every
+schema that is not PostgreSQL's own, with the declared matrix in `Themis.Kernel.Persistence` (plus the fixture table's own), so a
+migration cannot grant more than it declares. `LedgerWriteGuardTests` (architecture tests) fail when SQL text or an Entity Framework
+entity writes `journal_entry`, `journal_line` or `inventory_entry` anywhere but in the posting service's own store (R-LED-05, R-LED-07).
 
 The command pipeline tests start an in-memory host (`tests/Themis.Integration.Tests/Pipeline`) wired like
 `Themis.Host`, with the fixture module's two commands on `/v1/fixture/counters`, the kernel's own commands and
@@ -1178,7 +1180,8 @@ part of I-04, `ux_journal_entry_company_number` for I-09 duplicates), and for ev
 a violating row with its parents inside a rolled-back transaction and the query must report it. Two parts of I-15 are
 guaranteed by the view's definition and cannot be planted (the warehouse values always sum to the item value because
 the remainder goes to one warehouse; a warehouse without stock never has a row); `StockByWarehouseViewTests` proves
-them on real postings. I-16 (reversing entries, merge controls task) has a planted row for each of its parts; the foreign
+them on real postings. Its part on rows for an item without a cost state is shown with a changed view inside the rolled-back
+transaction, because the migrated view joins the cost state. I-16 (reversing entries, merge controls task) has a planted row for each of its parts; the foreign
 keys give another company its own document, line and warehouse, so that plant reports those parts too. Since milestone 2 step 11 I-08 and I-09 cover manual journals and I-17 keeps
 journal lines without an account role off control accounts, each with a planted row. Since step 12 I-16 compares the lot and I-18
 keeps lots on lot-tracked items and off the others.
@@ -1190,7 +1193,7 @@ costs present or absent, stock statuses, reason codes (Scrap included), posting 
 Closed period 1, none and a date outside every fiscal year, two warehouses, stale versions, the clerk and the preparer,
 the four lifecycle commands of item company rows and warehouses, SOFT_CLOSE, REOPEN and CLOSE of periods, interleaved with relay
 passes. A rejected command (400, 403, 404, 412, 422) is a valid outcome; a 500 fails the run, and so
-does a 422 whose code the command does not declare.
+do a 422 whose code the command does not declare and a success on a stale version.
 After every command every query in `db/invariants` must return no rows. Every sequence starts from a fresh database
 cloned with `CREATE DATABASE ... TEMPLATE` from a template that the test class migrates and seeds once (the milestone
 1 fixture plus the companies of `PropertyCompany`); the clone is dropped afterwards. The run is
@@ -1201,7 +1204,8 @@ runs two random lists of posted adjustments, status changes and manual journals 
 command retried after a deadlock (SQLSTATE 40P01, R-LED-08); on failure it logs the seed and both lists and does not
 shrink. Settings, all environment variables: `THEMIS_PROPERTY_SEQUENCES` (200 by default, the pull request run),
 `THEMIS_PROPERTY_SEED`, `THEMIS_PROPERTY_THREADS` (2), `THEMIS_PROPERTY_SHRINK_ITERATIONS` (100). The test output
-lists the seed, the outcomes per command and status, and the checks made and skipped. The workflow `.github/workflows/invariants-long-run.yml` runs
+lists the seed, the outcomes per command and status, and the checks made and skipped. On a pull request and on main the
+category `Invariant` runs in the CI job "Random sequences", beside "Build and test", which runs the other test categories. The workflow `.github/workflows/invariants-long-run.yml` runs
 the same tests with many more sequences on manual start; a nightly schedule comes when the repository goes public.
 
 Since the merge controls task (MC-4, MC-5) a sequence runs in one of three companies: SE01 (HalfEven, two decimals), one in a
@@ -1216,6 +1220,17 @@ or a warehouse through its states. After every posting, reversal and status chan
 - After every reversal: each quantity the document moved is what it was before the posting. This is skipped, per item,
   warehouse and stock status, when another document moved the same one in between; made and skipped are both counted.
 - After every status change and its reversal: the stock value of every item is unchanged.
+
+Since the retest fix release R2 (D-77) one sequence in five stocks an item in a second company and runs some of its later steps there, and
+one item in three is in kilograms, whose lines take thousandths. A second fixed sequence per company, `EveryCostStep`, does both and
+reverses a document that took out before it brought in, whose cost depends on the order the lines are undone in (D-74). After every command
+no amount has more decimals than its currency (RR-74). After every posting and reversal `CostModel` compares what was written with an
+expectation of its own: it carries quantity, value and average per company and item, computes the cost of each line by the algorithm of the
+Specification as an exact fraction, and shares no code with the product. The entries, the journal lines of each line, every cost state row
+and the last entry each cache row names must agree. Amounts must be equal. The stored average and unit cost may differ by one in the tenth
+decimal, and only where the exact quotient has more than 28 significant digits; the run prints how many such quotients it met and how many
+differed. The model does not say whether a refused command should have been accepted, which account a line posts to, or anything about
+manual journals, and the concurrent variant runs without it, because the order of recording is not known there.
 
 ```bash
 THEMIS_PROPERTY_SEQUENCES=20 dotnet test --project tests/Themis.Integration.Tests --filter-trait "Category=Invariant"

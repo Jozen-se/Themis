@@ -61,6 +61,22 @@ public sealed class PrimitiveInvariantTests
     }
 
     [Fact]
+    public void R_MON_02_RR_74_on_an_exact_half_away_goes_outwards_and_even_ends_on_an_even_digit()
+    {
+        // The property above holds for two swapped modes too; this one does not (RT-17). Every value lies exactly between two steps.
+        Gen.Select(Gen.Long[-1_000_000_000_000, 1_000_000_000_000], Gen.Int[0, 6]).Sample((steps, decimals) =>
+        {
+            decimal step = 1m / Pow10(decimals);
+            decimal half = (steps + 0.5m) * step;
+            decimal away = DecimalRounding.Round(half, decimals, RoundingMode.HalfAwayFromZero);
+            decimal even = DecimalRounding.Round(half, decimals, RoundingMode.HalfEven);
+            return Math.Abs(away) - Math.Abs(half) == step / 2m
+                && Math.Abs(even - half) == step / 2m
+                && even * Pow10(decimals) % 2m == 0m;
+        });
+    }
+
+    [Fact]
     public void R_INV_02_a_quantity_is_created_exactly_when_its_scale_fits_the_unit()
     {
         Gen.Select(Amounts, Gen.Int[0, 6]).Sample((value, unitDecimals) =>

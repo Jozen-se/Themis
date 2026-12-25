@@ -197,13 +197,13 @@ internal static partial class RowLockScanner
     private static string Display(string statement) => Whitespace().Replace(statement.Replace(Hole.ToString(), "{…}", StringComparison.Ordinal), " ").Trim();
 
     /// <summary>A C# string literal: the line it starts on, its text with each interpolation hole as one Hole character, and whether + joins it to something.</summary>
-    private sealed record SourceLiteral(int Line, string Text, bool Concatenated);
+    internal sealed record SourceLiteral(int Line, string Text, bool Concatenated);
 
     /// <summary>
     /// The string literals of a C# source text, comments skipped: regular, verbatim (@), raw (three or more quotes) and the
     /// interpolated form of each ($, $@, @$, $$...). Interpolation holes are skipped as code, nested literals included.
     /// </summary>
-    private static List<SourceLiteral> CSharpLiterals(string source)
+    internal static List<SourceLiteral> CSharpLiterals(string source)
     {
         List<SourceLiteral> literals = [];
         int i = 0;

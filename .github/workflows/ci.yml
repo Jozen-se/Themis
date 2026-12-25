@@ -1,5 +1,6 @@
 # Continuous integration (D-42). Required status checks on main: "Build and test" and "License scan" from this workflow,
 # "DCO sign-off" (dco.yml), and "Review verdict" and "Main is green" (D-59) once the owner has added them to the ruleset.
+# "Random sequences" from this workflow is not required until the owner adds it there.
 # Every pull request must be green here before review (CLAUDE.md, working model). Runners are pinned to
 # ubuntu-24.04; an upgrade is its own pull request (RR-104, Build Brief, CI runners). Actions are pinned by commit SHA
 # with the version as a comment, kept current by Dependabot (RR-50); each test category runs in the projects the
@@ -34,9 +35,6 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The merge commit of a pull request and its parents: the sequences step compares it with the base (MC-3).
-          fetch-depth: 2
 
       - name: Set up .NET (version from global.json)
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -142,8 +140,8 @@ jobs:
         run: .github/scripts/require-tests.sh Integration TestResults/integration
 
       - name: Replay of known failures (MC-3)
-        # Every random sequence that once failed, from its stored commands, before the random sequences. Every test stage
-        # reports, as the architecture tests above (guards task, item 3).
+        # Every random sequence that once failed, from its stored commands; new random sequences run in the job
+        # "Random sequences". Every test stage reports, as the architecture tests above (guards task, item 3).
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           status=0
@@ -156,9 +154,41 @@ jobs:
         if: always()
         run: .github/scripts/require-tests.sh Replay TestResults/replay
 
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: TestResults/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The random run in a job of its own (owner decision, 2026-12-25), beside "Build and test", so that neither job
+  # comes near its time limit when a change takes the larger run. It has no condition: it always runs and reports.
+  random-sequences:
+    name: Random sequences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit of a pull request and its parents: the sequences step compares it with the base (MC-3).
+          fetch-depth: 2
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore packages (locked to packages.lock.json)
+        run: dotnet restore Themis.sln --locked-mode
+
+      - name: Build (warnings are errors)
+        run: dotnet build Themis.sln --configuration Release --no-restore
+
       - name: Decide the number of random sequences from the changed paths (MC-3)
         id: sequences
-        if: ${{ !cancelled() }}
         run: |
           count=200
           # Any answer but "no difference", an error included, takes the larger run.
@@ -169,8 +199,6 @@ jobs:
           echo "count=$count" >> "$GITHUB_OUTPUT"
 
       - name: Invariant tests (property-based, I-xx)
-        # Every test stage reports, as the architecture tests above (guards task, item 3).
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           THEMIS_PROPERTY_SEQUENCES: ${{ steps.sequences.outputs.count }}
         run: |
@@ -188,7 +216,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results
+          name: random-sequences-results
           path: TestResults/
           if-no-files-found: ignore
           retention-days: 14

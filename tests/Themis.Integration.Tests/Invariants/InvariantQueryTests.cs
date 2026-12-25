@@ -435,6 +435,29 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
         });
     }
 
+    [Fact]
+    public async Task I_15_a_view_that_reports_an_item_without_a_cost_state_is_reported()
+    {
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            // RT-14: the view joins the cost state, so no row can show this part of the query; a changed view can, and that is what the part
+            // is for. In this transaction only, which is rolled back, the view reports the balances as they are.
+            await ExecuteAsync(connection, StockBalanceSql(scaffold, Warehouse, "Available", "2"));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-15", Ct));
+            await ExecuteAsync(connection, "ALTER VIEW reporting.stock_by_warehouse RENAME TO stock_by_warehouse_as_migrated");
+            await ExecuteAsync(connection,
+                """
+                CREATE VIEW reporting.stock_by_warehouse AS
+                SELECT company_id, item_id, warehouse_id, sum(on_hand_base) AS on_hand_total, 0::numeric AS stock_value
+                FROM kernel.stock_balance
+                GROUP BY company_id, item_id, warehouse_id
+                """);
+            string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-15", Ct));
+            Assert.Contains("violation=reported rows for an item without a cost state", row, StringComparison.Ordinal);
+            Assert.Contains($"item_id={scaffold.Item}", row, StringComparison.Ordinal);
+        });
+    }
+
     // ---- scaffolding: the parents a planted row needs, written as the table owner ------------------------------
 
     // ---- I-16 (MC-5, merge controls task) -------------------------------------------------------------------------

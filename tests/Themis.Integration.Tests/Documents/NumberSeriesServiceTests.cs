@@ -1,5 +1,6 @@
 using Npgsql;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Documents;
 using Themis.Kernel.Organisation;
@@ -45,6 +46,9 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
     private Task<Result<IReadOnlyList<NumberTaken>>> TakeAsync(NpgsqlUnitOfWork unitOfWork, params NumberRequest[] requests) =>
         _service.TakeAsync(unitOfWork, Company, requests, Now, WellKnownUsers.System, Ct);
 
+    private static Task<object?> NextNumberAsync(NpgsqlUnitOfWork unitOfWork, Guid series) =>
+        unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT next_number FROM kernel.number_series WHERE id = @id", new Dictionary<string, object?> { ["id"] = series }, Ct);
+
     private async Task<object?> ScalarAsync(string sql)
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
@@ -60,8 +64,13 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
             Result<IReadOnlyList<NumberTaken>> taken = await TakeAsync(rolledBack, Adjustment, Journal);
             Assert.True(taken.IsSuccess);
             Assert.Equal(["IA-000001", "JE2026-000001"], taken.Value.Select(number => number.Number));
+            // The transaction itself has advanced both rows, so what the rollback gives back was really taken (RT-17).
+            Assert.Equal((2L, (object?)2L), ((long)(await NextNumberAsync(rolledBack, Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId))!, await NextNumberAsync(rolledBack, Milestone1NumberSeriesFixture.JournalEntrySeriesId)));
             await rolledBack.RollbackAsync(Ct);
         }
+
+        Assert.Equal(1L, await ScalarAsync($"SELECT next_number FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'"));
+        Assert.Equal(1L, await ScalarAsync($"SELECT next_number FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}'"));
 
         await using (NpgsqlUnitOfWork first = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct))
         {
@@ -126,7 +135,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
         await using NpgsqlUnitOfWork second = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
 
         Result<IReadOnlyList<NumberTaken>> firstTaken = await TakeAsync(first, Adjustment, Journal);
-        // The second command asks in the opposite order; it waits on the row locks instead of deadlocking (one statement, primary key order).
+        // The second command asks in the opposite order; it waits on the row locks instead of deadlocking. That the lower id is locked first is proven below.
         Task<Result<IReadOnlyList<NumberTaken>>> waiting = TakeAsync(second, Journal, Adjustment);
         await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
         Assert.False(waiting.IsCompleted);
@@ -137,6 +146,51 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
 
         Assert.Equal(["IA-000001", "JE2026-000001"], firstTaken.Value.Select(number => number.Number));
         Assert.Equal(["JE2026-000002", "IA-000002"], secondTaken.Value.Select(number => number.Number));
+    }
+
+    [Fact]
+    public async Task R_LED_08_whatever_order_the_series_are_asked_in_the_row_with_the_lower_id_is_locked_first()
+    {
+        Guid[] series = [.. new[] { Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId, Milestone1NumberSeriesFixture.JournalEntrySeriesId }.OrderBy(id => id.ToString(), StringComparer.Ordinal)];
+        foreach (NumberRequest[] order in (NumberRequest[][])[[Adjustment, Journal], [Journal, Adjustment]])
+        {
+            await using NpgsqlConnection holder = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+            await using NpgsqlTransaction held = await holder.BeginTransactionAsync(Ct);
+            await ExecuteAsync(holder, $"SELECT 1 FROM kernel.number_series WHERE id = '{series[0]}' FOR UPDATE");
+            await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+            Task<Result<IReadOnlyList<NumberTaken>>> waiting = TakeAsync(unitOfWork, order);
+            await WaitForLockWaiterAsync();
+
+            // It waits for the lower id and does not hold the higher one yet: NOWAIT would raise 55P03 if it did, and two commands in opposite order could then deadlock.
+            await using NpgsqlConnection other = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+            await ExecuteAsync(other, $"SELECT 1 FROM kernel.number_series WHERE id = '{series[1]}' FOR UPDATE NOWAIT");
+            Assert.False(waiting.IsCompleted);
+
+            await held.RollbackAsync(Ct);
+            Assert.True((await waiting.WaitAsync(TimeSpan.FromSeconds(15), Ct)).IsSuccess);
+            await unitOfWork.RollbackAsync(Ct);
+        }
+    }
+
+    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
+    {
+        await using NpgsqlCommand command = new(sql, connection);
+        await command.ExecuteNonQueryAsync(Ct);
+    }
+
+    private async Task WaitForLockWaiterAsync()
+    {
+        for (int attempt = 0; attempt < 600; attempt++)
+        {
+            if ((long)(await ScalarAsync("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))! > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(25), Ct);
+        }
+
+        Assert.Fail("No backend waited on a lock within 15 seconds.");
     }
 
     [Fact]
@@ -160,6 +214,8 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
         Result<IReadOnlyList<NumberTaken>> otherYear = await TakeAsync(unitOfWork, Adjustment, new NumberRequest(DocumentTypes.JournalEntry, Guid.NewGuid()));
         Result<IReadOnlyList<NumberTaken>> otherCompany = await _service.TakeAsync(unitOfWork, Guid.NewGuid(), [Adjustment], Now, WellKnownUsers.System, Ct);
         Result<IReadOnlyList<NumberTaken>> none = await TakeAsync(unitOfWork);
+        // Read inside the transaction: after the rollback the series stands at 1 whatever the refused requests did (RT-17).
+        object? nextInTheTransaction = await NextNumberAsync(unitOfWork, Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId);
         await unitOfWork.RollbackAsync(Ct);
 
         Assert.Equal(NumberSeriesService.SeriesMissing, otherYear.Primary!.Code);
@@ -167,6 +223,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
         Assert.Equal(NumberSeriesService.SeriesMissing, otherCompany.Primary!.Code);
         Assert.True(none.IsSuccess);
         Assert.Empty(none.Value);
+        Assert.Equal(1L, nextInTheTransaction);
         Assert.Equal(1L, await ScalarAsync($"SELECT next_number FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'"));
     }
 }

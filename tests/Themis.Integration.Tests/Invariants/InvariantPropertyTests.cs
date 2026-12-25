@@ -28,7 +28,10 @@ namespace Themis.Integration.Tests.Invariants;
 /// deactivate and reactivate item company rows and warehouses and soft-close, reopen and close periods; every 422 carries a code its
 /// command declares; every reversal takes back exactly the quantities its document moved; and a status change leaves the stock value of every item
 /// unchanged (<see cref="StockWatch"/>). Since MC-4 costs and quantities are also drawn from a weighted set of edge values, and a
-/// sequence runs in one of the companies of <see cref="PropertyCompany"/>. Each sequence starts from a fresh database cloned from a
+/// sequence runs in one of the companies of <see cref="PropertyCompany"/>. Since the retest fix release R2 (D-77) one sequence in five stocks an
+/// item in a second company and runs some of its later steps there (RT-10), some items are in kilograms with fractional quantities (RT-11), every
+/// posting and reversal is compared with a cost model that shares no code with the product (<see cref="CostModel"/>, RT-09), and after every
+/// command no amount has more decimals than its currency (RR-74, RT-08). Each sequence starts from a fresh database cloned from a
 /// migrated and seeded template. A failing run shrinks to the smallest failing sequence and
 /// prints its seed and commands; THEMIS_PROPERTY_SEED reproduces it. The concurrent variant runs two sequences on the
 /// same items at once: the invariants hold afterwards and no command retried after a deadlock (40P01), which R-LED-08
@@ -134,12 +137,14 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         PeriodReopen,
         PeriodClose,
         Relay,
+        CreateItemCompany,
     }
 
     /// <summary>The command each kind sends; its declared errors are the only codes a 422 of that kind may carry.</summary>
     private static readonly Dictionary<Kind, Type> CommandOf = new()
     {
         [Kind.CreateItem] = typeof(CreateItem),
+        [Kind.CreateItemCompany] = typeof(CreateItemCompany),
         [Kind.Create] = typeof(CreateInventoryAdjustment),
         [Kind.Update] = typeof(UpdateInventoryAdjustment),
         [Kind.Discard] = typeof(DiscardInventoryAdjustment),
@@ -180,15 +185,18 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a lifecycle kind."),
     };
 
+    private static string Fraction(int? thousandths) => thousandths is null ? string.Empty : $"(in kg and {thousandths} g)";
+
     /// <summary>
     /// A line as generated: the item by its index in the sequence's pool (resolved at run time to a created item, or to
     /// an unknown id when the pool is empty or the line says so), the warehouse as 0 (main), 1 (second) or none (the
     /// header's), the stock status and an optional entered unit cost; since milestone 2 step 12 the lot by its index (<see cref="RunState.LotOf"/>).
+    /// <paramref name="Thousandths"/> are added to the quantity, away from zero, when the item is in kilograms, the unit with three decimals (RT-11).
     /// </summary>
-    private sealed record LineSpec(int Item, bool UnknownItem, decimal Quantity, int? Warehouse, string StockStatus, decimal? EnteredUnitCost, int? Lot = null)
+    private sealed record LineSpec(int Item, bool UnknownItem, decimal Quantity, int? Warehouse, string StockStatus, decimal? EnteredUnitCost, int? Lot = null, int? Thousandths = null)
     {
         public override string ToString() =>
-            $"{(UnknownItem ? "unknown-item" : $"item{Item}")} {Quantity.ToString(CultureInfo.InvariantCulture)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")}{(StockStatus == "Available" ? string.Empty : " " + StockStatus)}{(EnteredUnitCost is null ? string.Empty : " @" + EnteredUnitCost.Value.ToString(CultureInfo.InvariantCulture))}{(Lot is null ? string.Empty : $" lot{Lot}")}";
+            $"{(UnknownItem ? "unknown-item" : $"item{Item}")} {Quantity.ToString(CultureInfo.InvariantCulture)}{Fraction(Thousandths)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")}{(StockStatus == "Available" ? string.Empty : " " + StockStatus)}{(EnteredUnitCost is null ? string.Empty : " @" + EnteredUnitCost.Value.ToString(CultureInfo.InvariantCulture))}{(Lot is null ? string.Empty : $" lot{Lot}")}";
     }
 
     private sealed record DraftSpec(string? ReasonCode, string? PostingDate, int? Warehouse, IReadOnlyList<LineSpec> Lines)
@@ -197,9 +205,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     }
 
     /// <summary>A line of a stock status change as generated; <paramref name="To"/> is the other status, but for a case that repeats <paramref name="From"/> (a 400).</summary>
-    private sealed record MoveSpec(int Item, decimal Quantity, int? Warehouse, string From, string To, int? Lot = null)
+    private sealed record MoveSpec(int Item, decimal Quantity, int? Warehouse, string From, string To, int? Lot = null, int? Thousandths = null)
     {
-        public override string ToString() => $"item{Item} {Quantity.ToString(CultureInfo.InvariantCulture)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")} {From}->{To}{(Lot is null ? string.Empty : $" lot{Lot}")}";
+        public override string ToString() => $"item{Item} {Quantity.ToString(CultureInfo.InvariantCulture)}{Fraction(Thousandths)}{(Warehouse is null ? string.Empty : $" wh{Warehouse}")} {From}->{To}{(Lot is null ? string.Empty : $" lot{Lot}")}";
     }
 
     private sealed record StatusSpec(string? ReasonCode, string? PostingDate, int? Warehouse, IReadOnlyList<MoveSpec> Lines)
@@ -221,11 +229,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>
     /// A step; <paramref name="ReversalDate"/> is REVERSE's posting date, null for a missing one; <paramref name="Status"/> is the draft of a
     /// status change and <paramref name="Journal"/> that of a manual journal; <paramref name="Warehouse"/> and <paramref name="Period"/> are the row a lifecycle step targets (an item company row is
-    /// the one of <paramref name="Item"/>); <paramref name="Company"/> is the index of the <see cref="PropertyCompany"/>, null for SE01, and the
-    /// same in every step of a sequence. <paramref name="LotTracked"/> makes the item of an ITEM.CREATE lot-tracked, and <paramref name="Lot"/> is the lot of
-    /// <paramref name="Item"/> a lot step targets, by index (milestone 2 step 12); both are left out of a stored list that has none. <paramref name="Expect"/> is written by hand in a stored list only: the HTTP status the command must answer (MC-3).
+    /// the one of <paramref name="Item"/>); <paramref name="Company"/> is the index of the <see cref="PropertyCompany"/> the step runs in, null for SE01. <paramref name="LotTracked"/> makes the item of an ITEM.CREATE lot-tracked, and <paramref name="Lot"/> is the lot of
+    /// <paramref name="Item"/> a lot step targets, by index (milestone 2 step 12); both are left out of a stored list that has none, and so is <paramref name="Kilograms"/>, which gives the item of an ITEM.CREATE the unit KGM (RT-11). <paramref name="Expect"/> is written by hand in a stored list only: the HTTP status the command must answer (MC-3);
+    /// <paramref name="ExpectCosts"/> too: the signed cost of every entry the command must have written, by line (RT-17).
     /// </summary>
-    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null, JournalSpec? Journal = null, bool? LotTracked = null, int? Lot = null)
+    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null, JournalSpec? Journal = null, bool? LotTracked = null, int? Lot = null, bool? Kilograms = null, IReadOnlyList<decimal>? ExpectCosts = null)
     {
         public bool OnStatusChange => Kind is Kind.StatusCreate or Kind.StatusPost or Kind.StatusReverse;
 
@@ -233,7 +241,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         public override string ToString() => Kind switch
         {
-            Kind.CreateItem => $"ITEM.CREATE item{Item}{(LotTracked == true ? " lot-tracked" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.CreateItem => $"ITEM.CREATE item{Item}{(LotTracked == true ? " lot-tracked" : string.Empty)}{(Kilograms == true ? " in kilograms" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
             Kind.Create => $"INVENTORY_ADJUSTMENT.CREATE slot{Slot} {Draft}",
             Kind.Update => $"INVENTORY_ADJUSTMENT.UPDATE slot{Slot}{(StaleVersion ? " stale version" : string.Empty)} {Draft}",
             Kind.Discard => $"INVENTORY_ADJUSTMENT.DISCARD slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}",
@@ -276,7 +284,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             text.Append(CultureInfo.InvariantCulture, $"{Steps.Count} command(s) in company {PropertyCompany.All[Steps.Count == 0 ? 0 : Steps[0].Company ?? 0].Code}:");
             for (int i = 0; i < Steps.Count; i++)
             {
-                text.AppendLine().Append(CultureInfo.InvariantCulture, $"  {i + 1,3}. {Steps[i]}");
+                text.AppendLine().Append(CultureInfo.InvariantCulture, $"  {i + 1,3}. {Steps[i]}{(Steps[i].Company == Steps[0].Company ? string.Empty : $" in company {PropertyCompany.All[Steps[i].Company ?? 0].Code}")}");
             }
 
             return text.ToString();
@@ -328,14 +336,20 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>One ITEM.CREATE in three makes a lot-tracked item (milestone 2 step 12, D-76).</summary>
     private static readonly Gen<bool?> LotTracked = Gen.Frequency((2, (bool?)null), (1, true));
 
+    /// <summary>One ITEM.CREATE in three makes an item in kilograms (RT-11).</summary>
+    private static readonly Gen<bool?> Kilograms = Gen.Frequency((2, (bool?)null), (1, true));
+
+    /// <summary>The fraction of a kilogram a line adds to its whole quantity, one line in two (RT-11); an item in pieces ignores it.</summary>
+    private static readonly Gen<int?> Thousandths = Gen.Frequency((2, Gen.Const((int?)null)), (1, OneOf<int?>(1, 125, 500, 999)), (1, Gen.Int[1, 999].Select(grams => (int?)grams)));
+
     /// <summary>The index of a lot number that a line uses for a lot of another item, or for an unknown lot when no other item has one.</summary>
     private const int ForeignLot = 9;
 
     /// <summary>The lot of a line: mostly the first or second lot of its item, sometimes none, which a lot-tracked item is refused for, or one that is not the item's (D-76).</summary>
     private static readonly Gen<int?> LineLot = Gen.Frequency((9, (int?)0), (4, 1), (2, null), (1, ForeignLot));
 
-    private static readonly Gen<LineSpec> Line = Gen.Select(ItemIndex, UnknownItem, Quantity, LineWarehouse, StockStatus, EnteredUnitCost, CostOnOutbound, LineLot,
-        (item, unknown, quantity, warehouse, status, cost, costOnOutbound, lot) => new LineSpec(item, unknown, quantity, warehouse, status, quantity < 0 && !costOnOutbound ? null : cost, lot));
+    private static readonly Gen<LineSpec> Line = Gen.Select(Gen.Select(ItemIndex, UnknownItem), Quantity, LineWarehouse, StockStatus, EnteredUnitCost, CostOnOutbound, LineLot, Thousandths,
+        (item, quantity, warehouse, status, cost, costOnOutbound, lot, thousandths) => new LineSpec(item.Item1, item.Item2, quantity, warehouse, status, quantity < 0 && !costOnOutbound ? null : cost, lot, thousandths));
 
     private static readonly Gen<string?> ReasonCode = Gen.Frequency((14, "CountDifference"), (1, "Scrap"), (1, (string?)null), (1, "Other"));
 
@@ -356,8 +370,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private static readonly Gen<bool> Preparer = Gen.Frequency((9, false), (1, true));
 
     /// <summary>Two lines in three move Available stock to Blocked, the rest back; one in twenty names the same status twice.</summary>
-    private static readonly Gen<MoveSpec> Move = Gen.Select(ItemIndex, Gen.Frequency((6, Gen.Int[1, 10].Select(q => (decimal)q)), (1, Gen.Int[40, 200].Select(q => (decimal)q))), LineWarehouse, Gen.Frequency((2, "Available"), (1, "Blocked")), Gen.Frequency((19, false), (1, true)), LineLot,
-        (item, quantity, warehouse, from, same, lot) => new MoveSpec(item, quantity, warehouse, from, same == (from == "Available") ? "Available" : "Blocked", lot));
+    private static readonly Gen<MoveSpec> Move = Gen.Select(ItemIndex, Gen.Frequency((6, Gen.Int[1, 10].Select(q => (decimal)q)), (1, Gen.Int[40, 200].Select(q => (decimal)q))), LineWarehouse, Gen.Frequency((2, "Available"), (1, "Blocked")), Gen.Frequency((19, false), (1, true)), LineLot, Thousandths,
+        (item, quantity, warehouse, from, same, lot, thousandths) => new MoveSpec(item, quantity, warehouse, from, same == (from == "Available") ? "Available" : "Blocked", lot, thousandths));
 
     private static readonly Gen<StatusSpec> StatusDraft = Gen.Select(Gen.Frequency((8, "QualityHold"), (3, "Damaged"), (3, "Release"), (1, "Other"), (1, (string?)null)), PostingDate, HeaderWarehouse, Move.List[1, 3],
         (reason, date, warehouse, lines) => new StatusSpec(reason, date, warehouse, lines));
@@ -374,7 +388,8 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (date, lines, account, balanced) => new JournalSpec(date, balanced ? [.. lines, new PostingSpec(account, -lines.Sum(line => line.Amount))] : lines));
 
     private static readonly Gen<Step> StepGen = Gen.Frequency(
-        (3, Gen.Select(ItemIndex, Preparer, LotTracked, (item, preparer, tracked) => new Step(Kind.CreateItem, item, 0, null, false, preparer, LotTracked: tracked))),
+        (3, Gen.Select(ItemIndex, Preparer, LotTracked, Kilograms, (item, preparer, tracked, kilograms) => new Step(Kind.CreateItem, item, 0, null, false, preparer, LotTracked: tracked, Kilograms: kilograms))),
+        (1, ItemIndex.Select(item => new Step(Kind.CreateItemCompany, item, 0, null, false, false))),
         (4, Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false))),
         (2, Gen.Select(SlotIndex, Draft, Stale, (slot, draft, stale) => new Step(Kind.Update, 0, slot, draft, stale, false))),
         (1, Gen.Select(SlotIndex, Stale, (slot, stale) => new Step(Kind.Discard, 0, slot, null, stale, false))),
@@ -456,6 +471,76 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (1, ItemIndex.Select(item => new[] { Kind.ItemBlock, Kind.ItemUnblock, Kind.ItemDeactivate, Kind.ItemReactivate }.Select(kind => new Step(kind, item, 0, null, false, false)).ToArray())),
         (1, Gen.Const(new[] { Kind.WarehouseBlock, Kind.WarehouseUnblock, Kind.WarehouseDeactivate, Kind.WarehouseReactivate }.Select(kind => new Step(kind, 0, 0, null, false, false, Warehouse: 1)).ToArray())));
 
+    /// <summary>The placeholder an opening gives a step of the second company; <see cref="InCompanies"/> replaces it.</summary>
+    private const int Second = 1;
+
+    /// <summary>
+    /// One sequence in five stocks one item in two companies at different costs and issues from both (RT-10), because the item, its row in the
+    /// second company and stock in both never line up by chance. The later steps of such a sequence run in either company.
+    /// </summary>
+    private static readonly Gen<Step[]> TwoCompanyOpening = Gen.Frequency(
+        (4, Gen.Const(Array.Empty<Step>())),
+        (1, Gen.Select(ItemIndex, SlotIndex, Kilograms, Gen.Int[1, 9], Thousandths, EdgeUnitCost, (item, slot, kilograms, quantity, thousandths, cost) => new[]
+        {
+            new Step(Kind.CreateItem, item, 0, null, false, false, Kilograms: kilograms),
+            new Step(Kind.CreateItemCompany, item, 0, null, false, false, Company: Second),
+            new Step(Kind.Create, 0, slot, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(item, false, 20m, null, "Available", 2.35m, Thousandths: thousandths)]), false, false),
+            new Step(Kind.Post, 0, slot, null, false, false),
+            new Step(Kind.Create, 0, slot, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(item, false, 10m, null, "Available", cost)]), false, false, Company: Second),
+            new Step(Kind.Post, 0, slot, null, false, false, Company: Second),
+            new Step(Kind.Create, 0, slot, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(item, false, -quantity, null, "Available", null, Thousandths: thousandths)]), false, false),
+            new Step(Kind.Post, 0, slot, null, false, false),
+            new Step(Kind.Create, 0, slot, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(item, false, -quantity, null, "Available", null)]), false, false, Company: Second),
+            new Step(Kind.Post, 0, slot, null, false, false, Company: Second),
+        })));
+
+    /// <summary>Puts the steps of an opening or a fixed list in their companies: those marked <see cref="Second"/> in the company after <paramref name="first"/>, the others in it.</summary>
+    private static IEnumerable<Step> InCompanies(IEnumerable<Step> steps, int? first)
+    {
+        int second = ((first ?? 0) + 1) % PropertyCompany.All.Count;
+        return steps.Select(step => step with { Company = step.Company == Second ? second : first });
+    }
+
+    /// <summary>
+    /// The cases of costing a random run may miss, once in every company with their answers (RT-09, RT-10, RT-11): a reversal of a document that
+    /// took out before it brought in, whose cost depends on the order the lines are undone in (D-74); one item stocked in two companies and moved
+    /// in each after the other; an item in kilograms, posted, moved between the statuses and reversed in fractions; and exact halves in and out.
+    /// </summary>
+    private static readonly Step[] EveryCostStep =
+    [
+        new(Kind.CreateItem, 0, 0, null, false, false, Expect: 200),
+        new(Kind.CreateItemCompany, 0, 0, null, false, false, Company: Second, Expect: 200),
+        new(Kind.CreateItemCompany, 0, 0, null, false, false, Company: Second, Expect: 422),
+        new(Kind.Create, 0, 0, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(0, false, 10m, null, "Available", 1m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 0, null, false, false, Expect: 200, ExpectCosts: [10m]),
+        new(Kind.Create, 0, 0, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(0, false, 7m, null, "Available", 3m)]), false, false, Company: Second, Expect: 200),
+        new(Kind.Post, 0, 0, null, false, false, Company: Second, Expect: 200, ExpectCosts: [21m]),
+        new(Kind.Create, 0, 1, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(0, false, -4m, null, "Available", null), new LineSpec(0, false, 6m, null, "Available", 2m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 1, null, false, false, Expect: 200, ExpectCosts: [-4m, 12m]),
+        new(Kind.Create, 0, 1, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(0, false, -2m, null, "Available", null)]), false, false, Company: Second, Expect: 200),
+        new(Kind.Post, 0, 1, null, false, false, Company: Second, Expect: 200, ExpectCosts: [-6m]),
+        // First the 4 come back at 4, so 16 are worth 22 and the 6 leave at 8.25; the other way round they would leave at 9.
+        new(Kind.Reverse, 0, 1, null, false, false, "2026-12-20", Expect: 200),
+        new(Kind.Reverse, 0, 1, null, false, false, "2026-12-20", Company: Second, Expect: 200, ExpectCosts: [6m]),
+        new(Kind.CreateItem, 1, 0, null, false, false, Expect: 200, Kilograms: true),
+        new(Kind.Create, 0, 2, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(1, false, 2m, null, "Available", 4m, Thousandths: 500)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 2, null, false, false, Expect: 200, ExpectCosts: [10m]),
+        new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(1, false, -1m, null, "Available", null, Thousandths: 125)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 3, null, false, false, Expect: 200),
+        new(Kind.StatusCreate, 0, 0, null, false, false, Status: new StatusSpec("QualityHold", "2026-04-15", 0, [new MoveSpec(1, 1m, null, "Available", "Blocked", Thousandths: 250)]), Expect: 200),
+        new(Kind.StatusPost, 0, 0, null, false, false, Expect: 200, ExpectCosts: [0m, 0m]),
+        new(Kind.StatusReverse, 0, 0, null, false, false, "2026-12-20", Expect: 200, ExpectCosts: [0m, 0m]),
+        new(Kind.Reverse, 0, 3, null, false, false, "2026-12-20", Expect: 200),
+        new(Kind.Reverse, 0, 2, null, false, false, "2026-12-20", Expect: 200, ExpectCosts: [-10m]),
+        // Exact halves of a cent, in at 2.125 and out at 6.03 / 6: each company rounds them in its own mode and decimals (RR-74, RT-08).
+        new(Kind.CreateItem, 2, 0, null, false, false, Expect: 200),
+        new(Kind.CreateItem, 3, 0, null, false, false, Expect: 200),
+        new(Kind.Create, 0, 2, new DraftSpec("CountDifference", "2026-02-15", 0, [new LineSpec(2, false, 6m, null, "Available", 1.005m), new LineSpec(3, false, 1m, null, "Available", 2.125m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 2, null, false, false, Expect: 200),
+        new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(2, false, -1m, null, "Available", null)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 3, null, false, false, Expect: 200),
+    ];
+
     /// <summary>
     /// Every lifecycle command once with success and, for each kind of row, once refused, around a posting, a status change and their reversals
     /// (MC-5); then a manual journal posted and reversed, and one refused on each (milestone 2 step 11, P11-10); then a lot
@@ -521,14 +606,15 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>Half of the sequences run in SE01, a quarter each in the company without currency decimals and in the one that rounds halves away from zero (MC-4).</summary>
     private static readonly Gen<int?> CompanyIndex = Gen.Frequency((2, (int?)null), (1, 1), (1, 2));
 
-    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, in one case of four with a posted status change, in one of four with a posted manual journal, in one of six with stock of two lots, in some with one of the two openings above, and goes on with up to 22 random steps.</summary>
+    /// <summary>A sequence opens with one to three ITEM.CREATE steps and one CREATE, so that the later commands find items and a draft, in one case of four with a posted status change, in one of four with a posted manual journal, in one of six with stock of two lots, in one of five with an item stocked in two companies, in some with one of the other openings above, and goes on with up to 22 random steps.</summary>
     private static readonly Gen<Sequence> SequenceGen = Gen.Select(
-        Gen.Select(ItemIndex, Preparer, LotTracked, (item, preparer, tracked) => new Step(Kind.CreateItem, item, 0, null, false, preparer, LotTracked: tracked)).List[1, 3],
+        Gen.Select(ItemIndex, Preparer, LotTracked, Kilograms, (item, preparer, tracked, kilograms) => new Step(Kind.CreateItem, item, 0, null, false, preparer, LotTracked: tracked, Kilograms: kilograms)).List[1, 3],
         Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false)),
-        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, JournalOpening, LotOpening, (zeroValue, lifecycle, status, journal, lot) => (Step[])[.. zeroValue, .. lifecycle, .. status, .. journal, .. lot]),
-        StepGen.List[0, 22],
+        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, JournalOpening, LotOpening, TwoCompanyOpening, (zeroValue, lifecycle, status, journal, lot, twoCompanies) => (Step[])[.. zeroValue, .. lifecycle, .. status, .. journal, .. lot, .. twoCompanies]),
+        Gen.Select(StepGen, Gen.Frequency((2, false), (1, true)), (step, elsewhere) => (Step: step, Elsewhere: elsewhere)).List[0, 22],
         CompanyIndex,
-        (items, draft, opening, steps, company) => new Sequence([.. items.Append(draft).Concat(opening).Concat(steps).Select(step => step with { Company = company })]));
+        (items, draft, opening, steps, company) => new Sequence([.. InCompanies(
+            items.Append(draft).Concat(opening).Concat(steps.Select(row => row.Elsewhere && opening.Any(step => step.Company == Second) ? row.Step with { Company = Second } : row.Step)), company)]));
 
     // ---- the properties --------------------------------------------------------------------------------------------
 
@@ -544,6 +630,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         foreach (PropertyCompany company in PropertyCompany.All)
         {
             await RunSequenceAsync(new Sequence([.. EveryLifecycleStep.Select(step => step with { Company = company.Index })]), _fixedOutcomes, _fixedChecks);
+            await RunSequenceAsync(new Sequence([.. InCompanies(EveryCostStep, company.Index)]), _fixedOutcomes, _fixedChecks);
         }
 
         // The run is deterministic from its seed: the seed itself is the first sequence, every further sequence has a seed
@@ -599,7 +686,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Assert.All((string[])["JournalPost 200", "JournalPost 422", "JournalReverse 200", "JournalReverse 422"], outcome => Assert.True(_fixedOutcomes.Any(pair => pair.Key.StartsWith(outcome, StringComparison.Ordinal)), $"The run has no {outcome} (D-75)."));
         // Milestone 2 step 12 (D-76): and for the lots.
         Assert.All((string[])["LotCreate 200", "LotCreate 422", "LotBlock 200", "LotBlock 422", "LotRelease 200", "LotRelease 422", "Post 422 stock_insufficient", "Post 422 lot_required"], outcome => Assert.True(_fixedOutcomes.Any(pair => pair.Key.StartsWith(outcome, StringComparison.Ordinal)), $"The run has no {outcome} (D-76)."));
-        Assert.All((string[])[StockWatch.ReversalChecked, StockWatch.QuantityCompared, StockWatch.StatusChangeChecked], check => Assert.True(_fixedChecks.GetValueOrDefault(check) > 0, $"The run never made the check '{check}' (MC-5)."));
+        Assert.All((string[])[StockWatch.ReversalChecked, StockWatch.QuantityCompared, StockWatch.StatusChangeChecked, CostModel.Compared, AmountsChecked], check => Assert.True(_fixedChecks.GetValueOrDefault(check) > 0, $"The run never made the check '{check}' (MC-5, RT-09)."));
     }
 
     [Fact]
@@ -700,12 +787,42 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
     // ---- running a sequence ----------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// What a run knows of one company. The states of a sequence's companies share what belongs to no company: the items with their unit and lot
+    /// tracking, and the lots (RT-10). Rows and documents are each company's own.
+    /// </summary>
     private sealed class RunState
     {
-        /// <summary>The company every step runs in (MC-4); the concurrent variant stays in SE01.</summary>
-        public PropertyCompany Company { get; set; } = PropertyCompany.All[0];
+        private readonly Dictionary<int, RunState> _companies;
+
+        public RunState()
+        {
+            _companies = new() { [0] = this };
+        }
+
+        private RunState(RunState shared, PropertyCompany company)
+        {
+            (_companies, Company, Accounts) = (shared._companies, company, shared.Accounts);
+            (Items, Kilograms, LotTracked, Lots) = (shared.Items, shared.Kilograms, shared.LotTracked, shared.Lots);
+        }
+
+        /// <summary>The company of this state (MC-4); the concurrent variant stays in SE01.</summary>
+        public PropertyCompany Company { get; } = PropertyCompany.All[0];
 
         public Dictionary<int, Guid> Items { get; } = [];
+
+        /// <summary>The items in kilograms, whose lines take a fraction (RT-11).</summary>
+        public HashSet<Guid> Kilograms { get; } = [];
+
+        /// <summary>The state of the company a step runs in, made on its first step there.</summary>
+        public RunState In(int? company)
+        {
+            int index = company ?? 0;
+            return _companies.TryGetValue(index, out RunState? state) ? state : _companies[index] = new RunState(this, PropertyCompany.All[index]);
+        }
+
+        public string QuantityOf(Guid item, decimal quantity, int? thousandths) =>
+            (quantity + (Kilograms.Contains(item) ? Math.Sign(quantity) * (thousandths ?? 0) / 1000m : 0m)).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>The item company rows by item index, the warehouses by index and the periods by number, with the version the last reply gave (MC-5).</summary>
         public Dictionary<int, (Guid Id, long Version)> ItemRows { get; } = [];
@@ -729,7 +846,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         public Guid[] Accounts { get; init; } = [];
 
-        /// <summary>The item of a line: the pool item by its index, another created item when that index was not created yet, an unknown id when none exists or the line asks for one.</summary>
+        /// <summary>The item of a line: the pool item by its index, one with a row in this company if there is any, another created item when that index was not created yet, an unknown id when none exists or the line asks for one.</summary>
         public Guid ItemOf(LineSpec line) => line.UnknownItem ? Guid.NewGuid() : ItemAt(line.Item);
 
         /// <summary>The lot a line of the item sends: none for an item without lot tracking, so that such lines are not refused for it, another lot of the item when that index was not created yet, and <see cref="ForeignLot"/> a lot of another item, or an unknown one, whatever the item.</summary>
@@ -751,19 +868,13 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 : null;
         }
 
-        public Guid ItemAt(int index)
+        public Guid ItemAt(int index) => IndexAt(index) is { } slot ? Items[slot] : Guid.NewGuid();
+
+        /// <summary>The index of the item an index stands for; null when no item exists.</summary>
+        public int? IndexAt(int index)
         {
-            if (Items.Count == 0)
-            {
-                return Guid.NewGuid();
-            }
-
-            if (Items.TryGetValue(index, out Guid item))
-            {
-                return item;
-            }
-
-            return Items.OrderBy(pair => pair.Key).ElementAt(index % Items.Count).Value;
+            int[] indexes = [.. (ItemRows.Count > 0 ? ItemRows.Keys : (IEnumerable<int>)Items.Keys).Order()];
+            return indexes.Length == 0 ? null : indexes.Contains(index) ? index : indexes[index % indexes.Length];
         }
 
         /// <summary>The draft a step targets: the slot's draft, another existing draft when the slot is empty, or an unknown id when no draft exists (a 404 is a valid outcome).</summary>
@@ -794,11 +905,13 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             string database = new NpgsqlConnectionStringBuilder(clone).Database!;
             string migrator = new NpgsqlConnectionStringBuilder(clone) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
             await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, database);
-            RunState state = new() { Accounts = _accounts, Company = PropertyCompany.All[sequence.Steps.Count == 0 ? 0 : sequence.Steps[0].Company ?? 0] };
+            RunState states = new() { Accounts = _accounts };
             StockWatch watch = new(migrator, checks);
+            CostModel model = new(migrator, checks);
             for (int i = 0; i < sequence.Steps.Count; i++)
             {
                 Step step = sequence.Steps[i];
+                RunState state = states.In(step.Company);
                 CommandReply? reply = await ExecuteStepAsync(host, state, step, $"seq-{i + 1}");
                 outcomes.AddOrUpdate($"{step.Kind} {reply?.Status.ToString(CultureInfo.InvariantCulture) ?? "pass"}{(reply is { Status: not 200, Code: { } code } ? " " + code : string.Empty)}", 1, (_, count) => count + 1);
                 if (reply is not null && !AllowedStatuses.Contains(reply.Status))
@@ -811,6 +924,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                     throw new InvalidOperationException($"Command {i + 1} ({step}) answered {reply?.Status}; the stored list expects {expected}: {reply?.Body}");
                 }
 
+                if (step.StaleVersion && reply?.Status == 200)
+                {
+                    throw new InvalidOperationException($"Command {i + 1} ({step}) succeeded on a version the row does not have (R-API-02).");
+                }
+
                 if (reply?.Status == 422 && !CommandOf[step.Kind].GetCustomAttribute<CommandErrorsAttribute>()!.Codes.Contains(reply.Code, StringComparer.Ordinal))
                 {
                     throw new InvalidOperationException($"Command {i + 1} ({step}) was refused with a code its command does not declare: {reply.Body}");
@@ -818,12 +936,23 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
                 if (reply?.Status == 200 && (step.Kind is Kind.Post or Kind.Reverse or Kind.StatusPost or Kind.StatusReverse))
                 {
-                    string? broken = await watch.AfterAsync(reply.Json!["id"]!.GetValue<Guid>(), step.Kind is Kind.Reverse or Kind.StatusReverse, step.OnStatusChange, Ct);
+                    Guid document = reply.Json!["id"]!.GetValue<Guid>();
+                    bool reversal = step.Kind is Kind.Reverse or Kind.StatusReverse;
+                    string? broken = await watch.AfterAsync(document, reversal, step.OnStatusChange, Ct)
+                        ?? await model.AfterAsync(document, state.Company, reversal, Ct)
+                        ?? await CostDifferenceAsync(migrator, document, reversal, step.ExpectCosts);
                     if (broken is not null)
                     {
                         throw new InvalidOperationException($"After command {i + 1} ({step}): {broken}");
                     }
                 }
+
+                if (await AmountWithMoreDecimalsAsync(migrator) is { } amount)
+                {
+                    throw new InvalidOperationException($"After command {i + 1} ({step}): {amount} (RR-74, R-MON-02).");
+                }
+
+                checks.AddOrUpdate(AmountsChecked, 1, (_, count) => count + 1);
 
                 IReadOnlyList<InvariantViolation> violations = await InvariantQueries.ViolationsAsync(migrator, Ct);
                 if (violations.Count > 0)
@@ -836,6 +965,49 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         {
             await _db.DropDatabaseAsync(clone, CancellationToken.None);
         }
+    }
+
+    private const string AmountsChecked = "commands after which no amount had more decimals than its currency";
+
+    /// <summary>The first stored or reported amount with more decimals than its currency (RR-74), or null; <c>trim_scale</c> drops the zeros the column's scale adds.</summary>
+    private static async Task<string?> AmountWithMoreDecimalsAsync(string connectionString)
+    {
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(connectionString, Ct);
+        await using NpgsqlCommand command = new(
+            """
+            WITH amount (source, company_id, currency, value) AS (
+                SELECT 'inventory_entry.cost_amount', company_id, NULL, cost_amount FROM kernel.inventory_entry
+                UNION ALL SELECT 'item_cost_state.inventory_value', company_id, NULL, inventory_value FROM kernel.item_cost_state
+                UNION ALL SELECT 'document_line.cost_amount', company_id, NULL, cost_amount FROM kernel.document_line
+                UNION ALL SELECT 'journal_line.amount', company_id, NULL, amount FROM kernel.journal_line
+                UNION ALL SELECT 'journal_line.txn_amount', company_id, txn_currency, txn_amount FROM kernel.journal_line
+                UNION ALL SELECT 'stock_by_warehouse.stock_value', company_id, NULL, stock_value FROM reporting.stock_by_warehouse)
+            SELECT format('%s holds %s in %s, which has %s decimals', a.source, a.value, u.code, u.minor_units)
+            FROM amount a
+            JOIN kernel.company c ON c.id = a.company_id
+            JOIN kernel.currency u ON u.code = coalesce(a.currency, c.base_currency)
+            WHERE scale(trim_scale(a.value)) > u.minor_units
+            LIMIT 1
+            """, connection);
+        return (string?)await command.ExecuteScalarAsync(Ct);
+    }
+
+    /// <summary>The costs of the entries a command wrote against those a fixed or stored list states by hand (RT-17); null when they agree or it states none.</summary>
+    private static async Task<string?> CostDifferenceAsync(string connectionString, Guid document, bool reversal, IReadOnlyList<decimal>? expected)
+    {
+        if (expected is null)
+        {
+            return null;
+        }
+
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(connectionString, Ct);
+        await using NpgsqlCommand command = new("SELECT array_agg(e.cost_amount ORDER BY l.line_number) FROM kernel.inventory_entry e JOIN kernel.document_line l ON l.id = e.source_line_id WHERE l.document_id = @document AND (e.reversal_of_entry_id IS NOT NULL) = @reversal", connection);
+        command.Parameters.AddWithValue("document", document);
+        command.Parameters.AddWithValue("reversal", reversal);
+        decimal[] actual = await command.ExecuteScalarAsync(Ct) as decimal[] ?? [];
+        return actual.SequenceEqual(expected) ? null : $"the entries cost {Text(actual)} and the list expects {Text(expected)}.";
+
+        static string Text(IEnumerable<decimal> costs) => string.Join(", ", costs.Select(cost => cost.ToString(CultureInfo.InvariantCulture)));
     }
 
     private async Task RunConcurrentPairAsync(IReadOnlyList<ConcurrentSpec> first, IReadOnlyList<ConcurrentSpec> second, ConcurrentDictionary<int, long> reversals, ConcurrentDictionary<string, long> statusChanges, ConcurrentDictionary<string, long> journals)
@@ -985,7 +1157,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             case Kind.CreateItem:
                 {
                     string number = $"PROP-{step.Item:000}";
-                    CommandReply reply = await host.PostAsync(Items, new { companyId = state.Company.Id, itemNumber = number, description = $"Property item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = step.LotTracked == true ? "Required" : "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, key, subject: subject, cancellationToken: Ct);
+                    CommandReply reply = await host.PostAsync(Items, new { companyId = state.Company.Id, itemNumber = number, description = $"Property item {number}", itemType = "Stocked", baseUnit = step.Kilograms == true ? "KGM" : "H87", lotTracking = step.LotTracked == true ? "Required" : "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, key, subject: subject, cancellationToken: Ct);
                     if (reply.Status == 200)
                     {
                         state.Items[step.Item] = reply.Json!["id"]!.GetValue<Guid>();
@@ -994,6 +1166,25 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                         {
                             state.LotTracked.Add(state.Items[step.Item]);
                         }
+
+                        if (step.Kilograms == true)
+                        {
+                            state.Kilograms.Add(state.Items[step.Item]);
+                        }
+                    }
+
+                    return reply;
+                }
+
+            case Kind.CreateItemCompany:
+                {
+                    // The item itself, whether or not this company has a row for it yet, else the one a line would name.
+                    int? index = state.Items.ContainsKey(step.Item) ? step.Item : state.IndexAt(step.Item);
+                    Guid item = index is { } known ? state.Items[known] : Guid.NewGuid();
+                    CommandReply reply = await host.PostAsync(ItemCompanies, new { companyId = state.Company.Id, itemId = item, itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, key, cancellationToken: Ct);
+                    if (reply.Status == 200)
+                    {
+                        state.ItemRows[index!.Value] = (reply.Json!["id"]!.GetValue<Guid>(), 1);
                     }
 
                     return reply;
@@ -1110,7 +1301,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                     }
 
                     (Guid id, long current) = state.Lots.GetValueOrDefault(lot, (Guid.NewGuid(), 1));
-                    long version = step.StaleVersion ? Math.Max(1, current - 1) : current;
+                    long version = step.StaleVersion ? current + 1 : current;
                     CommandReply reply = await host.PostAsync($"{LotsRoute}/{id}/{(step.Kind == Kind.LotBlock ? "block" : "release")}", new { reason = "Property run" }, key, ifMatch: $"\"{version.ToString(CultureInfo.InvariantCulture)}\"", cancellationToken: Ct);
                     if (reply.Status == 200)
                     {
@@ -1144,7 +1335,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
 
         (string action, bool reason) = LifecycleOf(step.Kind);
-        long version = step.StaleVersion ? Math.Max(1, row.Version - 1) : row.Version;
+        long version = step.StaleVersion ? row.Version + 1 : row.Version;
         CommandReply reply = await host.PostAsync($"{route}/{row.Id}/{action}", reason ? new { reason = "Property run" } : null, key, ifMatch: $"\"{version.ToString(CultureInfo.InvariantCulture)}\"", cancellationToken: Ct);
         if (reply.Status == 200)
         {
@@ -1154,7 +1345,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         return reply;
     }
 
-    /// <summary>The draft a step targets with the If-Match it sends; a stale step sends the previous version (R-API-02 rejects it with 412).</summary>
+    /// <summary>The draft a step targets with the If-Match it sends; a stale step sends the next version, which no row has at any version, so that it is stale on a new row too (RT-17; R-API-02 rejects it with 412).</summary>
     private static (Guid Id, string IfMatch) Target(RunState state, Step step)
     {
         if (RunState.SlotOf(SlotsOf(state, step), step.Slot) is not { } slot)
@@ -1162,7 +1353,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             return (Guid.NewGuid(), "\"1\"");
         }
 
-        long version = step.StaleVersion ? Math.Max(1, slot.Version - 1) : slot.Version;
+        long version = step.StaleVersion ? slot.Version + 1 : slot.Version;
         return (slot.Id, $"\"{version.ToString(CultureInfo.InvariantCulture)}\"");
     }
 
@@ -1199,7 +1390,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 lineNumber = index + 1,
                 itemId = state.ItemAt(line.Item),
                 lotId = state.LotOf(state.ItemAt(line.Item), line.Lot),
-                quantity = line.Quantity.ToString(CultureInfo.InvariantCulture),
+                quantity = state.QuantityOf(state.ItemAt(line.Item), line.Quantity, line.Thousandths),
                 warehouseId = WarehouseOf(state, line.Warehouse),
                 stockStatus = line.From,
                 toStockStatus = line.To,
@@ -1215,7 +1406,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             lineNumber = row.Index + 1,
             itemId = row.Item,
             lotId = state.LotOf(row.Item, row.Line.Lot),
-            quantity = row.Line.Quantity.ToString(CultureInfo.InvariantCulture),
+            quantity = state.QuantityOf(row.Item, row.Line.Quantity, row.Line.Thousandths),
             warehouseId = WarehouseOf(state, row.Line.Warehouse),
             stockStatus = row.Line.StockStatus,
             enteredUnitCost = row.Line.EnteredUnitCost?.ToString(CultureInfo.InvariantCulture),
