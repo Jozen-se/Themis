@@ -29,9 +29,13 @@ public sealed record SodConflictDefinition(string PermissionA, string Permission
 
 /// <summary>
 /// The permissions and segregation-of-duties pairs of this build of Themis: system data, seeded by Themis.Migrator
-/// on every run and never edited by a command (Phase 0 Specification, Security entities; R-SEC-02).
+/// on every run and never edited by a command (Phase 0 Specification, Security entities; R-SEC-02). Since milestone 2 step 13
+/// (D-78, P13-4) the shipped system roles are seeded after them, with is_system true.
 /// </summary>
-public sealed record PermissionCatalogDefinition(IReadOnlyList<PermissionDefinition> Permissions, IReadOnlyList<SodConflictDefinition> Conflicts);
+public sealed record PermissionCatalogDefinition(IReadOnlyList<PermissionDefinition> Permissions, IReadOnlyList<SodConflictDefinition> Conflicts, IReadOnlyList<SystemRoleDefinition>? SystemRoles = null);
+
+/// <summary>A role Themis ships (D-78): the seeder finds it by its code, creates it when missing and adds the permissions of this list it lacks.</summary>
+public sealed record SystemRoleDefinition(Code Code, string Name, IReadOnlyList<string> Permissions);
 
 /// <summary>A user as the fixture defines it: the OpenID Connect subject it maps to, display name, email (PD), kind and status.</summary>
 public sealed record UserDefinition(Guid Id, string ExternalSubject, string DisplayName, string? Email, bool IsServiceAccount, UserStatus Status);
@@ -46,5 +50,8 @@ public sealed record RoleDefinition(Guid Id, Code Code, string Name, IReadOnlyLi
 /// </summary>
 public sealed record RoleAssignmentDefinition(Guid Id, Guid UserId, Guid RoleId, Guid CompanyId, Guid? SiteId, BusinessDate ValidFrom, BusinessDate? ValidTo);
 
+/// <summary>A master data domain and the role that owns it (P-09, D-78; Phase 0 Specification, MasterDataDomain).</summary>
+public sealed record MasterDataDomainDefinition(Guid Id, string Code, Guid OwnerRoleId);
+
 /// <summary>The identity rows of a fixture as data, framework-free, written by the persistence capability (ARCH-08).</summary>
-public sealed record IdentityFixtureDefinition(IReadOnlyList<UserDefinition> Users, IReadOnlyList<RoleDefinition> Roles, IReadOnlyList<RoleAssignmentDefinition> Assignments);
+public sealed record IdentityFixtureDefinition(IReadOnlyList<UserDefinition> Users, IReadOnlyList<RoleDefinition> Roles, IReadOnlyList<RoleAssignmentDefinition> Assignments, IReadOnlyList<MasterDataDomainDefinition>? Domains = null);

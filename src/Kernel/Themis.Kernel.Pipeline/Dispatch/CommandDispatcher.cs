@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Contracts.Settings;
@@ -17,11 +18,15 @@ namespace Themis.Kernel.Pipeline.Dispatch;
 /// <summary>
 /// Runs one command through the kernel pipeline (brief, One command, one transaction):
 /// <list type="number">
-/// <item>A signed-in subject (401) and an Idempotency-Key (400).</item>
+/// <item>A signed-in subject (401) and an Idempotency-Key (400). An operator command (D-78) runs as the principal the
+/// operator tool registers instead; where none is registered it is refused (403 permission_missing).</item>
 /// <item>One connection as themis_app, one transaction; every statement switches to its owning role (D-41, R-DB-01).
 /// Immediately before each call into module code (the scope resolver and the handler) the role is reset to
 /// themis_app, and the kernel Contracts services reset it on return, so a module statement that does not switch
 /// is refused (RR-62).</item>
+/// <item>The installation is bootstrapped and not suspended, else 503 installation_not_bootstrapped or
+/// installation_suspended, without a rule ID and never stored (D-78): before the user is resolved and before the
+/// idempotency record is read. An operator command says itself which of the two states it may run in.</item>
 /// <item>Inside the transaction, before any business statement (Build Brief, Authorisation): the subject's User row
 /// becomes the principal (403 subject_unknown, user_disabled); then the command's validators run (400, pure, never
 /// stored; after the user so that an unknown subject learns nothing from a validation answer, RR-51); then the
@@ -62,7 +67,9 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
     private readonly PipelineTelemetry _telemetry;
     private readonly ISettingsReader _settings;
     private readonly IReadOnlyList<UniqueConstraintRule> _uniqueRules;
+    private readonly IInstallationStatusStore _installation;
     private readonly ILogger<CommandDispatcher> _logger;
+    private readonly IOperatorPrincipal? _operatorPrincipal;
 
     public CommandDispatcher(
         IServiceProvider services,
@@ -76,7 +83,9 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         PipelineTelemetry telemetry,
         ISettingsReader settings,
         IEnumerable<UniqueConstraintRule> uniqueRules,
-        ILogger<CommandDispatcher> logger)
+        IInstallationStatusStore installation,
+        ILogger<CommandDispatcher> logger,
+        IOperatorPrincipal? operatorPrincipal = null)
     {
         _services = services;
         _currentSubject = currentSubject;
@@ -89,7 +98,9 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         _telemetry = telemetry;
         _settings = settings;
         _uniqueRules = [.. uniqueRules];
+        _installation = installation;
         _logger = logger;
+        _operatorPrincipal = operatorPrincipal;
     }
 
     public async Task<CommandResponse> DispatchAsync<TCommand, TResult>(TCommand command, CommandEnvelope envelope, CancellationToken cancellationToken)
@@ -113,7 +124,7 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         {
             ["CommandName"] = metadata.Name,
             ["CorrelationId"] = correlationId.Value,
-            ["Subject"] = subject?.Subject ?? "anonymous",
+            ["Subject"] = subject?.Subject ?? (metadata.IsOperator && _operatorPrincipal is not null ? WellKnownUsers.SystemSubject : "anonymous"),
         });
         using Activity? activity = _telemetry.Source.StartActivity($"command {metadata.Name}");
         activity?.SetTag("themis.command", metadata.Name);
@@ -129,9 +140,17 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
     private async Task<CommandResponse> RunAsync<TCommand, TResult>(TCommand command, CommandEnvelope envelope, CorrelationId correlationId, CommandMetadata metadata, AuthenticatedSubject? subject, CancellationToken cancellationToken)
         where TCommand : ICommand<TResult>
     {
-        if (subject is null)
+        // D-78: only the operator tool registers a principal for the operator commands; every other host refuses them (R-SEC-01).
+        Principal? operatorPrincipal = metadata.IsOperator ? _operatorPrincipal?.Principal : null;
+        if (operatorPrincipal is null && subject is null)
         {
             return ProblemDetailsBody.Http(StatusCodes.Status401Unauthorized, "authentication_required", AccessDenied.RuleId, "The command requires a signed-in user.", correlationId);
+        }
+
+        if (metadata.IsOperator && operatorPrincipal is null)
+        {
+            LogRejected(_logger, metadata.Name, AccessDenied.PermissionMissing, AccessDenied.RuleId);
+            return ProblemDetailsBody.ToResponse(Error.Forbidden(AccessDenied.PermissionMissing, $"{metadata.Name} is an operator command; no role can hold its permission and only the operator tool runs it.", AccessDenied.RuleId), correlationId);
         }
 
         if (envelope.IdempotencyKey is not { } idempotencyKey)
@@ -143,7 +162,7 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         {
             try
             {
-                return await AttemptAsync<TCommand, TResult>(command, correlationId, metadata, subject, idempotencyKey, cancellationToken);
+                return await AttemptAsync<TCommand, TResult>(command, correlationId, metadata, subject, operatorPrincipal, idempotencyKey, cancellationToken);
             }
             catch (Exception exception) when (DatabaseErrors.IsRetryable(exception) && attempt < KernelPipelineOptions.MaxAttempts)
             {
@@ -156,7 +175,7 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         }
     }
 
-    private async Task<CommandResponse> AttemptAsync<TCommand, TResult>(TCommand command, CorrelationId correlationId, CommandMetadata metadata, AuthenticatedSubject subject, IdempotencyKey idempotencyKey, CancellationToken cancellationToken)
+    private async Task<CommandResponse> AttemptAsync<TCommand, TResult>(TCommand command, CorrelationId correlationId, CommandMetadata metadata, AuthenticatedSubject? subject, Principal? operatorPrincipal, IdempotencyKey idempotencyKey, CancellationToken cancellationToken)
         where TCommand : ICommand<TResult>
     {
         // R-API-04: the fingerprint covers the command type, the body and the If-Match version.
@@ -165,12 +184,24 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
 
         await using IKernelUnitOfWork unitOfWork = await _unitOfWorkFactory.BeginAsync(cancellationToken);
 
-        // R-SEC-01: the subject's User row, on every attempt, before any business statement (D-41).
-        Result<Principal> resolved = await _accessControl.ResolvePrincipalAsync(unitOfWork, subject, cancellationToken);
+        // D-78: the installation's status comes first, so a 503 tells nothing about users or stored results and is never stored.
+        InstallationStatus? installation = await _installation.FindAsync(unitOfWork, cancellationToken);
+        if (Unavailable(installation, metadata.Operator) is { } unavailable)
+        {
+            await unitOfWork.RollbackAsync(cancellationToken);
+            LogRejected(_logger, metadata.Name, unavailable.Code, null);
+            return ProblemDetailsBody.ToResponse(unavailable, correlationId);
+        }
+
+        // R-SEC-01: the subject's User row, on every attempt, before any business statement (D-41); an operator command runs as
+        // the operator tool's principal (D-78).
+        Result<Principal> resolved = operatorPrincipal is not null
+            ? operatorPrincipal
+            : await _accessControl.ResolvePrincipalAsync(unitOfWork, subject!, cancellationToken);
         if (resolved.IsFailure)
         {
             await unitOfWork.RollbackAsync(cancellationToken);
-            LogSubjectRefused(_logger, metadata.Name, subject.Subject, resolved.Primary!.Code);
+            LogSubjectRefused(_logger, metadata.Name, subject!.Subject, resolved.Primary!.Code);
             return ProblemDetailsBody.ToResponse(resolved.Errors, correlationId);
         }
 
@@ -198,8 +229,11 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
             return ProblemDetailsBody.ToResponse(scope.Errors, correlationId);
         }
 
-        // R-SEC-01: permission and scope, inside the transaction, before any business logic; never stored.
-        Result authorised = await _accessControl.AuthorizeAsync(unitOfWork, principal, metadata.Name, scope.Value, now, cancellationToken);
+        // R-SEC-01: permission and scope, inside the transaction, before any business logic; never stored. No role can hold an
+        // operator command, so there is no assignment to check (D-78).
+        Result authorised = operatorPrincipal is not null
+            ? Result.Success()
+            : await _accessControl.AuthorizeAsync(unitOfWork, principal, metadata.Name, scope.Value, now, cancellationToken);
         if (authorised.IsFailure)
         {
             await unitOfWork.RollbackAsync(cancellationToken);
@@ -293,6 +327,16 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         await unitOfWork.CommitAsync(cancellationToken);
         return response;
     }
+
+    /// <summary>Specification, Installation status (D-78): the 503 of a command the installation's state does not admit, or null.</summary>
+    private static Error? Unavailable(InstallationStatus? status, OperatorCommandAttribute? operatorCommand) => status switch
+    {
+        null when operatorCommand is not { RunsBeforeBootstrap: true } =>
+            Error.Unavailable("installation_not_bootstrapped", "The installation is not set up yet; the operator bootstraps it before any command runs."),
+        InstallationStatus.Suspended when operatorCommand is not { RunsWhileSuspended: true } =>
+            Error.Unavailable("installation_suspended", "The installation is suspended and takes no commands; queries keep working."),
+        _ => null,
+    };
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Command {CommandName} replayed from its idempotency record (R-API-01).")]
     private static partial void LogReplayed(ILogger logger, string commandName);

@@ -206,6 +206,12 @@ collation; the migration stops with a message that names the pairs on a database
 `ck_personal_data_value_erased` refuses a personal data row that has `erased_at` set and keeps its value (D-66). A
 development or test database is migrated forward; nothing is recreated.
 
+Milestone 2 step 13 adds `UsersRolesAndInstallation` (D-78): `user_account.anonymised_at`, `role.is_system`, the table
+`master_data_domain`, `role_assignment.valid_to` on or after `valid_from` (an assignment ended on its first day), DELETE on
+`role_permission` for ROLE.SET_PERMISSIONS, and the unique index `ux_installation_single`, which keeps the database to one
+installation; the migration stops with a message on a database that holds two. Recreate development and test databases for
+it (see Identity below).
+
 The migrator's exit codes:
 
 | Code | Meaning |
@@ -220,7 +226,7 @@ The migrator's exit codes:
 | 7 | The document type catalogue in code breaks a registry rule |
 | 8 | PostgreSQL refused a statement; the SQLSTATE and message are printed (RR-48), for example `P0001` from the overlap check of RR-44 |
 | 9 | A fixture was asked for while `DOTNET_ENVIRONMENT` is not `Development`, `Test` or `Testing` (unset means Production); the message names the environment and the fixture, and nothing was opened (RR-70) |
-| 10 | The database holds a Party or Company audit event with a plain value in a field the personal data registry lists, written before milestone 2 step 8a, and must be recreated (D-66, P8-17); checked on every run, before any migration |
+| 10 | The database holds a Party, Company or User audit event with a plain value in a field the personal data registry lists, written before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17); checked on every run, before any migration |
 
 A run is not one transaction: each migration applies in its own transaction and each seeder commits on its own, so
 a failure leaves the steps before it applied. Every step is safe to re-run: the migrations history skips applied
@@ -360,13 +366,14 @@ Permissions, roles and assignments live in the ERP (Phase 0 Specification, Secur
 |---|---|
 | `user_account` | a user per OpenID Connect subject (`external_subject`), display name and email (personal data), service account flag, status Active or Disabled. Named `user_account` because `user` is reserved in PostgreSQL |
 | `permission` | the command catalogue: one row per command plus one `TYPE.READ` per resource type with a query (D-47), with a risk level (`INVENTORY_ADJUSTMENT.POST` is Sensitive). Seeded by `Themis.Migrator` on every run from `PermissionCatalog` in `Themis.Kernel.Identity`; a unit test keeps catalogue and command types equal in both directions |
-| `role`, `role_permission` | named sets of permissions |
+| `role`, `role_permission` | named sets of permissions; `is_system` marks the shipped role ACCESS_ADMINISTRATOR |
+| `master_data_domain` | the five master data domains, each with the role that owns it (since step 13, D-78) |
 | `role_assignment` | a role held by a user in one company, optionally narrowed to one site, valid from `valid_from` (inclusive) to `valid_to` (exclusive) on the company's business date (R-TIME-01). Assignments end by `valid_to`; nothing is deleted |
 | `sod_conflict` | the pairs one user may not hold in the same company (R-SEC-02), seeded with the specification's v1 examples; the fixture seeder refuses a fixture that combines a pair |
 
 The system user (`WellKnownUsers.System`, subject `themis:system`) owns every row written outside a command:
 migrations and fixture seeds. Audit events and idempotency records reference the user table; the system user can
-never act through the API.
+never act through the API. Since milestone 2 step 13 it is also the actor of the operator commands.
 
 The milestone 1 fixture (`--fixture milestone-1`) adds two users, mapped to the users of the Keycloak realm in
 `docker/keycloak/themis-realm.json`, both assigned to company SE01 without site restriction:
@@ -395,6 +402,111 @@ curl -s -X POST http://localhost:8080/realms/themis/protocol/openid-connect/toke
 `Identity:TestIssuer:SigningKey` (base64, at least 32 bytes) instead of an authority and mint their own HMAC-signed
 tokens, so issuer, audience, signature and lifetime are still validated without a provider running. The host refuses
 to start with a test issuer configured outside the Development and Test environments.
+
+### Users, roles and role assignments
+
+Milestone 2 step 13 (release 13-1, D-78) adds the commands on the tables above, all installation scope and Sensitive, with
+their reads (`docs/commands.md` lists each command's rules, events and error codes):
+
+| Route under `/v1/kernel` | Commands and reads |
+|---|---|
+| `/users` | USER.CREATE, UPDATE, DISABLE, ENABLE and ANONYMISE; one user, and the list paged with `after` and `limit` (1 to 200, default 100), answered as `items` and `next` |
+| `/roles` | ROLE.CREATE, UPDATE and SET_PERMISSIONS; one role with its permissions, and the list |
+| `/role-assignments` | ROLE_ASSIGNMENT.ASSIGN and END; one assignment, and the list by `userId`, `roleId` or `companyId`, paged as the users |
+
+- **Personal data.** A user's display name and email, and the reason of DISABLE, ENABLE and ANONYMISE, are personal data
+  (D-73): audit events hold references and outbox events hold the id, the status and the service account flag only.
+  ANONYMISE erases every value written before it. The reason of the ANONYMISE itself is written after the erasure and
+  stays, so it should not name the person. The system user's row is the one exception: a migration of milestone 1 audited
+  it in plain text, and it names no person.
+- **Segregation of duties.** ASSIGN and SET_PERMISSIONS check the pairs of `sod_conflict` (R-SEC-02) day by day, from the
+  company's business date or `validFrom` on: a pair counts only on a day on which both assignments are valid, `valid_to`
+  being the first day that is not. A pair with an installation-scope permission counts across companies (D-70). Both
+  commands take one advisory lock before any row lock (Lock order, class 0b), so two of them cannot each pass a check that
+  the other makes untrue.
+- **The shipped role.** `ACCESS_ADMINISTRATOR` (`role.is_system`) is seeded with the permission catalogue on every migrator
+  run, which also adds a permission a new release gives it, with an audit event. No command changes it (`role_is_system`).
+
+**Recreate every development and test database for step 13.** The fixture seeder now writes a user's name and email as
+references, and Themis.Migrator refuses a database whose audit trail holds them in plain text (exit code 10). For the
+compose stack that is `docker compose down -v`, then the steps under The local stack.
+
+## The operator tool
+
+`Themis.Operator` runs the four operator commands (D-78). They have no HTTP route and no role can hold them; Themis.Host
+refuses them. Whoever runs the tool needs access to the server itself: it connects to PostgreSQL as `themis_app` with the
+connection string of the host, so **access to the server is the only control on who may run it**.
+
+```bash
+export ConnectionStrings__Themis="Host=localhost;Port=5432;Database=themis;Username=themis_app;Password=themis"
+dotnet run --project src/Themis.Operator -- bootstrap bootstrap.json --operator-name "Test Operator" --reason "First set-up"
+dotnet run --project src/Themis.Operator -- suspend --operator-name "Test Operator" --reason "Restore test"
+dotnet run --project src/Themis.Operator -- resume --operator-name "Test Operator" --reason "Restore test done"
+dotnet run --project src/Themis.Operator -- grant-access-administrator <external subject> <company code> --operator-name "Test Operator" --reason "Nobody can assign roles"
+```
+
+| Verb | Command | What it does |
+|---|---|---|
+| `bootstrap <file>` | INSTALLATION.BOOTSTRAP | Sets an empty installation up, once |
+| `suspend`, `resume` | INSTALLATION.SUSPEND, RESUME | Stops every command with 503 `installation_suspended` while queries keep working, and starts them again |
+| `grant-access-administrator` | ROLE_ASSIGNMENT.RECOVER | Gives ACCESS_ADMINISTRATOR in a company to an existing Active user, for an installation where nobody can assign roles any more |
+
+- **Every run is audited** with the system user as actor. The operator name (1 to 200 characters) and the reason (1 to 500)
+  are required and stand in plain text in the audit event and in the outbox event, which leaves Themis for its consumers.
+  The operator name is free text and is **not** classified as personal data, so no erasure ever reaches it: give a
+  name that may stay for good, such as a function or a staff signature, and name no other person in the reason.
+- **The tool takes no password** and reads the connection string from the environment only. It never migrates: run
+  Themis.Migrator first.
+- **Output.** The result is JSON on standard output. A refusal is problem details (R-API-03) on standard error.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | Usage error, or a bootstrap file or argument that cannot be read |
+| 2 | Connected as another role than `themis_app` |
+| 3 | PostgreSQL is not reachable |
+| 4 | The command was refused; the problem details say why |
+| 8 | PostgreSQL refused a statement |
+
+### Bootstrap
+
+A database that Themis.Migrator set up without a fixture answers every command 503 `installation_not_bootstrapped`. The
+bootstrap creates, in one transaction and by the checks of the commands for each: the installation, the first chart of
+accounts (header only), the first company with a party of its own, the first administrator, the five owner roles with the
+five master data domains, and the administrator's assignment of ACCESS_ADMINISTRATOR in the company from its business date
+on. It is refused when an installation exists (`installation_exists`), so a database with the milestone 1 fixture cannot be
+bootstrapped. A sample file, with test data only:
+
+```json
+{
+  "installation": { "code": "THEMIS-TEST", "name": "Themis test installation", "defaultLocale": "sv-SE" },
+  "chartOfAccounts": { "code": "BAS", "name": "Test chart of accounts" },
+  "company": {
+    "code": "SE99",
+    "legalName": "Example Fasteners Test AB",
+    "organisationNumber": "555555-0000",
+    "countryCode": "SE",
+    "baseCurrency": "SEK",
+    "timeZone": "Europe/Stockholm",
+    "fiscalYearStartMonth": 1,
+    "chartOfAccountsCode": "BAS",
+    "taxRoundingLevel": "Line"
+  },
+  "administrator": { "externalSubject": "<the sub claim the identity provider issues>", "displayName": "Test Administrator" }
+}
+```
+
+`vatNumber` and `roundingMode` of the company and `email` of the administrator are optional. A real file holds personal
+data: keep it out of the repository and delete it after the run. A refusal names a member by its path in the file, such as
+`company.legalName`.
+
+The administrator can then sign in, create users and roles and assign them, and nothing else. The owner roles
+(`ORGANISATION_OWNER`, `CHART_OWNER`, `PARTY_OWNER`, `ITEM_OWNER`, `POSTING_PROFILE_OWNER`) hold the commands and reads of
+their master data and are ordinary roles that an administrator may change. Some permissions are in none of them and
+need a role of the installation's own:
+
+- fiscal years, fiscal periods and settings, which are no master data domain, and every document command;
+- PARTY.ANONYMISE and PARTY.OVERRIDE_DUPLICATE, so that whoever creates parties does not also override the duplicate check.
 
 ## Master data
 

@@ -22,6 +22,16 @@ internal static class KernelOrganisationServices
         services.AddScoped<IQueryHandler<GetCompany, CompanyInfo>, GetCompanyHandler>();
         services.AddScoped<IScopeResolver<GetCompany>, GetCompanyScopeResolver>();
 
+        // Milestone 2 step 13 (D-78): the operator commands on the installation. Only the operator tool registers the principal they
+        // run as (AddKernelOperator()); in every other host the dispatcher refuses them.
+        services.AddScoped<ICommandHandler<BootstrapInstallation, BootstrapResult>, BootstrapInstallationHandler>();
+        services.AddScoped<ICommandHandler<SuspendInstallation, InstallationView>, InstallationStatusHandler>();
+        services.AddScoped<ICommandHandler<ResumeInstallation, InstallationView>, InstallationStatusHandler>();
+        services.AddSingleton<ICommandValidator<BootstrapInstallation>, BootstrapInstallationValidator>();
+        services.AddSingleton<ICommandValidator<SuspendInstallation>, InstallationStatusValidator>();
+        services.AddSingleton<ICommandValidator<ResumeInstallation>, InstallationStatusValidator>();
+        services.AddSingleton(new UniqueConstraintRule("ux_installation_single", OrganisationErrors.RuleUnique, InstallationErrors.InstallationExists, "The database already holds an installation; it is bootstrapped once."));
+
         // The test seams of step 3 (docs/development/test-seams.md); the production host has no other registration.
         services.TryAddSingleton<IOrganisationCreateSeam, NoOrganisationCreateSeam>();
         services.TryAddSingleton<ICompanyUpdateSeam, NoCompanyUpdateSeam>();

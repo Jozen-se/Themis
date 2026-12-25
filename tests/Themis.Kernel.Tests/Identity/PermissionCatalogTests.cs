@@ -39,7 +39,40 @@ public sealed class PermissionCatalogTests
         List<Type> types = [.. ProductionRequestTypes()];
 
         Assert.NotEmpty(types);
-        Assert.All(types, type => Assert.True(PermissionCatalog.Contains(PermissionOf(type)), $"{type.FullName} names {PermissionOf(type)}, which the permission catalogue lacks."));
+        Assert.All(types.Where(type => !IsOperatorCommand(type)), type => Assert.True(PermissionCatalog.Contains(PermissionOf(type)), $"{type.FullName} names {PermissionOf(type)}, which the permission catalogue lacks."));
+    }
+
+    // Milestone 2 step 13 (D-78): the four operator commands name no permission; the catalogue lists them apart.
+    private static bool IsOperatorCommand(Type type) => type.GetCustomAttribute<OperatorCommandAttribute>(inherit: false) is not null;
+
+    [Fact]
+    public void R_SEC_01_D_78_the_operator_commands_are_the_four_listed_ones_and_no_permission_a_role_can_hold()
+    {
+        List<string> marked = [.. ProductionRequestTypes().Where(IsOperatorCommand).Select(PermissionOf).Order(StringComparer.Ordinal)];
+
+        Assert.Equal(["INSTALLATION.BOOTSTRAP", "INSTALLATION.RESUME", "INSTALLATION.SUSPEND", "ROLE_ASSIGNMENT.RECOVER"], marked);
+        Assert.Equal(marked, PermissionCatalog.OperatorCommands.Order(StringComparer.Ordinal));
+        Assert.All(marked, code => Assert.False(PermissionCatalog.Contains(code), $"{code} is an operator command and may not be a permission (D-78)."));
+        Assert.All(ProductionRequestTypes().Where(IsOperatorCommand), type => Assert.True(typeof(IOperatorCommand).IsAssignableFrom(type), $"{type.Name} carries no operator name and reason."));
+    }
+
+    [Fact]
+    public void R_SEC_02_D_78_the_shipped_role_and_the_five_owner_roles_hold_exactly_the_named_permissions_and_no_conflict_pair()
+    {
+        SystemRoleDefinition[] owners = [.. AccessRoles.Owners.Select(owner => owner.Role)];
+        Assert.All(owners, role => Assert.True(SegregationOfDuties.Check($"Role {role.Code}", role.Permissions, PermissionCatalog.Definition.Conflicts).IsSuccess, role.Code.Value));
+        Assert.True(SegregationOfDuties.Check("Role", AccessRoles.AccessAdministrator.Permissions, PermissionCatalog.Definition.Conflicts).IsSuccess);
+        Assert.All(owners.SelectMany(role => role.Permissions).Concat(AccessRoles.AccessAdministrator.Permissions), code => Assert.True(PermissionCatalog.Contains(code), code));
+
+        Assert.Equal(
+            ["ROLE.CREATE", "ROLE.READ", "ROLE.SET_PERMISSIONS", "ROLE.UPDATE", "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ", "USER.ANONYMISE", "USER.CREATE", "USER.DISABLE", "USER.ENABLE", "USER.READ", "USER.UPDATE"],
+            AccessRoles.AccessAdministrator.Permissions.Order(StringComparer.Ordinal));
+        // The planner's ruling of 2026-12-25: the party owner takes neither the anonymisation nor the override of the duplicate check.
+        SystemRoleDefinition party = Assert.Single(owners, role => role.Permissions.Contains("PARTY.CREATE"));
+        Assert.DoesNotContain("PARTY.ANONYMISE", party.Permissions);
+        Assert.DoesNotContain("PARTY.OVERRIDE_DUPLICATE", party.Permissions);
+        // No owner role takes the fiscal calendar, the number series or the settings.
+        Assert.DoesNotContain(owners.SelectMany(role => role.Permissions), code => code.StartsWith("FISCAL_", StringComparison.Ordinal) || code.StartsWith("SETTING.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -88,6 +121,8 @@ public sealed class PermissionCatalogTests
             "INVENTORY_ADJUSTMENT.REVERSE",
             // Milestone 2 step 11 (P11-2, D-75): MANUAL_JOURNAL.POST and REVERSE; POST is in five conflict pairs since milestone 2 step 4.
             "MANUAL_JOURNAL.POST", "MANUAL_JOURNAL.REVERSE",
+            // Milestone 2 step 13 (P13-5 to P13-7, D-78): every command on users, roles and role assignments.
+            "USER.CREATE", "USER.UPDATE", "USER.DISABLE", "USER.ENABLE", "USER.ANONYMISE", "ROLE.CREATE", "ROLE.UPDATE", "ROLE.SET_PERMISSIONS", "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END",
         ];
         Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
@@ -106,6 +141,9 @@ public sealed class PermissionCatalogTests
             "PARTY.CREATE", "PARTY.UPDATE", "PARTY.BLOCK", "PARTY.UNBLOCK", "PARTY.DEACTIVATE", "PARTY.REACTIVATE", "PARTY.ANONYMISE", "PARTY.READ", "PARTY.OVERRIDE_DUPLICATE",
             // Milestone 2 step 12 (P12-2, D-76): a lot is installation-wide, like its item.
             "LOT.CREATE", "LOT.UPDATE", "LOT.BLOCK_LOT", "LOT.RELEASE_LOT", "LOT.READ",
+            // Milestone 2 step 13 (P13-5 to P13-7, D-78): users, roles and role assignments with their reads.
+            "USER.CREATE", "USER.UPDATE", "USER.DISABLE", "USER.ENABLE", "USER.ANONYMISE", "USER.READ", "ROLE.CREATE", "ROLE.UPDATE", "ROLE.SET_PERMISSIONS", "ROLE.READ",
+            "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

@@ -4,6 +4,7 @@ using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Documents;
+using Themis.Kernel.Identity;
 using Themis.Kernel.MasterData;
 using Themis.Kernel.Messaging;
 using Themis.Kernel.Organisation;
@@ -273,4 +274,27 @@ internal sealed class TestPartySeam : IPartySeam
 
     public Task AfterVersionedUpdateAsync(string verb, Guid partyId, CancellationToken cancellationToken) =>
         AfterVersionedUpdate is { } hook ? hook(verb, partyId, cancellationToken) : Task.CompletedTask;
+}
+
+/// <summary>
+/// Milestone 2 step 13 (P13-5 to P13-7): the test implementation of the identity seam; runs whatever a test set after the check for a
+/// taken subject or role code, right after the access control lock (Lock order class 0b) and right after the versioned update of a user
+/// or role row. Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestIdentitySeam : IIdentitySeam
+{
+    public Func<string, CancellationToken, Task>? AfterDuplicateCheck { get; set; }
+
+    public Func<string, CancellationToken, Task>? AfterAccessLock { get; set; }
+
+    public Func<string, Guid, CancellationToken, Task>? AfterVersionedUpdate { get; set; }
+
+    public Task AfterDuplicateCheckAsync(string command, CancellationToken cancellationToken) =>
+        AfterDuplicateCheck?.Invoke(command, cancellationToken) ?? Task.CompletedTask;
+
+    public Task AfterAccessLockAsync(string command, CancellationToken cancellationToken) =>
+        AfterAccessLock?.Invoke(command, cancellationToken) ?? Task.CompletedTask;
+
+    public Task AfterVersionedUpdateAsync(string command, Guid id, CancellationToken cancellationToken) =>
+        AfterVersionedUpdate?.Invoke(command, id, cancellationToken) ?? Task.CompletedTask;
 }

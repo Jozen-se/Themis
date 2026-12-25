@@ -19,6 +19,12 @@ internal static class ThemisJson
     public static JsonSerializerOptions ProblemOptions { get; } = Create(JsonIgnoreCondition.WhenWritingNull);
 
     /// <summary>
+    /// The options a query is bound with (milestone 2 step 13, P13-5): a route value and a query string value are always text, so an integer
+    /// such as a page size is read from its text here, and here only. A request body keeps the strict rule (D-37).
+    /// </summary>
+    public static JsonSerializerOptions QueryOptions { get; } = Create(JsonIgnoreCondition.Never, JsonNumberHandling.AllowReadingFromString);
+
+    /// <summary>
     /// Applies the API's number and enum rules to another options instance, such as the host's HTTP JSON options,
     /// so the OpenAPI description and minimal API responses follow the same contract (D-37): decimals as strings,
     /// integers strictly as numbers, enums as strings.
@@ -36,7 +42,7 @@ internal static class ThemisJson
         }
     }
 
-    private static JsonSerializerOptions Create(JsonIgnoreCondition ignoreCondition)
+    private static JsonSerializerOptions Create(JsonIgnoreCondition ignoreCondition, JsonNumberHandling numberHandling = JsonNumberHandling.Strict)
     {
         JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
         {
@@ -47,6 +53,7 @@ internal static class ThemisJson
         // Before the converter of Apply, which stays for the OpenAPI description: that one also reads joined names.
         options.Converters.Add(new ExactEnumNameConverterFactory());
         Apply(options);
+        options.NumberHandling = numberHandling;
         options.MakeReadOnly(populateMissingResolver: true);
         return options;
     }

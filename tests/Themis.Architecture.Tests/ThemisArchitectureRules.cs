@@ -39,17 +39,17 @@ internal static class ThemisArchitectureRules
         }
     }
 
-    /// <summary>ARCH-02: the kernel knows nothing about any module, the fixture module, the host or the migrator.</summary>
+    /// <summary>ARCH-02: the kernel knows nothing about any module, the fixture module, the host, the migrator or the operator tool (D-78).</summary>
     public static IArchRule KernelDependsOnNoModuleHostOrMigrator =>
         Types().That().ResideInNamespaceMatching(@"^Themis\.Kernel(?:\.|$)")
-            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Modules|FixtureModule|Host|Migrator)(?:\.|$)")
-            .Because("ARCH-02: kernel projects never reference a module, the fixture module, the host or the migrator (brief, Reference rules)").WithoutRequiringPositiveResults();
+            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Modules|FixtureModule|Host|Migrator|Operator)(?:\.|$)")
+            .Because("ARCH-02: kernel projects never reference a module, the fixture module, the host, the migrator or the operator tool (brief, Reference rules)").WithoutRequiringPositiveResults();
 
-    /// <summary>ARCH-03: nothing depends on the host or the migrator; they are composition roots that wire everything else.</summary>
+    /// <summary>ARCH-03: nothing depends on the host, the migrator or the operator tool (D-78); they are composition roots that wire everything else.</summary>
     public static IArchRule NothingDependsOnHostOrMigrator =>
-        Types().That().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator)(?:\.|$)")
-            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Host|Migrator)(?:\.|$)")
-            .Because("ARCH-03: Themis.Host and Themis.Migrator reference everything and contain wiring only; nothing references them").WithoutRequiringPositiveResults();
+        Types().That().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator)(?:\.|$)")
+            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator)(?:\.|$)")
+            .Because("ARCH-03: Themis.Host, Themis.Migrator and Themis.Operator reference everything and contain wiring only; nothing references them").WithoutRequiringPositiveResults();
 
     /// <summary>
     /// ARCH-04: a module's projects may reference Themis.Kernel.Primitives, Themis.Kernel.Contracts and other modules'
@@ -93,11 +93,11 @@ internal static class ThemisArchitectureRules
             .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(FrameworkNamespaces)
             .Because("ARCH-06: Primitives, Contracts, and module Domain and Contracts projects reference no web, persistence or database framework").WithoutRequiringPositiveResults();
 
-    /// <summary>ARCH-07: public types exist only in Primitives, Contracts and module Contracts; host and migrator excepted.</summary>
+    /// <summary>ARCH-07: public types exist only in Primitives, Contracts and module Contracts; host, migrator and operator tool excepted.</summary>
     public static IArchRule PublicTypesOnlyInSharedSurface =>
         Types().That().ResideInNamespaceMatching(@"^Themis(?:\.|$)")
             .And().DoNotResideInNamespaceMatching($@"^(Themis\.Kernel\.{SharedKernel}|{ModuleRoot}\.Contracts)(?:\.|$)")
-            .And().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator)(?:\.|$)")
+            .And().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator)(?:\.|$)")
             .And().DoNotHaveNameStartingWith("<")
             .Should().NotBePublic()
             .Because("ARCH-07: only Primitives, Contracts and module Contracts projects expose public types; everything else is internal (D-26)").WithoutRequiringPositiveResults();

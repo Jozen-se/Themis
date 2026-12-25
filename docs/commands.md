@@ -198,6 +198,42 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `FISCAL_YEAR_CREATED`, `FISCAL_PERIOD_CREATED`, `NUMBER_SERIES_CREATED` |
 | Errors | `date_out_of_range`, `company_required`, `code_required`, `fiscal_year_length_invalid`, `prefix_template_invalid`, `padding_out_of_range`, `prefix_too_long`, `number_format_too_long`, `fiscal_year_argument_not_allowed`, `company_unknown`, `fiscal_year_code_exists`, `fiscal_year_end_not_aligned`, `number_series_missing`, `number_series_prefix_taken`, `posting_profile_incomplete` |
 
+## INSTALLATION.BOOTSTRAP
+
+| Field | Value |
+|---|---|
+| Command type | `BootstrapInstallation` |
+| Permission | (none: operator command, D-78; only Themis.Operator dispatches it) |
+| If-Match | no |
+| Rules | D-64, D-78, R-LED-08, R-MD-05, R-SEC-02, RR-45 |
+| Audits | Installation, ChartOfAccounts, Party, Company, User, Role, MasterDataDomain, RoleAssignment |
+| Events | `INSTALLATION_CREATED`, `CHART_OF_ACCOUNTS_CREATED`, `PARTY_CREATED`, `COMPANY_CREATED`, `USER_CREATED`, `ROLE_CREATED`, `MASTER_DATA_DOMAIN_CREATED`, `ROLE_ASSIGNMENT_ASSIGNED` |
+| Errors | `operator_name_required`, `operator_name_too_long`, `reason_required`, `reason_too_long`, `installation_required`, `chart_of_accounts_required`, `company_required`, `administrator_required`, `code_required`, `name_required`, `name_too_long`, `default_locale_required`, `default_locale_too_long`, `chart_of_accounts_code_mismatch`, `installation_exists` |
+
+## INSTALLATION.RESUME
+
+| Field | Value |
+|---|---|
+| Command type | `ResumeInstallation` |
+| Permission | (none: operator command, D-78; only Themis.Operator dispatches it) |
+| If-Match | no |
+| Rules | D-78, R-DOC-01 |
+| Audits | Installation |
+| Events | `INSTALLATION_RESUMED` |
+| Errors | `operator_name_required`, `operator_name_too_long`, `reason_required`, `reason_too_long`, `transition_not_allowed` |
+
+## INSTALLATION.SUSPEND
+
+| Field | Value |
+|---|---|
+| Command type | `SuspendInstallation` |
+| Permission | (none: operator command, D-78; only Themis.Operator dispatches it) |
+| If-Match | no |
+| Rules | D-78, R-DOC-01 |
+| Audits | Installation |
+| Events | `INSTALLATION_SUSPENDED` |
+| Errors | `operator_name_required`, `operator_name_too_long`, `reason_required`, `reason_too_long`, `transition_not_allowed` |
+
 ## INSTALLATION_NUMBER_SERIES.UPDATE
 
 | Field | Value |
@@ -652,6 +688,78 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `POSTING_PROFILE_RULE_UPDATED` |
 | Errors | `date_out_of_range`, `posting_rule_field_fixed`, `account_required`, `effective_from_required`, `posting_rule_not_found`, `version_stale`, `account_unknown`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date` |
 
+## ROLE.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateRole` |
+| Permission | `ROLE.CREATE` |
+| If-Match | no |
+| Rules | D-78, R-MD-05, RR-45 |
+| Audits | Role |
+| Events | `ROLE_CREATED` |
+| Errors | `code_required`, `name_required`, `name_too_long`, `role_code_taken` |
+
+## ROLE.SET_PERMISSIONS
+
+| Field | Value |
+|---|---|
+| Command type | `SetRolePermissions` |
+| Permission | `ROLE.SET_PERMISSIONS` |
+| If-Match | required |
+| Rules | D-70, D-78, R-API-02, R-DOC-01, R-LED-08, R-SEC-02 |
+| Audits | Role |
+| Events | `ROLE_PERMISSIONS_CHANGED` |
+| Errors | `permissions_required`, `permission_repeated`, `permission_unknown`, `role_not_found`, `version_stale`, `role_is_system`, `segregation_of_duties_conflict` |
+
+## ROLE.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateRole` |
+| Permission | `ROLE.UPDATE` |
+| If-Match | required |
+| Rules | D-78, R-API-02, R-DOC-01 |
+| Audits | Role |
+| Events | `ROLE_UPDATED` |
+| Errors | `name_required`, `name_too_long`, `role_not_found`, `version_stale`, `role_is_system` |
+
+## ROLE_ASSIGNMENT.ASSIGN
+
+| Field | Value |
+|---|---|
+| Command type | `AssignRole` |
+| Permission | `ROLE_ASSIGNMENT.ASSIGN` |
+| If-Match | no |
+| Rules | D-70, D-78, R-LED-08, R-SEC-01, R-SEC-02, R-TIME-01 |
+| Audits | RoleAssignment |
+| Events | `ROLE_ASSIGNMENT_ASSIGNED` |
+| Errors | `user_required`, `role_required`, `company_required`, `valid_from_required`, `date_out_of_range`, `valid_to_not_after_valid_from`, `user_unknown`, `role_unknown`, `company_unknown`, `site_unknown`, `site_other_company`, `valid_from_before_business_date`, `user_not_active`, `company_not_active`, `segregation_of_duties_conflict` |
+
+## ROLE_ASSIGNMENT.END
+
+| Field | Value |
+|---|---|
+| Command type | `EndRoleAssignment` |
+| Permission | `ROLE_ASSIGNMENT.END` |
+| If-Match | required |
+| Rules | D-78, R-API-02, R-TIME-01 |
+| Audits | RoleAssignment |
+| Events | `ROLE_ASSIGNMENT_ENDED` |
+| Errors | `valid_to_required`, `date_out_of_range`, `role_assignment_not_found`, `version_stale`, `valid_to_out_of_range` |
+
+## ROLE_ASSIGNMENT.RECOVER
+
+| Field | Value |
+|---|---|
+| Command type | `RecoverAccessAdministrator` |
+| Permission | (none: operator command, D-78; only Themis.Operator dispatches it) |
+| If-Match | no |
+| Rules | D-70, D-78, R-LED-08, R-SEC-01, R-SEC-02, R-TIME-01 |
+| Audits | RoleAssignment |
+| Events | `ROLE_ASSIGNMENT_ASSIGNED` |
+| Errors | `operator_name_required`, `operator_name_too_long`, `reason_required`, `reason_too_long`, `external_subject_required`, `company_code_required`, `user_unknown`, `company_unknown`, `user_not_active`, `company_not_active`, `segregation_of_duties_conflict` |
+
 ## SETTING.CLEAR
 
 | Field | Value |
@@ -764,6 +872,66 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Events | `STOCK_STATUS_CHANGE_UPDATED` |
 | Errors | `document_date_required`, `date_out_of_range`, `line_number_required`, `line_quantity_required`, `stock_status_required`, `external_reference_too_long`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `line_quantity_not_positive`, `to_stock_status_required`, `to_stock_status_same`, `value_out_of_range`, `line_limit_exceeded`, `stock_status_change_not_found`, `version_stale`, `document_not_draft`, `warehouse_unknown`, `warehouse_other_company`, `line_item_unknown`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_lot_unknown`, `line_lot_other_item`, `quantity_precision`, `warehouse_not_active`, `item_not_active` |
 | Transition | STOCK_STATUS_CHANGE: Draft to Draft |
+
+## USER.ANONYMISE
+
+| Field | Value |
+|---|---|
+| Command type | `AnonymiseUser` |
+| Permission | `USER.ANONYMISE` |
+| If-Match | required |
+| Rules | D-66, D-73, D-78, R-API-02, R-DOC-01, R-MD-03 |
+| Audits | User |
+| Events | `USER_ANONYMISED` |
+| Errors | `reason_required`, `reason_too_long`, `user_not_found`, `version_stale`, `transition_not_allowed`, `user_has_assignments` |
+
+## USER.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateUser` |
+| Permission | `USER.CREATE` |
+| If-Match | no |
+| Rules | D-73, D-78, R-MD-05, RR-45 |
+| Audits | User |
+| Events | `USER_CREATED` |
+| Errors | `external_subject_required`, `external_subject_too_long`, `display_name_required`, `display_name_too_long`, `email_too_long`, `email_invalid`, `is_service_account_required`, `user_subject_taken` |
+
+## USER.DISABLE
+
+| Field | Value |
+|---|---|
+| Command type | `DisableUser` |
+| Permission | `USER.DISABLE` |
+| If-Match | required |
+| Rules | D-78, R-API-02, R-DOC-01 |
+| Audits | User |
+| Events | `USER_DISABLED` |
+| Errors | `reason_required`, `reason_too_long`, `user_not_found`, `version_stale`, `transition_not_allowed` |
+
+## USER.ENABLE
+
+| Field | Value |
+|---|---|
+| Command type | `EnableUser` |
+| Permission | `USER.ENABLE` |
+| If-Match | required |
+| Rules | D-78, R-API-02, R-DOC-01 |
+| Audits | User |
+| Events | `USER_ENABLED` |
+| Errors | `reason_required`, `reason_too_long`, `user_not_found`, `version_stale`, `transition_not_allowed` |
+
+## USER.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateUser` |
+| Permission | `USER.UPDATE` |
+| If-Match | required |
+| Rules | D-73, D-78, R-API-02, R-DOC-01 |
+| Audits | User |
+| Events | `USER_UPDATED` |
+| Errors | `display_name_required`, `display_name_too_long`, `email_too_long`, `email_invalid`, `user_not_found`, `version_stale`, `transition_not_allowed` |
 
 ## WAREHOUSE.BLOCK
 

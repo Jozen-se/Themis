@@ -1,0 +1,148 @@
+using Themis.Integration.Tests.Pipeline;
+
+namespace Themis.Integration.Tests.Identity;
+
+/// <summary>
+/// The races of the user, role and role assignment commands (milestone 2 step 13; R-LED-08 lock class 0b, R-SEC-02, RR-45). The
+/// identity seam holds one command while the other runs (docs/development/test-seams.md); every race asserts zero retries, so a
+/// deadlock the dispatcher retried cannot pass as a slow success.
+/// </summary>
+[Collection(PostgresTestGroup.Name)]
+[Trait("Category", "Integration")]
+public sealed class AccessControlRaceTests : IClassFixture<SeededDatabase>, IAsyncLifetime
+{
+    private readonly PostgresFixture _server;
+    private readonly SeededDatabase _db;
+    private AccessControlHarness _access = null!;
+
+    public AccessControlRaceTests(PostgresFixture server, SeededDatabase db)
+    {
+        _server = server;
+        _db = db;
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => _access = await AccessControlHarness.StartAsync(_server, _db);
+
+    public ValueTask DisposeAsync() => _access.DisposeAsync();
+
+    /// <summary>Runs the first command into the hold, starts the second, proves that it waits on a lock, and lets both finish.</summary>
+    private async Task<(CommandReply First, CommandReply Second)> RaceAsync(SeamHold hold, Func<Task<CommandReply>> first, Func<Task<CommandReply>> second)
+    {
+        Task<CommandReply> held = first();
+        await hold.Paused.WaitAsync(SeamHold.Wait, Ct);
+        Task<CommandReply> waiting = second();
+        await _access.Host.WaitForLockWaiterAsync(Ct);
+        Assert.False(waiting.IsCompleted);
+        hold.Release();
+        (CommandReply, CommandReply) replies = (await held, await waiting);
+        Assert.Equal(0L, _access.Host.Retries);
+        return replies;
+    }
+
+    private SeamHold HoldAfterLock(string command)
+    {
+        SeamHold hold = new();
+        _access.Host.IdentitySeam.AfterAccessLock = (seen, cancellationToken) => seen == command ? hold.EnterAsync(cancellationToken) : Task.CompletedTask;
+        return hold;
+    }
+
+    [Fact]
+    public async Task R_SEC_02_R_LED_08_two_ASSIGN_that_together_make_a_conflict_pair_the_second_waits_for_the_access_lock_and_is_refused()
+    {
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid poster, _) = await _access.CreateRoleAsync("MANUAL_JOURNAL.POST");
+        (Guid reopener, _) = await _access.CreateRoleAsync("FISCAL_PERIOD.REOPEN");
+
+        (CommandReply won, CommandReply lost) = await RaceAsync(HoldAfterLock("ROLE_ASSIGNMENT.ASSIGN"), () => _access.TryAssignAsync(user, poster), () => _access.TryAssignAsync(user, reopener));
+
+        Assert.True(won.Status == 200, won.Body);
+        Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (lost.Status, lost.RuleId, lost.Code));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R_SEC_02_R_LED_08_ASSIGN_against_a_SET_PERMISSIONS_that_completes_the_pair_is_never_both_accepted(bool assignFirst)
+    {
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid poster, _) = await _access.CreateRoleAsync("MANUAL_JOURNAL.POST");
+        (Guid other, _) = await _access.CreateRoleAsync("ITEM.READ");
+        await _access.AssignAsync(user, poster);
+        Task<CommandReply> Assign() => _access.TryAssignAsync(user, other);
+        Task<CommandReply> Set() => _access.SetPermissionsAsync(other, 2, "FISCAL_PERIOD.REOPEN");
+
+        (CommandReply won, CommandReply lost) = await RaceAsync(
+            HoldAfterLock(assignFirst ? "ROLE_ASSIGNMENT.ASSIGN" : "ROLE.SET_PERMISSIONS"), assignFirst ? Assign : Set, assignFirst ? Set : Assign);
+
+        Assert.True(won.Status == 200, won.Body);
+        Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (lost.Status, lost.RuleId, lost.Code));
+    }
+
+    [Fact]
+    public async Task R_LED_08_the_access_lock_is_held_by_ASSIGN_and_SET_PERMISSIONS_before_any_row_of_the_security_tables_is_locked_and_by_no_other_command()
+    {
+        // The class 0b key pair as pg_locks shows it, and the row locks a backend holds show as RowShareLock or RowExclusiveLock on the table.
+        const string advisory = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 1414024531 AND objid = 2 AND objsubid = 2 AND granted";
+        const string rows = "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname IN ('role', 'role_permission', 'role_assignment', 'user_account', 'company') AND l.mode IN ('RowShareLock', 'RowExclusiveLock') AND l.pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = 2)";
+        List<string> seen = [];
+        _access.Host.IdentitySeam.AfterAccessLock = async (command, _) =>
+        {
+            Assert.Equal((1L, 0L), ((long)(await _access.ScalarAsync(advisory))!, (long)(await _access.ScalarAsync(rows))!));
+            seen.Add(command);
+        };
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid role, _) = await _access.CreateRoleAsync("ITEM.READ");
+        Guid assignment = await _access.AssignAsync(user, role);
+        Assert.Equal(200, (await _access.PostAsync($"{AccessControlHarness.Assignments}/{assignment}/end", new { validTo = AccessControlHarness.Days(1).ToString() }, 1)).Status);
+
+        Assert.Equal(["ROLE.SET_PERMISSIONS", "ROLE_ASSIGNMENT.ASSIGN"], seen);
+    }
+
+    [Fact]
+    public async Task R_MD_03_R_LED_08_an_ASSIGN_that_meets_a_USER_ANONYMISE_waits_for_the_user_row_and_is_refused()
+    {
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid role, _) = await _access.CreateRoleAsync();
+        Assert.Equal(200, (await _access.PostAsync($"{AccessControlHarness.Users}/{user}/disable", new { reason = "x" }, 1)).Status);
+        SeamHold hold = new();
+        _access.Host.IdentitySeam.AfterVersionedUpdate = (_, _, cancellationToken) => hold.EnterAsync(cancellationToken);
+
+        (CommandReply anonymised, CommandReply assigned) = await RaceAsync(hold,
+            () => _access.PostAsync($"{AccessControlHarness.Users}/{user}/anonymise", new { reason = "x" }, 2), () => _access.TryAssignAsync(user, role));
+
+        Assert.True(anonymised.Status == 200, anonymised.Body);
+        Assert.Equal((422, "R-SEC-01", "user_not_active"), (assigned.Status, assigned.RuleId, assigned.Code));
+        Assert.Equal(0L, await _access.ScalarAsync("SELECT count(*) FROM kernel.role_assignment WHERE user_id = @user", ("user", user)));
+    }
+
+    [Theory]
+    [InlineData("USER.CREATE", "user_subject_taken")]
+    [InlineData("ROLE.CREATE", "role_code_taken")]
+    public async Task R_MD_05_RR_45_two_creations_of_one_key_that_both_pass_the_check_the_unique_index_refuses_the_second_with_the_same_code(string command, string code)
+    {
+        string key = AccessControlHarness.Unique("RACE").ToUpperInvariant();
+        Task<CommandReply> Create() => command == "USER.CREATE"
+            ? _access.PostAsync(AccessControlHarness.Users, AccessControlHarness.UserBody(key))
+            : _access.PostAsync(AccessControlHarness.Roles, new { code = key, name = "Race" });
+        // Both pass the duplicate check before either inserts.
+        using SemaphoreSlim arrived = new(0);
+        TaskCompletionSource go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _access.Host.IdentitySeam.AfterDuplicateCheck = async (_, cancellationToken) =>
+        {
+            arrived.Release();
+            await go.Task.WaitAsync(SeamHold.Wait, cancellationToken);
+        };
+
+        Task<CommandReply> first = Create();
+        Task<CommandReply> second = Create();
+        Assert.True(await arrived.WaitAsync(SeamHold.Wait, Ct));
+        Assert.True(await arrived.WaitAsync(SeamHold.Wait, Ct));
+        go.SetResult();
+        CommandReply[] replies = [.. (await Task.WhenAll(first, second)).OrderBy(reply => reply.Status)];
+
+        Assert.True(replies[0].Status == 200, replies[0].Body);
+        Assert.Equal((422, "R-MD-05", code), (replies[1].Status, replies[1].RuleId, replies[1].Code));
+    }
+}

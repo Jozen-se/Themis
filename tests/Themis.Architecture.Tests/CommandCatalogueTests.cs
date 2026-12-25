@@ -302,7 +302,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
             text.Append("## ").Append(command.PermissionCode).Append("\n\n")
                 .Append("| Field | Value |\n|---|---|\n")
                 .Append("| Command type | `").Append(type.Name).Append("` |\n")
-                .Append("| Permission | `").Append(command.PermissionCode).Append("` |\n")
+                .Append("| Permission | ").Append(type.GetCustomAttribute<OperatorCommandAttribute>(inherit: false) is null ? $"`{command.PermissionCode}`" : "(none: operator command, D-78; only Themis.Operator dispatches it)").Append(" |\n")
                 .Append("| If-Match | ").Append(typeof(IVersionedCommand).IsAssignableFrom(type) ? "required" : "no").Append(" |\n")
                 .Append("| Rules | ").Append(Join(type.GetCustomAttribute<CommandRulesAttribute>(inherit: false)?.RuleIds)).Append(" |\n")
                 .Append("| Audits | ").Append(Join(type.GetCustomAttribute<CommandAuditsAttribute>(inherit: false)?.EntityTypes)).Append(" |\n")

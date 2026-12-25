@@ -879,6 +879,68 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.ToTable("idempotency_record", "kernel");
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Identity.MasterDataDomain", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<Guid>("OwnerRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_role_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_master_data_domain");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_master_data_domain_code");
+
+                    b.HasIndex("OwnerRoleId")
+                        .HasDatabaseName("ix_master_data_domain_owner_role");
+
+                    b.ToTable("master_data_domain", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_master_data_domain_code", "code IN ('ORGANISATION', 'CHART_OF_ACCOUNTS', 'PARTY', 'ITEM', 'POSTING_PROFILE')");
+                        });
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Identity.Permission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -970,6 +1032,12 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("extension")
                         .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<bool>("IsSystem")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_system");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1081,7 +1149,7 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("role_assignment", "kernel", t =>
                         {
-                            t.HasCheckConstraint("ck_role_assignment_validity", "valid_to IS NULL OR valid_to > valid_from");
+                            t.HasCheckConstraint("ck_role_assignment_validity", "valid_to IS NULL OR valid_to >= valid_from");
                         });
                 });
 
@@ -1211,6 +1279,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AnonymisedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anonymised_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1276,6 +1348,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("user_account", "kernel", t =>
                         {
+                            t.HasCheckConstraint("ck_user_account_anonymised", "anonymised_at IS NULL OR (status = 'Disabled' AND email IS NULL)");
+
                             t.HasCheckConstraint("ck_user_account_status", "status IN ('Active', 'Disabled')");
                         });
                 });
@@ -3707,6 +3781,16 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_idempotency_record_user");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Identity.MasterDataDomain", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Identity.Role", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerRoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_master_data_domain_owner_role");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Identity.RoleAssignment", b =>

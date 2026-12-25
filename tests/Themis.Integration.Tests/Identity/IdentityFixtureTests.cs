@@ -34,7 +34,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task RR_101_the_fixture_holds_the_system_user_the_clerk_the_preparer_the_settings_and_organisation_administrators_five_roles_and_their_assignments_in_SE01()
+    public async Task RR_101_the_fixture_holds_the_system_user_the_clerk_the_preparer_the_settings_and_organisation_administrators_their_roles_the_owner_roles_and_their_assignments_in_SE01()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
 
@@ -49,7 +49,8 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         Assert.Equal(Milestone1IdentityFixture.OrganisationAdministratorSubject, await ScalarAsync(connection, "SELECT external_subject FROM kernel.user_account WHERE id = @id", ("id", Milestone1IdentityFixture.OrganisationAdministratorId)));
 
         // The integration tests' fixture bootstrap adds the test-only FIXTURE_TESTER role for the fixture module's touch command (FixtureSchema); the seeded rows are counted without it.
-        Assert.Equal(7L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role WHERE id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
+        // Since milestone 2 step 13 (D-78) also the shipped ACCESS_ADMINISTRATOR, seeded with the catalogue, and the five owner roles, which no fixture user holds.
+        Assert.Equal(7L + 1L + 5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role WHERE id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         // Since milestone 2 step 5 the organisation administrator also holds the seven item posting group and rule permissions (D-71),
         // since step 6 the ten fiscal year, period and number series permissions, since step 7a the eleven lifecycle permissions (P7-10),
         // since step 7b ITEM.UPDATE, ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE, and since step 8b the eight party
@@ -57,7 +58,10 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         // the preparer and poster roles hold the six stock status change permissions since step 10 (P10-2); the JOURNAL_PREPARER and
         // JOURNAL_POSTER roles hold four and three manual journal permissions since step 11, READ in both (P11-2); the
         // organisation administrator holds the five lot permissions since step 12 (P12-2).
-        Assert.Equal(89L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
+        // The shipped role holds 13 permissions and the five owner roles 59 together (step 13, P13-2, P13-4).
+        Assert.Equal(89L + 13L + 59L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
+        Assert.Equal("ACCESS_ADMINISTRATOR", await ScalarAsync(connection, "SELECT string_agg(code, ',') FROM kernel.role WHERE is_system"));
+        Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.master_data_domain d JOIN kernel.role r ON r.id = d.owner_role_id AND r.code IN ('ORGANISATION_OWNER', 'CHART_OWNER', 'PARTY_OWNER', 'ITEM_OWNER', 'POSTING_PROFILE_OWNER')"));
         Assert.Equal(9L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_assignment WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal(9L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_assignment WHERE company_id = @company AND site_id IS NULL AND valid_to IS NULL AND role_id <> @fixture", ("company", Milestone1OrganisationFixture.CompanyId), ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal(new DateOnly(2026, 1, 1), await ScalarAsync(connection, "SELECT min(valid_from) FROM kernel.role_assignment"));
@@ -115,7 +119,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
     public async Task R_AUD_01_every_seeded_identity_row_has_an_audit_event_under_the_system_user_and_seeding_again_changes_nothing()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
-        const string fixtureAudit = "FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_FIXTURE' AND entity_type IN ('User', 'Role', 'RolePermission', 'RoleAssignment')";
+        const string fixtureAudit = "FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_FIXTURE' AND entity_type IN ('User', 'Role', 'RolePermission', 'RoleAssignment', 'MasterDataDomain')";
         // The settings tests register test-only definitions (test.*) in the shared database through the same seeder; they are not the catalogue's.
         const string catalogueAudit = "FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_CATALOGUE' AND NOT (entity_type = 'SettingDefinition' AND entity_id IN (SELECT id FROM kernel.setting_definition WHERE key LIKE 'test.%'))";
 
@@ -123,23 +127,47 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         // milestone 2 step 3), 7 roles (JOURNAL_PREPARER and JOURNAL_POSTER since step 11), 89 role permissions (the seven account permissions since step 4, the seven item posting group
         // and rule permissions since step 5, the ten fiscal year, period and number series permissions since step 6, the eleven
         // lifecycle permissions since step 7a, 3 more since step 7b, the eight party permissions since step 8b, INVENTORY_ADJUSTMENT.REVERSE since step 9,
-        // the six stock status change permissions since step 10, the seven of the two journal roles since step 11, the five lot permissions since step 12), 9 assignments.
-        Assert.Equal(4L + 7L + 89L + 9L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
-        Assert.Equal(109L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
+        // the six stock status change permissions since step 10, the seven of the two journal roles since step 11, the five lot permissions since step 12), 9 assignments;
+        // and since step 13 (D-78) the five owner roles with their 59 permissions and the five master data domains.
+        Assert.Equal(4L + 7L + 89L + 9L + 5L + 59L + 5L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
+        Assert.Equal(178L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
         // SYSTEM.SEED_CATALOGUE also covers the document type registry since step 7 (D-40): one event per type and per transition.
         // The PARTY type is written by the OrganisationCommands migration (milestone 2 step 3, SYSTEM.MIGRATE), not by the catalogue seeder.
         long registryRows = DocumentTypes.All.Count(type => type.Code != DocumentTypes.Party) + DocumentTypes.All.Sum(type => type.Transitions.Count);
-        // Since milestone 2 step 2 it also covers the settings catalogue (D-58): one event per definition.
-        Assert.Equal(PermissionCatalog.Definition.Permissions.Count + PermissionCatalog.Definition.Conflicts.Count + registryRows + SettingCatalog.Definitions.Count, await ScalarAsync(connection, $"SELECT count(*) {catalogueAudit}"));
+        // Since milestone 2 step 2 it also covers the settings catalogue (D-58): one event per definition; since step 13 the shipped role, one event with its permissions (D-78, P13-4).
+        Assert.Equal(PermissionCatalog.Definition.Permissions.Count + PermissionCatalog.Definition.Conflicts.Count + registryRows + SettingCatalog.Definitions.Count + 1, await ScalarAsync(connection, $"SELECT count(*) {catalogueAudit}"));
         Assert.Equal(WellKnownUsers.System.Value, await ScalarAsync(connection, $"SELECT DISTINCT user_id {fixtureAudit}"));
         Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.audit_event WHERE command_name = 'SYSTEM.MIGRATE' AND entity_type = 'User'"));
         Assert.Equal(Milestone1IdentityFixture.ClerkSubject, await ScalarAsync(connection, $"SELECT changes->'externalSubject'->>'after' {fixtureAudit} AND entity_id = @id", ("id", Milestone1IdentityFixture.ClerkId)));
 
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", _db.ConnectionStringFor("themis_migrator"), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
 
-        Assert.Equal(109L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
+        Assert.Equal(178L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.user_account"));
         Assert.Equal((long)PermissionCatalog.Definition.Permissions.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.permission WHERE code NOT LIKE 'FIXTURE.%'"));
+    }
+
+    [Fact]
+    public async Task R_AUD_01_D_78_the_catalogue_seeder_gives_the_shipped_role_the_permissions_it_lacks_keeps_its_others_and_audits_the_change_once()
+    {
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        string[] migrator = ["--connection", _db.ConnectionStringFor("themis_migrator")];
+        // As a database seeded before a release that adds a permission to the role.
+        await ScalarAsync(connection, "DELETE FROM kernel.role_permission WHERE permission_code = 'USER.READ' AND role_id = (SELECT id FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR')");
+        const string held = "SELECT count(*) FROM kernel.role_permission rp JOIN kernel.role r ON r.id = rp.role_id WHERE r.code = 'ACCESS_ADMINISTRATOR'";
+        const string audits = "SELECT count(*) FROM kernel.audit_event a JOIN kernel.role r ON r.id = a.entity_id WHERE r.code = 'ACCESS_ADMINISTRATOR' AND a.command_name = 'SYSTEM.SEED_CATALOGUE'";
+        long auditsBefore = (long)(await ScalarAsync(connection, audits))!;
+        long versionBefore = (long)(await ScalarAsync(connection, "SELECT version FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR'"))!;
+
+        Assert.Equal(0, await Themis.Migrator.Program.RunAsync(migrator, PostgresFixture.MigratorEnvironment));
+        Assert.Equal(0, await Themis.Migrator.Program.RunAsync(migrator, PostgresFixture.MigratorEnvironment));
+
+        Assert.Equal(13L, await ScalarAsync(connection, held));
+        Assert.Equal(auditsBefore + 1, await ScalarAsync(connection, audits));
+        Assert.Equal(versionBefore + 1, await ScalarAsync(connection, "SELECT version FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR'"));
+        // Put the first state back for the other tests of the class, which count the seeded rows.
+        await ScalarAsync(connection, "UPDATE kernel.role SET version = 1 WHERE code = 'ACCESS_ADMINISTRATOR'");
+        await ScalarAsync(connection, "ALTER TABLE kernel.audit_event DISABLE TRIGGER USER; DELETE FROM kernel.audit_event a USING kernel.role r WHERE r.id = a.entity_id AND r.code = 'ACCESS_ADMINISTRATOR' AND a.changes->'code' IS NULL; ALTER TABLE kernel.audit_event ENABLE TRIGGER USER");
     }
 
     [Fact]
@@ -158,12 +186,19 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
     }
 
     [Fact]
-    public async Task I_14_the_kernel_role_reads_every_security_table_writes_users_roles_and_assignments_only_and_never_deletes()
+    public async Task I_14_the_kernel_role_reads_every_security_table_writes_users_roles_and_assignments_only_and_deletes_only_D_78_role_permissions()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), Ct);
         foreach (string table in new[] { "user_account", "permission", "role", "role_permission", "role_assignment", "sod_conflict" })
         {
             Assert.NotNull(await ScalarAsync(connection, $"SET LOCAL ROLE themis_kernel; SELECT count(*) FROM kernel.{table}"));
+            if (table == "role_permission")
+            {
+                // Milestone 2 step 13 (P13-6): ROLE.SET_PERMISSIONS replaces a role's rows, so this table alone may be deleted from.
+                Assert.Equal(0, await ExecuteAsync(connection, "SET LOCAL ROLE themis_kernel; DELETE FROM kernel.role_permission WHERE false"));
+                continue;
+            }
+
             PostgresException refused = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, $"SET LOCAL ROLE themis_kernel; DELETE FROM kernel.{table} WHERE false"));
             Assert.Equal(InsufficientPrivilege, refused.SqlState);
         }

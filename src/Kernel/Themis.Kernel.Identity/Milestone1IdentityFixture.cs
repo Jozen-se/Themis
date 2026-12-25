@@ -87,6 +87,11 @@ internal static class Milestone1IdentityFixture
     /// <summary>Assignments start with the fixture's fiscal year and never end.</summary>
     public static BusinessDate ValidFrom { get; } = BusinessDate.Parse("2026-01-01");
 
+    /// <summary>The ids of the five owner roles and the five master data domains (D-78, P13-2), in the order of <see cref="AccessRoles.Owners"/>.</summary>
+    public static Guid OwnerRoleId(int index) => Guid.Parse($"00000000-0000-7000-8000-00000000031{index}");
+
+    public static Guid DomainId(int index) => Guid.Parse($"00000000-0000-7000-8000-00000000050{index}");
+
     /// <summary>Builds the fixture for the company the organisation fixture seeds (step 3).</summary>
     public static IdentityFixtureDefinition For(Guid companyId) => new(
         [
@@ -218,6 +223,8 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.ManualJournalReverse,
                 PermissionCatalog.ManualJournalRead,
             ]),
+            // Milestone 2 step 13 (D-78): the owner roles a bootstrap creates, assigned to nobody here.
+            .. AccessRoles.Owners.Select((owner, index) => new RoleDefinition(OwnerRoleId(index + 1), owner.Role.Code, owner.Role.Name, owner.Role.Permissions)),
         ],
         [
             new RoleAssignmentDefinition(ClerkPreparerAssignmentId, ClerkId, PreparerRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
@@ -229,5 +236,6 @@ internal static class Milestone1IdentityFixture
             new RoleAssignmentDefinition(ClerkJournalPreparerAssignmentId, ClerkId, JournalPreparerRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
             new RoleAssignmentDefinition(ClerkJournalPosterAssignmentId, ClerkId, JournalPosterRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
             new RoleAssignmentDefinition(PreparerJournalPreparerAssignmentId, PreparerId, JournalPreparerRoleId, companyId, SiteId: null, ValidFrom, ValidTo: null),
-        ]);
+        ],
+        [.. AccessRoles.Owners.Select((owner, index) => new MasterDataDomainDefinition(DomainId(index + 1), owner.Domain, OwnerRoleId(index + 1)))]);
 }

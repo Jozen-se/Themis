@@ -1,3 +1,4 @@
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Identity;
 using Themis.Kernel.Primitives;
@@ -85,5 +86,13 @@ public sealed class AssignmentRulesTests
     {
         Assert.Equal(BusinessDate.Parse("2026-02-01"), BusinessDate.InZone(new DateTimeOffset(2026, 1, 31, 23, 30, 0, TimeSpan.Zero), "Europe/Stockholm"));
         Assert.Equal(BusinessDate.Parse("2026-01-31"), BusinessDate.InZone(new DateTimeOffset(2026, 1, 31, 23, 30, 0, TimeSpan.Zero), TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void RR_51_D_78_ROLE_ASSIGNMENT_RECOVER_needs_the_subject_the_company_code_the_operator_name_and_the_reason()
+    {
+        IEnumerable<string> codes = new RecoverAccessAdministratorValidator().Validate(new RecoverAccessAdministrator(" ", default, null, string.Empty)).Select(error => error.Code);
+
+        Assert.Equal(["operator_name_required", "reason_required", "external_subject_required", "company_code_required"], codes);
     }
 }

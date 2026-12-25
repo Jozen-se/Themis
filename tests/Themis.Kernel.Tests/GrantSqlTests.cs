@@ -57,11 +57,12 @@ public sealed class GrantSqlTests
     }
 
     [Fact]
-    public void R_LED_06_the_declared_matrix_grants_delete_only_on_idempotency_records_and_update_only_on_outbox_delivery_columns_and_D_73_personal_data_erasure_columns()
+    public void R_LED_06_the_declared_matrix_grants_delete_only_on_idempotency_records_and_D_78_role_permissions_and_update_only_on_outbox_delivery_columns_and_D_73_personal_data_erasure_columns()
     {
-        TableGrant withDelete = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Privileges.Contains(TablePrivilege.Delete));
-        Assert.Equal("idempotency_record", withDelete.Table);
-        Assert.Null(withDelete.UpdateColumns);
+        // Since milestone 2 step 13 role_permission too: ROLE.SET_PERMISSIONS replaces a role's rows (D-78, P13-6).
+        TableGrant[] withDelete = [.. KernelPrivilegeMatrix.Declared.Where(grant => grant.Privileges.Contains(TablePrivilege.Delete)).OrderBy(grant => grant.Table, StringComparer.Ordinal)];
+        Assert.Equal(["idempotency_record", "role_permission"], withDelete.Select(grant => grant.Table));
+        Assert.All(withDelete, grant => Assert.Null(grant.UpdateColumns));
 
         // Column-level UPDATE: the outbox delivery columns, and since milestone 2 step 8a the erasure columns of the personal data values (D-73, P8-4).
         Assert.Equal(

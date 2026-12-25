@@ -1,6 +1,7 @@
 using System.Reflection;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
@@ -27,10 +28,12 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
         typeof(IPostingProfileCompleteness),
         // Milestone 2 step 8a (D-73, P8-14): the personal data resolver reads the value rows and resets the role the same way.
         typeof(IPersonalDataResolver),
+        // Milestone 2 step 13 (D-78, P13-2): the identity part of the bootstrap, called by the organisation capability.
+        typeof(IInstallationIdentity),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>
-    private static readonly Type[] PipelineStores = [typeof(IIdempotencyStore), typeof(IAuditStore), typeof(IOutboxStore)];
+    private static readonly Type[] PipelineStores = [typeof(IIdempotencyStore), typeof(IAuditStore), typeof(IOutboxStore), typeof(IInstallationStatusStore)];
 
     /// <summary>Implemented by modules, called by the pipeline after its reset.</summary>
     private static readonly Type[] ModuleImplemented = [typeof(ICommandHandler<,>), typeof(IScopeResolver<>)];
