@@ -15,17 +15,18 @@ namespace Themis.Integration.Tests.Identity;
 /// and the identity fixture are seeded idempotently with audit events under the system user (R-AUD-01), the two
 /// foreign keys to the user are validated, the catalogue in the database equals the catalogue in code in both
 /// directions, and a fixture that combines a conflict pair is refused (R-SEC-02).
+/// RT-25 (RR-149): the class reads a database of its own, so what it finds does not depend on the class that ran before.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
-public sealed class IdentityFixtureTests
+public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
 {
     private const string InsufficientPrivilege = "42501";
     private const string ForeignKeyViolation = "23503";
 
-    private readonly PostgresFixture _db;
+    private readonly SeededDatabase _db;
 
-    public IdentityFixtureTests(PostgresFixture db)
+    public IdentityFixtureTests(SeededDatabase db)
     {
         _db = db;
     }

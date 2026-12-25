@@ -10,10 +10,11 @@ namespace Themis.Integration.Tests.MasterData;
 /// migration with an audit event each under the system user, the posting group TRADE_GOODS comes only with the
 /// fixture, the references by code are validated foreign keys, and the database enforces uniqueness (R-MD-05), the
 /// enum values and no deletion of master data (R-MD-03).
+/// RT-25 (RR-149): the class reads a database of its own, so what it finds does not depend on the class that ran before.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
-public sealed class MasterDataFixtureTests
+public sealed class MasterDataFixtureTests : IClassFixture<SeededDatabase>
 {
     private const string InsufficientPrivilege = "42501";
     private const string ForeignKeyViolation = "23503";
@@ -23,10 +24,12 @@ public sealed class MasterDataFixtureTests
 
     private static readonly string[] MasterDataTables = ["unit_of_measure", "currency", "item_posting_group", "item", "item_company"];
 
-    private readonly PostgresFixture _db;
+    private readonly PostgresFixture _server;
+    private readonly SeededDatabase _db;
 
-    public MasterDataFixtureTests(PostgresFixture db)
+    public MasterDataFixtureTests(PostgresFixture server, SeededDatabase db)
     {
+        _server = server;
         _db = db;
     }
 
@@ -87,7 +90,7 @@ public sealed class MasterDataFixtureTests
     [Fact]
     public async Task A_plain_migration_without_the_fixture_holds_the_reference_rows_and_no_posting_group_company_or_item()
     {
-        string fresh = await _db.CreateEmptyDatabaseAsync(Ct);
+        string fresh = await _server.CreateEmptyDatabaseAsync(Ct);
         try
         {
             string migrator = new NpgsqlConnectionStringBuilder(fresh) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
@@ -109,7 +112,7 @@ public sealed class MasterDataFixtureTests
         }
         finally
         {
-            await _db.DropDatabaseAsync(fresh, CancellationToken.None);
+            await _server.DropDatabaseAsync(fresh, CancellationToken.None);
         }
     }
 

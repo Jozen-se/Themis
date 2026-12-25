@@ -1,7 +1,9 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Options;
 using Themis.Host;
+using Themis.Kernel.Messaging;
 
 namespace Themis.Kernel.Tests;
 
@@ -108,29 +110,37 @@ public sealed class HostSmokeTests : IDisposable
     [InlineData("BatchSize", "0")]
     [InlineData("PollInterval", "00:00:00")]
     [InlineData("PollInterval", "-00:00:01")]
-    public void Invalid_relay_options_stop_the_host_at_start_also_with_the_relay_disabled(string option, string value)
+    public async Task Invalid_relay_options_stop_the_host_at_start_also_with_the_relay_disabled(string option, string value)
     {
         // Step 9 brief: Outbox:Relay:* are validated at every host start, enabled or not.
-        using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Outbox:Relay:Enabled", "false").UseSetting($"Outbox:Relay:{option}", value));
+        OptionsValidationException failure = await StartRefusedAsync("--Outbox:Relay:Enabled=false", $"--Outbox:Relay:{option}={value}");
 
-        Exception failure = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
-
-        Assert.Contains($"Outbox:Relay:{option}", failure.ToString(), StringComparison.Ordinal);
+        Assert.Equal(typeof(OutboxRelayOptions), failure.OptionsType);
+        Assert.Contains($"Outbox:Relay:{option}", Assert.Single(failure.Failures), StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("BatchSize", "0")]
     [InlineData("Interval", "00:00:00")]
-    public void RR_42_invalid_purge_options_stop_the_host_at_start_also_with_the_purge_disabled(string option, string value)
+    public async Task RR_42_invalid_purge_options_stop_the_host_at_start_also_with_the_purge_disabled(string option, string value)
     {
         // Milestone 2 step 2 (RR-42): Idempotency:Purge:* are validated at every host start, enabled or not, like the relay's.
-        using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Idempotency:Purge:Enabled", "false").UseSetting($"Idempotency:Purge:{option}", value));
+        OptionsValidationException failure = await StartRefusedAsync("--Idempotency:Purge:Enabled=false", $"--Idempotency:Purge:{option}={value}");
 
-        Exception failure = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Equal(typeof(IdempotencyPurgeOptions), failure.OptionsType);
+        Assert.Contains($"Idempotency:Purge:{option}", Assert.Single(failure.Failures), StringComparison.Ordinal);
+    }
 
-        Assert.Contains($"Idempotency:Purge:{option}", failure.ToString(), StringComparison.Ordinal);
+    /// <summary>
+    /// The options error the host's own entry point ends with (RT-18). The host is started as in production, not through the test
+    /// server: the test server disposes the host while its start is failing, and then reports either the options error or an
+    /// ObjectDisposedException, whichever comes first. A host that starts anyway never returns, so the wait is bounded.
+    /// </summary>
+    private static async Task<OptionsValidationException> StartRefusedAsync(params string[] settings)
+    {
+        string[] args = ["--environment=Testing", "--urls=http://127.0.0.1:0", .. settings];
+        Task host = Task.Factory.StartNew(() => Program.Main(args), TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        return await Assert.ThrowsAsync<OptionsValidationException>(() => host.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
     }
 
     public void Dispose() => _factory.Dispose();

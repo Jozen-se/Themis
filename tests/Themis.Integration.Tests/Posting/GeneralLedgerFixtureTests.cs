@@ -13,10 +13,11 @@ namespace Themis.Integration.Tests.Posting;
 /// the constraints generated from the account role catalogue (the role list, R-PP-06, R-PP-04 through the composite
 /// foreign key), the account number unique per chart (R-MD-05), no overlap with empty keys as a value (R-MD-02), and
 /// no deletion (R-MD-03). The drift test proves the database agrees with the catalogue role by role.
+/// RT-25 (RR-149): the class reads a database of its own, so what it finds does not depend on the class that ran before.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
-public sealed class GeneralLedgerFixtureTests
+public sealed class GeneralLedgerFixtureTests : IClassFixture<SeededDatabase>
 {
     private const string InsufficientPrivilege = "42501";
     private const string ForeignKeyViolation = "23503";
@@ -28,9 +29,9 @@ public sealed class GeneralLedgerFixtureTests
     private static readonly Guid Chart = Milestone1OrganisationFixture.ChartOfAccountsId;
     private static readonly string System = WellKnownUsers.System.Value.ToString();
 
-    private readonly PostgresFixture _db;
+    private readonly SeededDatabase _db;
 
-    public GeneralLedgerFixtureTests(PostgresFixture db)
+    public GeneralLedgerFixtureTests(SeededDatabase db)
     {
         _db = db;
     }
