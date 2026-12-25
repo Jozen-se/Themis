@@ -2,8 +2,8 @@ namespace Themis.Integration.Tests.Invariants;
 
 /// <summary>
 /// Replays every random sequence that once failed (MC-3, merge controls task), from its stored list of commands under
-/// Invariants/known-failures, in every CI run and before the random sequences. A list holds the commands and not a seed,
-/// because a change to the generator changes what a seed produces. To store a new one, paste the stored form a failing
+/// Invariants/known-failures, in every CI run, in the job "Build and test"; the new random sequences run beside it in the job
+/// "Random sequences". A list holds the commands and not a seed, because a change to the generator changes what a seed produces. To store a new one, paste the stored form a failing
 /// property run prints into a new file there, and add "Expect" (an HTTP status) to the commands whose answer proves the fix.
 /// A failure of the concurrent variant cannot be stored: it is two lists whose outcome depends on timing, and has only its seed.
 /// </summary>

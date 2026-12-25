@@ -36,8 +36,8 @@ namespace Themis.Integration.Tests.Invariants;
 /// prints its seed and commands; THEMIS_PROPERTY_SEED reproduces it. The concurrent variant runs two sequences on the
 /// same items at once: the invariants hold afterwards and no command retried after a deadlock (40P01), which R-LED-08
 /// forbids; on failure it logs the seed and both command lists and does not shrink. THEMIS_PROPERTY_SEQUENCES sets
-/// the number of sequences (200 by default; ci.yml passes 2,000 when a pull request changes the posting, documents or
-/// primitives projects, and the long run workflow passes more). A failing sequence is also printed in the stored form
+/// the number of sequences (200 by default; ci.yml passes 2,000 when a pull request changes a path that its sequences step
+/// lists, and the long run workflow passes more). A failing sequence is also printed in the stored form
 /// that <see cref="KnownFailureReplayTests"/> replays (MC-3).
 /// </summary>
 [Collection(PostgresTestGroup.Name)]

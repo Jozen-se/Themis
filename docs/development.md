@@ -1222,7 +1222,11 @@ command retried after a deadlock (SQLSTATE 40P01, R-LED-08); on failure it logs 
 shrink. Settings, all environment variables: `THEMIS_PROPERTY_SEQUENCES` (200 by default, the pull request run),
 `THEMIS_PROPERTY_SEED`, `THEMIS_PROPERTY_THREADS` (2), `THEMIS_PROPERTY_SHRINK_ITERATIONS` (100). The test output
 lists the seed, the outcomes per command and status, and the checks made and skipped. On a pull request and on main the
-category `Invariant` runs in the CI job "Random sequences", beside "Build and test", which runs the other test categories. The workflow `.github/workflows/invariants-long-run.yml` runs
+category `Invariant` runs in the CI job "Random sequences", beside "Build and test", which runs the other test categories. Among
+those is the category `Replay` (MC-3): every sequence that once failed, from its stored commands, on every pull request, at the same time as the
+random run and not before it. The random run takes 2,000 sequences instead of 200 on a pull request that changes the posting, documents, primitives,
+persistence or pipeline project of the kernel, `db/invariants` or the file that runs those queries (`InvariantQueries.cs`). Known limit: a
+change to any other file under the tests, the generator of the sequences included, takes 200. The workflow `.github/workflows/invariants-long-run.yml` runs
 the same tests with many more sequences on manual start; a nightly schedule comes when the repository goes public.
 
 Since the merge controls task (MC-4, MC-5) a sequence runs in one of three companies: SE01 (HalfEven, two decimals), one in a
