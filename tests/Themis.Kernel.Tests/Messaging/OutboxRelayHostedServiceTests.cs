@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Themis.Host.Messaging;
@@ -46,13 +47,48 @@ public sealed class OutboxRelayHostedServiceTests
     public async Task A_failing_pass_is_logged_and_the_loop_goes_on_after_the_poll_interval()
     {
         ScriptedRelay relay = new([-1, 10, 10]);
-        using OutboxRelayHostedService service = new(relay, Options.Create(new OutboxRelayOptions { BatchSize = 10, PollInterval = TimeSpan.FromMilliseconds(20) }), TimeProvider.System, NullLogger<OutboxRelayHostedService>.Instance);
+        CapturingLogger logger = new();
+        using OutboxRelayHostedService service = new(relay, Options.Create(new OutboxRelayOptions { BatchSize = 10, PollInterval = TimeSpan.FromMilliseconds(20) }), TimeProvider.System, logger);
 
         await service.StartAsync(TestContext.Current.CancellationToken);
         await relay.ThirdCall.Task.WaitAsync(Timeout, TestContext.Current.CancellationToken);
         await service.StopAsync(TestContext.Current.CancellationToken).WaitAsync(Timeout, TestContext.Current.CancellationToken);
 
         Assert.True(relay.Calls >= 3);
+        // D-53: the failure itself is logged, at error, with the exception (RT-17).
+        (LogLevel level, string message, Exception? exception) failed = Assert.Single(logger.Lines, line => line.Level == LogLevel.Error);
+        Assert.Contains("Outbox relay pass failed", failed.message, StringComparison.Ordinal);
+        Assert.Contains("D-53", failed.message, StringComparison.Ordinal);
+        Assert.Equal("Scripted pass failure.", failed.exception?.Message);
+    }
+
+    private sealed class CapturingLogger : ILogger<OutboxRelayHostedService>
+    {
+        private readonly List<(LogLevel Level, string Message, Exception? Exception)> _lines = [];
+
+        public IReadOnlyList<(LogLevel Level, string Message, Exception? Exception)> Lines
+        {
+            get
+            {
+                lock (_lines)
+                {
+                    return [.. _lines];
+                }
+            }
+        }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (_lines)
+            {
+                _lines.Add((logLevel, formatter(state, exception), exception));
+            }
+        }
     }
 
     /// <summary>Returns the scripted counts in order (a negative count throws), then 0 forever; signals the third call.</summary>

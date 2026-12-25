@@ -6,6 +6,7 @@ namespace Themis.Integration.Tests.Invariants;
 [Trait("Category", "Invariant")]
 public sealed class StockWatchTests
 {
+    private static readonly Guid Company = Guid.NewGuid();
     private static readonly Guid Item = Guid.NewGuid();
     private static readonly StockWatch.StockKey Available = new(Item, Guid.NewGuid(), null, "Available");
     private static readonly StockWatch.StockKey Blocked = Available with { Status = "Blocked" };
@@ -56,7 +57,7 @@ public sealed class StockWatchTests
     }
 
     private string? After(Guid document, decimal available, decimal blocked = 0, decimal value = 0, bool reversal = false, bool statusChange = false) =>
-        _watch.After(document, reversal, statusChange, new Dictionary<StockWatch.StockKey, decimal> { [Available] = available, [Blocked] = blocked }, new Dictionary<Guid, decimal> { [Item] = value });
+        _watch.After(document, reversal, statusChange, new Dictionary<StockWatch.StockKey, decimal> { [Available] = available, [Blocked] = blocked }, new Dictionary<(Guid Company, Guid Item), decimal> { [(Company, Item)] = value });
 
     private (long Reversals, long Compared, long Skipped) Counts() =>
         (_counts.GetValueOrDefault(StockWatch.ReversalChecked), _counts.GetValueOrDefault(StockWatch.QuantityCompared), _counts.GetValueOrDefault(StockWatch.QuantitySkipped));

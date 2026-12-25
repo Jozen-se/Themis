@@ -102,6 +102,8 @@ public sealed class AccountPostingLockTests : IAsyncLifetime
         Task<CommandReply> posting = PostAsync(draft, "order-b-post");
         await _host.WaitForLockWaiterAsync(Ct);
         Assert.False(posting.IsCompleted);
+        // R-LED-08: the number series is the last class, so a posting that waits for an account holds none (RT-17); NOWAIT raises 55P03 if it does.
+        Assert.Equal(1, await _host.ScalarAsync("SELECT 1 FROM kernel.number_series WHERE company_id = @company FOR UPDATE NOWAIT", Ct, ("company", Se01)));
         await held.CommitAsync(Ct);
         CommandReply postedReply = await posting.WaitAsync(TimeSpan.FromSeconds(15), Ct);
 

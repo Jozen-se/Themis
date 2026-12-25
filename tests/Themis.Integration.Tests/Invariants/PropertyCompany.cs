@@ -28,6 +28,9 @@ internal sealed record PropertyCompany(int Index, string Code, string Currency, 
         new(2, "PROP-AWAY", "SEK", "HalfAwayFromZero"),
     ];
 
+    /// <summary>The currency's minor units, stated here and not read from the database, so that <see cref="CostModel"/> can check the row against it.</summary>
+    public int CurrencyDecimals => Currency == CurrencyWithoutDecimals ? 0 : 2;
+
     public Guid Id => Index == 0 ? Milestone1OrganisationFixture.CompanyId : RowId(1);
 
     /// <summary>Warehouse 0 is the site's default, which R-DOC-01 lets nobody block or deactivate; warehouse 1 is not.</summary>

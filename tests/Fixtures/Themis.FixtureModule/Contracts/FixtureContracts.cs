@@ -56,6 +56,9 @@ public enum FixtureFailure
     /// <summary>The handler writes, then raises SQLSTATE 40001 on the first attempt only: the pipeline retries once and the write lands once (D-41).</summary>
     SerializationFailureOnFirstAttempt,
 
+    /// <summary>The handler writes, then raises SQLSTATE 40001 on every attempt: the pipeline gives up after its last retry and nothing is stored (D-41).</summary>
+    SerializationFailureOnEveryAttempt,
+
     /// <summary>The handler tries to insert into kernel.audit_event as themis_fixture: PostgreSQL refuses with 42501 (I-14, R-DB-01).</summary>
     WriteKernelTable,
 

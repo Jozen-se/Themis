@@ -4,12 +4,16 @@ using System.Data.Common;
 namespace Themis.FixtureModule.Application;
 
 /// <summary>
-/// Raises the injected failures after the handler's business write. The serialization failure fires once per
-/// idempotency key, so the pipeline's retry (D-41) sees a clean second attempt.
+/// Raises the injected failures after the handler's business write. The first serialization failure fires once per
+/// idempotency key, so the pipeline's retry (D-41) sees a clean second attempt; the other fires every time and is counted.
 /// </summary>
 internal sealed class FixtureFailureInjector
 {
+    private readonly ConcurrentDictionary<string, int> _everyAttempt = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _alreadyFailed = new(StringComparer.Ordinal);
+
+    /// <summary>How often a command with this key ran into <see cref="Contracts.FixtureFailure.SerializationFailureOnEveryAttempt"/>.</summary>
+    public int AttemptsOf(string idempotencyKey) => _everyAttempt.GetValueOrDefault(idempotencyKey);
 
     public async Task ApplyAsync(FixtureFailureContext context, CancellationToken cancellationToken)
     {
@@ -24,6 +28,9 @@ internal sealed class FixtureFailureInjector
                 }
 
                 break;
+            case Contracts.FixtureFailure.SerializationFailureOnEveryAttempt:
+                _everyAttempt.AddOrUpdate(context.IdempotencyKey, 1, (_, attempts) => attempts + 1);
+                throw new InjectedSerializationFailure();
             case Contracts.FixtureFailure.WriteKernelTable:
                 await context.WriteKernelTableAsync(cancellationToken);
                 break;

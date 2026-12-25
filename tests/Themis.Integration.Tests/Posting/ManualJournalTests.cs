@@ -612,6 +612,26 @@ public sealed class ManualJournalTests : IAsyncLifetime
         await _data.AssertInvariantsAsync();
     }
 
+    [Fact]
+    public async Task R_DOC_01_D_69_ACCOUNT_DEACTIVATE_checks_the_balance_of_each_company_so_opposite_balances_in_two_companies_do_not_cancel()
+    {
+        Guid other = await _data.MasterData.SecondCompanyAsync();
+        await _data.GrantClerkAsync(other);
+        Assert.Equal(200, (await _data.CreateSeriesAsync(other, await _data.FiscalYearAsync(other, "2026"), "se02", "SE02MJ{fiscal_year}-")).Status);
+        (Guid debit, Guid credit) = await _data.AccountsAsync();
+        await _data.PostedAsync("both-se01", Pair(debit, credit));
+        Guid opposite = Id(await _data.CreateAsync("both-se02", Pair(credit, debit), company: other));
+        Assert.Equal(200, (await _data.PostAsync(opposite, "both-se02")).Status);
+        Assert.Equal(0m, await _host.ScalarAsync("SELECT sum(amount) FROM kernel.journal_line WHERE account_id = @id", Ct, ("id", debit)));
+
+        CommandReply refused = await _data.AccountCommandAsync(debit, "deactivate");
+
+        Assert.Equal((422, "R-DOC-01", "account_balance_not_zero"), (refused.Status, refused.RuleId, refused.Code));
+        Assert.Contains("SE01", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("SE02", refused.Body, StringComparison.Ordinal);
+        Assert.Equal("Active|1", await AccountAsync(debit));
+    }
+
     // ---- P11-1: the database ---------------------------------------------------------------------------------------
 
     [Theory]

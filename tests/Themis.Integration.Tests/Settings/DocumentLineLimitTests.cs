@@ -80,4 +80,27 @@ public sealed class DocumentLineLimitTests : IAsyncLifetime
         Assert.Equal(400, stillOver.Status);
         Assert.Equal("5", stillOver.Json!["errors"]![0]!["details"]!["limit"]!.GetValue<string>());
     }
+
+    [Fact]
+    public async Task RR_54_the_line_limit_applies_to_a_stock_status_change_on_create_and_update()
+    {
+        const string moves = "/v1/kernel/stock-status-changes";
+        Assert.Equal(200, (await _host.PostAsync(Set, new { key = MaxLines, level = "Installation", value = "2" }, "limit-move", ifMatch: "\"0\"", cancellationToken: Ct)).Status);
+
+        CommandReply over = await _host.PostAsync(moves, Move(3), "ssc-over", cancellationToken: Ct);
+        CommandReply within = await _host.PostAsync(moves, Move(2), "ssc-within", cancellationToken: Ct);
+        Assert.True(within.Status == 200, within.Body);
+        CommandReply updateOver = await _host.PostAsync($"{moves}/{within.Json!["id"]!.GetValue<Guid>()}/update", Move(3, update: true), "ssc-upd-over", ifMatch: "\"1\"", cancellationToken: Ct);
+
+        Assert.All([over, updateOver], reply => Assert.Equal((400, "line_limit_exceeded", "2"), (reply.Status, reply.Code, reply.Json!["errors"]![0]!["details"]!["limit"]!.GetValue<string>())));
+        Assert.Equal(2L, await _host.CountAsync("kernel.document_line", Ct));
+
+        object Move(int lineCount, bool update = false)
+        {
+            var lines = Enumerable.Range(1, lineCount).Select(number => new { lineNumber = number, itemId = _bolt, quantity = "1", stockStatus = "Available", toStockStatus = "Blocked" }).ToArray();
+            return update
+                ? new { documentDate = "2026-06-15", reasonCode = "QualityHold", warehouseId = Warehouse, lines }
+                : new { companyId = Company, documentDate = "2026-06-15", reasonCode = "QualityHold", warehouseId = Warehouse, lines };
+        }
+    }
 }

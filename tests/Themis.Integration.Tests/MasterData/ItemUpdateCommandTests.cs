@@ -66,6 +66,22 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R_INV_02_D_72_an_ITEM_UPDATE_with_more_decimals_than_the_unit_has_or_an_unknown_unit_is_refused_and_changes_nothing()
+    {
+        (Guid item, _) = await _data.ItemAsync("FIX-UNIT");
+
+        // H87 has no decimals; with KGM, which has three, in the same command the value is accepted.
+        CommandReply half = await _data.UpdateItemAsync(item, 1, "fix-unit-half", salesMultiple: "0.5");
+        CommandReply unknown = await _data.UpdateItemAsync(item, 1, "fix-unit-unknown", baseUnit: "XXX");
+        Assert.Equal((422, "R-INV-02", "quantity_precision", "salesMultiple"), (half.Status, half.RuleId, half.Code, Field(half)));
+        Assert.Equal((400, "base_unit_unknown"), (unknown.Status, unknown.Code));
+        Assert.Equal(("Stocked", "H87", "None", 1L), await ItemAsync(item));
+
+        CommandReply kilograms = await _data.UpdateItemAsync(item, 1, "fix-unit-kg", baseUnit: "KGM", salesMultiple: "0.5");
+        Assert.True(kilograms.Status == 200, kilograms.Body);
+    }
+
+    [Fact]
     public async Task R_MD_06_D_72_a_different_item_number_is_always_refused_and_an_equal_one_is_ignored()
     {
         (Guid item, _) = await _data.ItemAsync("FIX-NUM");

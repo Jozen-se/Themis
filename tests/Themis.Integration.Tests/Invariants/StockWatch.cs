@@ -11,7 +11,7 @@ namespace Themis.Integration.Tests.Invariants;
 /// its document moved, and nothing else. After a reversal, per item, warehouse, lot and stock status its document moved: the quantity is
 /// what it was before that posting. That comparison is skipped where another document moved the same item, warehouse, lot and stock status
 /// between the two, because its quantity then rightly remains. After the posting and the reversal of a status change: the stock value
-/// of every item is unchanged. Each check made or skipped is counted.
+/// of every item is unchanged in every company (a warehouse belongs to one company, so the other keys need no company). Each check made or skipped is counted.
 /// </summary>
 internal sealed class StockWatch(string connectionString, ConcurrentDictionary<string, long> counts)
 {
@@ -23,7 +23,7 @@ internal sealed class StockWatch(string connectionString, ConcurrentDictionary<s
     private readonly Dictionary<Guid, Posting> _postings = [];
     private readonly List<Dictionary<StockKey, decimal>> _movements = [];
     private Dictionary<StockKey, decimal> _quantities = [];
-    private Dictionary<Guid, decimal> _values = [];
+    private Dictionary<(Guid Company, Guid Item), decimal> _values = [];
 
     internal readonly record struct StockKey(Guid Item, Guid Warehouse, Guid? Lot, string Status);
 
@@ -32,14 +32,14 @@ internal sealed class StockWatch(string connectionString, ConcurrentDictionary<s
     /// <summary>Compares the stock after a successful posting or reversal of <paramref name="document"/> with the stock before it; the first difference, or null.</summary>
     public async Task<string?> AfterAsync(Guid document, bool reversal, bool statusChange, CancellationToken cancellationToken)
     {
-        (Dictionary<StockKey, decimal> quantities, Dictionary<Guid, decimal> values) = await ReadAsync(cancellationToken);
+        (Dictionary<StockKey, decimal> quantities, Dictionary<(Guid Company, Guid Item), decimal> values) = await ReadAsync(cancellationToken);
         return After(document, reversal, statusChange, quantities, values);
     }
 
     /// <summary>The comparison itself, on the stock as read.</summary>
-    internal string? After(Guid document, bool reversal, bool statusChange, Dictionary<StockKey, decimal> quantities, Dictionary<Guid, decimal> values)
+    internal string? After(Guid document, bool reversal, bool statusChange, Dictionary<StockKey, decimal> quantities, Dictionary<(Guid Company, Guid Item), decimal> values)
     {
-        (Dictionary<StockKey, decimal> before, Dictionary<Guid, decimal> valuesBefore) = (_quantities, _values);
+        (Dictionary<StockKey, decimal> before, Dictionary<(Guid Company, Guid Item), decimal> valuesBefore) = (_quantities, _values);
         (_quantities, _values) = (quantities, values);
         Dictionary<StockKey, decimal> moved = quantities.Keys.Union(before.Keys)
             .Select(key => (Key: key, Quantity: quantities.GetValueOrDefault(key) - before.GetValueOrDefault(key)))
@@ -49,11 +49,11 @@ internal sealed class StockWatch(string connectionString, ConcurrentDictionary<s
 
         if (statusChange)
         {
-            foreach (Guid item in values.Keys.Union(valuesBefore.Keys))
+            foreach ((Guid Company, Guid Item) item in values.Keys.Union(valuesBefore.Keys))
             {
                 if (values.GetValueOrDefault(item) != valuesBefore.GetValueOrDefault(item))
                 {
-                    return Invariant($"the status change moved the stock value of item {item} from {valuesBefore.GetValueOrDefault(item)} to {values.GetValueOrDefault(item)} (D-75).");
+                    return Invariant($"the status change moved the stock value of item {item.Item} in company {item.Company} from {valuesBefore.GetValueOrDefault(item)} to {values.GetValueOrDefault(item)} (D-75).");
                 }
             }
 
@@ -100,12 +100,12 @@ internal sealed class StockWatch(string connectionString, ConcurrentDictionary<s
 
     private void Count(string check) => counts.AddOrUpdate(check, 1, (_, count) => count + 1);
 
-    private async Task<(Dictionary<StockKey, decimal> Quantities, Dictionary<Guid, decimal> Values)> ReadAsync(CancellationToken cancellationToken)
+    private async Task<(Dictionary<StockKey, decimal> Quantities, Dictionary<(Guid Company, Guid Item), decimal> Values)> ReadAsync(CancellationToken cancellationToken)
     {
         Dictionary<StockKey, decimal> quantities = [];
-        Dictionary<Guid, decimal> values = [];
+        Dictionary<(Guid Company, Guid Item), decimal> values = [];
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(connectionString, cancellationToken);
-        await using NpgsqlCommand command = new("SELECT item_id, warehouse_id, stock_status, on_hand_base, lot_id FROM kernel.stock_balance; SELECT item_id, inventory_value FROM kernel.item_cost_state", connection);
+        await using NpgsqlCommand command = new("SELECT item_id, warehouse_id, stock_status, on_hand_base, lot_id FROM kernel.stock_balance; SELECT company_id, item_id, inventory_value FROM kernel.item_cost_state", connection);
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
@@ -115,7 +115,7 @@ internal sealed class StockWatch(string connectionString, ConcurrentDictionary<s
         await reader.NextResultAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            values.Add(reader.GetGuid(0), reader.GetDecimal(1));
+            values.Add((reader.GetGuid(0), reader.GetGuid(1)), reader.GetDecimal(2));
         }
 
         return (quantities, values);
