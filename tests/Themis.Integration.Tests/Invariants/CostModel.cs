@@ -55,6 +55,8 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
             return fixture;
         }
 
+        // Printed at the end of the run also when it stays 0.
+        counts.TryAdd(LastDecimal, 0);
         IReadOnlyList<Line> lines = await RowsAsync(connection,
             "SELECT id, line_number, item_id, warehouse_id, lot_id, stock_status, to_stock_status, quantity_base, entered_unit_cost FROM kernel.document_line WHERE document_id = @document AND line_status <> 'Cancelled'",
             reader => new Line(reader.GetGuid(0), reader.GetInt32(1), reader.GetGuid(2), reader.GetGuid(3), Nullable(reader, 4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetDecimal(7), reader.IsDBNull(8) ? null : reader.GetDecimal(8)),
