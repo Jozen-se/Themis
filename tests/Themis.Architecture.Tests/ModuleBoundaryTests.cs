@@ -1,4 +1,6 @@
+using System.Reflection;
 using ArchUnitNET.Fluent;
+using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Architecture.Tests;
 
@@ -33,6 +35,19 @@ public sealed class ModuleBoundaryTests : IClassFixture<ArchitectureFixture>
         Assert.Equal(["Themis.Operator"], callers);
         Assert.DoesNotContain("KernelMigrations", tool, StringComparison.Ordinal);
         Assert.DoesNotContain("Migrate", tool, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void R_SEC_01_D_78_the_kernels_own_operator_principal_is_the_only_one_so_no_module_or_host_can_run_operator_commands()
+    {
+        // The interface stands in Contracts, where a module could implement and register it: the dispatcher would then skip the role check there.
+        string[] implementations = [.. _architecture.ProductionAssemblyNames
+            .Select(Assembly.Load)
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsClass && typeof(IOperatorPrincipal).IsAssignableFrom(type))
+            .Select(type => type.FullName!)];
+
+        Assert.Equal(["Themis.Kernel.Identity.OperatorPrincipal"], implementations);
     }
 
     [Fact]

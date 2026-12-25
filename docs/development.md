@@ -457,6 +457,10 @@ dotnet run --project src/Themis.Operator -- grant-access-administrator <external
   name that may stay for good, such as a function or a staff signature, and name no other person in the reason.
 - **The tool takes no password** and reads the connection string from the environment only. It never migrates: run
   Themis.Migrator first.
+- **`suspend` does not wait for commands that are already running.** One that started before the suspension still commits after
+  the tool returns. Before a backup or a restore, stop the host as well.
+- **Every run is a new command.** Repeating `bootstrap`, `suspend` or `resume` is refused. Repeating
+  `grant-access-administrator` makes a second assignment of the same role; read the assignments first if an answer was lost.
 - **Output.** The result is JSON on standard output. A refusal is problem details (R-API-03) on standard error.
 
 | Exit code | Meaning |

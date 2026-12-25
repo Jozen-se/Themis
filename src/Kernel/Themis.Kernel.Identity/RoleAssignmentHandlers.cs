@@ -75,10 +75,12 @@ internal static class RoleAssigner
         RoleAssignmentView assignment = new(EntityId.New(), request.UserId, request.RoleId, request.CompanyId, request.SiteId, validFrom, request.ValidTo, context.Principal.UserId.Value, Version: 1);
         await RoleAssignmentStore.InsertAsync(unitOfWork, assignment, context.Now, context.Principal.UserId, cancellationToken);
 
-        // R-SEC-02, D-70: every day from valid_from on, the new assignment among the user's others.
+        // R-SEC-02, D-70: every moment from the start of valid_from in the company on, the new assignment among the user's others.
+        DateTimeOffset start = DayStart.Earliest(validFrom, company.TimeZone);
+        DateTimeOffset from = start > context.Now ? start : context.Now;
         IReadOnlyList<DatedAssignment> assignments = await RoleAssignmentStore.OfUserAsync(unitOfWork, request.UserId, cancellationToken);
         Result check = SegregationOfDuties.CheckAssignments(
-            assignments.Select(row => row.HeldFrom(validFrom)),
+            assignments.Select(row => row.HeldFrom(from)),
             await RoleStore.ConflictsAsync(unitOfWork, cancellationToken),
             SegregationOfDuties.InstallationScope(PermissionCatalog.Definition));
         if (check.IsFailure)
@@ -221,7 +223,7 @@ internal sealed class AssignRoleValidator : ICommandValidator<AssignRole>
             IdentityValidation.RequiredId(command.CompanyId, IdentityErrors.CompanyRequired, "companyId", "A company"),
             command.ValidFrom is null ? Error.Validation(IdentityErrors.ValidFromRequired, "The date the assignment starts is required.", details: IdentityValidation.Field("validFrom")) : null,
             command.ValidFrom is { } from && command.ValidTo is { } to && to <= from
-                ? Error.Validation(IdentityErrors.ValidToNotAfterValidFrom, $"The end {to} is after the start {from}: valid_to is the first day the assignment is no longer valid.", details: IdentityValidation.Field("validTo"))
+                ? Error.Validation(IdentityErrors.ValidToNotAfterValidFrom, $"The end {to} is not after the start {from}: valid_to is the first day the assignment is no longer valid.", details: IdentityValidation.Field("validTo"))
                 : null,
         ];
         return required.OfType<Error>().Concat(BusinessDateRange.Check(("validFrom", command.ValidFrom), ("validTo", command.ValidTo)));

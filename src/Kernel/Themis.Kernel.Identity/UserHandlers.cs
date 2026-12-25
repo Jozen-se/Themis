@@ -238,6 +238,11 @@ internal sealed class CreateUserValidator : ICommandValidator<CreateUser>
             yield return error;
         }
 
+        if (command.ExternalSubject?.Trim().StartsWith(UserStore.AnonymisedSubjectPrefix, StringComparison.OrdinalIgnoreCase) == true)
+        {
+            yield return Error.Validation(IdentityErrors.ExternalSubjectReserved, $"A subject that starts with \"{UserStore.AnonymisedSubjectPrefix}\" is kept for anonymised users.", details: IdentityValidation.Field("externalSubject"));
+        }
+
         if (command.IsServiceAccount is null)
         {
             yield return Error.Validation(IdentityErrors.IsServiceAccountRequired, "A user names whether it is a service account (true or false).", details: IdentityValidation.Field("isServiceAccount"));

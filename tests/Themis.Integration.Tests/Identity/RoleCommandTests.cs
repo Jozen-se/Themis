@@ -176,6 +176,27 @@ public sealed class RoleCommandTests : IClassFixture<SeededDatabase>, IAsyncLife
         Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (installationPair.Status, installationPair.RuleId, installationPair.Code));
     }
 
+    [Theory]
+    [InlineData(6, 422)] // day 6 starts on Kiritimati before day 5 ends in Stockholm
+    [InlineData(7, 200)]
+    public async Task R_SEC_02_D_70_R_TIME_01_SET_PERMISSIONS_compares_two_companies_in_different_time_zones_by_the_moments_their_days_start_and_end(int from, int expected)
+    {
+        Guid kiritimati = await _access.CreateCompanyAsync("Pacific/Kiritimati");
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid poster, _) = await _access.CreateRoleAsync("MANUAL_JOURNAL.POST");
+        (Guid other, _) = await _access.CreateRoleAsync("ITEM.READ");
+        await _access.AssignAsync(user, poster, AccessControlHarness.Days(5), AccessControlHarness.Days(6));
+        await _access.AssignAsync(user, other, AccessControlHarness.Days(from), company: kiritimati);
+
+        CommandReply reply = await _access.SetPermissionsAsync(other, 2, "ACCOUNT.CREATE");
+
+        Assert.True(reply.Status == expected, reply.Body);
+        if (expected == 422)
+        {
+            Assert.Equal(("R-SEC-02", "segregation_of_duties_conflict"), (reply.RuleId, reply.Code));
+        }
+    }
+
     [Fact]
     public async Task D_78_ROLE_READ_lists_every_role_by_code_with_the_shipped_one_marked_and_gives_one_with_its_permissions()
     {

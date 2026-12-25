@@ -142,6 +142,27 @@ public sealed class RoleAssignmentCommandTests : IClassFixture<SeededDatabase>, 
         Assert.Equal(3L, await _access.ScalarAsync("SELECT count(*) FROM kernel.role_assignment WHERE user_id = @user", ("user", user)));
     }
 
+    // The fixture company is in Europe/Stockholm. The same date starts there 12 or 13 hours after it starts on Kiritimati, so with days in
+    // the future the outcome does not depend on the time the test runs at.
+    [Theory]
+    [InlineData(5, 6, 6, null, 422)] // ends as day 6 starts in Stockholm, hours after day 6 has started on Kiritimati
+    [InlineData(5, 6, 7, null, 200)] // the next day is clear of it
+    [InlineData(6, null, 5, 6, 200)] // the other way round: day 6 starts on Kiritimati first, so nothing is shared
+    [InlineData(6, null, 5, 7, 422)]
+    public async Task R_SEC_02_D_70_R_TIME_01_ASSIGN_compares_two_companies_in_different_time_zones_by_the_moments_their_days_start_and_end(int postFrom, int? postTo, int createFrom, int? createTo, int expected)
+    {
+        Guid kiritimati = await _access.CreateCompanyAsync("Pacific/Kiritimati");
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid poster, _) = await _access.CreateRoleAsync("MANUAL_JOURNAL.POST");
+        (Guid accounts, _) = await _access.CreateRoleAsync("ACCOUNT.CREATE");
+        await _access.AssignAsync(user, poster, AccessControlHarness.Days(postFrom), postTo is { } end ? AccessControlHarness.Days(end) : null);
+
+        CommandReply reply = await _access.TryAssignAsync(user, accounts, AccessControlHarness.Days(createFrom), createTo is { } to ? AccessControlHarness.Days(to) : null, kiritimati);
+
+        Assert.True(reply.Status == expected, reply.Body);
+        Assert.Equal(expected == 422 ? "segregation_of_duties_conflict" : null, reply.Code);
+    }
+
     [Fact]
     public async Task R_SEC_02_D_70_ASSIGN_in_another_company_is_refused_only_for_a_pair_with_an_installation_scope_permission()
     {

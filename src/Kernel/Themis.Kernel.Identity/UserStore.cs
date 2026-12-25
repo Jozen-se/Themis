@@ -22,8 +22,11 @@ internal static class UserStore
     /// <summary>The fixed name ANONYMISE writes in place of the display name (D-73).</summary>
     public const string AnonymisedName = "Anonymised user";
 
-    /// <summary>The subject an anonymised user gets: the colon keeps it outside every identity provider's subjects, and the id keeps it unique.</summary>
-    public static string AnonymisedSubject(Guid id) => $"anonymised:{id}";
+    /// <summary>What the subject of an anonymised user starts with. USER.CREATE refuses it, so that no user can take the subject another one gets when it is erased (D-73).</summary>
+    public const string AnonymisedSubjectPrefix = "anonymised:";
+
+    /// <summary>The subject an anonymised user gets; the id keeps it unique.</summary>
+    public static string AnonymisedSubject(Guid id) => $"{AnonymisedSubjectPrefix}{id}";
 
     private const string Columns = "id, external_subject, display_name, email, is_service_account, status, anonymised_at, version";
 

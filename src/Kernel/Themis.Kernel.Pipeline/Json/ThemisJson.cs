@@ -22,7 +22,7 @@ internal static class ThemisJson
     /// The options a query is bound with (milestone 2 step 13, P13-5): a route value and a query string value are always text, so an integer
     /// such as a page size is read from its text here, and here only. A request body keeps the strict rule (D-37).
     /// </summary>
-    public static JsonSerializerOptions QueryOptions { get; } = Create(JsonIgnoreCondition.Never, JsonNumberHandling.AllowReadingFromString);
+    public static JsonSerializerOptions QueryOptions { get; } = Create(JsonIgnoreCondition.Never, queryIntegers: true);
 
     /// <summary>
     /// Applies the API's number and enum rules to another options instance, such as the host's HTTP JSON options,
@@ -42,7 +42,7 @@ internal static class ThemisJson
         }
     }
 
-    private static JsonSerializerOptions Create(JsonIgnoreCondition ignoreCondition, JsonNumberHandling numberHandling = JsonNumberHandling.Strict)
+    private static JsonSerializerOptions Create(JsonIgnoreCondition ignoreCondition, bool queryIntegers = false)
     {
         JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
         {
@@ -52,11 +52,32 @@ internal static class ThemisJson
         };
         // Before the converter of Apply, which stays for the OpenAPI description: that one also reads joined names.
         options.Converters.Add(new ExactEnumNameConverterFactory());
+        if (queryIntegers)
+        {
+            options.Converters.Add(new QueryIntegerConverter());
+        }
+
         Apply(options);
-        options.NumberHandling = numberHandling;
         options.MakeReadOnly(populateMissingResolver: true);
         return options;
     }
+}
+
+/// <summary>
+/// Reads an integer of a query from its text (milestone 2 step 13, P13-5): digits with an optional minus sign. A plus sign, a
+/// space, a decimal point, an exponent and a number out of range are a JsonException, so the request is a 400.
+/// </summary>
+internal sealed class QueryIntegerConverter : JsonConverter<int>
+{
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        string? text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+        return text is not null && !text.StartsWith('+') && int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int value)
+            ? value
+            : throw new JsonException("Expected a whole number written with digits only, such as 50.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
 }
 
 /// <summary>

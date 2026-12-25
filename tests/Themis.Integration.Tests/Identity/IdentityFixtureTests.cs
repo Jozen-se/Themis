@@ -25,10 +25,12 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
     private const string ForeignKeyViolation = "23503";
 
     private readonly SeededDatabase _db;
+    private readonly PostgresFixture _server;
 
-    public IdentityFixtureTests(SeededDatabase db)
+    public IdentityFixtureTests(SeededDatabase db, PostgresFixture server)
     {
         _db = db;
+        _server = server;
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -150,8 +152,11 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
     [Fact]
     public async Task R_AUD_01_D_78_the_catalogue_seeder_gives_the_shipped_role_the_permissions_it_lacks_keeps_its_others_and_audits_the_change_once()
     {
-        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
-        string[] migrator = ["--connection", _db.ConnectionStringFor("themis_migrator")];
+        // A database of its own: the test changes seeded rows that the other tests of the class count.
+        await using SeededDatabase own = new(_server);
+        await own.InitializeAsync();
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(own.SuperuserConnectionString, Ct);
+        string[] migrator = ["--connection", own.ConnectionStringFor("themis_migrator")];
         // As a database seeded before a release that adds a permission to the role.
         await ScalarAsync(connection, "DELETE FROM kernel.role_permission WHERE permission_code = 'USER.READ' AND role_id = (SELECT id FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR')");
         const string held = "SELECT count(*) FROM kernel.role_permission rp JOIN kernel.role r ON r.id = rp.role_id WHERE r.code = 'ACCESS_ADMINISTRATOR'";
@@ -165,9 +170,6 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         Assert.Equal(13L, await ScalarAsync(connection, held));
         Assert.Equal(auditsBefore + 1, await ScalarAsync(connection, audits));
         Assert.Equal(versionBefore + 1, await ScalarAsync(connection, "SELECT version FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR'"));
-        // Put the first state back for the other tests of the class, which count the seeded rows.
-        await ScalarAsync(connection, "UPDATE kernel.role SET version = 1 WHERE code = 'ACCESS_ADMINISTRATOR'");
-        await ScalarAsync(connection, "ALTER TABLE kernel.audit_event DISABLE TRIGGER USER; DELETE FROM kernel.audit_event a USING kernel.role r WHERE r.id = a.entity_id AND r.code = 'ACCESS_ADMINISTRATOR' AND a.changes->'code' IS NULL; ALTER TABLE kernel.audit_event ENABLE TRIGGER USER");
     }
 
     [Fact]

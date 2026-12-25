@@ -71,7 +71,7 @@ public sealed class PermissionCatalogTests
         SystemRoleDefinition party = Assert.Single(owners, role => role.Permissions.Contains("PARTY.CREATE"));
         Assert.DoesNotContain("PARTY.ANONYMISE", party.Permissions);
         Assert.DoesNotContain("PARTY.OVERRIDE_DUPLICATE", party.Permissions);
-        // No owner role takes the fiscal calendar, the number series or the settings.
+        // No owner role takes the fiscal calendar or the settings; the number series are the organisation owner's.
         Assert.DoesNotContain(owners.SelectMany(role => role.Permissions), code => code.StartsWith("FISCAL_", StringComparison.Ordinal) || code.StartsWith("SETTING.", StringComparison.Ordinal));
     }
 

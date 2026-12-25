@@ -101,11 +101,11 @@ internal sealed class AccessControlHarness : IAsyncDisposable
     }
 
     /// <summary>A second company on the fixture's chart of accounts, through COMPANY.CREATE.</summary>
-    public async Task<Guid> CreateCompanyAsync()
+    public async Task<Guid> CreateCompanyAsync(string timeZone = "Europe/Stockholm")
     {
         string code = Unique("C").ToUpperInvariant();
         CommandReply reply = await PostAsync(Organisation.OrganisationBodies.Companies,
-            Organisation.OrganisationBodies.Company(code, TestPersonalData.Name($"Company {code}"), TestPersonalData.OrganisationNumber(code), vatNumber: null), subject: TestUsers.OrganisationAdministratorSubject);
+            Organisation.OrganisationBodies.Company(code, TestPersonalData.Name($"Company {code}"), TestPersonalData.OrganisationNumber(code), vatNumber: null, timeZone: timeZone), subject: TestUsers.OrganisationAdministratorSubject);
         Assert.True(reply.Status == 200, reply.Body);
         return Id(reply);
     }

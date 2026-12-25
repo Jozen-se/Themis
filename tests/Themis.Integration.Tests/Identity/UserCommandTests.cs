@@ -67,6 +67,22 @@ public sealed class UserCommandTests : IClassFixture<SeededDatabase>, IAsyncLife
     }
 
     [Fact]
+    public async Task RR_51_D_73_a_subject_kept_for_anonymised_users_is_refused_so_that_nobody_can_block_an_erasure()
+    {
+        (Guid id, _) = await _access.CreateUserAsync();
+
+        foreach (string reserved in new[] { $"anonymised:{id}", $" Anonymised:{id}" })
+        {
+            CommandReply reply = await _access.PostAsync(AccessControlHarness.Users, AccessControlHarness.UserBody(reserved));
+            Assert.Equal((400, "external_subject_reserved"), (reply.Status, reply.Code));
+        }
+
+        Assert.Equal(200, (await ChangeAsync(id, "disable", 1, new { reason = TestPersonalData.Name("Left") })).Status);
+        CommandReply erased = await ChangeAsync(id, "anonymise", 2, new { reason = TestPersonalData.Name("Asked for it") });
+        Assert.True(erased.Status == 200, erased.Body);
+    }
+
+    [Fact]
     public async Task RR_51_USER_CREATE_and_USER_UPDATE_refuse_missing_and_overlong_members_with_400_and_every_code()
     {
         CommandReply empty = await _access.PostAsync(AccessControlHarness.Users, new { email = "no-at-sign" });
@@ -224,6 +240,13 @@ public sealed class UserCommandTests : IClassFixture<SeededDatabase>, IAsyncLife
         {
             CommandReply refused = await _access.GetAsync($"{AccessControlHarness.Users}?limit={limit}");
             Assert.Equal((400, "limit_out_of_range"), (refused.Status, refused.Code));
+        }
+
+        // A page size is text in a query string: digits only, so neither a plus sign nor another notation of the same number.
+        foreach (string text in new[] { "%2B5", "%205", "5.0", "1e1", "0x5", "abc", "99999999999", string.Empty })
+        {
+            CommandReply refused = await _access.GetAsync($"{AccessControlHarness.Users}?limit={text}");
+            Assert.Equal((400, "request_invalid"), (refused.Status, refused.Code));
         }
 
         CommandReply unknown = await _access.GetAsync($"{AccessControlHarness.Users}/{Guid.NewGuid()}");

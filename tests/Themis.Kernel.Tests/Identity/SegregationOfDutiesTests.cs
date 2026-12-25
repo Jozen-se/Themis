@@ -1,3 +1,4 @@
+using System.Globalization;
 using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Identity;
 using Themis.Kernel.Organisation;
@@ -169,6 +170,32 @@ public sealed class SegregationOfDutiesTests
         Result result = SegregationOfDuties.CheckAssignments([Held(user, company, "FISCAL_PERIOD.REOPEN", reopenFrom, reopenTo), Held(user, company, "MANUAL_JOURNAL.POST", postFrom, postTo)], Conflicts, InstallationScope);
 
         Assert.Equal(allowed, result.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("2026-12-26", "2026-12-26", true)] // Kiritimati starts the day 13 hours before Stockholm ends the day before
+    [InlineData("2026-12-26", "2026-12-27", false)]
+    [InlineData("2026-12-25", "2026-12-25", true)]
+    [InlineData("2026-12-24", "2026-12-25", false)] // an empty period holds nothing in any zone
+    public void R_SEC_02_D_70_R_TIME_01_across_time_zones_the_periods_are_compared_as_moments(string postTo, string createFrom, bool conflict)
+    {
+        Guid user = Guid.NewGuid();
+        HeldPermissions post = Held(user, Guid.NewGuid(), "MANUAL_JOURNAL.POST", postTo == "2026-12-24" ? postTo : "2026-12-01", postTo) with { TimeZone = "Europe/Stockholm" };
+        HeldPermissions create = Held(user, Guid.NewGuid(), "ACCOUNT.CREATE", createFrom) with { TimeZone = "Pacific/Kiritimati" };
+
+        Assert.Equal(conflict, SegregationOfDuties.CheckAssignments([post, create], Conflicts, InstallationScope).IsFailure);
+        Assert.Equal(conflict, SegregationOfDuties.CheckAssignments([create, post], Conflicts, InstallationScope).IsFailure);
+    }
+
+    [Theory]
+    [InlineData("2026-12-25", "Europe/Stockholm", "2026-12-24T23:00:00Z", "2026-12-24T23:00:00Z")]
+    [InlineData("2026-07-01", "Europe/Stockholm", "2026-06-30T22:00:00Z", "2026-06-30T22:00:00Z")]
+    [InlineData("2025-09-07", "America/Santiago", "2025-09-07T03:00:00Z", "2025-09-07T04:00:00Z")] // midnight is skipped
+    [InlineData("2025-11-02", "America/Havana", "2025-11-02T04:00:00Z", "2025-11-02T05:00:00Z")] // midnight comes twice
+    public void R_SEC_02_R_TIME_01_a_day_starts_at_midnight_in_its_zone_and_a_clock_change_at_midnight_widens_the_period(string date, string zone, string earliest, string latest)
+    {
+        Assert.Equal(DateTimeOffset.Parse(earliest, CultureInfo.InvariantCulture), DayStart.Earliest(BusinessDate.Parse(date), zone));
+        Assert.Equal(DateTimeOffset.Parse(latest, CultureInfo.InvariantCulture), DayStart.Latest(BusinessDate.Parse(date), zone));
     }
 
     [Fact]

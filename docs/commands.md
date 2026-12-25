@@ -895,7 +895,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | D-73, D-78, R-MD-05, RR-45 |
 | Audits | User |
 | Events | `USER_CREATED` |
-| Errors | `external_subject_required`, `external_subject_too_long`, `display_name_required`, `display_name_too_long`, `email_too_long`, `email_invalid`, `is_service_account_required`, `user_subject_taken` |
+| Errors | `external_subject_required`, `external_subject_too_long`, `external_subject_reserved`, `display_name_required`, `display_name_too_long`, `email_too_long`, `email_invalid`, `is_service_account_required`, `user_subject_taken` |
 
 ## USER.DISABLE
 

@@ -5,7 +5,7 @@ namespace Themis.Kernel.Identity;
 
 /// <summary>
 /// The segregation-of-duties check (R-SEC-02, D-70, D-78) as a pure function over permission sets and dates: a role, or the
-/// roles one user holds in one company on the same day, may not contain both permissions of a conflict pair; a pair with an
+/// roles one user holds in one company at the same time, may not contain both permissions of a conflict pair; a pair with an
 /// installation-scope permission is checked over all of the user's assignments. The fixture seeder runs it before any insert;
 /// ROLE_ASSIGNMENT.ASSIGN and RECOVER, ROLE.SET_PERMISSIONS and INSTALLATION.BOOTSTRAP run the same function on the rows as
 /// they would stand, under the access control lock. Each violated pair is one error; its details name the pair and the user
@@ -61,9 +61,10 @@ internal static class SegregationOfDuties
     }
 
     /// <summary>
-    /// R-SEC-02 and D-70 over the permissions users hold through their assignments, day by day: on no day may a user hold both
+    /// R-SEC-02 and D-70 over the permissions users hold through their assignments: at no moment may a user hold both
     /// permissions of a pair in the same company; when either permission of the pair is installation-scope (it acts in every
-    /// company, RR-52), the user may not hold both on one day anywhere in the installation. A pair of two company-scope
+    /// company, RR-52), the user may not hold both at one moment anywhere in the installation, each assignment being valid on
+    /// the business date of its own company (R-TIME-01). A pair of two company-scope
     /// permissions held in different companies stays allowed, and so does a pair held one after the other. The caller cuts
     /// the periods to the days it asks about; a period that is empty then holds nothing.
     /// </summary>
@@ -91,7 +92,7 @@ internal static class SegregationOfDuties
         rows.Where(row => row.Permissions.Contains(pair.PermissionA, StringComparer.Ordinal))
             .Any(first => rows.Any(second => (acrossInstallation || first.CompanyId == second.CompanyId)
                 && second.Permissions.Contains(pair.PermissionB, StringComparer.Ordinal)
-                && first.SharesADayWith(second)));
+                && first.OverlapsWith(second)));
 
     private static Error Conflict(string subject, SodConflictDefinition pair, IReadOnlyList<Guid> userIds) =>
         Error.Rule(RuleId, ConflictCode, $"{subject} would hold conflicting permissions: {pair.PermissionA} with {pair.PermissionB}.", new Dictionary<string, string>(StringComparer.Ordinal)
@@ -110,15 +111,60 @@ internal static class SegregationOfDuties
 
 /// <summary>
 /// The permissions one user holds in one company through one assignment (R-SEC-01: the assignment carries the scope), from
-/// <paramref name="ValidFrom"/> (inclusive) to <paramref name="ValidTo"/> (exclusive, open when null).
+/// <paramref name="ValidFrom"/> (inclusive) to <paramref name="ValidTo"/> (exclusive, open when null), both business dates in
+/// <paramref name="TimeZone"/>, the zone of the company (R-TIME-01). The identity fixture names no zone, and its dates are compared as dates.
 /// </summary>
-internal sealed record HeldPermissions(Guid UserId, Guid CompanyId, IReadOnlyList<string> Permissions, BusinessDate ValidFrom, BusinessDate? ValidTo)
+internal sealed record HeldPermissions(Guid UserId, Guid CompanyId, IReadOnlyList<string> Permissions, BusinessDate ValidFrom, BusinessDate? ValidTo, string? TimeZone = null)
 {
-    /// <summary>Whether a day exists on which both assignments are valid; an empty period shares none, not even with itself.</summary>
-    public bool SharesADayWith(HeldPermissions other)
+    /// <summary>
+    /// Whether a moment exists at which both assignments are valid. In one time zone that is a shared day. Across zones the same
+    /// date starts and ends at different moments, so an assignment that ends tomorrow in a company to the west can meet one that
+    /// starts tomorrow, or today, in a company to the east: the periods are compared as moments.
+    /// </summary>
+    public bool OverlapsWith(HeldPermissions other)
     {
         ArgumentNullException.ThrowIfNull(other);
+        if (TimeZone is null || other.TimeZone is null || TimeZone == other.TimeZone)
+        {
+            return SharesADayWith(other);
+        }
+
+        return !IsEmpty && !other.IsEmpty && StartsBeforeTheEndOf(other) && other.StartsBeforeTheEndOf(this);
+    }
+
+    private bool IsEmpty => ValidTo is { } end && end <= ValidFrom;
+
+    private bool StartsBeforeTheEndOf(HeldPermissions other) =>
+        other.ValidTo is not { } end || DayStart.Earliest(ValidFrom, TimeZone!) < DayStart.Latest(end, other.TimeZone!);
+
+    /// <summary>Whether a day exists on which both assignments are valid; an empty period shares none, not even with itself.</summary>
+    private bool SharesADayWith(HeldPermissions other)
+    {
         BusinessDate start = ValidFrom > other.ValidFrom ? ValidFrom : other.ValidFrom;
         return (ValidTo is not { } end || start < end) && (other.ValidTo is not { } otherEnd || start < otherEnd);
     }
+}
+
+/// <summary>
+/// The moment a business date starts in a time zone (R-TIME-01), the inverse of <see cref="BusinessDate.InZone(DateTimeOffset, string)"/>.
+/// Where a clock change skips or repeats midnight there are two candidates: the check takes the earliest for a start and the
+/// latest for an end, so it can refuse a little too much there and never misses a pair (R-SEC-02).
+/// </summary>
+internal static class DayStart
+{
+    public static DateTimeOffset Earliest(BusinessDate date, string timeZoneId) => Midnights(date, timeZoneId).Min();
+
+    public static DateTimeOffset Latest(BusinessDate date, string timeZoneId) => Midnights(date, timeZoneId).Max();
+
+    private static IEnumerable<DateTimeOffset> Midnights(BusinessDate date, string timeZoneId)
+    {
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        DateTime midnight = Midnight(date);
+        TimeSpan[] offsets = zone.IsAmbiguousTime(midnight) ? zone.GetAmbiguousTimeOffsets(midnight)
+            : zone.IsInvalidTime(midnight) ? [zone.GetUtcOffset(Midnight(date.AddDays(-1))), zone.GetUtcOffset(Midnight(date.AddDays(1)))]
+            : [zone.GetUtcOffset(midnight)];
+        return offsets.Select(offset => new DateTimeOffset(midnight, offset));
+    }
+
+    private static DateTime Midnight(BusinessDate date) => date.Value.ToDateTime(TimeOnly.MinValue);
 }

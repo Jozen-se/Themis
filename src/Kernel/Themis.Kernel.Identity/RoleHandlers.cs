@@ -144,7 +144,7 @@ internal sealed class SetRolePermissionsHandler : ICommandHandler<SetRolePermiss
         IReadOnlyList<DatedAssignment> assignments = await RoleAssignmentStore.OfHoldersAsync(unitOfWork, after.Id, cancellationToken);
         HashSet<Guid> holders = [.. assignments.Where(assignment => assignment.RoleId == after.Id && assignment.HasNotEnded(context.Now)).Select(assignment => assignment.UserId)];
         Result held = SegregationOfDuties.CheckAssignments(
-            assignments.Where(assignment => holders.Contains(assignment.UserId)).Select(assignment => assignment.HeldFrom(assignment.Today(context.Now))),
+            assignments.Where(assignment => holders.Contains(assignment.UserId)).Select(assignment => assignment.HeldFrom(context.Now)),
             conflicts,
             SegregationOfDuties.InstallationScope(PermissionCatalog.Definition));
         if (held.IsFailure)

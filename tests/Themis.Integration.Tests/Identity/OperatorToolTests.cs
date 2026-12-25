@@ -172,9 +172,10 @@ public sealed class OperatorToolTests : IAsyncLifetime
         invalid["chartOfAccounts"]!["code"] = "OTHER";
         invalid["company"]!["legalName"] = null;
         invalid["administrator"]!["email"] = "no-at-sign";
+        invalid["administrator"]!["externalSubject"] = "anonymised:someone";
         (int refused, _, string error) = await RunWithFileAsync(invalid, "--operator-name", tooLong, "--reason", tooLong);
         Assert.Equal(4, refused);
-        AssertCodes(error, "operator_name_too_long", "reason_too_long", "code_required", "name_required", "default_locale_too_long", "chart_of_accounts_code_mismatch", "legal_name_required", "email_invalid");
+        AssertCodes(error, "operator_name_too_long", "reason_too_long", "code_required", "name_required", "default_locale_too_long", "chart_of_accounts_code_mismatch", "legal_name_required", "email_invalid", "external_subject_reserved");
         Assert.All(["installation.code", "company.legalName", "company.chartOfAccountsCode", "administrator.email"], path => Assert.Contains($"\"{path}\"", error, StringComparison.Ordinal));
 
         JsonObject noLocale = BootstrapFile();

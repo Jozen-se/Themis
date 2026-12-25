@@ -47,6 +47,7 @@ internal static class IdentityErrors
     // 400 before the transaction, never stored (RR-51).
     public const string ExternalSubjectRequired = "external_subject_required";
     public const string ExternalSubjectTooLong = "external_subject_too_long";
+    public const string ExternalSubjectReserved = "external_subject_reserved";
     public const string DisplayNameRequired = "display_name_required";
     public const string DisplayNameTooLong = "display_name_too_long";
     public const string EmailTooLong = "email_too_long";

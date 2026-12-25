@@ -15,8 +15,12 @@ internal sealed record DatedAssignment(Guid Id, Guid UserId, Guid RoleId, Guid C
     /// <summary>Whether the assignment is valid today or on a later day; one taken back before it started (two equal dates) has ended.</summary>
     public bool HasNotEnded(DateTimeOffset now) => ValidTo is not { } end || (end > Today(now) && end > ValidFrom);
 
-    /// <summary>What the user holds through this assignment from the day on; the period is empty when it ends by then.</summary>
-    public HeldPermissions HeldFrom(BusinessDate from) => new(UserId, CompanyId, Permissions, ValidFrom > from ? ValidFrom : from, ValidTo);
+    /// <summary>What the user holds through this assignment from the moment on, cut at the business date its own company has then (R-TIME-01); the period is empty when it has ended by then.</summary>
+    public HeldPermissions HeldFrom(DateTimeOffset moment)
+    {
+        BusinessDate from = Today(moment);
+        return new HeldPermissions(UserId, CompanyId, Permissions, ValidFrom > from ? ValidFrom : from, ValidTo, CompanyTimeZone);
+    }
 }
 
 /// <summary>

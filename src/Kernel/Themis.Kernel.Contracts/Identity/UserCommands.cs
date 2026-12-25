@@ -14,7 +14,7 @@ namespace Themis.Kernel.Contracts.Identity;
 [CommandRules("D-73", "D-78", "R-MD-05", "RR-45")]
 [CommandAudits("User")]
 [CommandEvents("USER_CREATED")]
-[CommandErrors("external_subject_required", "external_subject_too_long", "display_name_required", "display_name_too_long", "email_too_long", "email_invalid", "is_service_account_required", "user_subject_taken")]
+[CommandErrors("external_subject_required", "external_subject_too_long", "external_subject_reserved", "display_name_required", "display_name_too_long", "email_too_long", "email_invalid", "is_service_account_required", "user_subject_taken")]
 [Command("USER.CREATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateUser(
