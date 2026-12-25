@@ -70,6 +70,13 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         Dictionary<string, bool> declared = new(StringComparer.Ordinal);
         foreach (Type type in requests)
         {
+            // Milestone 2 step 13 (D-78): an operator command has no permission to mark; its declared scope is still held to the registry below.
+            if (type.GetCustomAttribute<OperatorCommandAttribute>(inherit: false) is not null)
+            {
+                Assert.False(PermissionCatalog.Contains(Permission(type)), $"{type.Name} is an operator command; {Permission(type)} may not be a permission (D-78).");
+                continue;
+            }
+
             ScopeKindsAttribute? kinds = type.GetCustomAttribute<ScopeKindsAttribute>(inherit: false);
             Assert.True(kinds is not null, $"{type.Name} declares no [ScopeKinds] (RR-150, P5-14).");
             string permission = Permission(type);
@@ -115,7 +122,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     [Fact]
     public async Task RR_150_P5_14_every_request_types_declared_scope_kinds_are_exactly_the_kinds_its_resolver_or_own_scope_gives_on_the_registry_samples()
     {
-        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync(), await ManualJournalDraftAsync());
+        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync(), await ManualJournalDraftAsync(), (Guid)(await _host.ScalarAsync("SELECT min(id::text)::uuid FROM kernel.role_assignment", Ct))!);
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.Empty(requests.Where(type => !Registry.ContainsKey(type)).Select(type => type.Name));
         Assert.Empty(Registry.Keys.Where(type => !requests.Contains(type)).Select(type => type.Name));
@@ -249,6 +256,27 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(ListLots)] = _ => [Sample<ListLots>()],
         [typeof(CreateItemCompany)] = _ => [Sample<CreateItemCompany>(("CompanyId", Company))],
         [typeof(UpdateItemCompany)] = _ => [Sample<UpdateItemCompany>(("Id", SampleItemCompanyRow))],
+        // Milestone 2 step 13 (P13-2, P13-3, P13-5 to P13-7): the operator, user, role and role assignment requests, installation scope.
+        [typeof(BootstrapInstallation)] = _ => [Sample<BootstrapInstallation>()],
+        [typeof(SuspendInstallation)] = _ => [Sample<SuspendInstallation>()],
+        [typeof(ResumeInstallation)] = _ => [Sample<ResumeInstallation>()],
+        [typeof(RecoverAccessAdministrator)] = _ => [Sample<RecoverAccessAdministrator>()],
+        [typeof(CreateUser)] = _ => [Sample<CreateUser>()],
+        [typeof(UpdateUser)] = _ => [Sample<UpdateUser>(("Id", Milestone1IdentityFixture.ClerkId))],
+        [typeof(DisableUser)] = _ => [Sample<DisableUser>(("Id", Milestone1IdentityFixture.ClerkId))],
+        [typeof(EnableUser)] = _ => [Sample<EnableUser>(("Id", Milestone1IdentityFixture.ClerkId))],
+        [typeof(AnonymiseUser)] = _ => [Sample<AnonymiseUser>(("Id", Milestone1IdentityFixture.ClerkId))],
+        [typeof(GetUser)] = _ => [Sample<GetUser>(("Id", Milestone1IdentityFixture.ClerkId))],
+        [typeof(ListUsers)] = _ => [Sample<ListUsers>()],
+        [typeof(CreateRole)] = _ => [Sample<CreateRole>()],
+        [typeof(UpdateRole)] = _ => [Sample<UpdateRole>(("Id", Milestone1IdentityFixture.PosterRoleId))],
+        [typeof(SetRolePermissions)] = _ => [Sample<SetRolePermissions>(("Id", Milestone1IdentityFixture.PosterRoleId))],
+        [typeof(GetRole)] = _ => [Sample<GetRole>(("Id", Milestone1IdentityFixture.PosterRoleId))],
+        [typeof(ListRoles)] = _ => [Sample<ListRoles>()],
+        [typeof(AssignRole)] = _ => [Sample<AssignRole>(("CompanyId", Company)), Sample<AssignRole>(("CompanyId", Company), ("SiteId", (Guid?)Site))],
+        [typeof(EndRoleAssignment)] = drafts => [Sample<EndRoleAssignment>(("Id", drafts.RoleAssignment))],
+        [typeof(GetRoleAssignment)] = drafts => [Sample<GetRoleAssignment>(("Id", drafts.RoleAssignment))],
+        [typeof(ListRoleAssignments)] = _ => [Sample<ListRoleAssignments>(("CompanyId", (Guid?)Company))],
         [typeof(SetSetting)] = _ => SettingSamples<SetSetting>(),
         [typeof(ClearSetting)] = _ => SettingSamples<ClearSetting>(),
         [typeof(GetSetting)] = _ =>
@@ -320,7 +348,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     private static Guid SampleItemCompanyRow { get; set; }
 
     /// <summary>One draft of each document type, whose ids the samples of its commands name.</summary>
-    private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal);
+    private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal, Guid RoleAssignment);
 
     private async Task<Guid> StatusChangeDraftAsync()
     {

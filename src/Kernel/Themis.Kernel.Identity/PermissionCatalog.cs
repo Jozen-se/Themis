@@ -105,6 +105,21 @@ internal static class PermissionCatalog
     public const string PartyRead = "PARTY.READ";
     public const string PartyOverrideDuplicate = PartyPermissions.OverrideDuplicate;
 
+    // Milestone 2 step 13 (D-78, P13-5 to P13-7): the user, role and role assignment commands with their reads.
+    public const string UserCreate = "USER.CREATE";
+    public const string UserUpdate = "USER.UPDATE";
+    public const string UserDisable = "USER.DISABLE";
+    public const string UserEnable = "USER.ENABLE";
+    public const string UserAnonymise = "USER.ANONYMISE";
+    public const string UserRead = "USER.READ";
+    public const string RoleCreate = "ROLE.CREATE";
+    public const string RoleUpdate = "ROLE.UPDATE";
+    public const string RoleSetPermissions = "ROLE.SET_PERMISSIONS";
+    public const string RoleRead = "ROLE.READ";
+    public const string RoleAssignmentAssign = "ROLE_ASSIGNMENT.ASSIGN";
+    public const string RoleAssignmentEnd = "ROLE_ASSIGNMENT.END";
+    public const string RoleAssignmentRead = "ROLE_ASSIGNMENT.READ";
+
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
     public const string SalesOrderApproveCredit = "SALES_ORDER.APPROVE_CREDIT";
@@ -230,6 +245,21 @@ internal static class PermissionCatalog
             new(LotBlock, PermissionRiskLevel.Normal, InstallationScope: true),
             new(LotRelease, PermissionRiskLevel.Normal, InstallationScope: true),
             new(LotRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // Step 13 brief (milestone 2; D-78, P13-5 to P13-7): every command on users, roles and role assignments is Sensitive and
+            // every read Normal, all installation-scope; no new conflict pair.
+            new(UserCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(UserUpdate, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(UserDisable, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(UserEnable, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(UserAnonymise, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(UserRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(RoleCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(RoleUpdate, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(RoleSetPermissions, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(RoleRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(RoleAssignmentAssign, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(RoleAssignmentEnd, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(RoleAssignmentRead, PermissionRiskLevel.Normal, InstallationScope: true),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.
@@ -245,7 +275,14 @@ internal static class PermissionCatalog
             Pair(PostingProfileRuleCreate, InventoryAdjustmentPost),
             Pair(PostingProfileRuleUpdate, InventoryAdjustmentPost),
             Pair(PostingProfileRuleEnd, InventoryAdjustmentPost),
-        ]);
+        ],
+        [AccessRoles.AccessAdministrator]);
+
+    /// <summary>
+    /// The operator commands (D-78; Specification, Operator commands), apart from the permissions: they are never seeded, no role can
+    /// hold them (ROLE.SET_PERMISSIONS refuses their codes) and only the operator tool dispatches them.
+    /// </summary>
+    public static IReadOnlyList<string> OperatorCommands { get; } = ["INSTALLATION.BOOTSTRAP", "INSTALLATION.SUSPEND", "INSTALLATION.RESUME", "ROLE_ASSIGNMENT.RECOVER"];
 
     /// <summary>
     /// Permissions seeded ahead of their commands, with the milestone step that builds the command; later steps add their

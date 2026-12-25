@@ -3,7 +3,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
+using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Identity;
@@ -120,6 +123,67 @@ internal static class KernelIdentityServices
         services.Replace(ServiceDescriptor.Singleton<IAccessControl, AccessControl>());
         // D-73, P8-14 (milestone 2 step 8a): the personal data resolver checks AUDIT.READ_PERSONAL_DATA; no route uses it before step 13.
         services.Replace(ServiceDescriptor.Singleton<IPersonalDataResolver, PersonalDataResolver>());
+        services.AddIdentityCommands();
         return services;
+    }
+
+    /// <summary>
+    /// The principal the operator commands run as (milestone 2 step 13; D-78): the system user. Called by Themis.Operator and
+    /// by the tests that stand in for it, never by Themis.Host: without it the dispatcher refuses every operator command.
+    /// </summary>
+    public static IServiceCollection AddKernelOperator(this IServiceCollection services)
+    {
+        services.AddSingleton<IOperatorPrincipal, OperatorPrincipal>();
+        return services;
+    }
+
+    /// <summary>The user, role and role assignment commands and reads (milestone 2 step 13; D-78, P13-5 to P13-7), with their test seam (docs/development/test-seams.md).</summary>
+    private static void AddIdentityCommands(this IServiceCollection services)
+    {
+        services.TryAddSingleton<IIdentitySeam, NoIdentitySeam>();
+        services.AddSingleton<IInstallationIdentity, InstallationIdentity>();
+
+        services.AddScoped<ICommandHandler<CreateUser, UserView>, CreateUserHandler>();
+        services.AddScoped<ICommandHandler<UpdateUser, UserView>, UpdateUserHandler>();
+        services.AddScoped<ICommandHandler<DisableUser, UserView>, DisableUserHandler>();
+        services.AddScoped<ICommandHandler<EnableUser, UserView>, EnableUserHandler>();
+        services.AddScoped<ICommandHandler<AnonymiseUser, UserView>, AnonymiseUserHandler>();
+        services.AddScoped<ICommandHandler<CreateRole, RoleView>, CreateRoleHandler>();
+        services.AddScoped<ICommandHandler<UpdateRole, RoleView>, UpdateRoleHandler>();
+        services.AddScoped<ICommandHandler<SetRolePermissions, RoleView>, SetRolePermissionsHandler>();
+        services.AddScoped<ICommandHandler<AssignRole, RoleAssignmentView>, AssignRoleHandler>();
+        services.AddScoped<ICommandHandler<EndRoleAssignment, RoleAssignmentView>, EndRoleAssignmentHandler>();
+        services.AddScoped<ICommandHandler<RecoverAccessAdministrator, RoleAssignmentView>, RecoverAccessAdministratorHandler>();
+
+        services.AddSingleton<ICommandValidator<CreateUser>, CreateUserValidator>();
+        services.AddSingleton<ICommandValidator<UpdateUser>, UpdateUserValidator>();
+        services.AddSingleton<ICommandValidator<DisableUser>, UserReasonValidator>();
+        services.AddSingleton<ICommandValidator<EnableUser>, UserReasonValidator>();
+        services.AddSingleton<ICommandValidator<AnonymiseUser>, UserReasonValidator>();
+        services.AddSingleton<ICommandValidator<CreateRole>, CreateRoleValidator>();
+        services.AddSingleton<ICommandValidator<UpdateRole>, UpdateRoleValidator>();
+        services.AddSingleton<ICommandValidator<SetRolePermissions>, SetRolePermissionsValidator>();
+        services.AddSingleton<ICommandValidator<AssignRole>, AssignRoleValidator>();
+        services.AddSingleton<ICommandValidator<EndRoleAssignment>, EndRoleAssignmentValidator>();
+        services.AddSingleton<ICommandValidator<RecoverAccessAdministrator>, RecoverAccessAdministratorValidator>();
+
+        services.AddSingleton<IScopeResolver<UpdateUser>, UserScopeResolver>();
+        services.AddSingleton<IScopeResolver<DisableUser>, UserScopeResolver>();
+        services.AddSingleton<IScopeResolver<EnableUser>, UserScopeResolver>();
+        services.AddSingleton<IScopeResolver<AnonymiseUser>, UserScopeResolver>();
+        services.AddSingleton<IScopeResolver<UpdateRole>, RoleScopeResolver>();
+        services.AddSingleton<IScopeResolver<SetRolePermissions>, RoleScopeResolver>();
+        services.AddSingleton<IScopeResolver<EndRoleAssignment>, RoleAssignmentScopeResolver>();
+
+        // RR-45: the unique indexes behind R-MD-05, so a race past the handler's check is the rule's rejection, not a 500.
+        services.AddSingleton(new UniqueConstraintRule("ux_user_account_external_subject", IdentityErrors.RuleUnique, IdentityErrors.UserSubjectTaken, "A user already has this external subject."));
+        services.AddSingleton(new UniqueConstraintRule("ux_role_code", IdentityErrors.RuleUnique, IdentityErrors.RoleCodeTaken, "The role code already exists."));
+
+        services.AddScoped<IQueryHandler<GetUser, UserView>, GetUserHandler>();
+        services.AddScoped<IQueryHandler<ListUsers, UserPage>, ListUsersHandler>();
+        services.AddScoped<IQueryHandler<GetRole, RoleView>, GetRoleHandler>();
+        services.AddScoped<IQueryHandler<ListRoles, IReadOnlyList<RoleSummary>>, ListRolesHandler>();
+        services.AddScoped<IQueryHandler<GetRoleAssignment, RoleAssignmentView>, GetRoleAssignmentHandler>();
+        services.AddScoped<IQueryHandler<ListRoleAssignments, RoleAssignmentPage>, ListRoleAssignmentsHandler>();
     }
 }

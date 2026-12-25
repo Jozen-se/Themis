@@ -275,6 +275,33 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task D_66_D_78_the_migrator_refuses_a_plain_value_of_a_user_too_except_that_of_the_one_system_user()
+    {
+        string database = await _db.CreateSeededDatabaseAsync(Ct);
+        try
+        {
+            string migrator = new NpgsqlConnectionStringBuilder(database) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
+            await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(migrator, Ct);
+            // Milestone 1 audited the system user in plain text; that row is the exception, and the run passes with it.
+            await using (NpgsqlCommand plain = new("SELECT count(*) FROM kernel.audit_event WHERE entity_type = 'User' AND entity_id = @id AND jsonb_typeof(changes->'displayName'->'after') = 'string'", connection))
+            {
+                plain.Parameters.AddWithValue("id", WellKnownUsers.System.Value);
+                Assert.Equal(1L, await plain.ExecuteScalarAsync(Ct));
+            }
+
+            Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", migrator], PostgresFixture.MigratorEnvironment));
+
+            await ExecuteAsync(connection, $"INSERT INTO kernel.audit_event (id, command_id, occurred_at, user_id, command_name, entity_type, entity_id, changes) VALUES (gen_random_uuid(), gen_random_uuid(), now(), '{WellKnownUsers.System.Value}', 'D78.PLANT', 'User', gen_random_uuid(), '{{\"displayName\": {{\"before\": null, \"after\": \"Plain {TestPersonalData.Sentinel}\"}}}}')");
+
+            Assert.Equal(10, await Themis.Migrator.Program.RunAsync(["--connection", migrator], PostgresFixture.MigratorEnvironment));
+        }
+        finally
+        {
+            await _db.DropDatabaseAsync(database, CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task D_66_the_leak_guard_finds_a_fixture_organisation_number_respelled_with_other_spaces_and_hyphens()
     {
         Guid planted = Guid.NewGuid();

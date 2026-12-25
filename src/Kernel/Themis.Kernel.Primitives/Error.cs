@@ -22,6 +22,9 @@ public enum ErrorKind
 
     /// <summary>A business rule rejects the command (422).</summary>
     RuleViolation,
+
+    /// <summary>The installation takes no commands now: not bootstrapped or suspended (503, D-78). It carries no rule ID and is never stored.</summary>
+    Unavailable,
 }
 
 /// <summary>
@@ -72,6 +75,9 @@ public sealed partial record Error
 
     public static Error Rule(string ruleId, string code, string message, IReadOnlyDictionary<string, string>? details = null) =>
         new(code, ruleId, message, ErrorKind.RuleViolation, details);
+
+    /// <summary>D-78: the installation is not bootstrapped or is suspended; no business rule failed, so there is no rule ID.</summary>
+    public static Error Unavailable(string code, string message) => new(code, null, message, ErrorKind.Unavailable, null);
 
     public override string ToString() => RuleId is null ? $"{Code}: {Message}" : $"{Code} ({RuleId}): {Message}";
 

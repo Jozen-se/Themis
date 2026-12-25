@@ -83,6 +83,8 @@ public sealed class FiscalPeriodLookupTests
 
         public Task LockPartyDuplicateCheckAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task LockAccessControlAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task CommitAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task RollbackAsync(CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -1,6 +1,7 @@
 using System.Text;
 using Npgsql;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
 
 namespace Themis.Integration.Tests;
@@ -39,7 +40,7 @@ internal static class TestPersonalData
 /// before it wipes and by the fixture's disposal: no audit event's changes and no outbox event's payload, as text, may hold
 /// the sentinel or the milestone 1 fixture's legal name, organisation number or VAT number, raw or normalised (also in a normalised copy of the text, so other spaces or hyphens do not hide it), and every
 /// party and company row that is not the fixture's (or the fixture's under its own legal name), and since step 8b not an anonymised
-/// party under the fixed name, must carry the sentinel in its name, so a test that forgets it fails; and every registered field of a Party or Company audit entry is a reference or null.
+/// party under the fixed name, must carry the sentinel in its name, so a test that forgets it fails; and every registered field of a Party, Company or, since step 13, User audit entry is a reference or null.
 /// It does not cover stored command responses (P8-16) or log output.
 /// </summary>
 internal static class PersonalDataLeakGuard
@@ -100,9 +101,11 @@ internal static class PersonalDataLeakGuard
         {
             await using NpgsqlCommand registry = new(
                 "SELECT a.command_name || ' ' || a.entity_type || ' ' || a.entity_id, c.key FROM kernel.audit_event a CROSS JOIN LATERAL jsonb_each(a.changes) c " +
-                "WHERE a.entity_type = @entityType AND c.key = ANY(@fields) AND (jsonb_typeof(c.value -> 'before') NOT IN ('object', 'null') OR jsonb_typeof(c.value -> 'after') NOT IN ('object', 'null'))",
+                "WHERE a.entity_type = @entityType AND a.entity_id <> @systemUser AND c.key = ANY(@fields) AND (jsonb_typeof(c.value -> 'before') NOT IN ('object', 'null') OR jsonb_typeof(c.value -> 'after') NOT IN ('object', 'null'))",
                 connection);
             registry.Parameters.AddWithValue("entityType", entityType);
+            // Since milestone 2 step 13 (D-78): the one exception is the system user, whom a migration of milestone 1 audited in plain text; it names no person.
+            registry.Parameters.AddWithValue("systemUser", WellKnownUsers.System.Value);
             registry.Parameters.AddWithValue("fields", fields.ToArray());
             await using NpgsqlDataReader reader = await registry.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))

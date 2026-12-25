@@ -5,7 +5,8 @@ namespace Themis.Kernel.Persistence.Privileges;
 /// that creates a table adds its entry here and emits <see cref="GrantSql.Statements"/> for it; the I-14 integration
 /// test fails on any privilege in the database that is not declared here, and on any declared one that is missing.
 /// The rules the entries follow: ledger and audit tables are append-only (R-LED-06, R-AUD-01); DELETE exists only on
-/// kernel.idempotency_record (table-level; the expiry condition belongs to the purge code); UPDATE on
+/// kernel.idempotency_record (table-level; the expiry condition belongs to the purge code) and, since milestone 2 step 13, on
+/// kernel.role_permission, whose rows ROLE.SET_PERMISSIONS replaces (D-78); UPDATE on
 /// kernel.outbox_event covers published_at and attempts only, and on kernel.personal_data_value value and erased_at only (D-73); themis_reporting holds SELECT on reporting views and
 /// nothing in kernel.
 /// </summary>
@@ -32,15 +33,18 @@ internal static class KernelPrivilegeMatrix
         TableGrant.Mutable(Kernel, "fiscal_year", KernelRole),
         TableGrant.Mutable(Kernel, "fiscal_period", KernelRole),
 
-        // Security entities (milestone 1 step 4): SELECT, INSERT, UPDATE; never DELETE. Users are Disabled and
+        // Security entities (milestone 1 step 4): SELECT, INSERT, UPDATE; never DELETE, but for the permission rows of a role, which
+        // ROLE.SET_PERMISSIONS replaces and its audit event keeps before and after (milestone 2 step 13, P13-6). Users are Disabled and
         // assignments end by valid_to (step 4 brief; R-MD-03). The permission catalogue and the SoD pairs are system
         // catalogues the migrator writes, read-only for the kernel (RR-64); the pair grant returns with step 13.
         TableGrant.Mutable(Kernel, "user_account", KernelRole),
         TableGrant.ReadOnly(Kernel, "permission", KernelRole),
         TableGrant.Mutable(Kernel, "role", KernelRole),
-        TableGrant.Mutable(Kernel, "role_permission", KernelRole),
+        new(Kernel, "role_permission", KernelRole, new HashSet<TablePrivilege> { TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update, TablePrivilege.Delete }),
         TableGrant.Mutable(Kernel, "role_assignment", KernelRole),
         TableGrant.ReadOnly(Kernel, "sod_conflict", KernelRole),
+        // Milestone 2 step 13, release 13-1 (D-78): the bootstrap inserts the five rows; UPDATE comes with its command in release 13-2.
+        TableGrant.AppendOnly(Kernel, "master_data_domain", KernelRole),
 
         // Master data (milestone 1 step 5): reference lists, posting groups, items and their company rows; never DELETE (R-MD-03).
         TableGrant.Mutable(Kernel, "unit_of_measure", KernelRole),

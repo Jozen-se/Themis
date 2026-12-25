@@ -14,6 +14,7 @@ using Themis.FixtureModule.Application;
 using Themis.FixtureModule.Contracts;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Posting;
@@ -106,6 +107,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>Milestone 2 step 8b: the party seam of the race tests (P8-8).</summary>
     public TestPartySeam PartySeam => Services.GetRequiredService<TestPartySeam>();
 
+    /// <summary>Milestone 2 step 13: the identity seam (docs/development/test-seams.md).</summary>
+    public TestIdentitySeam IdentitySeam => Services.GetRequiredService<TestIdentitySeam>();
+
     /// <summary>Milestone 2 step 5: the posting profile rule seam of the race tests (RR-150, P5-16, P5-19).</summary>
     public TestPostingProfileRuleSeam PostingProfileRuleSeam => Services.GetRequiredService<TestPostingProfileRuleSeam>();
 
@@ -193,6 +197,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         // Milestone 2 step 8b (P8-8): the party seam after the class 0 lock and after the party's versioned update.
         builder.Services.AddSingleton<TestPartySeam>();
         builder.Services.AddSingleton<IPartySeam>(provider => provider.GetRequiredService<TestPartySeam>());
+        // Milestone 2 step 13 (P13-5 to P13-7): the identity seam of the unique key, lock class 0b and ANONYMISE races.
+        builder.Services.AddSingleton<TestIdentitySeam>();
+        builder.Services.AddSingleton<IIdentitySeam>(provider => provider.GetRequiredService<TestIdentitySeam>());
         builder.Services.AddSingleton<TestCompanyUpdateSeam>();
         builder.Services.AddSingleton<ICompanyUpdateSeam>(provider => provider.GetRequiredService<TestCompanyUpdateSeam>());
         // RR-62: the dispatcher's role probe (docs/development/test-seams.md).
@@ -261,6 +268,16 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapQuery<GetInventoryAdjustment, InventoryAdjustmentView>(DocumentRoutes.InventoryAdjustment);
         app.MapQuery<GetStockStatusChange, StockStatusChangeView>(DocumentRoutes.StockStatusChange);
         app.MapQuery<GetManualJournal, ManualJournalView>(DocumentRoutes.ManualJournal);
+        // Milestone 2 step 13 (D-78): the user, role and role assignment commands and reads, as the host maps them.
+        app.MapCommandRoutes(UserRoutes.Commands);
+        app.MapQuery<GetUser, UserView>(UserRoutes.User);
+        app.MapQuery<ListUsers, UserPage>(UserRoutes.Users);
+        app.MapCommandRoutes(RoleRoutes.Commands);
+        app.MapQuery<GetRole, RoleView>(RoleRoutes.Role);
+        app.MapQuery<ListRoles, IReadOnlyList<RoleSummary>>(RoleRoutes.Roles);
+        app.MapCommandRoutes(RoleAssignmentRoutes.Commands);
+        app.MapQuery<GetRoleAssignment, RoleAssignmentView>(RoleAssignmentRoutes.RoleAssignment);
+        app.MapQuery<ListRoleAssignments, RoleAssignmentPage>(RoleAssignmentRoutes.RoleAssignments);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
         app.MapOpenApi().AllowAnonymous();

@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Themis.Host/Themis.Host.csproj" />
     <ProjectReference Include="../../src/Themis.Migrator/Themis.Migrator.csproj" />
+    <ProjectReference Include="../../src/Themis.Operator/Themis.Operator.csproj" />
     <ProjectReference Include="../Fixtures/Themis.FixtureModule/Themis.FixtureModule.csproj" />
   </ItemGroup>
 

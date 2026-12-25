@@ -38,7 +38,7 @@ public sealed class PrivilegeMatrixTests
     public void The_declared_matrix_covers_the_tables_and_views_of_the_nine_migrations_and_the_kernel_role_never_deletes_a_document_or_changes_a_ledger_entry_or_a_setting_value()
     {
         Assert.Equal(
-            ["account", "audit_event", "chart_of_accounts", "company", "currency", "document", "document_line", "document_transition", "document_type", "fiscal_period", "fiscal_year", "idempotency_record", "installation", "inventory_adjustment", "inventory_entry", "item", "item_company", "item_cost_state", "item_posting_group", "journal_entry", "journal_line", "lot", "manual_journal", "number_series", "outbox_event", "party", "permission", "personal_data_value", "posting_profile_rule", "role", "role_assignment", "role_permission", "setting_definition", "setting_value", "site", "sod_conflict", "stock_balance", "stock_by_lot", "stock_by_warehouse", "stock_status_change", "unit_of_measure", "user_account", "warehouse"],
+            ["account", "audit_event", "chart_of_accounts", "company", "currency", "document", "document_line", "document_transition", "document_type", "fiscal_period", "fiscal_year", "idempotency_record", "installation", "inventory_adjustment", "inventory_entry", "item", "item_company", "item_cost_state", "item_posting_group", "journal_entry", "journal_line", "lot", "manual_journal", "master_data_domain", "number_series", "outbox_event", "party", "permission", "personal_data_value", "posting_profile_rule", "role", "role_assignment", "role_permission", "setting_definition", "setting_value", "site", "sod_conflict", "stock_balance", "stock_by_lot", "stock_by_warehouse", "stock_status_change", "unit_of_measure", "user_account", "warehouse"],
             KernelPrivilegeMatrix.Declared.Select(grant => grant.Table).Order(StringComparer.Ordinal));
         // Step 10 (D-54) and milestone 2 step 12 (D-76): the two reporting views are the entries for themis_reporting, SELECT only; everything else belongs to the kernel role.
         Assert.All(KernelPrivilegeMatrix.Declared.Where(grant => grant.Schema == "kernel"), grant => Assert.Equal("themis_kernel", grant.Role));
@@ -56,6 +56,9 @@ public sealed class PrivilegeMatrixTests
         // R-SET-01, D-58: the settings catalogue is read-only for the kernel role; values are insert-only, no UPDATE or DELETE for any role.
         Assert.Equal([TablePrivilege.Select], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "setting_definition").Privileges.Order());
         Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "setting_value").Privileges.Order());
+        // Milestone 2 step 13 (P13-6, D-78): beside the idempotency records only role_permission is deleted from, by ROLE.SET_PERMISSIONS.
+        Assert.Equal(["idempotency_record", "role_permission"], KernelPrivilegeMatrix.Declared.Where(grant => grant.Privileges.Contains(TablePrivilege.Delete)).Select(grant => grant.Table).Order(StringComparer.Ordinal));
+        Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "master_data_domain").Privileges.Order());
         // P8-4, D-73: the personal data values are never deleted by the kernel role, which updates only the value and erased_at, for erasure.
         TableGrant personalData = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "personal_data_value");
         Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update], personalData.Privileges.Order());

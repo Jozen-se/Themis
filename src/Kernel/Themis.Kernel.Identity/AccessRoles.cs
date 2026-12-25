@@ -1,0 +1,116 @@
+using Themis.Kernel.Contracts.Identity;
+using Themis.Kernel.Primitives;
+
+namespace Themis.Kernel.Identity;
+
+/// <summary>A master data domain with the role that owns it (P-09, D-78).</summary>
+internal sealed record DomainOwner(string Domain, SystemRoleDefinition Role);
+
+/// <summary>
+/// The roles Themis brings along (milestone 2 step 13; D-78, P13-2, P13-4; Specification, Role and MasterDataDomain): the one
+/// shipped system role, which Themis.Migrator seeds with the catalogue, and the five domain owner roles, which
+/// INSTALLATION.BOOTSTRAP creates as ordinary roles the administrator may change afterwards.
+/// </summary>
+internal static class AccessRoles
+{
+    /// <summary>Every USER, ROLE and ROLE_ASSIGNMENT command and read, and nothing else.</summary>
+    public static SystemRoleDefinition AccessAdministrator { get; } = new(Code.From(SystemRoles.AccessAdministrator), "Access administrator",
+    [
+        PermissionCatalog.UserCreate,
+        PermissionCatalog.UserUpdate,
+        PermissionCatalog.UserDisable,
+        PermissionCatalog.UserEnable,
+        PermissionCatalog.UserAnonymise,
+        PermissionCatalog.UserRead,
+        PermissionCatalog.RoleCreate,
+        PermissionCatalog.RoleUpdate,
+        PermissionCatalog.RoleSetPermissions,
+        PermissionCatalog.RoleRead,
+        PermissionCatalog.RoleAssignmentAssign,
+        PermissionCatalog.RoleAssignmentEnd,
+        PermissionCatalog.RoleAssignmentRead,
+    ]);
+
+    /// <summary>
+    /// The five domains with their owner roles. PARTY_OWNER holds neither PARTY.ANONYMISE nor PARTY.OVERRIDE_DUPLICATE: both are
+    /// Sensitive and are given on purpose. Fiscal years, periods and settings belong to no master data domain, so no owner role
+    /// holds their commands.
+    /// </summary>
+    public static IReadOnlyList<DomainOwner> Owners { get; } =
+    [
+        new("ORGANISATION", new(Code.From("ORGANISATION_OWNER"), "Organisation owner",
+        [
+            PermissionCatalog.CompanyCreate,
+            PermissionCatalog.CompanyUpdate,
+            PermissionCatalog.CompanyDeactivate,
+            PermissionCatalog.CompanyReactivate,
+            PermissionCatalog.CompanyRead,
+            PermissionCatalog.SiteCreate,
+            PermissionCatalog.SiteUpdate,
+            PermissionCatalog.SiteRead,
+            PermissionCatalog.WarehouseCreate,
+            PermissionCatalog.WarehouseUpdate,
+            PermissionCatalog.WarehouseBlock,
+            PermissionCatalog.WarehouseUnblock,
+            PermissionCatalog.WarehouseDeactivate,
+            PermissionCatalog.WarehouseReactivate,
+            PermissionCatalog.WarehouseRead,
+            PermissionCatalog.NumberSeriesCreate,
+            PermissionCatalog.NumberSeriesUpdate,
+            PermissionCatalog.NumberSeriesRead,
+            PermissionCatalog.InstallationNumberSeriesUpdate,
+            PermissionCatalog.InstallationNumberSeriesRead,
+        ])),
+        new("CHART_OF_ACCOUNTS", new(Code.From("CHART_OWNER"), "Chart of accounts owner",
+        [
+            PermissionCatalog.ChartOfAccountsCreate,
+            PermissionCatalog.ChartOfAccountsUpdate,
+            PermissionCatalog.ChartOfAccountsRead,
+            PermissionCatalog.AccountCreate,
+            PermissionCatalog.AccountUpdate,
+            PermissionCatalog.AccountBlock,
+            PermissionCatalog.AccountUnblock,
+            PermissionCatalog.AccountDeactivate,
+            PermissionCatalog.AccountReactivate,
+            PermissionCatalog.AccountRead,
+        ])),
+        new("PARTY", new(Code.From("PARTY_OWNER"), "Party owner",
+        [
+            PermissionCatalog.PartyCreate,
+            PermissionCatalog.PartyUpdate,
+            PermissionCatalog.PartyBlock,
+            PermissionCatalog.PartyUnblock,
+            PermissionCatalog.PartyDeactivate,
+            PermissionCatalog.PartyReactivate,
+            PermissionCatalog.PartyRead,
+        ])),
+        new("ITEM", new(Code.From("ITEM_OWNER"), "Item owner",
+        [
+            PermissionCatalog.ItemCreate,
+            PermissionCatalog.ItemUpdate,
+            PermissionCatalog.ItemRead,
+            PermissionCatalog.ItemCompanyCreate,
+            PermissionCatalog.ItemCompanyUpdate,
+            PermissionCatalog.ItemCompanyBlock,
+            PermissionCatalog.ItemCompanyUnblock,
+            PermissionCatalog.ItemCompanyDeactivate,
+            PermissionCatalog.ItemCompanyReactivate,
+            PermissionCatalog.ItemCompanyRead,
+            PermissionCatalog.LotCreate,
+            PermissionCatalog.LotUpdate,
+            PermissionCatalog.LotBlock,
+            PermissionCatalog.LotRelease,
+            PermissionCatalog.LotRead,
+        ])),
+        new("POSTING_PROFILE", new(Code.From("POSTING_PROFILE_OWNER"), "Posting profile owner",
+        [
+            PermissionCatalog.ItemPostingGroupCreate,
+            PermissionCatalog.ItemPostingGroupUpdate,
+            PermissionCatalog.ItemPostingGroupRead,
+            PermissionCatalog.PostingProfileRuleCreate,
+            PermissionCatalog.PostingProfileRuleUpdate,
+            PermissionCatalog.PostingProfileRuleEnd,
+            PermissionCatalog.PostingProfileRuleRead,
+        ])),
+    ];
+}

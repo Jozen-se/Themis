@@ -1,4 +1,6 @@
+using System.Reflection;
 using ArchUnitNET.Fluent;
+using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Architecture.Tests;
 
@@ -16,11 +18,44 @@ public sealed class ModuleBoundaryTests : IClassFixture<ArchitectureFixture>
     }
 
     [Fact]
+    public void R_SEC_01_D_78_only_Themis_Operator_registers_the_operator_principal_and_it_never_migrates()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Themis.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        string source = Path.Combine(directory!.FullName, "src");
+        string[] callers = [.. Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(file => File.ReadLines(file).Any(line => line.Contains(".AddKernelOperator()", StringComparison.Ordinal)))
+            .Select(file => Path.GetRelativePath(source, file).Split(Path.DirectorySeparatorChar)[0])];
+        string tool = string.Join('\n', Directory.EnumerateFiles(Path.Combine(source, "Themis.Operator"), "*.cs").Select(File.ReadAllText));
+
+        Assert.Equal(["Themis.Operator"], callers);
+        Assert.DoesNotContain("KernelMigrations", tool, StringComparison.Ordinal);
+        Assert.DoesNotContain("Migrate", tool, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void R_SEC_01_D_78_the_kernels_own_operator_principal_is_the_only_one_so_no_module_or_host_can_run_operator_commands()
+    {
+        // The interface stands in Contracts, where a module could implement and register it: the dispatcher would then skip the role check there.
+        string[] implementations = [.. _architecture.ProductionAssemblyNames
+            .Select(Assembly.Load)
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsClass && typeof(IOperatorPrincipal).IsAssignableFrom(type))
+            .Select(type => type.FullName!)];
+
+        Assert.Equal(["Themis.Kernel.Identity.OperatorPrincipal"], implementations);
+    }
+
+    [Fact]
     public void The_production_architecture_holds_the_kernel_the_host_the_migrator_and_the_fixture_module()
     {
         string[] expected =
         [
-            "Themis.Host", "Themis.Migrator", "Themis.FixtureModule",
+            "Themis.Host", "Themis.Migrator", "Themis.Operator", "Themis.FixtureModule",
             "Themis.Kernel.Primitives", "Themis.Kernel.Contracts", "Themis.Kernel.Pipeline", "Themis.Kernel.Persistence",
             "Themis.Kernel.Organisation", "Themis.Kernel.MasterData", "Themis.Kernel.Documents", "Themis.Kernel.Posting",
             "Themis.Kernel.Messaging", "Themis.Kernel.Identity", "Themis.Kernel.Settings",

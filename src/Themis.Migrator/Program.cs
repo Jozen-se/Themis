@@ -28,8 +28,9 @@ namespace Themis.Migrator;
 /// rows written before the event envelope of D-50 and must be recreated before the step 7 migration, 7 the
 /// document type catalogue in code breaks a registry rule, 8 PostgreSQL refused a statement (reported with its
 /// SQLSTATE and message, RR-48), 9 a fixture was asked for outside Development, Test or Testing (RR-70), 10 the
-/// database holds a Party or Company audit event with a plain value in a field the personal data registry lists, written
-/// before milestone 2 step 8a, and must be recreated (D-66, P8-17; checked on every run, before any migration). The
+/// database holds a Party, Company or User audit event with a plain value in a field the personal data registry lists, written
+/// before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17; checked on every run,
+/// before any migration; the system user's own event is left out, since that user is no person). The
 /// environment is DOTNET_ENVIRONMENT, read by <see cref="Main"/>; unset means Production. A run is not one transaction: each migration and each seeder commits on its own,
 /// and every step is safe to re-run. The settings catalogue (D-58) is written on every run; a stored value outside a
 /// tightened range and a definition that left the catalogue are printed as warnings and never changed.
@@ -97,7 +98,7 @@ public static class Program
             // the references and is recreated, never migrated; checked on every run, before any migration.
             if (await AuditHoldsPlainPersonalDataAsync(connection))
             {
-                Console.Error.WriteLine("kernel.audit_event holds a Party or Company audit event with a plain value in a personal data field, written before milestone 2 step 8a (D-66). Recreate the database before running Themis.Migrator (step 8 brief, P8-17); development and test databases are recreated when step 8a lands.");
+                Console.Error.WriteLine("kernel.audit_event holds a Party, Company or User audit event with a plain value in a personal data field, written before milestone 2 step 8a or step 13 (D-66). Recreate the database before running Themis.Migrator (step 8 brief, P8-17); development and test databases are recreated when such a step lands.");
                 return 10;
             }
 
@@ -241,7 +242,9 @@ public static class Program
 
     /// <summary>
     /// P8-17: true when an audit event of an entity type the personal data registry lists holds a JSON string, not a reference
-    /// object, as the before or after value of a registered field. A fresh database has no audit table yet.
+    /// object, as the before or after value of a registered field. A fresh database has no audit table yet. The one exception is the
+    /// system user's row, which a migration of milestone 1 wrote with its audit event in plain text: it names no person (D-73), so every
+    /// database holds it.
     /// </summary>
     private static async Task<bool> AuditHoldsPlainPersonalDataAsync(NpgsqlConnection connection)
     {
@@ -255,9 +258,10 @@ public static class Program
         {
             await using NpgsqlCommand plain = new(
                 "SELECT EXISTS (SELECT 1 FROM kernel.audit_event a CROSS JOIN LATERAL jsonb_each(a.changes) c " +
-                "WHERE a.entity_type = @entityType AND c.key = ANY(@fields) AND (jsonb_typeof(c.value -> 'before') = 'string' OR jsonb_typeof(c.value -> 'after') = 'string'))",
+                "WHERE a.entity_type = @entityType AND a.entity_id <> @systemUser AND c.key = ANY(@fields) AND (jsonb_typeof(c.value -> 'before') = 'string' OR jsonb_typeof(c.value -> 'after') = 'string'))",
                 connection);
             plain.Parameters.AddWithValue("entityType", entityType);
+            plain.Parameters.AddWithValue("systemUser", WellKnownUsers.System.Value);
             plain.Parameters.AddWithValue("fields", fields.ToArray());
             if (await plain.ExecuteScalarAsync() is true)
             {

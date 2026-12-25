@@ -3,6 +3,7 @@ using Scalar.AspNetCore;
 using Themis.Host.Messaging;
 using Themis.Host.Observability;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Posting;
@@ -122,6 +123,17 @@ public sealed class Program
         app.MapCommandRoutes(LotRoutes.Commands);
         app.MapQuery<GetLot, LotView>(LotRoutes.Lot);
         app.MapQuery<ListLots, IReadOnlyList<LotView>>(LotRoutes.Lots);
+        // Milestone 2 step 13 (D-78): the user, role and role assignment commands and reads, after the document routes for the same reason: the
+        // end of an assignment is an optional date. The operator commands have no route.
+        app.MapCommandRoutes(UserRoutes.Commands);
+        app.MapQuery<GetUser, UserView>(UserRoutes.User);
+        app.MapQuery<ListUsers, UserPage>(UserRoutes.Users);
+        app.MapCommandRoutes(RoleRoutes.Commands);
+        app.MapQuery<GetRole, RoleView>(RoleRoutes.Role);
+        app.MapQuery<ListRoles, IReadOnlyList<RoleSummary>>(RoleRoutes.Roles);
+        app.MapCommandRoutes(RoleAssignmentRoutes.Commands);
+        app.MapQuery<GetRoleAssignment, RoleAssignmentView>(RoleAssignmentRoutes.RoleAssignment);
+        app.MapQuery<ListRoleAssignments, RoleAssignmentPage>(RoleAssignmentRoutes.RoleAssignments);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
 

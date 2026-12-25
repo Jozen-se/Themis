@@ -143,14 +143,21 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
         return acquired is true;
     }
 
-    /// <summary>
-    /// Lock order class 0 (R-LED-08, D-73, P8-8): the one place the blocking advisory lock of the party duplicate check is
-    /// taken. Its key is <see cref="PartyDuplicateCheckLockKey"/>, a fixed pair in the two-integer key space, which never
-    /// meets the single bigint keys of the dispatcher's idempotency lock (PostgreSQL keeps the two key spaces apart).
-    /// </summary>
+    /// <summary>Lock order class 0 (R-LED-08, D-73, P8-8): the party duplicate check, on <see cref="PartyDuplicateCheckLockKey"/>.</summary>
     public Task LockPartyDuplicateCheckAsync(CancellationToken cancellationToken) =>
+        BlockingAdvisoryLockAsync(PartyDuplicateCheckLockKey.Class, PartyDuplicateCheckLockKey.Object, cancellationToken);
+
+    /// <summary>Lock order class 0b (R-LED-08, R-SEC-02, D-78, P13-7): access control, on <see cref="AccessControlLockKey"/>.</summary>
+    public Task LockAccessControlAsync(CancellationToken cancellationToken) =>
+        BlockingAdvisoryLockAsync(AccessControlLockKey.Class, AccessControlLockKey.Object, cancellationToken);
+
+    /// <summary>
+    /// The one place a blocking advisory lock is taken (R-LED-08). Its keys are fixed pairs in the two-integer key space, which
+    /// never meets the single bigint keys of the dispatcher's idempotency lock (PostgreSQL keeps the two key spaces apart).
+    /// </summary>
+    private Task<int> BlockingAdvisoryLockAsync(int lockClass, int lockObject, CancellationToken cancellationToken) =>
         ExecuteAsync(DatabaseRole.Kernel, "SELECT pg_advisory_xact_lock(@class, @object)",
-            new Dictionary<string, object?> { ["class"] = PartyDuplicateCheckLockKey.Class, ["object"] = PartyDuplicateCheckLockKey.Object }, cancellationToken);
+            new Dictionary<string, object?> { ["class"] = lockClass, ["object"] = lockObject }, cancellationToken);
 
     public async Task CommitAsync(CancellationToken cancellationToken)
     {
@@ -217,4 +224,14 @@ internal static class PartyDuplicateCheckLockKey
 
     /// <summary>The object of the pair: the party duplicate check.</summary>
     public const int Object = 1;
+}
+
+/// <summary>The fixed key pair of lock order class 0b, access control (R-LED-08, R-SEC-02, D-78, P13-7): one lock for the whole installation.</summary>
+internal static class AccessControlLockKey
+{
+    /// <summary>The class of the pair, the kernel's own as for class 0.</summary>
+    public const int Class = PartyDuplicateCheckLockKey.Class;
+
+    /// <summary>The object of the pair: access control.</summary>
+    public const int Object = 2;
 }

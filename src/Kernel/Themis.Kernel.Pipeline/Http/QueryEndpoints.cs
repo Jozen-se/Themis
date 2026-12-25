@@ -104,7 +104,7 @@ internal static class QueryEndpoints
                 RequestText.RefuseNul(value!.GetValue<string>(), key);
             }
 
-            query = members.Deserialize<TQuery>(ThemisJson.Options) ?? throw new JsonException("The query has no members.");
+            query = members.Deserialize<TQuery>(ThemisJson.QueryOptions) ?? throw new JsonException("The query has no members.");
         }
         catch (JsonException exception)
         {

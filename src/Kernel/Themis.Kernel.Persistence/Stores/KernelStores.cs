@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Persistence.Entities;
 using Themis.Kernel.Persistence.PersonalData;
@@ -53,6 +54,15 @@ internal sealed class KernelIdempotencyStore : IIdempotencyStore
     }
 
     private sealed record StoredResponse(int StatusCode, string ContentType, string Body, long? Version);
+}
+
+/// <summary>The status of the one Installation row (D-78), read as themis_kernel; the database holds at most one row (ux_installation_single).</summary>
+internal sealed class KernelInstallationStatusStore : IInstallationStatusStore
+{
+    public async Task<InstallationStatus?> FindAsync(IKernelUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT status FROM kernel.installation", null, cancellationToken) is string status
+            ? Enum.Parse<InstallationStatus>(status)
+            : null;
 }
 
 /// <summary>

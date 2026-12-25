@@ -1,4 +1,5 @@
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Contracts.Persistence;
@@ -15,6 +16,16 @@ public interface IIdempotencyStore
 
     /// <summary>Removes an expired record so that its key is processed as new (RR-42); in the command's transaction, so a failure rolls the removal back with the rest.</summary>
     Task DeleteAsync(IKernelUnitOfWork unitOfWork, UserId userId, IdempotencyKey key, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The status of the one Installation row (D-78; Specification, Installation status): null while the installation is not
+/// bootstrapped. The pipeline reads it at the start of every command, on the command's unit of work as themis_kernel. Kernel
+/// use only.
+/// </summary>
+public interface IInstallationStatusStore
+{
+    Task<InstallationStatus?> FindAsync(IKernelUnitOfWork unitOfWork, CancellationToken cancellationToken);
 }
 
 /// <summary>One audit event to write (R-AUD-01).</summary>

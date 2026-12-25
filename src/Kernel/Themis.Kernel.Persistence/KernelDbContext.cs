@@ -60,6 +60,8 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<SodConflict> SodConflicts => Set<SodConflict>();
 
+    public DbSet<MasterDataDomain> MasterDataDomains => Set<MasterDataDomain>();
+
     public DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
 
     public DbSet<Currency> Currencies => Set<Currency>();

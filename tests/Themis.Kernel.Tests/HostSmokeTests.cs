@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Options;
 using Themis.Host;
+using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Messaging;
 
 namespace Themis.Kernel.Tests;
@@ -25,6 +26,12 @@ public sealed class HostSmokeTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void R_SEC_01_D_78_the_host_registers_no_operator_principal_so_it_refuses_every_operator_command()
+    {
+        Assert.Null(_factory.Services.GetService(typeof(IOperatorPrincipal)));
     }
 
     [Fact]

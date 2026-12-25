@@ -56,3 +56,13 @@ public static class AccessDenied
     /// <summary>The command or query named no scope: refused, never allowed by default (D-47).</summary>
     public const string ScopeUndeclared = "scope_undeclared";
 }
+
+/// <summary>
+/// Who runs an operator command (milestone 2 step 13; D-78): the system user. Registered by the operator tool only
+/// (AddKernelOperator()), so a host without it, Themis.Host included, answers every operator command with 403
+/// permission_missing (R-SEC-01).
+/// </summary>
+public interface IOperatorPrincipal
+{
+    Principal Principal { get; }
+}

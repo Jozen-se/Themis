@@ -1,3 +1,4 @@
+using System.Globalization;
 using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Identity;
 using Themis.Kernel.Organisation;
@@ -147,5 +148,77 @@ public sealed class SegregationOfDutiesTests
         Assert.All(fixture.Assignments, assignment => Assert.Null(assignment.SiteId));
         Assert.All(fixture.Assignments, assignment => Assert.Equal(Milestone1OrganisationFixture.CompanyId, assignment.CompanyId));
         Assert.All(fixture.Roles.SelectMany(role => role.Permissions), permission => Assert.True(PermissionCatalog.Contains(permission)));
+    }
+
+    private static readonly IReadOnlySet<string> InstallationScope = SegregationOfDuties.InstallationScope(PermissionCatalog.Definition);
+
+    private static HeldPermissions Held(Guid user, Guid company, string permission, string from, string? to = null) =>
+        new(user, company, [permission], BusinessDate.Parse(from), to is null ? null : BusinessDate.Parse(to));
+
+    [Theory]
+    [InlineData("2026-01-01", "2026-06-01", "2026-06-01", null, true)] // one after the other: valid_to is exclusive
+    [InlineData("2026-01-01", "2026-06-02", "2026-06-01", null, false)] // one shared day
+    [InlineData("2026-06-01", null, "2026-01-01", "2026-06-01", true)] // the same, in the other order
+    [InlineData("2026-06-01", null, "2026-01-01", "2026-06-02", false)]
+    [InlineData("2026-01-01", null, "2027-01-01", "2027-02-01", false)] // an overlap that starts later
+    [InlineData("2026-01-01", null, "2026-06-01", "2026-06-01", true)] // an assignment ended on its first day holds nothing
+    public void R_SEC_02_D_78_a_pair_is_a_conflict_only_on_a_day_both_assignments_are_valid(string reopenFrom, string? reopenTo, string postFrom, string? postTo, bool allowed)
+    {
+        Guid user = Guid.NewGuid();
+        Guid company = Guid.NewGuid();
+
+        Result result = SegregationOfDuties.CheckAssignments([Held(user, company, "FISCAL_PERIOD.REOPEN", reopenFrom, reopenTo), Held(user, company, "MANUAL_JOURNAL.POST", postFrom, postTo)], Conflicts, InstallationScope);
+
+        Assert.Equal(allowed, result.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("2026-12-26", "2026-12-26", true)] // Kiritimati starts the day 13 hours before Stockholm ends the day before
+    [InlineData("2026-12-26", "2026-12-27", false)]
+    [InlineData("2026-12-25", "2026-12-25", true)]
+    [InlineData("2026-12-24", "2026-12-25", false)] // an empty period holds nothing in any zone
+    public void R_SEC_02_D_70_R_TIME_01_across_time_zones_the_periods_are_compared_as_moments(string postTo, string createFrom, bool conflict)
+    {
+        Guid user = Guid.NewGuid();
+        HeldPermissions post = Held(user, Guid.NewGuid(), "MANUAL_JOURNAL.POST", postTo == "2026-12-24" ? postTo : "2026-12-01", postTo) with { TimeZone = "Europe/Stockholm" };
+        HeldPermissions create = Held(user, Guid.NewGuid(), "ACCOUNT.CREATE", createFrom) with { TimeZone = "Pacific/Kiritimati" };
+
+        Assert.Equal(conflict, SegregationOfDuties.CheckAssignments([post, create], Conflicts, InstallationScope).IsFailure);
+        Assert.Equal(conflict, SegregationOfDuties.CheckAssignments([create, post], Conflicts, InstallationScope).IsFailure);
+    }
+
+    [Theory]
+    [InlineData("2026-12-25", "Europe/Stockholm", "2026-12-24T23:00:00Z", "2026-12-24T23:00:00Z")]
+    [InlineData("2026-07-01", "Europe/Stockholm", "2026-06-30T22:00:00Z", "2026-06-30T22:00:00Z")]
+    [InlineData("2025-09-07", "America/Santiago", "2025-09-07T03:00:00Z", "2025-09-07T04:00:00Z")] // midnight is skipped
+    [InlineData("2025-11-02", "America/Havana", "2025-11-02T04:00:00Z", "2025-11-02T05:00:00Z")] // midnight comes twice
+    public void R_SEC_02_R_TIME_01_a_day_starts_at_midnight_in_its_zone_and_a_clock_change_at_midnight_widens_the_period(string date, string zone, string earliest, string latest)
+    {
+        Assert.Equal(DateTimeOffset.Parse(earliest, CultureInfo.InvariantCulture), DayStart.Earliest(BusinessDate.Parse(date), zone));
+        Assert.Equal(DateTimeOffset.Parse(latest, CultureInfo.InvariantCulture), DayStart.Latest(BusinessDate.Parse(date), zone));
+    }
+
+    [Fact]
+    public void R_SEC_02_D_70_D_78_the_errors_name_each_pair_once_with_its_users_ids_and_leave_out_a_user_without_a_conflict()
+    {
+        Guid[] users = [.. new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() }.Order()];
+        Guid company = Guid.NewGuid();
+        Guid other = Guid.NewGuid();
+
+        Result result = SegregationOfDuties.CheckAssignments(
+            [
+                Held(users[1], company, "FISCAL_PERIOD.REOPEN", "2026-01-01"), Held(users[1], company, "MANUAL_JOURNAL.POST", "2026-01-01"), Held(users[1], other, "ACCOUNT.CREATE", "2026-01-01"),
+                Held(users[0], company, "FISCAL_PERIOD.REOPEN", "2026-01-01"), Held(users[0], company, "MANUAL_JOURNAL.POST", "2026-01-01"),
+                Held(users[2], company, "FISCAL_PERIOD.REOPEN", "2026-01-01"), Held(users[2], other, "MANUAL_JOURNAL.POST", "2026-01-01"),
+            ],
+            Conflicts, InstallationScope);
+
+        Assert.Equal(2, result.Errors.Count);
+        Assert.All(result.Errors, error => Assert.Equal(("R-SEC-02", "segregation_of_duties_conflict"), (error.RuleId, error.Code)));
+        Error reopen = Assert.Single(result.Errors, error => error.Details!["permissionA"] == "FISCAL_PERIOD.REOPEN");
+        Assert.Equal("MANUAL_JOURNAL.POST", reopen.Details!["permissionB"]);
+        Assert.Equal($"{users[0]},{users[1]}", reopen.Details["userIds"]);
+        Error account = Assert.Single(result.Errors, error => error.Details!["permissionA"] == "ACCOUNT.CREATE");
+        Assert.Equal(users[1].ToString(), account.Details!["userIds"]);
     }
 }

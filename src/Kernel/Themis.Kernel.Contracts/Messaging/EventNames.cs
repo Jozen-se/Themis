@@ -81,6 +81,21 @@ public static partial class EventNames
             Generated("LOT", "UPDATE"),
             Generated("LOT", "BLOCK"),
             Generated("LOT", "RELEASE"),
+            // Milestone 2 step 13 (D-44, D-78): users, roles and role assignments, and the installation of the operator tool.
+            Generated("USER", "CREATE"),
+            Generated("USER", "UPDATE"),
+            Generated("USER", "DISABLE"),
+            Generated("USER", "ENABLE"),
+            Generated("USER", "ANONYMISE"),
+            Generated("ROLE", "CREATE"),
+            Generated("ROLE", "UPDATE"),
+            Generated("ROLE_PERMISSIONS", "CHANGE"),
+            Generated("ROLE_ASSIGNMENT", "ASSIGN"),
+            Generated("ROLE_ASSIGNMENT", "END"),
+            Generated("INSTALLATION", "CREATE"),
+            Generated("INSTALLATION", "SUSPEND"),
+            Generated("INSTALLATION", "RESUME"),
+            Generated("MASTER_DATA_DOMAIN", "CREATE"),
         }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
         StringComparer.Ordinal));
 

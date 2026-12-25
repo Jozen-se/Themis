@@ -38,6 +38,12 @@ internal static class CommandEndpoints
         where TCommand : ICommand<TResult>
     {
         CommandMetadata metadata = CommandMetadata.For(typeof(TCommand));
+        if (metadata.IsOperator)
+        {
+            // D-78: an operator command has no HTTP route; the host fails to start instead of publishing one.
+            throw new InvalidOperationException($"{metadata.Name} is an operator command and has no HTTP route; only the operator tool dispatches it (D-78).");
+        }
+
         // D-47: a command that names no scope cannot be mapped; the host fails to start instead of allowing it.
         ScopeSources.RequireDeclared(typeof(TCommand), routes.ServiceProvider);
         // D-58: every command stamps its idempotency record from the settings; a host without the settings reader fails to start, not with a 500 later.

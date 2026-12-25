@@ -44,6 +44,7 @@ internal sealed record ProblemDetailsBody(
         ErrorKind.Conflict => StatusCodes.Status409Conflict,
         ErrorKind.PreconditionFailed => StatusCodes.Status412PreconditionFailed,
         ErrorKind.RuleViolation => StatusCodes.Status422UnprocessableEntity,
+        ErrorKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown error kind."),
     };
 
@@ -57,6 +58,7 @@ internal sealed record ProblemDetailsBody(
         StatusCodes.Status412PreconditionFailed => "Precondition Failed",
         StatusCodes.Status422UnprocessableEntity => "Unprocessable Content",
         StatusCodes.Status428PreconditionRequired => "Precondition Required",
+        StatusCodes.Status503ServiceUnavailable => "Service Unavailable",
         _ => "Error",
     };
 

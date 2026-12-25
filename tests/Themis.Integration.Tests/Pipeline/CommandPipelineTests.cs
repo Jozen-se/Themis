@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,8 +10,10 @@ using Npgsql;
 using Themis.FixtureModule.Application;
 using Themis.FixtureModule.Contracts;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Pipeline.Dispatch;
+using Themis.Kernel.Pipeline.Http;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Integration.Tests.Pipeline;
@@ -211,6 +214,26 @@ public sealed class CommandPipelineTests : IAsyncLifetime
         Assert.Equal(400, reply.Status);
         Assert.Equal("sample_negative", reply.Code);
         Assert.Equal(0L, await _host.CountAsync("kernel.idempotency_record", Ct));
+    }
+
+    [Fact]
+    public async Task R_SEC_01_D_78_a_host_without_the_operator_principal_refuses_an_operator_command_to_any_user_and_cannot_give_it_a_route()
+    {
+        await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
+        DefaultHttpContext http = new() { RequestServices = scope.ServiceProvider, User = AuthenticatedAs(TestUsers.OrganisationAdministratorSubject) };
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = http;
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        CommandResponse response = await dispatcher.DispatchAsync<SuspendInstallation, InstallationView>(new SuspendInstallation("Not an operator", "Test"), new CommandEnvelope(IdempotencyKey.From("operator-refused")), Ct);
+
+        Assert.Equal(403, response.StatusCode);
+        Assert.Contains("permission_missing", response.Body, StringComparison.Ordinal);
+        Assert.Equal("Active", await _host.ScalarAsync("SELECT status FROM kernel.installation", Ct));
+        Assert.Equal(0L, await _host.CountAsync("kernel.idempotency_record", Ct));
+
+        await using WebApplication app = WebApplication.CreateBuilder().Build();
+        InvalidOperationException route = Assert.Throws<InvalidOperationException>(() => app.MapCommand<SuspendInstallation, InstallationView>("/suspend"));
+        Assert.Contains("D-78", route.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -14,6 +14,7 @@ internal static class KernelPersistenceServices
         services.AddSingleton(_ => NpgsqlDataSource.Create(applicationConnectionString));
         services.AddSingleton<IUnitOfWorkFactory, UnitOfWorkFactory>();
         services.AddSingleton<IIdempotencyStore, KernelIdempotencyStore>();
+        services.AddSingleton<IInstallationStatusStore, KernelInstallationStatusStore>();
         services.AddSingleton<IAuditStore, KernelAuditStore>();
         services.AddSingleton<IOutboxStore, KernelOutboxStore>();
         return services;
