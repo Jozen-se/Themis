@@ -44,7 +44,7 @@ public sealed class AccessControlTests : IAsyncLifetime
     [Fact]
     public async Task A_known_subject_becomes_its_principal_and_an_unknown_the_disabled_and_the_system_subject_are_refused()
     {
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
 
         Result<Principal> clerk = await _accessControl.ResolvePrincipalAsync(unitOfWork, new AuthenticatedSubject(Milestone1IdentityFixture.ClerkSubject), Ct);
         Result<Principal> unknown = await _accessControl.ResolvePrincipalAsync(unitOfWork, new AuthenticatedSubject("nobody-" + Guid.NewGuid()), Ct);
@@ -67,7 +67,7 @@ public sealed class AccessControlTests : IAsyncLifetime
     [Fact]
     public async Task R_SEC_01_the_clerk_holds_POST_and_ITEM_CREATE_in_SE01_and_the_preparer_holds_neither()
     {
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
         Principal clerk = new(new UserId(Milestone1IdentityFixture.ClerkId), "clerk", false);
         Principal preparer = new(new UserId(Milestone1IdentityFixture.PreparerId), "preparer", false);
         RequestScope company = RequestScope.ForCompany(IdentityTestData.Company);
@@ -86,7 +86,7 @@ public sealed class AccessControlTests : IAsyncLifetime
     [Fact]
     public async Task R_SEC_01_another_company_another_site_and_an_expired_assignment_are_each_refused_with_their_code()
     {
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
         Principal clerk = new(new UserId(Milestone1IdentityFixture.ClerkId), "clerk", false);
         Principal otherSite = new(new UserId(_data.OtherSiteUser), "other site", false);
         Principal expired = new(new UserId(_data.ExpiredUser), "expired", false);

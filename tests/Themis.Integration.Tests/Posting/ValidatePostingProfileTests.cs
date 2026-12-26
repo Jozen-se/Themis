@@ -233,7 +233,7 @@ public sealed class ValidatePostingProfileTests : IAsyncLifetime
     /// <summary>The step 5 check itself, with no pending change, on a unit of work of its own.</summary>
     private async Task<IReadOnlyList<PostingProfileGap>> StepFiveGapsAsync()
     {
-        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
+        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, Ct);
         return await _host.Services.GetRequiredService<IPostingProfileCompleteness>().FindGapsAsync(unitOfWork, Company, null, Ct);
     }
 

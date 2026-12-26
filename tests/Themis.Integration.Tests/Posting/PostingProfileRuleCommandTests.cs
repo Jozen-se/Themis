@@ -191,7 +191,7 @@ public sealed class PostingProfileRuleCommandTests : IAsyncLifetime
 
         // Resolution: the old account before D, the new one from D.
         IAccountResolver resolver = _host.Services.GetRequiredService<IAccountResolver>();
-        await using (IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct))
+        await using (IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, Ct))
         {
             PostingKeys keys = new(Code.From("TRADE_GOODS"));
             Result<AccountResolution> before = await resolver.ResolveAsync(unitOfWork, Se01, AccountRoles.Inventory, BusinessDate.Parse("2026-06-30"), keys, Ct);

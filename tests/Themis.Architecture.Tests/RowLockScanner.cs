@@ -46,6 +46,14 @@ internal static partial class RowLockScanner
             // SQL comments are removed first, so a comment between the keywords of a lock clause cannot hide it.
             foreach (string statement in SqlStatements(literal.Text))
             {
+                // D-79 (milestone 2 step 13a, planner ruling 2026-12-26): a row-level security policy names its statement kind with
+                // FOR SELECT, INSERT, UPDATE or DELETE, which is DDL and takes no row lock. Only a statement that starts with CREATE
+                // POLICY or ALTER POLICY is skipped; any other statement of the same text is judged as before.
+                if (PolicyStatement().IsMatch(statement))
+                {
+                    continue;
+                }
+
                 foreach (Match clause in LockClause().Matches(statement))
                 {
                     (string? kind, string? failure) = literal.Concatenated
@@ -515,4 +523,8 @@ internal static partial class RowLockScanner
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
+
+    /// <summary>A statement that starts with CREATE POLICY or ALTER POLICY (D-79): row-level security DDL, not a row lock.</summary>
+    [GeneratedRegex(@"^\s*(?:CREATE|ALTER)\s+POLICY\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PolicyStatement();
 }

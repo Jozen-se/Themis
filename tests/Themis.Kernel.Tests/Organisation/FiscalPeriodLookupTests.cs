@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Primitives;
 
@@ -84,6 +85,10 @@ public sealed class FiscalPeriodLookupTests
         public Task LockPartyDuplicateCheckAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task LockAccessControlAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public CompanyContext? Context => null;
+
+        public Task NarrowAsync(RequestScope scope, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task CommitAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 

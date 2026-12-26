@@ -34,7 +34,7 @@ public sealed class OrganisationReadTests : IAsyncLifetime
     public async Task The_company_and_the_warehouse_with_its_site_and_company_are_read_on_the_kernel_role()
     {
         IOrganisationReader reader = _host.Services.GetRequiredService<IOrganisationReader>();
-        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
+        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, Ct);
 
         CompanyInfo? company = await reader.GetCompanyAsync(unitOfWork, Milestone1OrganisationFixture.CompanyId, Ct);
         WarehouseInfo? warehouse = await reader.GetWarehouseAsync(unitOfWork, Milestone1OrganisationFixture.WarehouseId, Ct);
@@ -63,7 +63,7 @@ public sealed class OrganisationReadTests : IAsyncLifetime
     public async Task R_TIME_01_and_R_LED_04_an_instant_becomes_a_Stockholm_business_date_that_resolves_to_its_period(string instant, string expectedDate, int expectedPeriod, FiscalPeriodStatus expectedStatus)
     {
         IOrganisationReader reader = _host.Services.GetRequiredService<IOrganisationReader>();
-        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
+        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, Ct);
         CompanyInfo company = (await reader.GetCompanyAsync(unitOfWork, Milestone1OrganisationFixture.CompanyId, Ct))!;
 
         BusinessDate date = reader.BusinessDateFor(company, DateTimeOffset.Parse(instant, System.Globalization.CultureInfo.InvariantCulture));
@@ -83,7 +83,7 @@ public sealed class OrganisationReadTests : IAsyncLifetime
     public async Task R_LED_04_a_date_outside_every_fiscal_year_is_rejected(string date)
     {
         IOrganisationReader reader = _host.Services.GetRequiredService<IOrganisationReader>();
-        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
+        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, Ct);
 
         Result<FiscalPeriodInfo> period = await reader.ResolveFiscalPeriodAsync(unitOfWork, Milestone1OrganisationFixture.CompanyId, BusinessDate.Parse(date), Ct);
 

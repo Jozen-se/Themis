@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Persistence.Seeding;
 
@@ -56,6 +57,11 @@ internal sealed class SeedingUnitOfWork : IKernelUnitOfWork
 
         return rows;
     }
+
+    /// <summary>The seeder runs as themis_migrator, whose own policy allows every row (D-79); it has no company context.</summary>
+    public CompanyContext? Context => null;
+
+    public Task NarrowAsync(RequestScope scope, CancellationToken cancellationToken) => throw NotSeeding();
 
     public Task SavepointAsync(string name, CancellationToken cancellationToken) => throw NotSeeding();
 

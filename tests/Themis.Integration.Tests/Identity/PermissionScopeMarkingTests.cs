@@ -134,7 +134,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
             foreach (object sample in Registry[type](drafts))
             {
                 Assert.IsType(type, sample);
-                await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
+                await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct, installationContext: true);
                 seen.Add((await ScopeAsync(type, sample, unitOfWork)).Kind);
             }
 

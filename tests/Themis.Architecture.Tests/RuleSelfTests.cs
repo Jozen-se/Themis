@@ -282,6 +282,29 @@ public sealed class RuleSelfTests : IClassFixture<ArchitectureFixture>
             int unrelated = 0;
             """));
 
+    [Fact]
+    public void R_LED_08_D_79_guard_skips_a_CREATE_or_ALTER_POLICY_statement_and_still_reports_a_row_lock_beside_it()
+    {
+        // The policy DDL of step 13a names FOR UPDATE as its statement kind; it is not a row lock and is skipped.
+        Assert.Empty(RowLockScanner.Scan("fixture.cs", """
+            Sql($"CREATE POLICY rls_kernel_update ON kernel.{table} AS PERMISSIVE FOR UPDATE TO themis_kernel USING (kernel.company_writable(company_id));");
+            Sql("alter policy rls_kernel_update on kernel.site for update to themis_kernel");
+            """));
+
+        // A real row lock in the same text as a policy statement, after it or before it, is still judged and reported.
+        AssertLockFails("""
+            Sql("CREATE POLICY p ON kernel.site FOR UPDATE TO themis_kernel USING (true); SELECT id FROM kernel.site WHERE company_id = @c FOR UPDATE");
+            """, "neither ordered");
+        AssertLockFails("""
+            Sql("SELECT id FROM kernel.site WHERE company_id = @c FOR SHARE; ALTER POLICY p ON kernel.site TO themis_kernel");
+            """, "neither ordered");
+
+        // The skip is anchored at the start of the statement: a lock statement that only mentions a policy is still judged.
+        AssertLockFails("""
+            Sql("SELECT id FROM kernel.site WHERE name = 'CREATE POLICY' OR company_id = @c FOR UPDATE");
+            """, "neither ordered");
+    }
+
     private static void AssertLockPasses(string source, string kind)
     {
         RowLockStatement statement = Assert.Single(RowLockScanner.Scan("fixture.cs", source));

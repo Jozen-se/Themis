@@ -70,7 +70,7 @@ internal static class FiscalYearTestData
     public static async Task<IReadOnlyList<PostingProfileGap>> GapsAsync(PipelineTestHost host, CancellationToken cancellationToken)
     {
         IPostingProfileCompleteness completeness = host.Services.GetRequiredService<IPostingProfileCompleteness>();
-        await using IKernelUnitOfWork unitOfWork = await host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(cancellationToken);
+        await using IKernelUnitOfWork unitOfWork = await host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, cancellationToken);
         return await completeness.FindGapsAsync(unitOfWork, Se01, change: null, cancellationToken);
     }
 

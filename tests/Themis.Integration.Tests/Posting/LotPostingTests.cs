@@ -323,7 +323,7 @@ public sealed class LotPostingTests : IAsyncLifetime
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
         await using NpgsqlDataSource dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct, installationContext: true);
         Result<Principal> clerk = await services.GetRequiredService<IAccessControl>().ResolvePrincipalAsync(unitOfWork, new AuthenticatedSubject(TestUsers.ClerkSubject), Ct);
         Assert.True(IdempotencyKey.TryFrom("lot-service", out IdempotencyKey key));
         CommandContext context = new(CommandId.New(), CorrelationIds.Fresh(), clerk.Value, key, TimeProvider.System.GetUtcNow(), unitOfWork);

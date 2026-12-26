@@ -45,7 +45,7 @@ public sealed class AccountResolutionTests : IAsyncLifetime
     public async Task R_PP_01_the_fixture_resolves_INVENTORY_to_1460_and_INVENTORY_ADJUSTMENT_CountDifference_to_TEST_ADJ()
     {
         IAccountResolver resolver = _host.Services.GetRequiredService<IAccountResolver>();
-        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
+        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, Ct);
 
         Result<AccountResolution> inventory = await resolver.ResolveAsync(unitOfWork, Company, AccountRoles.Inventory, June, new PostingKeys(TradeGoods), Ct);
         Result<AccountResolution> adjustment = await resolver.ResolveAsync(unitOfWork, Company, AccountRoles.InventoryAdjustment, June, new PostingKeys(TradeGoods, ReasonCode: ReasonCode.CountDifference), Ct);
@@ -65,7 +65,7 @@ public sealed class AccountResolutionTests : IAsyncLifetime
         // P5-13: the fixture is complete for TRADE_GOODS since step 5; the seam removes the Scrap rule for this test.
         await using IncompleteProfileSeam seam = await IncompleteProfileSeam.WithoutRulesAsync(_db, Ct, Milestone1GeneralLedgerFixture.ScrapRuleId);
         IAccountResolver resolver = _host.Services.GetRequiredService<IAccountResolver>();
-        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(Ct);
+        await using IKernelUnitOfWork unitOfWork = await _host.Services.GetRequiredService<IUnitOfWorkFactory>().BeginAsync(UnitOfWorkContext.Installation, Ct);
 
         Result<AccountResolution> scrap = await resolver.ResolveAsync(unitOfWork, Company, AccountRoles.InventoryAdjustment, June, new PostingKeys(TradeGoods, ReasonCode: ReasonCode.Scrap), Ct);
         Result<AccountResolution> beforeValidity = await resolver.ResolveAsync(unitOfWork, Company, AccountRoles.Inventory, BusinessDate.Parse("2025-12-31"), new PostingKeys(TradeGoods), Ct);

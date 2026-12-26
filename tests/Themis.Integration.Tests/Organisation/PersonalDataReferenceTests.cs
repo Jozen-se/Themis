@@ -353,7 +353,7 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
         IAccessControl access = scope.ServiceProvider.GetRequiredService<IAccessControl>();
         IPersonalDataResolver resolver = scope.ServiceProvider.GetRequiredService<IPersonalDataResolver>();
         await using NpgsqlDataSource dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct, installationContext: true);
         Result<Principal> principal = await access.ResolvePrincipalAsync(unitOfWork, new AuthenticatedSubject(subject), Ct);
         Assert.True(principal.IsSuccess);
         IReadOnlyDictionary<Guid, PersonalDataResolution> answers = await resolver.ResolveAsync(unitOfWork, principal.Value, ids, TimeProvider.System.GetUtcNow(), Ct);
