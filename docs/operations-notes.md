@@ -4,19 +4,30 @@ Four facts that whoever runs a Themis installation needs to know before an upgra
 operations guide: installation, backup and restore, monitoring and upgrades are still to be written. It says what the
 software does today, not how a production installation should be run. Written for hardening release H-1 (H1-8, D-80).
 
-## Two migrations block a large ledger while they run
+## A migration can block a large ledger while it runs
 
-Each migration runs in one transaction and keeps its locks until it commits. Two of them read a whole table that grows
-with every posting, so on a database with a long history they take time, and nobody can use the table meanwhile:
+Each migration runs in one transaction and keeps its locks until it commits. A migration that adds a check, an index or
+another validated constraint to a ledger, document or audit table reads that whole table. These tables grow with use, so
+on a database with a long history that takes time. An index build alone blocks the writes to the table; adding a check, or
+dropping an index first, blocks the reads as well.
 
-| Migration | What it does | Blocked until it commits |
-|---|---|---|
-| `20261223030023_ReversalFieldsAndUniqueLinks` | Builds the unique indexes `ux_journal_entry_reversal_of` and `ux_inventory_entry_reversal_of` | Writes and reads of `kernel.journal_entry` and `kernel.inventory_entry` (it drops the older indexes on them first), and of `kernel.document` |
-| `20261226222035_AccountLineItemFields` | Checks every row of `kernel.document_line` against `ck_document_line_account_line_item_fields` | Writes and reads of `kernel.document_line` |
+Known examples, for a database that is upgraded from before them. This is not a complete list: any migration, also a later
+one, can do the same.
 
-An index build alone would block only the writes. Run Themis.Migrator with the host stopped, and time it on a copy of the
-database first: how long the two take at a realistic size has not been measured. On a new installation both run on empty
-tables.
+| Migration | Reads the whole of |
+|---|---|
+| `20261223030023_ReversalFieldsAndUniqueLinks` | `kernel.journal_entry`, `kernel.inventory_entry`, `kernel.document` |
+| `20261223151801_StockStatusChangeDocument` | `kernel.document_line` |
+| `20261223221544_ManualJournalDocument` | `kernel.document_line` |
+| `20261224015702_LotsAndStockByLot` | `kernel.inventory_entry`, `kernel.document_line` |
+| `20261224122347_FiniteDatesAndStockValueShares` | `kernel.journal_entry`, `kernel.inventory_entry`, `kernel.document` |
+| `20261225223927_ConflictPairsDomainsAndAuditQuery` | `kernel.audit_event` |
+| `20261226222035_AccountLineItemFields` | `kernel.document_line` |
+
+The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
+`log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
+not been measured. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
+new installation they all run on empty tables.
 
 ## Suspending an installation does not wait for commands in flight
 
