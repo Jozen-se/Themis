@@ -97,6 +97,11 @@ internal static class SettingStore
         unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT permission_a, permission_b FROM kernel.sod_conflict ORDER BY permission_a, permission_b",
             new Dictionary<string, object?>(), reader => new PermissionCodePair(reader.GetString(0), reader.GetString(1)), cancellationToken);
 
+    /// <summary>The rows of kernel.master_data_domain, the entity behind master_data.domains (R-MD-04, D-63), in order of their code.</summary>
+    public static Task<IReadOnlyList<MasterDataDomainOwner>> MasterDataDomainsAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT code, owner_role_id FROM kernel.master_data_domain ORDER BY code COLLATE \"C\"",
+            new Dictionary<string, object?>(), reader => new MasterDataDomainOwner(reader.GetString(0), reader.GetGuid(1)), cancellationToken);
+
     /// <summary>Whether the company exists.</summary>
     public static async Task<bool> CompanyExistsAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT 1 FROM kernel.company WHERE id = @id", new Dictionary<string, object?> { ["id"] = companyId }, cancellationToken) is not null;

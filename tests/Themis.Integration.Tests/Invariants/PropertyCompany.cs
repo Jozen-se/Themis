@@ -54,6 +54,8 @@ internal sealed record PropertyCompany(int Index, string Code, string Currency, 
         -- RR-74 (milestone 2 step 3): switched before SE01's first posting, which R-MD-06 still allows.
         UPDATE kernel.company SET rounding_mode = '{All[0].RoundingMode}' WHERE id = '{Milestone1OrganisationFixture.CompanyId}';
         {string.Join("\n", All.Skip(1).Select(company => company.CopySql()))}
+        -- R-SEC-03: one user prepares and posts in the sequences.
+        {string.Join("\n", All.Select(company => FourEyesTestSettings.OffSql(company.Id)))}
         """;
 
     /// <summary>The rows of this company, copied from SE01's.</summary>

@@ -44,15 +44,21 @@ internal static class SettingCatalog
             "The keys the party duplicate check compares: organisation_number, vat_number and name, any non-empty combination in that order, joined with a bar.",
             DecisionId: "D-73", AllowedValues: DuplicateCheckFields.AllowedValues),
 
+        // Milestone 2 step 13 (R-SEC-03, D-62, D-78): one Boolean per document type that posts, read by the POST of that type. The user
+        // who posts is neither the user who created the document nor the user who last changed it or one of its lines.
+        new(SettingKeys.FourEyesInventoryAdjustment, SettingValueType.Boolean, "true", CompanyOnly, SettingBacking.Setting, "R-SEC-03",
+            "Four-eyes posting of inventory adjustments: the user who posts one is neither the user who created it nor the user who last changed it or one of its lines.", DecisionId: "D-62"),
+        new(SettingKeys.FourEyesManualJournal, SettingValueType.Boolean, "true", CompanyOnly, SettingBacking.Setting, "R-SEC-03",
+            "Four-eyes posting of manual journals: the user who posts one is neither the user who created it nor the user who last changed it or one of its lines.", DecisionId: "D-62"),
+        new(SettingKeys.FourEyesStockStatusChange, SettingValueType.Boolean, "false", CompanyOnly, SettingBacking.Setting, "R-SEC-03",
+            "Four-eyes posting of stock status changes: the user who posts one is neither the user who created it nor the user who last changed it or one of its lines.", DecisionId: "D-62"),
+
         // Data-backed: the default is rows of an entity, changed by that entity's commands; the definition holds no copy
         // of them and no validation, and SETTING.READ reads the rows (D-63, RR-98).
         new("security.sod_conflicts", null, null, InstallationOnly, SettingBacking.Data, "R-SEC-02",
-            "The permission pairs one user may not hold together. Rows of SodConflict, shipped by the migrator and changed by the role commands of milestone 2 step 13."),
-        // R-SEC-03 entered the Foundation's list with D-62. The step 13 specification sets the value type and the D-62
-        // defaults per document type.
-        new("security.four_eyes_posting", null, null, CompanyOnly, SettingBacking.Planned, "R-SEC-03",
-            "Four-eyes posting per document type: the user who posts a document is neither the user who created it nor the user who last changed it or one of its lines.",
-            DecisionId: "D-62", Phase: "Phase 0, milestone 2 step 13 (users and roles)", PlannedLevels: "DocumentType"),
+            "The permission pairs one user may not hold together. Rows of SodConflict, shipped by the migrator and added to by SOD_CONFLICT.CREATE."),
+        new("master_data.domains", null, null, InstallationOnly, SettingBacking.Data, "R-MD-04",
+            "Which role owns which master data domain. Rows of MasterDataDomain, created by INSTALLATION.BOOTSTRAP and changed by MASTER_DATA_DOMAIN.SET_OWNER.", DecisionId: "D-78"),
 
         // Planned: the feature that reads the default comes in the named phase (D-55 moves these out of Phase 0). A Planned
         // definition carries only its key, description, rule, decision where there is one, phase and levels; its value type,
@@ -69,8 +75,6 @@ internal static class SettingCatalog
             "Over-delivery tolerance in percent, per customer; the limit itself is an invariant.", Phase: Phase1, PlannedLevels: "Customer"),
         new("document.discarded_draft_retention_days", null, null, CompanyOnly, SettingBacking.Planned, "R-DOC-06",
             "Days after which Discarded drafts that never received a number are purged; 0 keeps them. Cancelled documents are never purged.", Phase: Phase1),
-        new("master_data.owner_roles", null, null, InstallationOnly, SettingBacking.Planned, "R-MD-04",
-            "Which roles own which master data domain.", Phase: "Phase 0, milestone 2 step 13 (users and roles)"),
         new("tax.determination", null, null, CompanyOnly, SettingBacking.Planned, "R-TAX-01",
             "Tax rules per company; a manual override needs a permission and is stored as an override record.", Phase: Phase2),
         new("fiscal_period.reopen_closed_allowed", null, null, CompanyOnly, SettingBacking.Planned, "R-PER-01",

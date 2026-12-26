@@ -100,6 +100,11 @@ internal static class RoleAssignmentStore
     public static Task<IReadOnlyList<DatedAssignment>> OfHoldersAsync(IUnitOfWork unitOfWork, Guid roleId, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel, $"{Dated}\nWHERE a.user_id IN (SELECT h.user_id FROM kernel.role_assignment h WHERE h.role_id = @id)", Id(roleId), ReadDated, cancellationToken);
 
+    /// <summary>Every assignment of a role that holds one of the permissions, whatever its dates: the business date that ends one depends on its company's time zone (R-TIME-01).</summary>
+    public static Task<IReadOnlyList<DatedAssignment>> OfPermissionsAsync(IUnitOfWork unitOfWork, IReadOnlyCollection<string> permissions, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel, $"{Dated}\nWHERE a.role_id IN (SELECT h.role_id FROM kernel.role_permission h WHERE h.permission_code = ANY(@codes))",
+            new Dictionary<string, object?> { ["codes"] = permissions.ToArray() }, ReadDated, cancellationToken);
+
     /// <summary>The user row FOR SHARE: the status it reads stays until this transaction ends, so DISABLE and ANONYMISE wait (R-SEC-01, P13-7).</summary>
     public static async Task<UserStatus?> LockUserAsync(IUnitOfWork unitOfWork, Guid userId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT status FROM kernel.user_account WHERE id = @id FOR SHARE", Id(userId), cancellationToken) is string status ? Enum.Parse<UserStatus>(status) : null;

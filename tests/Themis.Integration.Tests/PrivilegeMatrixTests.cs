@@ -58,7 +58,11 @@ public sealed class PrivilegeMatrixTests
         Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "setting_value").Privileges.Order());
         // Milestone 2 step 13 (P13-6, D-78): beside the idempotency records only role_permission is deleted from, by ROLE.SET_PERMISSIONS.
         Assert.Equal(["idempotency_record", "role_permission"], KernelPrivilegeMatrix.Declared.Where(grant => grant.Privileges.Contains(TablePrivilege.Delete)).Select(grant => grant.Table).Order(StringComparer.Ordinal));
-        Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "master_data_domain").Privileges.Order());
+        // Release 13-2 (P13-9, P13-11, D-78): conflict pairs are only added; of a master data domain only the owner role changes.
+        Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "sod_conflict").Privileges.Order());
+        TableGrant domain = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "master_data_domain");
+        Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update], domain.Privileges.Order());
+        Assert.Equal(["owner_role_id", "updated_at", "updated_by", "version"], domain.UpdateColumns!.Order(StringComparer.Ordinal));
         // P8-4, D-73: the personal data values are never deleted by the kernel role, which updates only the value and erased_at, for erasure.
         TableGrant personalData = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "personal_data_value");
         Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update], personalData.Privileges.Order());

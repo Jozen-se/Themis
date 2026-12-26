@@ -11574,6 +11574,493 @@
         }
       }
     },
+    "/v1/kernel/sod-conflicts": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "SOD_CONFLICT.CREATE",
+        "operationId": "CreateSodConflict",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSodConflict"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SodConflictView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "SOD_CONFLICT.READ",
+        "operationId": "ListSodConflicts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SodConflictView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/master-data-domains/{code}/set-owner": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MASTER_DATA_DOMAIN.SET_OWNER",
+        "operationId": "SetMasterDataDomainOwner",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMasterDataDomainOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDataDomainView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/master-data-domains/{code}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MASTER_DATA_DOMAIN.READ",
+        "operationId": "GetMasterDataDomain",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDataDomainView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/master-data-domains": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "MASTER_DATA_DOMAIN.READ",
+        "operationId": "ListMasterDataDomains",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MasterDataDomainView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/audit-events": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "AUDIT.READ",
+        "operationId": "ListAuditEvents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/settings/set": {
       "post": {
         "tags": [
@@ -11989,6 +12476,124 @@
           }
         },
         "description": "ROLE_ASSIGNMENT.ASSIGN (milestone 2 step 13; D-70, D-78, P13-7): a role for a user in a company, narrowed to one of its\nsites when siteId is given, from validFrom (inclusive) to validTo (exclusive, open when left out) on the company's\nbusiness date. Installation scope and Sensitive, because a new company has no assignment that could authorise its first\none. The user is Active, not anonymised and not the system user (R-SEC-01, user_not_active), the company is not Inactive\n(company_not_active) and validFrom is not before the company's business date (400). For every day from validFrom on the\nuser may hold no conflict pair in one company, and none anywhere in the installation when the pair has an\ninstallation-scope permission (R-SEC-02, segregation_of_duties_conflict). A user may assign a role to themself. Locks:\nthe access control lock (Lock order, class 0b), the user row, the role row, the company row, the last three FOR SHARE."
+      },
+      "AuditChangeView": {
+        "required": [
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonNode"
+              }
+            ]
+          },
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonNode"
+              }
+            ]
+          }
+        },
+        "description": "A field before and after the command: the value as text, null for none, or for personal data (D-66, D-73) an object with a state:\nresolved (with the value; the caller holds AUDIT.READ_PERSONAL_DATA), restricted, erased or unavailable."
+      },
+      "AuditEventPage": {
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEventView"
+            }
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "One page of audit events; `next` is the `after` of the next page, null on the last."
+      },
+      "AuditEventView": {
+        "required": [
+          "id",
+          "occurredAt",
+          "userId",
+          "commandId",
+          "commandName",
+          "entityType",
+          "entityId",
+          "changes",
+          "idempotencyKey",
+          "correlationId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "commandId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "commandName": {
+            "type": "string"
+          },
+          "entityType": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "changes": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AuditChangeView"
+            }
+          },
+          "idempotencyKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "One audit event as stored (R-AUD-01), with the state of each personal data reference in place of the reference. The command id is absent on the oldest events (D-51)."
       },
       "BlockAccount": {
         "required": [
@@ -13011,6 +13616,22 @@
         },
         "description": "SITE.CREATE (step 3 brief, item 6): a site of the company in the body, which is the command's scope (R-SEC-01).\nThe code is unique per company (R-MD-05) and never changes (R-MD-06); the time zone is optional and must be an\nIANA name (empty means the company's). A site has no status; its address waits for Address (D-55)."
       },
+      "CreateSodConflict": {
+        "required": [
+          "permissionA",
+          "permissionB"
+        ],
+        "type": "object",
+        "properties": {
+          "permissionA": {
+            "type": "string"
+          },
+          "permissionB": {
+            "type": "string"
+          }
+        },
+        "description": "SOD_CONFLICT.CREATE (milestone 2 step 13; D-78, P13-9; R-SEC-02, RR-64): a pair of permissions one user may not hold\ntogether. Installation scope and Sensitive. Both are permissions of the catalogue a role can hold, and different; the pair is stored in\nordinal order, so the same two in either order are one pair (sod_conflict_exists). The command takes the access control lock\n(Lock order, class 0b) and is refused with segregation_of_duties_conflict while a role holds both permissions, a system role\nand a role nobody is assigned included (details roleIds), or while a user holds both from now on by the check of\nROLE_ASSIGNMENT.ASSIGN (details userIds). No command changes or deletes a pair."
+      },
       "CreateStockStatusChange": {
         "required": [
           "companyId",
@@ -14002,6 +14623,7 @@
         },
         "description": "An item with the row of the company it was read or created in; decimals travel as strings (D-37)."
       },
+      "JsonNode": { },
       "LineStatus": {
         "enum": [
           "Open",
@@ -14296,6 +14918,50 @@
         },
         "description": "A manual journal with its header, its description and its non-Cancelled lines, as every command and the read return it. The\ndocument number is empty until posting assigns it; the reason and the three reversal fields are empty until REVERSE sets them\n(D-74); the version is the ETag (R-API-02)."
       },
+      "MasterDataDomainOwner": {
+        "required": [
+          "code",
+          "ownerRoleId"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "ownerRoleId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "One MasterDataDomain row as SETTING.READ returns it: the domain code and the role that owns it (R-MD-04)."
+      },
+      "MasterDataDomainView": {
+        "required": [
+          "id",
+          "code",
+          "ownerRoleId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "ownerRoleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A master data domain with its owner role and its version (R-API-02)."
+      },
       "MasterDataStatus": {
         "enum": [
           "Active",
@@ -14484,15 +15150,15 @@
       },
       "PostInventoryAdjustment": {
         "type": "object",
-        "description": "INVENTORY_ADJUSTMENT.POST (step 8 brief; Sensitive permission): Draft to Posted on the current version. In one\ntransaction the posting service writes the inventory entries, the balanced journal entry, the cache updates,\nthe audit events and INVENTORY_ADJUSTED, or nothing (R-LED-05, R-LED-07). The guards of the state machine run\nfirst (R-DOC-01, R-INV-05), the period check after the company row lock (R-LED-04, P6-1: Open posts, SoftClosed only\nwith FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are\nlocked (R-INV-03, R-LED-08)."
+        "description": "INVENTORY_ADJUSTMENT.POST (step 8 brief; Sensitive permission): Draft to Posted on the current version. In one\ntransaction the posting service writes the inventory entries, the balanced journal entry, the cache updates,\nthe audit events and INVENTORY_ADJUSTED, or nothing (R-LED-05, R-LED-07). The guards of the state machine run\nfirst (R-DOC-01, R-INV-05), the period check after the company row lock (R-LED-04, P6-1: Open posts, SoftClosed only\nwith FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company, P6-8), the stock and cost checks after their rows are\nlocked (R-INV-03, R-LED-08).\nWith the company's four-eyes setting of this document type on, the user who created the document or last changed it is refused (R-SEC-03, D-62)."
       },
       "PostManualJournal": {
         "type": "object",
-        "description": "MANUAL_JOURNAL.POST (milestone 2 step 11; Sensitive permission; D-75): Draft to Posted on the current version. In one transaction\nthe posting service writes one journal entry with one line per Open line, in the base currency and without account roles, and\ntakes the gapless document number of the posting date's fiscal year and that year's journal entry number, or nothing happens\n(R-LED-05, R-LED-07, R-DOC-07). The Open lines are at least two and sum to 0 (R-LED-02), no amount has more decimals than the\ncurrency (R-MON-02), and every account is in the company's chart, Active and not a control account (R-ACC-01), decided on the\nlocked account rows (R-LED-08). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04)."
+        "description": "MANUAL_JOURNAL.POST (milestone 2 step 11; Sensitive permission; D-75): Draft to Posted on the current version. In one transaction\nthe posting service writes one journal entry with one line per Open line, in the base currency and without account roles, and\ntakes the gapless document number of the posting date's fiscal year and that year's journal entry number, or nothing happens\n(R-LED-05, R-LED-07, R-DOC-07). The Open lines are at least two and sum to 0 (R-LED-02), no amount has more decimals than the\ncurrency (R-MON-02), and every account is in the company's chart, Active and not a control account (R-ACC-01), decided on the\nlocked account rows (R-LED-08). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04).\nWith the company's four-eyes setting of this document type on, the user who created the document or last changed it is refused (R-SEC-03, D-62)."
       },
       "PostStockStatusChange": {
         "type": "object",
-        "description": "STOCK_STATUS_CHANGE.POST (milestone 2 step 10; R-INV-08, D-75): Draft to Posted on the current version. In one transaction the\nposting service writes a StatusOut and a StatusIn inventory entry per line at cost 0, updates both stock balances, takes the\ndocument's number and leaves the item's cost state and the general ledger as they are, or nothing happens (R-LED-05, R-LED-07).\nLines are worked in line number order: the status the stock leaves must hold the quantity (R-INV-03), and Available stock its\nreservations (R-INV-04). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04)."
+        "description": "STOCK_STATUS_CHANGE.POST (milestone 2 step 10; R-INV-08, D-75): Draft to Posted on the current version. In one transaction the\nposting service writes a StatusOut and a StatusIn inventory entry per line at cost 0, updates both stock balances, takes the\ndocument's number and leaves the item's cost state and the general ledger as they are, or nothing happens (R-LED-05, R-LED-07).\nLines are worked in line number order: the status the stock leaves must hold the quantity (R-INV-03), and Available stock its\nreservations (R-INV-04). A SoftClosed period needs FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company (R-LED-04).\nWith the company's four-eyes setting of this document type on, the user who created the document or last changed it is refused (R-SEC-03, D-62)."
       },
       "PostingKeys": {
         "type": "object",
@@ -15059,6 +15725,19 @@
         ],
         "description": "How a midpoint is rounded (R-MON-02). The default is half away from zero; a company may configure half even\n(D-10, Company.rounding_mode)."
       },
+      "SetMasterDataDomainOwner": {
+        "required": [
+          "roleId"
+        ],
+        "type": "object",
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "MASTER_DATA_DOMAIN.SET_OWNER (milestone 2 step 13; D-78, P13-11; R-MD-04): the role that owns one of the five master data\ndomains, on the domain's current version (R-API-02). Installation scope and Sensitive. The role exists and may be a system\nrole; naming the current owner again is accepted and counts as a change. The owner role records who answers for the domain\nand grants nothing by itself."
+      },
       "SetRolePermissions": {
         "required": [
           "permissions"
@@ -15256,9 +15935,18 @@
             "items": {
               "$ref": "#/components/schemas/PermissionCodePair"
             }
+          },
+          "masterDataDomains": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MasterDataDomainOwner"
+            }
           }
         },
-        "description": "SETTING.READ's answer: the definition's shape, the effective value and its source, and the levels at the target.\nA Data or Planned definition has no value type (D-63). A Data definition answers with source Data and its entity's\nrows, read in the query's transaction: for security.sod_conflicts, the conflict pairs (R-SEC-02)."
+        "description": "SETTING.READ's answer: the definition's shape, the effective value and its source, and the levels at the target.\nA Data or Planned definition has no value type (D-63). A Data definition answers with source Data and its entity's\nrows, read in the query's transaction: for security.sod_conflicts, the conflict pairs (R-SEC-02), and for master_data.domains, the\nmaster data domains with their owner roles (R-MD-04)."
       },
       "SettingSource": {
         "enum": [
@@ -15411,6 +16099,27 @@
           }
         },
         "description": "A site as the reader, SITE.CREATE, SITE.UPDATE and the site queries return it; the ETag is the version (R-API-02)."
+      },
+      "SodConflictView": {
+        "required": [
+          "id",
+          "permissionA",
+          "permissionB"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "permissionA": {
+            "type": "string"
+          },
+          "permissionB": {
+            "type": "string"
+          }
+        },
+        "description": "A conflict pair, its permission codes in ordinal order."
       },
       "SoftCloseFiscalPeriod": {
         "type": "object",

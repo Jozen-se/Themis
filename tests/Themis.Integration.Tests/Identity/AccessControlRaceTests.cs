@@ -1,4 +1,5 @@
 using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Contracts.Identity;
 
 namespace Themis.Integration.Tests.Identity;
 
@@ -78,6 +79,39 @@ public sealed class AccessControlRaceTests : IClassFixture<SeededDatabase>, IAsy
 
         Assert.True(won.Status == 200, won.Body);
         Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (lost.Status, lost.RuleId, lost.Code));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R_SEC_02_R_LED_08_ASSIGN_against_a_SOD_CONFLICT_CREATE_of_the_pair_it_completes_is_never_both_accepted(bool assignFirst)
+    {
+        // A pair of its own for each case: the class shares one database, and no command deletes a pair.
+        string permission = assignFirst ? "ITEM.READ" : "LOT.READ";
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid one, _) = await _access.CreateRoleAsync("AUDIT.READ_PERSONAL_DATA");
+        (Guid other, _) = await _access.CreateRoleAsync(permission);
+        await _access.AssignAsync(user, one);
+        Task<CommandReply> Assign() => _access.TryAssignAsync(user, other);
+        Task<CommandReply> Create() => _access.PostAsync(SodConflictRoutes.SodConflicts, new { permissionA = "AUDIT.READ_PERSONAL_DATA", permissionB = permission });
+
+        (CommandReply won, CommandReply lost) = await RaceAsync(
+            HoldAfterLock(assignFirst ? "ROLE_ASSIGNMENT.ASSIGN" : "SOD_CONFLICT.CREATE"), assignFirst ? Assign : Create, assignFirst ? Create : Assign);
+
+        Assert.True(won.Status == 200, won.Body);
+        Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (lost.Status, lost.RuleId, lost.Code));
+        Assert.Equal(assignFirst ? 0L : 1L, await _access.ScalarAsync("SELECT count(*) FROM kernel.sod_conflict WHERE permission_a = 'AUDIT.READ_PERSONAL_DATA' AND permission_b = @b", ("b", permission)));
+    }
+
+    [Fact]
+    public async Task R_SEC_02_R_LED_08_two_SOD_CONFLICT_CREATE_of_one_pair_the_second_waits_for_the_access_lock_and_finds_the_pair()
+    {
+        (CommandReply won, CommandReply lost) = await RaceAsync(HoldAfterLock("SOD_CONFLICT.CREATE"),
+            () => _access.PostAsync(SodConflictRoutes.SodConflicts, new { permissionA = "AUDIT.READ_PERSONAL_DATA", permissionB = "SITE.READ" }),
+            () => _access.PostAsync(SodConflictRoutes.SodConflicts, new { permissionA = "SITE.READ", permissionB = "AUDIT.READ_PERSONAL_DATA" }));
+
+        Assert.True(won.Status == 200, won.Body);
+        Assert.Equal((422, "R-SEC-02", "sod_conflict_exists"), (lost.Status, lost.RuleId, lost.Code));
     }
 
     [Fact]

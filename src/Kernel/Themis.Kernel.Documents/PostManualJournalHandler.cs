@@ -5,6 +5,7 @@ using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Documents;
@@ -13,7 +14,7 @@ namespace Themis.Kernel.Documents;
 /// MANUAL_JOURNAL.POST (milestone 2 step 11, P11-5, P11-8; D-75, R-LED-07). The guards that need no lock, in the order
 /// STOCK_STATUS_CHANGE.POST has them: Draft and the listed transition (R-DOC-01), the version (R-API-02) and a posting date
 /// (R-LED-04). The handler evaluates FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company and passes the flag (P6-8). Then lock
-/// class 1, the versioned update of the document row (R-LED-08), and the posting service, which decides every guard on the lines,
+/// class 1, the versioned update of the document row (R-LED-08), the four-eyes check (R-SEC-03), and the posting service, which decides every guard on the lines,
 /// the company, the period and the accounts itself and writes the journal entry. The document is updated with one audit event
 /// (R-AUD-01, D-51); its lines are not touched. JOURNAL_POSTED is published (D-44, D-50).
 /// </summary>
@@ -22,12 +23,14 @@ internal sealed class PostManualJournalHandler : ICommandHandler<PostManualJourn
     private readonly IDocumentStateMachine _stateMachine;
     private readonly IAccessControl _accessControl;
     private readonly IPostingService _posting;
+    private readonly ISettingsReader _settings;
 
-    public PostManualJournalHandler(IDocumentStateMachine stateMachine, IAccessControl accessControl, IPostingService posting)
+    public PostManualJournalHandler(IDocumentStateMachine stateMachine, IAccessControl accessControl, IPostingService posting, ISettingsReader settings)
     {
         _stateMachine = stateMachine;
         _accessControl = accessControl;
         _posting = posting;
+        _settings = settings;
     }
 
     public async Task<Result<ManualJournalView>> HandleAsync(PostManualJournal command, ICommandContext context, CancellationToken cancellationToken)
@@ -75,6 +78,12 @@ internal sealed class PostManualJournalHandler : ICommandHandler<PostManualJourn
         if (await DocumentStore.LockForPostingAsync(unitOfWork, before.Id, command.ExpectedVersion, now, by, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(ManualJournalDrafts.VersionStale, $"Manual journal {command.Id} changed since version {command.ExpectedVersion} was read.");
+        }
+
+        // R-SEC-03 (D-62, P13-8): decided on the row as it was before the update above, which has now proved it current.
+        if (await FourEyes.CheckAsync(_settings, unitOfWork, before, SettingKeys.FourEyesManualJournal, by, cancellationToken) is { } sameUser)
+        {
+            return sameUser;
         }
 
         // R-LED-05, R-LED-07: the posting service writes the journal entry, or the whole command rolls back.

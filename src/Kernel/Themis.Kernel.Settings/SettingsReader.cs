@@ -34,12 +34,15 @@ internal sealed class SettingsReader : ISettingsReader
         _time = time;
     }
 
-    // RR-62: both Contracts reads hand the connection back as themis_app on successful return.
+    // RR-62: every Contracts read hands the connection back as themis_app on successful return.
     public Task<SettingResolution> ResolveAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken) =>
         ResolveCoreAsync(unitOfWork, key, target, cancellationToken).ThenResetRoleAsync(unitOfWork, cancellationToken);
 
     public Task<int> GetIntegerAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken) =>
         GetIntegerCoreAsync(unitOfWork, key, target, cancellationToken).ThenResetRoleAsync(unitOfWork, cancellationToken);
+
+    public Task<bool> GetBooleanAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken) =>
+        GetBooleanCoreAsync(unitOfWork, key, target, cancellationToken).ThenResetRoleAsync(unitOfWork, cancellationToken);
 
     private async Task<SettingResolution> ResolveCoreAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken)
     {
@@ -48,18 +51,23 @@ internal sealed class SettingsReader : ISettingsReader
         return new SettingResolution(key, resolved.Value, resolved.Source);
     }
 
-    private async Task<int> GetIntegerCoreAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken)
+    private async Task<int> GetIntegerCoreAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken) =>
+        int.Parse(await TextOfAsync(unitOfWork, key, SettingValueType.Integer, target, cancellationToken), System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task<bool> GetBooleanCoreAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken) =>
+        bool.Parse(await TextOfAsync(unitOfWork, key, SettingValueType.Boolean, target, cancellationToken));
+
+    /// <summary>The effective value of a definition of the given type in its text form.</summary>
+    private async Task<string> TextOfAsync(IUnitOfWork unitOfWork, string key, SettingValueType type, SettingTarget target, CancellationToken cancellationToken)
     {
         SettingDefinition definition = _definitions.Find(key) ?? throw new InvalidOperationException($"Setting {key} is not in the catalogue.");
-        if (definition.ValueType != SettingValueType.Integer)
+        if (definition.ValueType != type)
         {
-            throw new InvalidOperationException($"Setting {key} is {definition.ValueType}, not Integer.");
+            throw new InvalidOperationException($"Setting {key} is {definition.ValueType}, not {type}.");
         }
 
         Resolved resolved = await ResolveAsync(unitOfWork, definition, target, asOf: null, cancellationToken);
-        return resolved.Value is { } text
-            ? int.Parse(text, System.Globalization.CultureInfo.InvariantCulture)
-            : throw new InvalidOperationException($"Setting {key} has no value and no default.");
+        return resolved.Value ?? throw new InvalidOperationException($"Setting {key} has no value and no default.");
     }
 
     /// <summary>The effective value with its source and the state of every allowed level at the target (SETTING.READ).</summary>

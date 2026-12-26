@@ -100,6 +100,15 @@ public static partial class SettingKeys
     /// <summary>The active keys of the party duplicate check (R-MD-01, D-73; milestone 2 step 8b, P8-7), an installation Code setting.</summary>
     public const string MasterDataDuplicateCheckFields = "master_data.duplicate_check_fields";
 
+    /// <summary>Four-eyes posting of inventory adjustments, on by default (R-SEC-03, D-62, D-78); a Company level Boolean.</summary>
+    public const string FourEyesInventoryAdjustment = "security.four_eyes_posting.inventory_adjustment";
+
+    /// <summary>Four-eyes posting of manual journals, on by default (R-SEC-03, D-62, D-78); a Company level Boolean.</summary>
+    public const string FourEyesManualJournal = "security.four_eyes_posting.manual_journal";
+
+    /// <summary>Four-eyes posting of stock status changes, off by default (R-SEC-03, D-62, D-78); a Company level Boolean.</summary>
+    public const string FourEyesStockStatusChange = "security.four_eyes_posting.stock_status_change";
+
     public const int MaxLength = 100;
 
     [GeneratedRegex("^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+\\z")]

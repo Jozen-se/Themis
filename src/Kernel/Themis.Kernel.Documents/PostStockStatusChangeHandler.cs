@@ -5,6 +5,7 @@ using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Documents;
@@ -13,7 +14,7 @@ namespace Themis.Kernel.Documents;
 /// STOCK_STATUS_CHANGE.POST (milestone 2 step 10, P10-4; R-INV-08, D-75). The guards that need no lock, in the order
 /// INVENTORY_ADJUSTMENT.POST has them: Draft and the listed transition (R-DOC-01), the version (R-API-02), a posting date (R-LED-04), at
 /// least one Open line and a reason code (R-DOC-01). The handler evaluates FISCAL_PERIOD.POST_SOFT_CLOSED in the document's company and
-/// passes the flag (P6-8). Then lock class 1, the versioned update of the document row (R-LED-08), and the posting service, which
+/// passes the flag (P6-8). Then lock class 1, the versioned update of the document row (R-LED-08), the four-eyes check (R-SEC-03), and the posting service, which
 /// decides every guard on master data, period and stock on its own locked reads and writes both entries of each line. The document and
 /// its lines are updated with one audit event each (R-AUD-01, D-51), and STOCK_STATUS_CHANGED is published (D-44, D-50).
 /// </summary>
@@ -25,12 +26,14 @@ internal sealed class PostStockStatusChangeHandler : ICommandHandler<PostStockSt
     private readonly IDocumentStateMachine _stateMachine;
     private readonly IAccessControl _accessControl;
     private readonly IPostingService _posting;
+    private readonly ISettingsReader _settings;
 
-    public PostStockStatusChangeHandler(IDocumentStateMachine stateMachine, IAccessControl accessControl, IPostingService posting)
+    public PostStockStatusChangeHandler(IDocumentStateMachine stateMachine, IAccessControl accessControl, IPostingService posting, ISettingsReader settings)
     {
         _stateMachine = stateMachine;
         _accessControl = accessControl;
         _posting = posting;
+        _settings = settings;
     }
 
     public async Task<Result<StockStatusChangeView>> HandleAsync(PostStockStatusChange command, ICommandContext context, CancellationToken cancellationToken)
@@ -91,6 +94,12 @@ internal sealed class PostStockStatusChangeHandler : ICommandHandler<PostStockSt
         if (await DocumentStore.LockForPostingAsync(unitOfWork, before.Id, command.ExpectedVersion, now, by, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(StockStatusChangeDrafts.VersionStale, $"Stock status change {command.Id} changed since version {command.ExpectedVersion} was read.");
+        }
+
+        // R-SEC-03 (D-62, P13-8): decided on the row as it was before the update above, which has now proved it current.
+        if (await FourEyes.CheckAsync(_settings, unitOfWork, before, SettingKeys.FourEyesStockStatusChange, by, cancellationToken) is { } sameUser)
+        {
+            return sameUser;
         }
 
         // R-LED-05, R-LED-07: the posting service writes the ledgers and caches, or the whole command rolls back.

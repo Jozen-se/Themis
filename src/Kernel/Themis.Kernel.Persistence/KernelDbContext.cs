@@ -147,7 +147,10 @@ internal sealed class KernelDbContext : DbContext
             entity.Property(e => e.Changes).HasColumnName("changes").HasColumnType("jsonb");
             entity.Property(e => e.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128);
             entity.Property(e => e.CorrelationId).HasColumnName("correlation_id").HasMaxLength(128);
-            entity.HasIndex(e => new { e.EntityType, e.EntityId }).HasDatabaseName("ix_audit_event_entity");
+            // Milestone 2 step 13 (P13-12): one index per filter of the audit trail query, each in the order it pages in.
+            entity.HasIndex(e => new { e.EntityType, e.EntityId, e.OccurredAt, e.Id }).HasDatabaseName("ix_audit_event_entity_time");
+            entity.HasIndex(e => new { e.UserId, e.OccurredAt, e.Id }).HasDatabaseName("ix_audit_event_user_time");
+            entity.HasIndex(e => new { e.CommandId, e.OccurredAt, e.Id }).HasDatabaseName("ix_audit_event_command_time");
         });
 
         // D-66, D-73, P8-4 (milestone 2 step 8a): the erasable values the audit events refer to; grants and the immutability trigger are literal SQL in the migration.

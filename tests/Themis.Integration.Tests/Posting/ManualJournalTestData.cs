@@ -98,11 +98,12 @@ internal sealed class ManualJournalTestData
     /// <summary>The user with the subject also holds the fixture's JOURNAL_POSTER role in the company.</summary>
     public Task GrantPosterAsync(string subject, Guid? company = null) => GrantAsync(subject, Milestone1IdentityFixture.JournalPosterRoleId, company ?? LifecycleTestData.Se01);
 
-    /// <summary>The clerk's two journal roles in another company, as the fixture gives them in SE01.</summary>
+    /// <summary>The clerk's two journal roles in another company, as the fixture gives them in SE01, with four-eyes posting off there as well.</summary>
     public async Task GrantClerkAsync(Guid company)
     {
         await GrantAsync(TestUsers.ClerkSubject, Milestone1IdentityFixture.JournalPreparerRoleId, company);
         await GrantAsync(TestUsers.ClerkSubject, Milestone1IdentityFixture.JournalPosterRoleId, company);
+        await _host.ScalarAsync(FourEyesTestSettings.OffSql(company), _ct);
     }
 
     /// <summary>

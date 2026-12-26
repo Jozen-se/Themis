@@ -40,12 +40,12 @@ public sealed class UserCommandTests : IClassFixture<SeededDatabase>, IAsyncLife
         Assert.Equal(("created-subject", name, email, true, "Active"), (reply.Json!["externalSubject"]!.GetValue<string>(), reply.Json["displayName"]!.GetValue<string>(), reply.Json["email"]!.GetValue<string>(), reply.Json["isServiceAccount"]!.GetValue<bool>(), reply.Json["status"]!.GetValue<string>()));
 
         JsonNode audit = await _access.AuditAsync("USER.CREATE", id);
-        Assert.Equal("created-subject", audit["externalSubject"]!["after"]!.GetValue<string>());
-        Assert.NotNull(audit["displayName"]!["after"]);
-        Assert.NotNull(audit["email"]!["after"]);
+        // Since release 13-2 (P13-10) the external subject is personal data too.
+        Assert.All(["externalSubject", "displayName", "email"], field => Assert.NotNull(audit[field]!["after"]!["ref"]));
+        await _access.AssertNowhereInPlainAsync("created-subject");
         await _access.AssertNowhereInPlainAsync(name);
         await _access.AssertNowhereInPlainAsync(email);
-        Assert.Equal(2L, await _access.ScalarAsync("SELECT count(*) FROM kernel.personal_data_value WHERE entity_type = 'User' AND entity_id = @id AND value IS NOT NULL", ("id", id)));
+        Assert.Equal(3L, await _access.ScalarAsync("SELECT count(*) FROM kernel.personal_data_value WHERE entity_type = 'User' AND entity_id = @id AND value IS NOT NULL", ("id", id)));
 
         JsonNode payload = await _access.EventAsync("USER_CREATED", id);
         Assert.Equal(["id", "isServiceAccount", "status"], payload.AsObject().Select(member => member.Key).Order(StringComparer.Ordinal));

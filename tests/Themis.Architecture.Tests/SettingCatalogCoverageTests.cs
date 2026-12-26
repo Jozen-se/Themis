@@ -22,6 +22,9 @@ public sealed partial class SettingCatalogCoverageTests
     [GeneratedRegex(@"(R-[A-Z0-9]{2,4}-\d{2}|RR-\d{2})")]
     private static partial Regex RuleToken();
 
+    [GeneratedRegex(@"security\.four_eyes_posting\.[a-z_]+")]
+    private static partial Regex FourEyesKey();
+
     /// <summary>
     /// RR-97: the definition keys of this build. A rule ID check alone lets an extra key under a listed rule through
     /// (a third R-MON-02 definition, say), so the keys are compared as well; a change to the catalogue changes this list.
@@ -32,9 +35,10 @@ public sealed partial class SettingCatalogCoverageTests
         "document.over_delivery_tolerance_percent", "document.user_states", "fiscal_period.reopen_closed_allowed",
         "idempotency.retention_days", "inventory.availability_components", "inventory.costing_method",
         "inventory.negative_stock_allowed", "inventory.retroactive_cost_adjustment", "master_data.duplicate_check_fields",
-        "master_data.owner_roles", "payments.difference_tolerance", "sales.allocation_priority", "sales.credit_check_mode",
+        "master_data.domains", "payments.difference_tolerance", "sales.allocation_priority", "sales.credit_check_mode",
         "sales.goods_issue_posting_point", "sales.invoice_grouping", "sales.partial_delivery_allowed", "sales.price_sources",
-        "sales.return_valuation", "security.four_eyes_posting", "security.sod_conflicts", "tax.determination",
+        "sales.return_valuation", "security.four_eyes_posting.inventory_adjustment", "security.four_eyes_posting.manual_journal",
+        "security.four_eyes_posting.stock_status_change", "security.sod_conflicts", "tax.determination",
     ];
 
     [Fact]
@@ -69,18 +73,28 @@ public sealed partial class SettingCatalogCoverageTests
         Assert.True((planned with { Backing = SettingBacking.Setting, Phase = null, ValueType = SettingValueType.Integer }).HasShapeOfItsBacking);
     }
 
-    [Fact]
-    public void D_62_security_four_eyes_posting_is_a_Planned_company_definition_for_step_13_with_the_document_type_as_planned_level()
+    [Theory]
+    [InlineData(SettingKeys.FourEyesInventoryAdjustment, "true")]
+    [InlineData(SettingKeys.FourEyesManualJournal, "true")]
+    [InlineData(SettingKeys.FourEyesStockStatusChange, "false")]
+    public void R_SEC_03_D_62_four_eyes_posting_is_one_boolean_company_setting_per_document_type_on_for_adjustments_and_manual_journals(string key, string defaultValue)
     {
-        SettingDefinition definition = SettingCatalog.Find("security.four_eyes_posting") ?? throw new InvalidOperationException("security.four_eyes_posting is missing.");
-        Assert.Equal(SettingBacking.Planned, definition.Backing);
-        Assert.Equal("R-SEC-03", definition.RuleId);
-        Assert.Equal("D-62", definition.DecisionId);
+        SettingDefinition definition = SettingCatalog.Find(key) ?? throw new InvalidOperationException($"{key} is missing.");
+
+        Assert.Equal((SettingBacking.Setting, SettingValueType.Boolean, defaultValue), (definition.Backing, definition.ValueType, definition.DefaultValue));
+        Assert.Equal(("R-SEC-03", "D-62"), (definition.RuleId, definition.DecisionId));
         Assert.Equal([SettingLevel.Company], definition.Levels);
-        Assert.Equal("DocumentType", definition.PlannedLevels);
-        Assert.Contains("step 13", definition.Phase, StringComparison.Ordinal);
+        Assert.Null(definition.LockedReason);
         Assert.False(string.IsNullOrWhiteSpace(definition.Description));
-        Assert.True(definition.HasShapeOfItsBacking);
+    }
+
+    [Fact]
+    public void R_MD_04_D_78_the_owner_roles_of_the_master_data_domains_are_a_Data_definition_of_the_installation()
+    {
+        SettingDefinition definition = SettingCatalog.Find("master_data.domains") ?? throw new InvalidOperationException("master_data.domains is missing.");
+
+        Assert.Equal((SettingBacking.Data, "R-MD-04"), (definition.Backing, definition.RuleId));
+        Assert.Equal([SettingLevel.Installation], definition.Levels);
     }
 
     [Fact]
@@ -109,9 +123,12 @@ public sealed partial class SettingCatalogCoverageTests
         // The specification's milestone 2 keys exist with the specification's rule, and no key is defined twice.
         foreach ((string key, string ruleCell) in specified)
         {
-            SettingDefinition? definition = SettingCatalog.Find(key);
-            Assert.True(definition is not null, $"The specification's milestone 2 definition {key} is not in the catalogue.");
-            Assert.Contains(definition!.RuleId, ruleCell, StringComparison.Ordinal);
+            Assert.All(KeysOfRow(milestone2, key), one =>
+            {
+                SettingDefinition? definition = SettingCatalog.Find(one);
+                Assert.True(definition is not null, $"The specification's milestone 2 definition {one} is not in the catalogue.");
+                Assert.Contains(definition!.RuleId, ruleCell, StringComparison.Ordinal);
+            });
         }
 
         Assert.Equal(SettingCatalog.Definitions.Count, SettingCatalog.Definitions.Select(definition => definition.Key).Distinct(StringComparer.Ordinal).Count());
@@ -159,6 +176,20 @@ public sealed partial class SettingCatalogCoverageTests
             // The default, where there is one, is a valid value of its own definition (a definition with an open decision has none, D-10).
             Assert.True(definition.DefaultValue is null || SettingValueFormat.IsValid(definition, definition.DefaultValue), $"{definition.Key}'s default '{definition.DefaultValue}' fails its own validation.");
         }
+    }
+
+    /// <summary>The keys of a row of the specification's table: the row's own key, or for security.four_eyes_posting the three keys its type cell names (milestone 2 step 13).</summary>
+    private static string[] KeysOfRow(string table, string key)
+    {
+        if (key != "security.four_eyes_posting")
+        {
+            return [key];
+        }
+
+        string typeCell = table.Split('\n').Single(line => line.StartsWith($"| {key} |", StringComparison.Ordinal)).Split('|')[2];
+        string[] keys = [.. FourEyesKey().Matches(typeCell).Select(match => match.Value)];
+        Assert.Equal(3, keys.Length);
+        return keys;
     }
 
     private static (string[] Missing, string[] Extra) CompareKeys(IEnumerable<string> expected, IEnumerable<string> actual)

@@ -105,7 +105,7 @@ internal static class PermissionCatalog
     public const string PartyRead = "PARTY.READ";
     public const string PartyOverrideDuplicate = PartyPermissions.OverrideDuplicate;
 
-    // Milestone 2 step 13 (D-78, P13-5 to P13-7): the user, role and role assignment commands with their reads.
+    // Milestone 2 step 13 (D-78, P13-5 to P13-12): the user, role, role assignment, conflict pair and master data domain commands with their reads, and the audit trail query.
     public const string UserCreate = "USER.CREATE";
     public const string UserUpdate = "USER.UPDATE";
     public const string UserDisable = "USER.DISABLE";
@@ -119,6 +119,11 @@ internal static class PermissionCatalog
     public const string RoleAssignmentAssign = "ROLE_ASSIGNMENT.ASSIGN";
     public const string RoleAssignmentEnd = "ROLE_ASSIGNMENT.END";
     public const string RoleAssignmentRead = "ROLE_ASSIGNMENT.READ";
+    public const string SodConflictCreate = "SOD_CONFLICT.CREATE";
+    public const string SodConflictRead = "SOD_CONFLICT.READ";
+    public const string MasterDataDomainSetOwner = "MASTER_DATA_DOMAIN.SET_OWNER";
+    public const string MasterDataDomainRead = "MASTER_DATA_DOMAIN.READ";
+    public const string AuditRead = "AUDIT.READ";
 
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
@@ -224,7 +229,7 @@ internal static class PermissionCatalog
             new(InstallationNumberSeriesUpdate, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(InstallationNumberSeriesRead, PermissionRiskLevel.Normal, InstallationScope: true),
             // Step 8a brief (milestone 2; D-73, P8-14): AUDIT.READ_PERSONAL_DATA is Sensitive and installation-scope, checked by the
-            // personal data resolver and awaiting the step 13 audit trail query; no new conflict pair.
+            // personal data resolver for the audit trail query of step 13; no new conflict pair.
             new(AuditReadPersonalData, PermissionRiskLevel.Sensitive, InstallationScope: true),
             // Step 8b brief (milestone 2; P8-12, P8-14): PARTY is installation scope; CREATE, UPDATE, BLOCK, UNBLOCK, DEACTIVATE,
             // REACTIVATE and READ are Normal, ANONYMISE is Sensitive; PARTY.OVERRIDE_DUPLICATE is Sensitive and handler-checked by
@@ -260,6 +265,12 @@ internal static class PermissionCatalog
             new(RoleAssignmentAssign, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(RoleAssignmentEnd, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(RoleAssignmentRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // Release 13-2 (P13-9, P13-11, P13-12): the commands and AUDIT.READ are Sensitive, the two other reads Normal, all installation-scope.
+            new(SodConflictCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(SodConflictRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(MasterDataDomainSetOwner, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(MasterDataDomainRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(AuditRead, PermissionRiskLevel.Sensitive, InstallationScope: true),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.
@@ -286,27 +297,24 @@ internal static class PermissionCatalog
 
     /// <summary>
     /// Permissions seeded ahead of their commands, with the milestone step that builds the command; later steps add their
-    /// permissions here first. Since milestone 2 step 8a: AUDIT.READ_PERSONAL_DATA, which the personal data resolver checks,
-    /// awaits the step 13 audit trail query (D-73, P8-14).
+    /// permissions here first. Empty since milestone 2 step 13 built the audit trail query (D-73, P13-12).
     /// </summary>
-    public static IReadOnlyDictionary<string, string> AwaitingCommands { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        [AuditReadPersonalData] = "milestone 2 step 13",
-    };
+    public static IReadOnlyDictionary<string, string> AwaitingCommands { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>
-    /// Permissions a command checks inside its handler, not commands of their own (Specification, Security entities, as amended in
+    /// Permissions a command or a query checks inside its handler, not commands of their own (Specification, Security entities, as amended in
     /// milestone 2 step 6; P6-8), each with the commands whose handlers check it. The catalogue test accepts them without a command.
     /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04), the reversal of milestone 2 step 9 included (P9-9). Since milestone 2 step 8b a
     /// permission may be checked by several commands (P8-14): PARTY.OVERRIDE_DUPLICATE lets PARTY.CREATE and PARTY.UPDATE and, since
     /// step 8c, COMPANY.CREATE and COMPANY.UPDATE pass the R-MD-01 duplicate check on a match. A handler-checked permission may be
     /// installation scope while a command that checks it is company scope (COMPANY.UPDATE); it is then checked at installation scope
-    /// (P8-14, amending P6-8).
+    /// (P8-14, amending P6-8). AUDIT.READ_PERSONAL_DATA is checked by the resolver the audit trail query calls (D-73, P13-12).
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> HandlerChecked { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost, InventoryAdjustmentReverse, StockStatusChangePost, StockStatusChangeReverse, ManualJournalPost, ManualJournalReverse],
         [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate, CompanyCreate, CompanyUpdate],
+        [AuditReadPersonalData] = [AuditRead],
     };
 
     /// <summary>A pair with its codes in ordinal order, so (a, b) and (b, a) are the same row.</summary>

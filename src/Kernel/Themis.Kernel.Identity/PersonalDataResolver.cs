@@ -7,8 +7,8 @@ namespace Themis.Kernel.Identity;
 /// The resolver of D-73 (milestone 2 step 8a, P8-14): answers, per PersonalDataValue id, the value, restricted or erased.
 /// AUDIT.READ_PERSONAL_DATA is checked once, at installation scope, through the access control the pipeline uses; an
 /// erased row answers erased for every caller, with or without the permission (D-66). It reads on the caller's unit of
-/// work as themis_kernel, changes nothing, and hands the connection back as themis_app on successful return (RR-62). No
-/// route uses it before the step 13 audit trail query.
+/// work as themis_kernel, changes nothing, and hands the connection back as themis_app on successful return (RR-62). The
+/// audit trail query uses it (milestone 2 step 13, P13-12).
 /// </summary>
 internal sealed class PersonalDataResolver : IPersonalDataResolver
 {

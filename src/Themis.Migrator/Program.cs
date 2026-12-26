@@ -244,7 +244,7 @@ public static class Program
     /// P8-17: true when an audit event of an entity type the personal data registry lists holds a JSON string, not a reference
     /// object, as the before or after value of a registered field. A fresh database has no audit table yet. The one exception is the
     /// system user's row, which a migration of milestone 1 wrote with its audit event in plain text: it names no person (D-73), so every
-    /// database holds it.
+    /// database holds it. The external subject of a User is left out: earlier events keep it as plain text (RR-157).
     /// </summary>
     private static async Task<bool> AuditHoldsPlainPersonalDataAsync(NpgsqlConnection connection)
     {
@@ -262,7 +262,8 @@ public static class Program
                 connection);
             plain.Parameters.AddWithValue("entityType", entityType);
             plain.Parameters.AddWithValue("systemUser", WellKnownUsers.System.Value);
-            plain.Parameters.AddWithValue("fields", fields.ToArray());
+            // RR-157: the external subject joined the registry with release 13-2, and the events of release 13-1 keep it as plain text.
+            plain.Parameters.AddWithValue("fields", fields.Where(field => (entityType, field) != (PersonalDataRegistry.UserEntity, "externalSubject")).ToArray());
             if (await plain.ExecuteScalarAsync() is true)
             {
                 return true;

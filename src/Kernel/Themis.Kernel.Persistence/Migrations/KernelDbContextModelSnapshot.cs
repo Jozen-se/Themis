@@ -76,10 +76,14 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_audit_event");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("CommandId", "OccurredAt", "Id")
+                        .HasDatabaseName("ix_audit_event_command_time");
 
-                    b.HasIndex("EntityType", "EntityId")
-                        .HasDatabaseName("ix_audit_event_entity");
+                    b.HasIndex("UserId", "OccurredAt", "Id")
+                        .HasDatabaseName("ix_audit_event_user_time");
+
+                    b.HasIndex("EntityType", "EntityId", "OccurredAt", "Id")
+                        .HasDatabaseName("ix_audit_event_entity_time");
 
                     b.ToTable("audit_event", "kernel");
                 });

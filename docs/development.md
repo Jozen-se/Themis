@@ -210,7 +210,10 @@ Milestone 2 step 13 adds `UsersRolesAndInstallation` (D-78): `user_account.anony
 `master_data_domain`, `role_assignment.valid_to` on or after `valid_from` (an assignment ended on its first day), DELETE on
 `role_permission` for ROLE.SET_PERMISSIONS, and the unique index `ux_installation_single`, which keeps the database to one
 installation; the migration stops with a message on a database that holds two. Recreate development and test databases for
-it (see Identity below).
+it (see Identity below). Release 13-2 adds `ConflictPairsDomainsAndAuditQuery`: INSERT on `sod_conflict` and UPDATE of
+the owner role, version and changed-by columns of `master_data_domain` for `themis_kernel`, and three indexes on
+`audit_event`, by entity, by user and by command id, each followed by time and id, of which two replace the indexes on
+entity and user. A database of release 13-1 is migrated forward; nothing is recreated.
 
 The migrator's exit codes:
 
@@ -226,7 +229,7 @@ The migrator's exit codes:
 | 7 | The document type catalogue in code breaks a registry rule |
 | 8 | PostgreSQL refused a statement; the SQLSTATE and message are printed (RR-48), for example `P0001` from the overlap check of RR-44 |
 | 9 | A fixture was asked for while `DOTNET_ENVIRONMENT` is not `Development`, `Test` or `Testing` (unset means Production); the message names the environment and the fixture, and nothing was opened (RR-70) |
-| 10 | The database holds a Party, Company or User audit event with a plain value in a field the personal data registry lists, written before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17); checked on every run, before any migration |
+| 10 | The database holds a Party, Company or User audit event with a plain value in a field the personal data registry lists, written before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17); checked on every run, before any migration. A plain external subject of a user, as release 13-1 wrote it, is accepted (RR-157) |
 
 A run is not one transaction: each migration applies in its own transaction and each seeder commits on its own, so
 a failure leaves the steps before it applied. Every step is safe to re-run: the migrations history skips applied
@@ -364,12 +367,12 @@ Permissions, roles and assignments live in the ERP (Phase 0 Specification, Secur
 
 | Table | Holds |
 |---|---|
-| `user_account` | a user per OpenID Connect subject (`external_subject`), display name and email (personal data), service account flag, status Active or Disabled. Named `user_account` because `user` is reserved in PostgreSQL |
+| `user_account` | a user per OpenID Connect subject (`external_subject`), display name and email (all three personal data), service account flag, status Active or Disabled. Named `user_account` because `user` is reserved in PostgreSQL |
 | `permission` | the command catalogue: one row per command plus one `TYPE.READ` per resource type with a query (D-47), with a risk level (`INVENTORY_ADJUSTMENT.POST` is Sensitive). Seeded by `Themis.Migrator` on every run from `PermissionCatalog` in `Themis.Kernel.Identity`; a unit test keeps catalogue and command types equal in both directions |
 | `role`, `role_permission` | named sets of permissions; `is_system` marks the shipped role ACCESS_ADMINISTRATOR |
-| `master_data_domain` | the five master data domains, each with the role that owns it (since step 13, D-78) |
+| `master_data_domain` | the five master data domains, each with the role that owns it (since step 13, D-78). The owner role records who answers for the domain and grants nothing |
 | `role_assignment` | a role held by a user in one company, optionally narrowed to one site, valid from `valid_from` (inclusive) to `valid_to` (exclusive) on the company's business date (R-TIME-01). Assignments end by `valid_to`; nothing is deleted |
-| `sod_conflict` | the pairs one user may not hold in the same company (R-SEC-02), seeded with the specification's v1 examples; the fixture seeder refuses a fixture that combines a pair |
+| `sod_conflict` | the pairs one user may not hold in the same company (R-SEC-02), seeded with the specification's v1 examples and added to by SOD_CONFLICT.CREATE; the fixture seeder refuses a fixture that combines a pair |
 
 The system user (`WellKnownUsers.System`, subject `themis:system`) owns every row written outside a command:
 migrations and fixture seeds. Audit events and idempotency records reference the user table; the system user can
@@ -403,9 +406,9 @@ curl -s -X POST http://localhost:8080/realms/themis/protocol/openid-connect/toke
 tokens, so issuer, audience, signature and lifetime are still validated without a provider running. The host refuses
 to start with a test issuer configured outside the Development and Test environments.
 
-### Users, roles and role assignments
+### Users, roles, role assignments, conflict pairs and domain owners
 
-Milestone 2 step 13 (release 13-1, D-78) adds the commands on the tables above, all installation scope and Sensitive, with
+Milestone 2 step 13 (D-78) adds the commands on the tables above, all installation scope and Sensitive, with
 their reads (`docs/commands.md` lists each command's rules, events and error codes):
 
 | Route under `/v1/kernel` | Commands and reads |
@@ -413,8 +416,11 @@ their reads (`docs/commands.md` lists each command's rules, events and error cod
 | `/users` | USER.CREATE, UPDATE, DISABLE, ENABLE and ANONYMISE; one user, and the list paged with `after` and `limit` (1 to 200, default 100), answered as `items` and `next` |
 | `/roles` | ROLE.CREATE, UPDATE and SET_PERMISSIONS; one role with its permissions, and the list |
 | `/role-assignments` | ROLE_ASSIGNMENT.ASSIGN and END; one assignment, and the list by `userId`, `roleId` or `companyId`, paged as the users |
+| `/sod-conflicts` | SOD_CONFLICT.CREATE with `permissionA` and `permissionB`; the list. No command changes or deletes a pair |
+| `/master-data-domains` | MASTER_DATA_DOMAIN.SET_OWNER on `/{code}/set-owner`; one domain by its code, and the five |
+| `/audit-events` | AUDIT.READ, see The audit trail below |
 
-- **Personal data.** A user's display name and email, and the reason of DISABLE, ENABLE and ANONYMISE, are personal data
+- **Personal data.** A user's external subject, display name and email, and the reason of DISABLE, ENABLE and ANONYMISE, are personal data
   (D-73): audit events hold references and outbox events hold the id, the status and the service account flag only.
   ANONYMISE erases every value written before it. The reason of the ANONYMISE itself is written after the erasure and
   stays, so it should not name the person. The system user's row is the one exception: a migration of milestone 1 audited
@@ -424,12 +430,32 @@ their reads (`docs/commands.md` lists each command's rules, events and error cod
   being the first day that is not. A pair with an installation-scope permission counts across companies (D-70). Both
   commands take one advisory lock before any row lock (Lock order, class 0b), so two of them cannot each pass a check that
   the other makes untrue.
+- **A new conflict pair.** SOD_CONFLICT.CREATE takes the same lock and is refused while a role holds both permissions (the
+  answer names the roles, also one nobody is assigned) or a user holds both now or later (it names the users). Pairs the
+  code ships, and permissions a release adds to the shipped role, come from the migrator, which checks no holder: such a
+  pair shows at the user's next assignment change (known limit, RR-157).
 - **The shipped role.** `ACCESS_ADMINISTRATOR` (`role.is_system`) is seeded with the permission catalogue on every migrator
   run, which also adds a permission a new release gives it, with an audit event. No command changes it (`role_is_system`).
 
 **Recreate every development and test database for step 13.** The fixture seeder now writes a user's name and email as
 references, and Themis.Migrator refuses a database whose audit trail holds them in plain text (exit code 10). For the
 compose stack that is `docker compose down -v`, then the steps under The local stack.
+
+### The audit trail
+
+`GET /v1/kernel/audit-events` (AUDIT.READ; Sensitive, installation scope, held by ACCESS_ADMINISTRATOR) reads the audit events of
+every company in order of time and id. Reading writes no audit event.
+
+| Parameter | Meaning |
+|---|---|
+| `entityType` with `entityId`, `userId`, `commandId` | At least one of the three; an event matches every filter given. `userId` is the acting user |
+| `from` (inclusive), `to` (exclusive) | Instants with an offset, such as `2026-01-31T08:00:00Z`; write the plus sign of `+01:00` as `%2B` |
+| `after`, `limit` | The id of the last event seen, and 1 to 200 events (default 100); `next` in the answer is the next `after` |
+
+A value that is personal data shows as an object: `{"state": "resolved", "value": ...}` for a caller who also holds
+AUDIT.READ_PERSONAL_DATA, which no shipped role has, and else `{"state": "restricted"}`; `erased` and `unavailable` show for
+every caller. Two known limits (RR-157): an event that commits late with an earlier time can be missed by a reader already
+past it, and the external subject in the events of release 13-1 is plain text, which shows as stored and no erasure reaches.
 
 ## The operator tool
 
@@ -842,7 +868,25 @@ conflicts with the four account commands CREATE, UPDATE, UNBLOCK and REACTIVATE 
   linked. A Blocked account takes the reversal, an Inactive one does not (R-PP-03). It takes an entry number and no document number.
 - Deactivation (P11-12): a Draft journal with an Open line on the account counts as an open document for ACCOUNT.DEACTIVATE;
   ACCOUNT.BLOCK does not look at drafts. An UPDATE of a draft can cross a deactivation; POST then refuses the account.
-- Known limit until step 13 (R-SEC-03): one person who holds both journal roles can create and post a journal alone.
+- Four-eyes posting (R-SEC-03, see below) is on by default: one person who holds both journal roles cannot post a journal they
+  created or last changed.
+
+### Four-eyes posting
+
+Milestone 2 step 13 (release 13-2; R-SEC-03, D-62): POST of a document is refused with 422 `four_eyes_required` when the
+company's setting for the document type is on and the user who posts created the document or last changed it. The setting is a
+company value, changed with SETTING.SET and audited as every setting:
+
+| Setting | Default |
+|---|---|
+| `security.four_eyes_posting.inventory_adjustment` | on |
+| `security.four_eyes_posting.manual_journal` | on |
+| `security.four_eyes_posting.stock_status_change` | off |
+
+The check runs on the locked document after the version check, and before any number is taken. A service account counts as any
+user, and REVERSE is not checked. The fixture keeps the defaults, so in a development database the preparer creates and the
+clerk posts. The test database switches it off for the companies in which one user prepares and posts (`FourEyesTestSettings`,
+docs/development/test-seams.md); `FourEyesPostingTests` runs on the defaults.
 
 ### Lots
 
@@ -966,7 +1010,8 @@ Installation value) carrying key, level, target, previous and new value (D-44, D
 effective value at a target with its source (a level, the default or a column) and the current version of each
 allowed level at that target; for a Data definition the source is Data and the answer carries the entity's rows, read
 in the query's transaction: for `security.sod_conflicts`, `conflictPairs`, the permission code pairs of
-`kernel.sod_conflict` (RR-98). The value type is empty for Data and Planned definitions. In the fixture the settings
+`kernel.sod_conflict` (RR-98), and for `master_data.domains`, `masterDataDomains`, the domain codes with their owner role
+ids (R-MD-04). The value type is empty for Data and Planned definitions. In the fixture the settings
 permissions belong to their own user, the settings administrator (`eeeeeeee-3333-4333-8333-eeeeeeeeeeee`, test tokens
 only), not to the milestone 1 clerk (RR-101); a database seeded before step 2a gave them to the clerk and is
 recreated.

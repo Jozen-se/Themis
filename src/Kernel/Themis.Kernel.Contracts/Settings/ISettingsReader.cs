@@ -43,4 +43,7 @@ public interface ISettingsReader
 
     /// <summary>The effective value of an Integer definition, parsed; the definition's default when nothing is set.</summary>
     Task<int> GetIntegerAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken);
+
+    /// <summary>The effective value of a Boolean definition, parsed; the definition's default when nothing is set (milestone 2 step 13; R-SEC-03).</summary>
+    Task<bool> GetBooleanAsync(IUnitOfWork unitOfWork, string key, SettingTarget target, CancellationToken cancellationToken);
 }

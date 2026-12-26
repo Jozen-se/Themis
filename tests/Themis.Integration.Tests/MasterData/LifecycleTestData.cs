@@ -110,7 +110,7 @@ internal sealed class LifecycleTestData
     /// <summary>
     /// What a posting needs in the second company (milestone 2 step 7b): an INVENTORY_ADJUSTMENT number series, a site with a default
     /// warehouse, and the clerk's preparer and poster roles there (the fixture's own roles, assigned as the migrator, as the fixture
-    /// administrator's assignment is). Returns the warehouse.
+    /// administrator's assignment is), who prepares and posts there alone, so four-eyes posting is off. Returns the warehouse.
     /// </summary>
     public async Task<Guid> PostingSetupAsync(Guid company)
     {
@@ -128,6 +128,7 @@ internal sealed class LifecycleTestData
                 $"VALUES ('{Guid.NewGuid()}', '{Themis.Kernel.Identity.Milestone1IdentityFixture.ClerkId}', '{role}', '{company}', NULL, '2026-01-01', NULL, '{system}', now(), '{system}', now(), '{system}')", _ct);
         }
 
+        await _host.ScalarAsync(FourEyesTestSettings.OffSql(company), _ct);
         return warehouse.Json!["id"]!.GetValue<Guid>();
     }
 

@@ -80,7 +80,8 @@ public sealed record SettingLevelState(SettingLevel Level, long Version, Setting
 /// <summary>
 /// SETTING.READ's answer: the definition's shape, the effective value and its source, and the levels at the target.
 /// A Data or Planned definition has no value type (D-63). A Data definition answers with source Data and its entity's
-/// rows, read in the query's transaction: for security.sod_conflicts, the conflict pairs (R-SEC-02).
+/// rows, read in the query's transaction: for security.sod_conflicts, the conflict pairs (R-SEC-02), and for master_data.domains, the
+/// master data domains with their owner roles (R-MD-04).
 /// </summary>
 public sealed record SettingReadView(
     string Key,
@@ -92,10 +93,14 @@ public sealed record SettingReadView(
     string? Value,
     SettingSource Source,
     IReadOnlyList<SettingLevelState> Levels,
-    IReadOnlyList<PermissionCodePair>? ConflictPairs = null);
+    IReadOnlyList<PermissionCodePair>? ConflictPairs = null,
+    IReadOnlyList<MasterDataDomainOwner>? MasterDataDomains = null);
 
 /// <summary>One SodConflict row as SETTING.READ returns it: two permission codes one user may not hold together (R-SEC-02).</summary>
 public sealed record PermissionCodePair(string PermissionA, string PermissionB);
+
+/// <summary>One MasterDataDomain row as SETTING.READ returns it: the domain code and the role that owns it (R-MD-04).</summary>
+public sealed record MasterDataDomainOwner(string Code, Guid OwnerRoleId);
 
 public static class SettingRoutes
 {

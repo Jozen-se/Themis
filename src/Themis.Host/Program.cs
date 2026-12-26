@@ -134,6 +134,13 @@ public sealed class Program
         app.MapCommandRoutes(RoleAssignmentRoutes.Commands);
         app.MapQuery<GetRoleAssignment, RoleAssignmentView>(RoleAssignmentRoutes.RoleAssignment);
         app.MapQuery<ListRoleAssignments, RoleAssignmentPage>(RoleAssignmentRoutes.RoleAssignments);
+        // Release 13-2: conflict pairs, master data domains and the audit trail query.
+        app.MapCommandRoutes(SodConflictRoutes.Commands);
+        app.MapQuery<ListSodConflicts, IReadOnlyList<SodConflictView>>(SodConflictRoutes.SodConflicts);
+        app.MapCommandRoutes(MasterDataDomainRoutes.Commands);
+        app.MapQuery<GetMasterDataDomain, MasterDataDomainView>(MasterDataDomainRoutes.Domain);
+        app.MapQuery<ListMasterDataDomains, IReadOnlyList<MasterDataDomainView>>(MasterDataDomainRoutes.Domains);
+        app.MapQuery<ListAuditEvents, AuditEventPage>(AuditRoutes.AuditEvents);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
 

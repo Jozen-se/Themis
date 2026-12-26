@@ -6,7 +6,7 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Identity;
 
-/// <summary>The rejection codes of the user, role and role assignment commands (milestone 2 step 13; D-78), one place so the tests and the pull request can list them.</summary>
+/// <summary>The rejection codes of the user, role, role assignment, conflict pair and master data domain commands and of the audit trail query (milestone 2 step 13; D-78), one place so the tests and the pull request can list them.</summary>
 internal static class IdentityErrors
 {
     public const string RuleUnique = "R-MD-05";
@@ -17,6 +17,9 @@ internal static class IdentityErrors
     // R-MD-05 (422): a business key that already exists.
     public const string UserSubjectTaken = "user_subject_taken";
     public const string RoleCodeTaken = "role_code_taken";
+
+    // R-SEC-02 (422): the conflict pair already exists; the conflict itself is SegregationOfDuties.ConflictCode.
+    public const string SodConflictExists = "sod_conflict_exists";
 
     // R-DOC-01 (422): a guard without a rule of its own.
     public const string TransitionNotAllowed = "transition_not_allowed";
@@ -33,6 +36,7 @@ internal static class IdentityErrors
     public const string UserNotFound = "user_not_found";
     public const string RoleNotFound = "role_not_found";
     public const string RoleAssignmentNotFound = "role_assignment_not_found";
+    public const string MasterDataDomainNotFound = "master_data_domain_not_found";
     public const string VersionStale = "version_stale";
 
     // 400 found inside the transaction, stored as the key's result (Build Brief, Errors).
@@ -71,6 +75,12 @@ internal static class IdentityErrors
 
     // 400 of the paged lists.
     public const string LimitOutOfRange = "limit_out_of_range";
+
+    // 400 of the audit trail query.
+    public const string AuditFilterRequired = "audit_filter_required";
+    public const string AuditEntityIncomplete = "audit_entity_incomplete";
+    public const string AuditRangeInvalid = "audit_range_invalid";
+    public const string AuditCursorUnknown = "audit_cursor_unknown";
 
     public static Error StaleVersion(string what, Guid id, long current, long expected) =>
         Error.PreconditionFailed(VersionStale, $"{what} {id} is at version {current}, not {expected}.");
@@ -144,7 +154,7 @@ internal static class IdentityValidation
 
 /// <summary>
 /// The audit changes and the outbox events of the identity commands (R-AUD-01, D-44, D-50): every field from nothing to its
-/// value on create, the fields whose value differs on change, the version always. The user's display name, email and reason
+/// value on create, the fields whose value differs on change, the version always. The user's external subject, display name, email and reason
 /// are written here as plain values like any other field; the audit store replaces them with references (D-73), so no handler
 /// marks a field. An event payload is an explicit record that carries none of them.
 /// </summary>
@@ -154,14 +164,19 @@ internal static class IdentityAudit
     public const string RoleEntity = "Role";
     public const string RoleAssignmentEntity = "RoleAssignment";
     public const string MasterDataDomainEntity = "MasterDataDomain";
+    public const string SodConflictEntity = "SodConflict";
 
     public const string UserType = "USER";
     public const string RoleType = "ROLE";
     public const string RoleAssignmentType = "ROLE_ASSIGNMENT";
     public const string MasterDataDomainType = "MASTER_DATA_DOMAIN";
+    public const string SodConflictType = "SOD_CONFLICT";
 
     /// <summary>The event of ROLE.SET_PERMISSIONS, named for what changed (D-44).</summary>
     public static string RolePermissionsChanged { get; } = EventNames.Generated("ROLE_PERMISSIONS", "CHANGE");
+
+    /// <summary>The event of MASTER_DATA_DOMAIN.SET_OWNER, named for what changed (D-44).</summary>
+    public static string MasterDataDomainOwnerChanged { get; } = EventNames.Generated("MASTER_DATA_DOMAIN_OWNER", "CHANGE");
 
     public static Dictionary<string, FieldChange> UserChanges(UserRow? before, UserRow after) => Diff(before is null ? null : Fields(before), Fields(after));
 
@@ -251,8 +266,11 @@ internal sealed record RoleAssignmentEventPayload(
         new(a.Id, a.UserId, a.RoleId, a.CompanyId, a.SiteId, a.ValidFrom, a.ValidTo, a.Version, operatorName, reason);
 }
 
-/// <summary>The payload of MASTER_DATA_DOMAIN_CREATED. Schema version 1.</summary>
+/// <summary>The payload of MASTER_DATA_DOMAIN_CREATED and MASTER_DATA_DOMAIN_OWNER_CHANGED. Schema version 1.</summary>
 internal sealed record MasterDataDomainEventPayload(Guid Id, string Code, Guid OwnerRoleId, long Version);
+
+/// <summary>The payload of SOD_CONFLICT_CREATED. Schema version 1.</summary>
+internal sealed record SodConflictEventPayload(Guid Id, string PermissionA, string PermissionB);
 
 /// <summary>
 /// The test seam of the identity commands (milestone 2 step 13; docs/development/test-seams.md): it lets a race test hold a
@@ -264,7 +282,7 @@ internal interface IIdentitySeam
     /// <summary>USER.CREATE and ROLE.CREATE, after the check of the unique key and before the insert (RR-45).</summary>
     Task AfterDuplicateCheckAsync(string command, CancellationToken cancellationToken);
 
-    /// <summary>ASSIGN, RECOVER and SET_PERMISSIONS, once the access control lock is held and before any row lock (lock order, class 0b).</summary>
+    /// <summary>ASSIGN, RECOVER, SET_PERMISSIONS and SOD_CONFLICT.CREATE, once the access control lock is held and before any row lock (lock order, class 0b).</summary>
     Task AfterAccessLockAsync(string command, CancellationToken cancellationToken);
 
     /// <summary>The user commands, after the versioned update of the user row (lock order, class 1) and before the guards that read after it.</summary>

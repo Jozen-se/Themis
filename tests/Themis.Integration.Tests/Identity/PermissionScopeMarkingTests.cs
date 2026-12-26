@@ -277,6 +277,12 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(EndRoleAssignment)] = drafts => [Sample<EndRoleAssignment>(("Id", drafts.RoleAssignment))],
         [typeof(GetRoleAssignment)] = drafts => [Sample<GetRoleAssignment>(("Id", drafts.RoleAssignment))],
         [typeof(ListRoleAssignments)] = _ => [Sample<ListRoleAssignments>(("CompanyId", (Guid?)Company))],
+        [typeof(CreateSodConflict)] = _ => [Sample<CreateSodConflict>()],
+        [typeof(ListSodConflicts)] = _ => [Sample<ListSodConflicts>()],
+        [typeof(SetMasterDataDomainOwner)] = _ => [Sample<SetMasterDataDomainOwner>(("Code", "ITEM"))],
+        [typeof(GetMasterDataDomain)] = _ => [Sample<GetMasterDataDomain>(("Code", "ITEM"))],
+        [typeof(ListMasterDataDomains)] = _ => [Sample<ListMasterDataDomains>()],
+        [typeof(ListAuditEvents)] = _ => [Sample<ListAuditEvents>()],
         [typeof(SetSetting)] = _ => SettingSamples<SetSetting>(),
         [typeof(ClearSetting)] = _ => SettingSamples<ClearSetting>(),
         [typeof(GetSetting)] = _ =>

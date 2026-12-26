@@ -302,6 +302,29 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RR_157_D_66_the_migrator_accepts_a_database_whose_earlier_user_events_hold_the_external_subject_as_plain_text_and_still_refuses_a_plain_display_name()
+    {
+        string database = await _db.CreateSeededDatabaseAsync(Ct);
+        try
+        {
+            string migrator = new NpgsqlConnectionStringBuilder(database) { Username = "themis_migrator", Password = PostgresFixture.TestRolePassword }.ConnectionString;
+            await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(migrator, Ct);
+            async Task PlantAsync(string changes) =>
+                await ExecuteAsync(connection, $"INSERT INTO kernel.audit_event (id, command_id, occurred_at, user_id, command_name, entity_type, entity_id, changes) VALUES (gen_random_uuid(), gen_random_uuid(), now(), '{WellKnownUsers.System.Value}', 'USER.CREATE', 'User', gen_random_uuid(), '{changes}')");
+
+            await PlantAsync("{\"externalSubject\": {\"before\": null, \"after\": \"user-of-13-1\"}}");
+            Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", migrator], PostgresFixture.MigratorEnvironment));
+
+            await PlantAsync("{\"externalSubject\": {\"before\": null, \"after\": \"user-of-13-1\"}, \"displayName\": {\"before\": null, \"after\": \"Plain\"}}");
+            Assert.Equal(10, await Themis.Migrator.Program.RunAsync(["--connection", migrator], PostgresFixture.MigratorEnvironment));
+        }
+        finally
+        {
+            await _db.DropDatabaseAsync(database, CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task D_66_the_leak_guard_finds_a_fixture_organisation_number_respelled_with_other_spaces_and_hyphens()
     {
         Guid planted = Guid.NewGuid();
