@@ -41,7 +41,7 @@ public interface IUnitOfWork
     /// Lock order class 0b, access control (R-LED-08, R-SEC-02, D-78; milestone 2 step 13, P13-7): one blocking
     /// transaction-scoped advisory lock on a fixed pair of its own in the two-integer key space, held to the end of the
     /// transaction. Every command that can make a user hold a conflict pair (ROLE_ASSIGNMENT.ASSIGN and RECOVER,
-    /// ROLE.SET_PERMISSIONS, INSTALLATION.BOOTSTRAP) takes it before any row lock and reads its check in statements after it.
+    /// ROLE.SET_PERMISSIONS, SOD_CONFLICT.CREATE, INSTALLATION.BOOTSTRAP, a COMPANY.UPDATE that changes the time zone) takes it before any row lock and reads its check in statements after it.
     /// A command that takes class 0 too takes class 0 first.
     /// </summary>
     Task LockAccessControlAsync(CancellationToken cancellationToken);

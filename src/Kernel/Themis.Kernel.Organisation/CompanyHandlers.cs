@@ -1,5 +1,6 @@
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
@@ -255,16 +256,21 @@ internal sealed class CreateCompanyHandler : ICommandHandler<CreateCompany, Comp
 /// Since step 8c (D-73, P8-8, P8-9): a change of one of those four fields, decided from the first read, takes the class 0 lock
 /// of the party duplicate check before the company row; the statement order is otherwise as before, with the R-MD-01 check on
 /// the party keys whose value changes, leaving out the company's own party, after the R-MD-06 checks and before the party write.
+/// Since step 13, release 13-4 (R-SEC-02, D-78): a change of the time zone, decided from the first read too, takes the access
+/// control lock (class 0b) after class 0 and before the company row, and runs the segregation of duties check with the new zone
+/// right after the R-MD-06 checks.
 /// </summary>
 internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, CompanyInfo>
 {
     private readonly ICompanyUpdateSeam _seam;
     private readonly PartyDuplicateCheck _check;
+    private readonly ICompanyAccessCheck _access;
 
-    public UpdateCompanyHandler(ICompanyUpdateSeam seam, PartyDuplicateCheck check)
+    public UpdateCompanyHandler(ICompanyUpdateSeam seam, PartyDuplicateCheck check, ICompanyAccessCheck access)
     {
         _seam = seam;
         _check = check;
+        _access = access;
     }
 
     public async Task<Result<CompanyInfo>> HandleAsync(UpdateCompany command, ICommandContext context, CancellationToken cancellationToken)
@@ -303,6 +309,14 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         {
             // Lock order class 0 (R-LED-08, P8-8): the party duplicate check lock, before the company row (class 1).
             await unitOfWork.LockPartyDuplicateCheckAsync(cancellationToken);
+        }
+
+        // R-SEC-02 (release 13-4): decided from the first read in the same way, so a stale read ends in 412 and never in an unchecked change.
+        bool timeZoneChanged = !string.Equals(before.TimeZone, command.TimeZone.Trim(), StringComparison.Ordinal);
+        if (timeZoneChanged)
+        {
+            // Lock order class 0b (R-LED-08): the access control lock, after class 0 and before the company row (class 1).
+            await unitOfWork.LockAccessControlAsync(cancellationToken);
         }
 
         if (!await OrganisationStore.CurrencyExistsAsync(unitOfWork, command.BaseCurrency, cancellationToken))
@@ -357,6 +371,16 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         if (fixedAttributes.Count > 0)
         {
             return Result<CompanyInfo>.Failure(fixedAttributes);
+        }
+
+        if (timeZoneChanged)
+        {
+            // R-SEC-02, D-70, R-TIME-01: the row holds the new zone now, and the check reads it there.
+            Result access = await _access.CheckAsync(context, before.Id, cancellationToken);
+            if (access.IsFailure)
+            {
+                return Result<CompanyInfo>.Failure(access.Errors);
+            }
         }
 
         // The four before values of the party, read after the company row lock (P8-11): only company commands write them, and those are serialised by the company row.

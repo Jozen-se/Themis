@@ -110,6 +110,33 @@ internal sealed class AccessControlHarness : IAsyncDisposable
         return Id(reply);
     }
 
+    /// <summary>A second company as <see cref="CreateCompanyAsync"/> makes it, which the fixture's organisation administrator may update.</summary>
+    public async Task<Guid> CreateUpdatableCompanyAsync(string timeZone)
+    {
+        Guid company = await CreateCompanyAsync(timeZone);
+        await Organisation.OrganisationTestUsers.GrantFixtureAdministratorAsync(Host, company, Ct);
+        return company;
+    }
+
+    /// <summary>COMPANY.UPDATE of a company that <see cref="CreateUpdatableCompanyAsync"/> made: its stored values on its current version, with the changes given.</summary>
+    public async Task<CommandReply> UpdateCompanyAsync(Guid company, string? timeZone = null, string? legalName = null)
+    {
+        JsonNode row = JsonNode.Parse((string)(await ScalarAsync("SELECT to_jsonb(c)::text FROM kernel.company c WHERE id = @id", ("id", company)))!)!;
+        return await PostAsync(Organisation.OrganisationBodies.CompanyUpdate(company), new
+        {
+            legalName = legalName ?? row["legal_name"]!.GetValue<string>(),
+            organisationNumber = row["organisation_number"]!.GetValue<string>(),
+            vatNumber = (string?)null,
+            countryCode = row["country_code"]!.GetValue<string>(),
+            baseCurrency = row["base_currency"]!.GetValue<string>(),
+            timeZone = timeZone ?? row["time_zone"]!.GetValue<string>(),
+            fiscalYearStartMonth = row["fiscal_year_start_month"]!.GetValue<int>(),
+            chartOfAccountsId = row["chart_of_accounts_id"]!.GetValue<Guid>(),
+            roundingMode = row["rounding_mode"]!.GetValue<string>(),
+            taxRoundingLevel = row["tax_rounding_level"]!.GetValue<string>(),
+        }, row["version"]!.GetValue<long>(), TestUsers.OrganisationAdministratorSubject);
+    }
+
     public static Guid Id(CommandReply reply) => reply.Json!["id"]!.GetValue<Guid>();
 
     public static BusinessDate Days(int days) => BusinessDate.Parse(DateOnly.Parse(Today.ToString(), CultureInfo.InvariantCulture).AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));

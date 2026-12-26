@@ -30,6 +30,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
         typeof(IPersonalDataResolver),
         // Milestone 2 step 13 (D-78, P13-2): the identity part of the bootstrap, called by the organisation capability.
         typeof(IInstallationIdentity),
+        // Milestone 2 step 13, release 13-4 (R-SEC-02): the conflict pair check of a time zone change, called by the organisation capability.
+        typeof(ICompanyAccessCheck),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>

@@ -430,6 +430,11 @@ their reads (`docs/commands.md` lists each command's rules, events and error cod
   being the first day that is not. A pair with an installation-scope permission counts across companies (D-70). Both
   commands take one advisory lock before any row lock (Lock order, class 0b), so two of them cannot each pass a check that
   the other makes untrue.
+- **A new time zone.** An assignment is valid on the business dates of its company, so a new zone moves it. A
+  COMPANY.UPDATE that changes the time zone (possible until the first posting) takes the same lock and checks, with the new
+  zone, every user who has an assignment there that has not ended, over all of that user's assignments. It is refused with
+  422 `segregation_of_duties_conflict` when such a user would hold a pair, also one they already held for another reason:
+  end one of the assignments first. Any other COMPANY.UPDATE takes no such lock (release 13-4).
 - **A new conflict pair.** SOD_CONFLICT.CREATE takes the same lock and is refused while a role holds both permissions (the
   answer names the roles, also one nobody is assigned) or a user holds both now or later (it names the users). Pairs the
   code ships, and permissions a release adds to the shipped role, come from the migrator, which checks no holder: such a

@@ -100,6 +100,10 @@ internal static class RoleAssignmentStore
     public static Task<IReadOnlyList<DatedAssignment>> OfHoldersAsync(IUnitOfWork unitOfWork, Guid roleId, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel, $"{Dated}\nWHERE a.user_id IN (SELECT h.user_id FROM kernel.role_assignment h WHERE h.role_id = @id)", Id(roleId), ReadDated, cancellationToken);
 
+    /// <summary>Every assignment, in any company, of every user who has an assignment in the company, whatever its dates.</summary>
+    public static Task<IReadOnlyList<DatedAssignment>> OfCompanyUsersAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel, $"{Dated}\nWHERE a.user_id IN (SELECT h.user_id FROM kernel.role_assignment h WHERE h.company_id = @id)", Id(companyId), ReadDated, cancellationToken);
+
     /// <summary>Every assignment of a role that holds one of the permissions, whatever its dates: the business date that ends one depends on its company's time zone (R-TIME-01).</summary>
     public static Task<IReadOnlyList<DatedAssignment>> OfPermissionsAsync(IUnitOfWork unitOfWork, IReadOnlyCollection<string> permissions, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel, $"{Dated}\nWHERE a.role_id IN (SELECT h.role_id FROM kernel.role_permission h WHERE h.permission_code = ANY(@codes))",

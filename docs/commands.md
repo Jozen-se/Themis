@@ -145,10 +145,10 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Command type | `UpdateCompany` |
 | Permission | `COMPANY.UPDATE` |
 | If-Match | required |
-| Rules | D-64, D-65, D-73, R-API-02, R-MD-01, R-MD-05, R-MD-06, RR-130, R-DOC-01, R-SEC-01, R-LED-08 |
+| Rules | D-64, D-65, D-70, D-73, D-78, R-API-02, R-MD-01, R-MD-05, R-MD-06, RR-130, R-DOC-01, R-SEC-01, R-SEC-02, R-LED-08 |
 | Audits | Company, Party |
 | Events | `COMPANY_UPDATED`, `PARTY_UPDATED` |
-| Errors | `fiscal_year_start_month_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `rounding_mode_required`, `company_not_found`, `version_stale`, `base_currency_unknown`, `chart_of_accounts_unknown`, `organisation_number_duplicate`, `company_code_fixed`, `company_base_currency_fixed`, `company_time_zone_fixed`, `company_country_code_fixed`, `company_organisation_number_fixed`, `company_rounding_mode_fixed`, `company_chart_of_accounts_fixed`, `company_fiscal_year_start_month_fixed`, `transition_not_allowed`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted` |
+| Errors | `fiscal_year_start_month_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `rounding_mode_required`, `company_not_found`, `version_stale`, `base_currency_unknown`, `chart_of_accounts_unknown`, `organisation_number_duplicate`, `company_code_fixed`, `company_base_currency_fixed`, `company_time_zone_fixed`, `company_country_code_fixed`, `company_organisation_number_fixed`, `company_rounding_mode_fixed`, `company_chart_of_accounts_fixed`, `company_fiscal_year_start_month_fixed`, `transition_not_allowed`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted`, `segregation_of_duties_conflict` |
 
 ## FISCAL_PERIOD.CLOSE
 
