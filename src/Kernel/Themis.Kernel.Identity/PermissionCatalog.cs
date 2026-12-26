@@ -286,7 +286,8 @@ internal static class PermissionCatalog
             Pair(PostingProfileRuleCreate, InventoryAdjustmentPost),
             Pair(PostingProfileRuleUpdate, InventoryAdjustmentPost),
             Pair(PostingProfileRuleEnd, InventoryAdjustmentPost),
-            // Release 13-3 (D-78 as amended 2026-12-26; RR-158): whoever administers roles cannot give themself the right to read personal data.
+            // Release 13-3 (D-78 as amended 2026-12-26; RR-158): nobody can hold the right to read personal data while they give out roles. An access
+            // administrator can still schedule it for themself for a period without their administrator role, which the audit trail shows.
             // All three permissions are installation-scope, so both pairs are checked over all of a user's assignments (D-70).
             Pair(AuditReadPersonalData, RoleAssignmentAssign),
             Pair(AuditReadPersonalData, RoleSetPermissions),
