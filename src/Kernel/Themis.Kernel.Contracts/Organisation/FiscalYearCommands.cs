@@ -15,9 +15,9 @@ namespace Themis.Kernel.Contracts.Organisation;
 /// company a series for the new year copied from that type's latest series (prefix from the template, same template,
 /// padding and gapless flag, next_number 1). When the company had no period that is not Closed, the D-71 completeness check
 /// runs after the inserts (R-PP-05). Every series format, the first year's and each copied one, fits the number columns: the
-/// expanded prefix plus the wider of the padding and 19 digits is at most 40 characters (400 number_format_too_long, D1), and a
-/// first year's padding is 0 to 18 (400 padding_out_of_range, E3). The new prefix of each copied series differs
-/// from every existing prefix of its document type in the company (P11-14; 422 under R-DOC-01, number_series_prefix_taken, E1, owner 2026-12-18).
+/// expanded prefix plus the wider of the padding and 19 digits is at most 40 characters (400 number_format_too_long, P6-17), and a
+/// first year's padding is 0 to 18 (400 padding_out_of_range, P6-22). The new prefix of each copied series differs
+/// from every existing prefix of its document type in the company (P11-14; 422 under R-DOC-01, number_series_prefix_taken, P6-21, owner 2026-12-18).
 /// Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b) first, and reads fiscal_year_start_month and the
 /// latest year in statements after it.
 /// </summary>

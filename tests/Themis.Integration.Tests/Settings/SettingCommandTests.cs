@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using Npgsql;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
 
 namespace Themis.Integration.Tests.Settings;
@@ -289,6 +291,34 @@ public sealed class SettingCommandTests : IAsyncLifetime
         Assert.NotEmpty(read.Json["conflictPairs"]!.AsArray());
         // Release 13-2 (P13-9): SOD_CONFLICT.CREATE inserts a pair; nothing changes or deletes one.
         Assert.Equal("true false false", await _host.ScalarAsync("SELECT concat_ws(' ', has_table_privilege('themis_kernel', 'kernel.sod_conflict', 'INSERT')::text, has_table_privilege('themis_kernel', 'kernel.sod_conflict', 'UPDATE')::text, has_table_privilege('themis_kernel', 'kernel.sod_conflict', 'DELETE')::text)", Ct));
+    }
+
+    [Fact]
+    public async Task H1_7_R_SEC_02_D_80_SETTING_READ_of_security_sod_conflicts_lists_the_pairs_in_the_same_order_under_a_linguistic_collation()
+    {
+        string database = await _db.CreateSeededDatabaseAsync(Ct, linguisticCollation: true);
+        try
+        {
+            await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, new NpgsqlConnectionStringBuilder(database).Database);
+            // Ordinally '.' sorts before '_'; the database's own order is the other way round, for the first code and for the second.
+            Assert.Equal(true, await host.ScalarAsync("SELECT 'ITEM_COMPANY.UPDATE' < 'ITEM.UPDATE'", Ct));
+            string system = WellKnownUsers.System.Value.ToString();
+            foreach ((string a, string b) in new[] { ("ITEM_COMPANY.UPDATE", "WAREHOUSE.UPDATE"), ("ITEM.UPDATE", "WAREHOUSE.UPDATE"), ("ACCOUNT.CREATE", "ITEM_COMPANY.UPDATE"), ("ACCOUNT.CREATE", "ITEM.UPDATE") })
+            {
+                await host.ScalarAsync($"INSERT INTO kernel.sod_conflict (id, permission_a, permission_b, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), '{a}', '{b}', now(), '{system}', now(), '{system}')", Ct);
+            }
+
+            CommandReply read = await host.GetAsync("/v1/kernel/settings/security.sod_conflicts", cancellationToken: Ct);
+
+            Assert.True(read.Status == 200, read.Body);
+            (string A, string B)[] pairs = [.. read.Json!["conflictPairs"]!.AsArray().Select(pair => (pair!["permissionA"]!.GetValue<string>(), pair["permissionB"]!.GetValue<string>()))];
+            Assert.Equal(await host.ScalarAsync("SELECT count(*) FROM kernel.sod_conflict", Ct), (long)pairs.Length);
+            Assert.Equal(pairs.OrderBy(pair => pair.A, StringComparer.Ordinal).ThenBy(pair => pair.B, StringComparer.Ordinal), pairs);
+        }
+        finally
+        {
+            await _db.DropDatabaseAsync(database, CancellationToken.None);
+        }
     }
 
     [Fact]

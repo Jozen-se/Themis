@@ -271,9 +271,9 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// A second database on the same server, bootstrapped, migrated and seeded with the milestone 1 fixture exactly as
     /// this fixture's own, to serve as the template of the property-based runs (step 11); the caller drops it.
     /// </summary>
-    public async Task<string> CreateSeededDatabaseAsync(CancellationToken cancellationToken)
+    public async Task<string> CreateSeededDatabaseAsync(CancellationToken cancellationToken, bool linguisticCollation = false)
     {
-        string connectionString = await CreateEmptyDatabaseAsync(cancellationToken);
+        string connectionString = await CreateEmptyDatabaseAsync(cancellationToken, linguisticCollation);
         string migrator = new NpgsqlConnectionStringBuilder(connectionString) { Username = "themis_migrator", Password = TestRolePassword }.ConnectionString;
         int exitCode = await Themis.Migrator.Program.RunAsync(["--connection", migrator, "--fixture", "milestone-1"], MigratorEnvironment);
         if (exitCode != 0)

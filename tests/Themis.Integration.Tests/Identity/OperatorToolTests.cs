@@ -302,6 +302,12 @@ public sealed class OperatorToolTests : IAsyncLifetime
         Assert.Equal(1, (await RunAsync(["grant-access-administrator", AdministratorSubject, " ", .. signed])).ExitCode);
         await File.WriteAllTextAsync(_file, "{ \"installation\": ", Ct);
         Assert.Equal(1, (await RunAsync(["bootstrap", _file, .. signed])).ExitCode);
+        // H1-3 (D-80): a value that is none of the allowed ones is refused with the field's name and those values.
+        JsonObject rounding = BootstrapFile();
+        rounding["company"]!["roundingMode"] = "Down";
+        (int malformed, _, string malformedError) = await BootstrapAsync(rounding);
+        Assert.Equal(1, malformed);
+        Assert.Contains("'company.roundingMode' is one of HalfAwayFromZero, HalfEven, sent as that name (D-77).", malformedError, StringComparison.Ordinal);
         JsonObject named = BootstrapFile();
         named["operatorName"] = "From the file";
         (int inFile, _, string inFileError) = await BootstrapAsync(named);

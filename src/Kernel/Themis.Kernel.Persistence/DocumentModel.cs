@@ -158,6 +158,8 @@ internal static class DocumentModel
                 table.HasCheckConstraint("ck_document_line_entered_unit_cost", "entered_unit_cost IS NULL OR entered_unit_cost >= 0");
                 // D-75, D-15 (P11-1): an Account line has its account and its signed amount, a line of another type has neither, and an amount is never 0 (I-02).
                 table.HasCheckConstraint("ck_document_line_account_line", "(line_type = 'Account') = (account_id IS NOT NULL) AND (line_type = 'Account') = (amount IS NOT NULL)");
+                // H1-5 (D-80; D-75, P11-2): an account line carries no item field. Not named: the description, the line status and the two fields above are its own.
+                table.HasCheckConstraint("ck_document_line_account_line_item_fields", "line_type <> 'Account' OR (item_id IS NULL AND quantity IS NULL AND unit_code IS NULL AND quantity_base IS NULL AND warehouse_id IS NULL AND lot_id IS NULL AND stock_status IS NULL AND to_stock_status IS NULL AND entered_unit_cost IS NULL AND unit_cost IS NULL AND cost_amount IS NULL)");
                 table.HasCheckConstraint("ck_document_line_amount", "amount IS NULL OR amount <> 0");
             });
         });

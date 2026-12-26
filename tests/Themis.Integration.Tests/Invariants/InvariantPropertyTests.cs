@@ -24,7 +24,7 @@ namespace Themis.Integration.Tests.Invariants;
 /// stock statuses, and since milestone 2 step 11 (D-75) MANUAL_JOURNAL CREATE, POST and REVERSE over four accounts, the clerk and the preparer, and since milestone 2 step 12 (D-76) LOT CREATE, BLOCK_LOT and RELEASE_LOT
 /// with lot-tracked items beside the others and lines with a lot, interleaved with relay passes. A rejected command is a valid
 /// outcome; an unhandled failure (500) is not. After every command every invariant query of db/invariants returns no
-/// rows (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15, I-16, I-17, I-18). Since MC-5 (merge controls task) the sequences also block, unblock,
+/// rows (I-01, I-02, I-03, I-04, I-06, I-08, I-09, I-15, I-16, I-17, I-18, I-19). Since MC-5 (merge controls task) the sequences also block, unblock,
 /// deactivate and reactivate item company rows and warehouses and soft-close, reopen and close periods; every 422 carries a code its
 /// command declares; every reversal takes back exactly the quantities its document moved; and a status change leaves the stock value of every item
 /// unchanged (<see cref="StockWatch"/>). Since MC-4 costs and quantities are also drawn from a weighted set of edge values, and a

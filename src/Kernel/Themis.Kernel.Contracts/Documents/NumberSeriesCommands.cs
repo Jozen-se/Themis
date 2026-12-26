@@ -14,9 +14,9 @@ namespace Themis.Kernel.Contracts.Documents;
 /// that another series of the type already has is a 422 under R-DOC-01 (number_series_prefix_taken). A Continuous request names
 /// neither (400 number_series_field_fixed, prefix_template_not_allowed). There is one series per company, document type and fiscal
 /// year (422 under R-MD-05, number_series_exists, also when the unique index finds it in a race), with a prefix of
-/// at most 40 characters, a padding of 0 to 18 (E3) that the request always carries (400 padding_required when absent, the owner's
-/// answer (b) extended to CREATE, 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters
-/// (number_format_too_long, D1) and a start number of at least 1 and below 10^18 (D2), 400 otherwise (owner 2026-12-18). The gapless flag is copied
+/// at most 40 characters, a padding of 0 to 18 (P6-22) that the request always carries (400 padding_required when absent,
+/// P6-15, extended to CREATE by the owner 2026-12-18), a prefix plus the wider of the padding and 19 digits of at most 40 characters
+/// (number_format_too_long, P6-17) and a start number of at least 1 and below 10^18 (P6-18), 400 otherwise (owner 2026-12-18). The gapless flag is copied
 /// from the document type. Company scope and Sensitive. Takes the company row FOR UPDATE (class 1b).
 /// </summary>
 [CommandRules("R-MD-05", "R-DOC-01", "R-DOC-07", "R-LED-08", "RR-45", "D-75")]
@@ -45,15 +45,15 @@ public sealed record CreateNumberSeries(
 /// A Continuous series takes a prefix (absent means none) and no template (400 prefix_template_not_allowed); a gapless one keeps its
 /// prefix and padding once next_number is above 1 (422 under R-DOC-01, number_series_format_fixed), other series may change them
 /// at any time.
-/// A PerFiscalYear series (D3, owner 2026-12-18) takes its prefix only from its template: the request carries the template (400
+/// A PerFiscalYear series (P6-19, owner 2026-12-18) takes its prefix only from its template: the request carries the template (400
 /// prefix_template_required when absent) and no prefix (400 number_series_field_fixed). While next_number is 1 its prefix is the
 /// template expanded with its own fiscal year code; once a number is taken its prefix and padding stay (422 under R-DOC-01,
 /// number_series_format_fixed) and the template applies to later years only. A re-expanded prefix equal to the prefix of another
-/// series of the same type of the company is a 422 under R-DOC-01 (number_series_prefix_taken, E1, owner 2026-12-18). A new template is accepted only on the type's latest
+/// series of the same type of the company is a 422 under R-DOC-01 (number_series_prefix_taken, P6-21, owner 2026-12-18). A new template is accepted only on the type's latest
 /// PerFiscalYear series, which the next FISCAL_YEAR.CREATE copies (400 prefix_template_not_allowed otherwise). A template contains
 /// {fiscal_year} exactly once and ends with a character that is not a digit (400 prefix_template_invalid).
 /// Every format fits the number columns: the expanded prefix plus the wider of the padding and 19 digits is at most 40 characters
-/// (400 number_format_too_long, D1); a padding is 0 to 18 (400 padding_out_of_range, E3); a prefix over 40 characters is a 400 (prefix_too_long). The document type, scope, gapless
+/// (400 number_format_too_long, P6-17); a padding is 0 to 18 (400 padding_out_of_range, P6-22); a prefix over 40 characters is a 400 (prefix_too_long). The document type, scope, gapless
 /// flag and next_number never change by command (400, number_series_field_fixed). Takes the company row FOR UPDATE (class 1b),
 /// then locks its own row by its versioned update in class Last (P6-2), never class 1. The scope is the series' company; an
 /// installation-level series is not found here (INSTALLATION_NUMBER_SERIES.UPDATE).
@@ -77,8 +77,8 @@ public sealed record UpdateNumberSeries(
 
 /// <summary>
 /// INSTALLATION_NUMBER_SERIES.UPDATE (step 6 brief, Build item 2; P6-6): the prefix and the padding of an installation-level
-/// series, today the PARTY series, on its current version (R-API-02). It carries the whole format (D5, owner 2026-12-18): an
-/// absent prefix means none, an absent padding is a 400 (padding_required), and the format fits the number column (D1). The
+/// series, today the PARTY series, on its current version (R-API-02). It carries the whole format (P6-15, owner 2026-12-18): an
+/// absent prefix means none, an absent padding is a 400 (padding_required), and the format fits the number column (P6-17). The
 /// PARTY series is not gapless, so its format may change at any time. Locks only its own row by its versioned update. The fixed fields and the prefix limit are those of
 /// NUMBER_SERIES.UPDATE; a template is never accepted (prefix_template_not_allowed). Installation scope and Sensitive.
 /// </summary>

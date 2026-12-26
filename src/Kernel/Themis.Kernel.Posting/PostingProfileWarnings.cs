@@ -6,7 +6,7 @@ namespace Themis.Kernel.Posting;
 /// <summary>
 /// The hidden-rule warning of VALIDATE_POSTING_PROFILE (milestone 2 step 6 brief, P6-4; Specification, Configuration check) as
 /// a pure function over a company's rules: for each pair of rules with the same role and overlapping validity, where neither
-/// rule's keys specialise the other's and both match some key combination, one warning naming both rules, the shared key
+/// rule's keys specialise the other's and both match some key combination, one warning naming the winner, the hidden rule, the shared key
 /// pattern (the most specific pattern both match: the union of their keys), the overlap dates and the winner. The winner is
 /// the rule resolution itself picks for the shared pattern on the first day of the overlap (<see cref="AccountResolver.Winner"/>,
 /// R-PP-01, D-19), which is a third, more specific rule when one wins there (P6-20); the hidden rule is the pair's

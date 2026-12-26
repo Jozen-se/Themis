@@ -65,6 +65,26 @@ public sealed class CompanyTimeZoneSegregationTests : IClassFixture<SeededDataba
     }
 
     [Fact]
+    public async Task H1_2_R_SEC_02_D_80_COMPANY_UPDATE_with_the_same_time_zone_in_another_letter_case_is_no_change_of_it_so_a_pair_already_held_does_not_refuse_it()
+    {
+        Guid company = await _access.CreateUpdatableCompanyAsync(West);
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid assigner, _) = await _access.CreateRoleAsync(Assigner);
+        (Guid reader, _) = await _access.CreateRoleAsync(Reader);
+        await _access.AssignAsync(user, assigner);
+        // Completed past the commands: every change of the zone is refused while the user holds the pair.
+        await PlantAsync(user, reader, company, AccessControlHarness.Today.AddDays(-5));
+
+        CommandReply sameZone = await _access.UpdateCompanyAsync(company, West.ToLowerInvariant());
+        CommandReply anotherZone = await _access.UpdateCompanyAsync(company, East);
+
+        Assert.True(sameZone.Status == 200, sameZone.Body);
+        Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (anotherZone.Status, anotherZone.RuleId, anotherZone.Code));
+        Assert.NotEqual(West, West.ToLowerInvariant());
+        Assert.Equal($"{West.ToLowerInvariant()} 2", await ZoneAsync(company));
+    }
+
+    [Fact]
     public async Task R_SEC_02_D_70_R_TIME_01_COMPANY_UPDATE_of_the_time_zone_is_accepted_when_the_periods_stay_apart_or_the_pair_is_of_two_companies()
     {
         Guid company = await _access.CreateUpdatableCompanyAsync(West);

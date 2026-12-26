@@ -63,11 +63,16 @@ internal sealed record ProblemDetailsBody(
     };
 
     /// <summary>A problem the HTTP layer itself raises before dispatch (missing headers, unreadable body).</summary>
-    public static CommandResponse Http(int status, string code, string? ruleId, string detail, CorrelationId correlationId)
+    public static CommandResponse Http(int status, string code, string? ruleId, string detail, CorrelationId correlationId, IReadOnlyDictionary<string, string>? details = null)
     {
-        ProblemDetailsBody body = new(BlankType, TitleFor(status), status, detail, code, ruleId, correlationId.Value, [new ProblemError(code, ruleId, detail, new Dictionary<string, string>())]);
+        ProblemDetailsBody body = new(BlankType, TitleFor(status), status, detail, code, ruleId, correlationId.Value, [new ProblemError(code, ruleId, detail, details ?? new Dictionary<string, string>())]);
         return new CommandResponse(status, CommandResponse.ProblemContentType, JsonSerializer.Serialize(body, ThemisJson.ProblemOptions), Replayed: false);
     }
+
+    /// <summary>The 400 of a body or query that cannot be read (D-77, R-API-03); for a malformed enumeration value details.field names the member (H1-3, D-80).</summary>
+    public static CommandResponse Unreadable(string code, JsonException exception, CorrelationId correlationId) =>
+        Http(StatusCodes.Status400BadRequest, code, null, EnumNameRefusal.Describe(exception), correlationId,
+            EnumNameRefusal.FieldOf(exception) is { } field ? new Dictionary<string, string>(StringComparer.Ordinal) { ["field"] = field } : null);
 }
 
 internal sealed record ProblemError(string Code, string? RuleId, string Message, IReadOnlyDictionary<string, string> Details);

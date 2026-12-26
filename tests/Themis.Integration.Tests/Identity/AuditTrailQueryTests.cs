@@ -218,6 +218,49 @@ public sealed class AuditTrailQueryTests : IClassFixture<SeededDatabase>, IAsync
     }
 
     [Fact]
+    public async Task H1_1_R_AUD_01_D_66_D_80_an_event_whose_stored_change_is_no_set_of_before_and_after_pairs_shows_no_changes_and_unreadableChanges_and_never_its_value()
+    {
+        const string Hidden = "HIDDEN-VALUE";
+        string deep = string.Concat(Enumerable.Repeat("[", 80)) + $"\"{Hidden}\"" + string.Concat(Enumerable.Repeat("]", 80));
+        string[] unreadable =
+        [
+            "null",
+            "5",
+            $"\"{Hidden}\"",
+            $"[{{\"before\": null, \"after\": \"{Hidden}\"}}]",
+            $"{{\"name\": \"{Hidden}\"}}",
+            "{\"name\": null}",
+            $"{{\"name\": [\"{Hidden}\"]}}",
+            $"{{\"name\": {{\"after\": \"{Hidden}\"}}}}",
+            $"{{\"name\": {{\"before\": \"{Hidden}\"}}}}",
+            $"{{\"name\": {{\"before\": null, \"after\": [\"{Hidden}\"]}}}}",
+            // One bad member makes the whole event unreadable: a part of a change is never shown as all of it.
+            $"{{\"code\": {{\"before\": null, \"after\": \"{Hidden}\"}}, \"name\": 5}}",
+            deep,
+        ];
+        Guid entity = Guid.NewGuid();
+        List<Guid> planted = [];
+        foreach (string changes in unreadable)
+        {
+            planted.Add(await PlantAsync(entity, $"2026-08-01 10:00:{planted.Count:00}+00", changes: changes));
+        }
+
+        Guid readable = await PlantAsync(entity, "2026-08-01 11:00:00+00", changes: """{"name": {"before": null, "after": "Shown"} }""");
+        Guid empty = await PlantAsync(entity, "2026-08-01 12:00:00+00");
+
+        CommandReply reply = await _access.GetAsync($"{Events}?entityType=Planted&entityId={entity}");
+
+        Assert.True(reply.Status == 200, reply.Body);
+        JsonArray items = reply.Json!["items"]!.AsArray();
+        // Every event is there, in order, with its other columns.
+        Assert.Equal([.. planted, readable, empty], items.Select(item => item!["id"]!.GetValue<Guid>()));
+        Assert.All(items.Take(unreadable.Length), item => Assert.Equal(("{}", true, "AUDIT.PLANT"), (item!["changes"]!.ToJsonString(), item["unreadableChanges"]!.GetValue<bool>(), item["commandName"]!.GetValue<string>())));
+        Assert.DoesNotContain(Hidden, reply.Body, StringComparison.Ordinal);
+        Assert.Equal(("Shown", false), (items[^2]!["changes"]!["name"]!["after"]!.GetValue<string>(), items[^2]!["unreadableChanges"]!.GetValue<bool>()));
+        Assert.Equal(("{}", false), (items[^1]!["changes"]!.ToJsonString(), items[^1]!["unreadableChanges"]!.GetValue<bool>()));
+    }
+
+    [Fact]
     public async Task R_SEC_01_RR_157_reading_needs_AUDIT_READ_and_writes_no_audit_event()
     {
         string filter = $"{Events}?userId={AccessControlHarness.AdministratorId}";

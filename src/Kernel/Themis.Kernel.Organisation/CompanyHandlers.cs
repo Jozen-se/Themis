@@ -312,7 +312,8 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         }
 
         // R-SEC-02 (release 13-4): decided from the first read in the same way, so a stale read ends in 412 and never in an unchecked change.
-        bool timeZoneChanged = !string.Equals(before.TimeZone, command.TimeZone.Trim(), StringComparison.Ordinal);
+        // H1-2 (D-80): the same zone typed in another letter case is no change; the name is still stored as typed.
+        bool timeZoneChanged = !string.Equals(before.TimeZone, command.TimeZone.Trim(), StringComparison.OrdinalIgnoreCase);
         if (timeZoneChanged)
         {
             // Lock order class 0b (R-LED-08): the access control lock, after class 0 and before the company row (class 1).
@@ -446,7 +447,8 @@ internal sealed class UpdateCompanyHandler : ICommandHandler<UpdateCompany, Comp
         List<(string Code, string Attribute, bool Changed)> postingFixed =
         [
             (OrganisationErrors.CompanyBaseCurrencyFixed, "base currency", before.BaseCurrency != after.BaseCurrency),
-            (OrganisationErrors.CompanyTimeZoneFixed, "time zone", !string.Equals(before.TimeZone, after.TimeZone, StringComparison.Ordinal)),
+            // H1-2 (D-80): without regard to letter case, so the same zone typed in another case is no change.
+            (OrganisationErrors.CompanyTimeZoneFixed, "time zone", !string.Equals(before.TimeZone, after.TimeZone, StringComparison.OrdinalIgnoreCase)),
             (OrganisationErrors.CompanyCountryCodeFixed, "country", before.CountryCode != after.CountryCode),
             // RR-130: compared in normalised form, as the duplicate key is, so a reformatted number is no change.
             (OrganisationErrors.CompanyOrganisationNumberFixed, "organisation number", !string.Equals(DuplicateKeys.Normalise(before.OrganisationNumber), DuplicateKeys.Normalise(after.OrganisationNumber), StringComparison.Ordinal)),

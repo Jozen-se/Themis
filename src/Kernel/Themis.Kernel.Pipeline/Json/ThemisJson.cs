@@ -120,7 +120,7 @@ internal sealed class ExactEnumNameConverterFactory : JsonConverterFactory
         public override TEnum Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
             reader.TokenType == JsonTokenType.String && Defined.Contains(reader.GetString()!)
                 ? names.Read(ref reader, typeToConvert, options)
-                : throw new JsonException($"A {typeof(TEnum).Name} is one of {string.Join(", ", Enum.GetNames<TEnum>())}, sent as that name (D-77).");
+                : throw EnumNameRefusal.For<TEnum>();
 
         public override void Write(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options) => names.Write(writer, value, options);
 
@@ -128,6 +128,31 @@ internal sealed class ExactEnumNameConverterFactory : JsonConverterFactory
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options) => names.WriteAsPropertyName(writer, value, options);
     }
+}
+
+/// <summary>
+/// The refusal of a malformed enumeration value (D-77, R-API-03; H1-3, D-80): it names the field and the allowed values and no type of
+/// the implementation. The converter does not know the field; the serializer sets <see cref="JsonException.Path"/> on the way out, so
+/// the text with the field is made where the exception is caught.
+/// </summary>
+internal static class EnumNameRefusal
+{
+    private const string Allowed = "Themis.AllowedNames";
+
+    public static JsonException For<TEnum>()
+        where TEnum : struct, Enum
+    {
+        string allowed = $"is one of {string.Join(", ", Enum.GetNames<TEnum>())}, sent as that name (D-77).";
+        return new JsonException($"The value {allowed}") { Data = { [Allowed] = allowed } };
+    }
+
+    /// <summary>The member as the request holds it, such as roundingMode or lines[0].stockStatus; null for any other refusal.</summary>
+    public static string? FieldOf(JsonException exception) =>
+        exception.Data.Contains(Allowed) && exception.Path is { } path && path.StartsWith("$.", StringComparison.Ordinal) ? path[2..] : null;
+
+    /// <summary>What the caller is told: the exception's own message, with the field's name for an enumeration value.</summary>
+    public static string Describe(JsonException exception) =>
+        FieldOf(exception) is { } field ? $"'{field}' {exception.Data[Allowed]}" : exception.Message;
 }
 
 /// <summary>

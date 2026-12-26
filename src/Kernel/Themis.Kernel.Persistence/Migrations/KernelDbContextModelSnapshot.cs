@@ -375,6 +375,8 @@ namespace Themis.Kernel.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_document_line_account_line", "(line_type = 'Account') = (account_id IS NOT NULL) AND (line_type = 'Account') = (amount IS NOT NULL)");
 
+                            t.HasCheckConstraint("ck_document_line_account_line_item_fields", "line_type <> 'Account' OR (item_id IS NULL AND quantity IS NULL AND unit_code IS NULL AND quantity_base IS NULL AND warehouse_id IS NULL AND lot_id IS NULL AND stock_status IS NULL AND to_stock_status IS NULL AND entered_unit_cost IS NULL AND unit_cost IS NULL AND cost_amount IS NULL)");
+
                             t.HasCheckConstraint("ck_document_line_amount", "amount IS NULL OR amount <> 0");
 
                             t.HasCheckConstraint("ck_document_line_entered_unit_cost", "entered_unit_cost IS NULL OR entered_unit_cost >= 0");

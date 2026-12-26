@@ -182,6 +182,10 @@ public sealed class RetestFixTests : IAsyncLifetime
                 {
                     problems.Add($"{url}{text}: {refused.Status} {refused.Code}");
                 }
+                else if (CommandInputTests.NamesFieldAndValues(refused, System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(member), type) is { } problem)
+                {
+                    problems.Add($"{url}{text}: {problem}");
+                }
             }
 
             CommandReply taken = await _host.GetAsync(url + Enum.GetNames(type)[0], cancellationToken: Ct);

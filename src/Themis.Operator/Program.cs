@@ -81,7 +81,7 @@ public static class Program
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {
-            await error.WriteLineAsync($"The input cannot be read: {exception.Message}");
+            await error.WriteLineAsync($"The input cannot be read: {(exception is JsonException json ? EnumNameRefusal.Describe(json) : exception.Message)}");
             return 1;
         }
         catch (PostgresException exception)

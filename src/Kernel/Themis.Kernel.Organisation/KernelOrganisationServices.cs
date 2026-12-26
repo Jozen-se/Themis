@@ -92,6 +92,8 @@ internal static class KernelOrganisationServices
         services.AddSingleton(new UniqueConstraintRule("ux_party_party_number", NumberAlreadyIssued.RuleId, NumberAlreadyIssued.Code, NumberAlreadyIssued.Message("party")));
         services.AddSingleton(new UniqueConstraintRule("ux_company_code", OrganisationErrors.RuleUnique, OrganisationErrors.CompanyCodeDuplicate, "The company code already exists."));
         services.AddSingleton(new UniqueConstraintRule("ux_company_country_organisation_number", OrganisationErrors.RuleUnique, OrganisationErrors.OrganisationNumberDuplicate, "A company of the country with this organisation number already exists."));
+        // D-64, H1-4 (D-80): a second company for a party, found only by the index, is the refusal of COMPANY.CREATE's own check.
+        services.AddSingleton(new UniqueConstraintRule("ux_company_party", OrganisationErrors.RuleUnique, OrganisationErrors.PartyAlreadyCompanyParty, "The party is already a company's own party (D-64)."));
         services.AddSingleton(new UniqueConstraintRule("ux_chart_of_accounts_code", OrganisationErrors.RuleUnique, OrganisationErrors.ChartCodeDuplicate, "The chart of accounts code already exists."));
         services.AddSingleton(new UniqueConstraintRule("ux_site_company_code", OrganisationErrors.RuleUnique, OrganisationErrors.SiteCodeDuplicate, "The site code already exists in the company."));
         services.AddSingleton(new UniqueConstraintRule("ux_warehouse_company_code", OrganisationErrors.RuleUnique, OrganisationErrors.WarehouseCodeDuplicate, "The warehouse code already exists in the company."));

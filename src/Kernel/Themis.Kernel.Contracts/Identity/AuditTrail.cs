@@ -28,7 +28,7 @@ public sealed record ListAuditEvents(
     public RequestScope Scope => RequestScope.Installation;
 }
 
-/// <summary>One audit event as stored (R-AUD-01), with the state of each personal data reference in place of the reference. The command id is absent on the oldest events (D-51).</summary>
+/// <summary>One audit event as stored (R-AUD-01), with the state of each personal data reference in place of the reference. The command id is absent on the oldest events (D-51). When the stored change is not a set of before and after pairs, changes is empty and unreadableChanges is true (D-80).</summary>
 public sealed record AuditEventView(
     Guid Id,
     DateTimeOffset OccurredAt,
@@ -39,7 +39,8 @@ public sealed record AuditEventView(
     Guid EntityId,
     IReadOnlyDictionary<string, AuditChangeView> Changes,
     string? IdempotencyKey,
-    string? CorrelationId);
+    string? CorrelationId,
+    bool UnreadableChanges);
 
 /// <summary>
 /// A field before and after the command: the value as text, null for none, or for personal data (D-66, D-73) an object with a state:
