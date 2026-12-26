@@ -1,4 +1,5 @@
 using Npgsql;
+using Themis.Integration.Tests.RowLevelSecurity;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Primitives;
 
@@ -161,6 +162,7 @@ public sealed class OrganisationFixtureTests : IAsyncLifetime
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), Ct);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
 
+        await ExecuteAsync(connection, TestCompanyContext.InstallationSql);
         await ExecuteAsync(connection, "SET LOCAL ROLE themis_kernel");
         await ExecuteAsync(connection, "UPDATE kernel.warehouse SET name = 'Renamed', version = version + 1 WHERE code = 'MAIN'");
         Assert.Equal(2L, await ScalarAsync(connection, "SELECT version FROM kernel.warehouse WHERE code = 'MAIN'"));

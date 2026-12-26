@@ -1,4 +1,5 @@
 using Npgsql;
+using Themis.Integration.Tests.RowLevelSecurity;
 
 namespace Themis.Integration.Tests;
 
@@ -86,6 +87,7 @@ public sealed class DatabaseRoleModelTests : IAsyncLifetime
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), TestContext.Current.CancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
 
+        await ExecuteAsync(connection, TestCompanyContext.InstallationSql);
         await ExecuteAsync(connection, "SET LOCAL ROLE themis_kernel");
         // D-50: the envelope columns are NOT NULL; the probe fills them as the pipeline would.
         await ExecuteAsync(connection, "INSERT INTO kernel.outbox_event (id, event_type, schema_version, aggregate_type, aggregate_id, command_name, correlation_id, payload, occurred_at) VALUES (gen_random_uuid(), 'PROBE_WRITTEN', 1, 'PROBE', gen_random_uuid(), 'PROBE.WRITE', 'probe', '{}', now())");

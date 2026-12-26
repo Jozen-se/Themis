@@ -355,6 +355,91 @@ ADO.NET statement after a kernel call, or a context built without the intercepto
 is refused with 42501. The posting service alone turns a numeric overflow (22003) of its own writes into the 422
 `amount_out_of_range` under R-DOC-01; an overflow anywhere else is a 500 (RR-83).
 
+## Row-level security on company scope
+
+Since milestone 2 step 13a (D-79) the database itself refuses to show or change a row of another company than the one
+a request names, on the 20 `kernel` tables with a `company_id` column (`document`, `document_line`, `fiscal_period`,
+`fiscal_year`, `inventory_adjustment`, `inventory_entry`, `item_company`, `item_cost_state`, `journal_entry`,
+`journal_line`, `manual_journal`, `number_series`, `outbox_event`, `posting_profile_rule`, `role_assignment`,
+`setting_value`, `site`, `stock_balance`, `stock_status_change`, `warehouse`). Row-level security is enabled and forced
+on each, so the owner `themis_migrator` is bound too; no Themis role has BYPASSRLS, and the migration
+`RowLevelSecurity` needs no superuser and no SECURITY DEFINER. It is a defence against mistakes, such as a query that
+forgets its company filter, not against hostile code in the process: `themis_kernel` can call `set_config` itself.
+
+**The context.** One transaction-local setting, `themis.company`, set by the unit of work with
+`pg_catalog.set_config('themis.company', value, true)`, so it ends with the transaction and never leaks through the
+connection pool. Its values: absent or empty (no context: no guarded row is visible and no write is accepted, fail
+closed), `installation` (every row visible and writable), or a company id. Any other value raises 22P02 on the first
+guarded statement. Two SQL functions read it, `kernel.company_visible(company_id)` and
+`kernel.company_writable(company_id)`: STABLE, not SECURITY DEFINER, no SET clause (so PostgreSQL inlines them into
+the policies), every call schema-qualified, EXECUTE for `themis_kernel` and `themis_migrator` only.
+
+**The policies.** Per table, one policy per statement kind for `themis_kernel`: SELECT uses visible (the context is
+installation, the row's company equals the context, or the row has no company); INSERT, UPDATE and DELETE use writable
+(installation, or the row's company is not null and equals the context), UPDATE also for the new row. So in a company
+context another company's row gives 0 rows to SELECT, UPDATE and DELETE, an INSERT for another company is refused, and a
+null-company row is readable while an UPDATE or DELETE of it touches 0 rows. Two exceptions: `role_assignment`, `site`
+and `warehouse` are readable in every context that is set (the access check reads all of a user's assignments, and
+commands name another company's site or warehouse in their refusals), and an `outbox_event` with no company may be
+inserted in any context that is set (COMPANY.UPDATE publishes a party event). `themis_migrator` has one allow-all
+policy per table, so migrations, the seeders and the invariant queries of `db/invariants` work unchanged. The `company`
+table, `audit_event`, `idempotency_record` and `document_transition` have no policy. `PolicyCatalogueTests` generates
+the expected outcome of every statement kind per table from the catalogue.
+
+**Its life in a request.** The command and query dispatchers open the transaction in the installation context
+(`IUnitOfWorkFactory.BeginAsync(UnitOfWorkContext.Installation, ...)`), because the installation status, the principal,
+the scope resolver and the access check read rows of every company before the request's company is known. Once the
+scope is resolved and the permission granted, and before the idempotency lock and lookup, the business savepoint and
+any handler code, the dispatcher calls `NarrowAsync(scope)` once: to the company for a Company or Site scope; an
+Installation scope keeps the installation context. After that the unit of work refuses to set it again, and it refuses a
+savepoint before narrowing, since a rollback to it would widen the context. The outbox relay and the idempotency purge
+open their transactions in the installation context too; any other caller gets a transaction without a context. An
+architecture test (`CompanyContextTests`) lists the callers of `UnitOfWorkContext.Installation` and `NarrowAsync`, keeps
+the setting's name out of every other source file, and holds the list of the 65 request types that declare the
+Installation scope. Every log line after narrowing carries the scope `CompanyContext` (the company id, or
+`installation`).
+
+**Tests and psql sessions.** A test or a psql session that works as `themis_kernel` on a guarded table sets the context
+first, in the same transaction, before or after `SET LOCAL ROLE` (the setting survives the role switch):
+
+```sql
+BEGIN;
+SELECT pg_catalog.set_config('themis.company', 'installation', true);  -- or a company id
+SET LOCAL ROLE themis_kernel;
+SELECT count(*) FROM kernel.journal_line;
+ROLLBACK;
+```
+
+Without it the count is 0. In C# tests `TestCompanyContext.InstallationSql` and `TestCompanyContext.CompanySql(id)` give
+the same statements; a test that opens `NpgsqlUnitOfWork` itself passes `installationContext: true`, or
+`UnitOfWorkContext.Installation` through the factory. A session as `themis_migrator` (the owner) sees every row through
+its allow-all policy, and a superuser bypasses row-level security altogether, so neither proves a policy.
+
+**The BI role sees every company.** The two reporting views run with their owner's rights, so the owner's allow-all
+policy lets `themis_reporting` read every company's rows through them, with or without a context; it still cannot read a
+kernel table. The `themis_reporting` credentials stay installation-wide and are handed out accordingly (see Reporting).
+The audit trail and the idempotency records are installation-wide as well in Phase 0.
+
+**A 500 from a policy.** A read that a policy filters returns no row, and the existing not-found handling answers. A
+write that a policy refuses raises 42501 with the message `new row violates row-level security policy for table "<table>"`.
+It is not mapped to a 4xx: the transaction rolls back, nothing is stored, it is not retried (only 40001 and 40P01 are),
+and the answer is 500. It means a bug: some code tried to write a row of another company than the request's, or a
+null-company row outside the installation context. The dispatcher logs the error once while the `CorrelationId`,
+`UserId` and `CompanyContext` scopes are still open, and the exception handler logs it again afterwards; the two lines
+share the correlation id. 42501 is also the ordinary privilege error, so read the message, never the code alone.
+
+**Behaviour to know.** These are PostgreSQL's rules, proved by tests and kept as known limits:
+
+- `SELECT ... FOR SHARE` or `FOR UPDATE` needs the UPDATE policy as well, so a locking read of a read-open row of another
+  company (`site`, `warehouse`, `role_assignment`) or of a null-company row returns 0 rows although the plain read sees
+  it. No merged statement takes such a lock; one that needs it is a design question, not a code change.
+- Foreign key checks bypass the policies: a single-column foreign key to another company's row or to a null-company row
+  is accepted (the composite foreign keys that carry `company_id` refuse it).
+- A unique violation (23505) is raised against a hidden row too, so a duplicate key can show that a row of another
+  company exists. `ON CONFLICT DO NOTHING` against a hidden row does nothing silently; `ON CONFLICT DO UPDATE` against
+  one is refused with 42501. The two `ON CONFLICT` clauses in product code (`LedgerStore`, on `item_cost_state` and
+  `stock_balance`) are `DO NOTHING` on keys that start with `company_id`, written in the request's own company.
+
 ## Identity
 
 Themis never handles passwords (D-12). The host trusts one OpenID Connect provider, configured in section `Identity`
@@ -1348,9 +1433,10 @@ and stock status with stock on hand. Its columns are `company_id`, `company_code
 are empty for stock of an item without lots. It shows no value, because cost is per company and item. Owner, grants and the declared
 column list work as for the first view.
 
-Operations note: until row-level security is added (Build Brief, Database roles), each view returns every company of
-the installation, so the `themis_reporting` credentials are installation-wide and are handed out accordingly. Not in
-step 10: the star schema, other KPI definitions, values at a past date, row-level security, a read replica.
+Operations note: each view returns every company of the installation, also since row-level security was added in
+milestone 2 step 13a (the views run with their owner's rights; see Row-level security on company scope), so the
+`themis_reporting` credentials are installation-wide and are handed out accordingly. Not in step 10: the star schema,
+other KPI definitions, values at a past date, a read replica.
 
 ## Invariant queries and property-based runs
 

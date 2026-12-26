@@ -295,6 +295,14 @@ public sealed partial class MigrationDriftTests
             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting') AND obj_description(c.oid, 'pg_class') IS NOT NULL
             UNION ALL
             SELECT 'sequence ' || schemaname || '.' || sequencename || ' owner=' || sequenceowner || ' ' || data_type FROM pg_sequences WHERE schemaname IN ('kernel', 'reporting')
+            UNION ALL
+            -- D-79, P13a-8 (milestone 2 step 13a): the row-level security flags of every table and every policy.
+            SELECT 'row-level-security ' || n.nspname || '.' || c.relname || ' enabled=' || c.relrowsecurity || ' forced=' || c.relforcerowsecurity
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting') AND c.relkind IN ('r', 'p')
+            UNION ALL
+            SELECT 'policy ' || schemaname || '.' || tablename || ' ' || policyname || ' ' || permissive || ' ' || roles::text || ' ' || cmd
+                   || ' using=' || coalesce(qual, '') || ' check=' || coalesce(with_check, '')
+            FROM pg_policies WHERE schemaname IN ('kernel', 'reporting')
             """;
         List<string> lines = [];
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(connectionString, Ct);

@@ -97,7 +97,7 @@ public sealed class RolePerStatementTests : IAsyncLifetime
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
         await using NpgsqlDataSource dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct, installationContext: true);
         BusinessDate june = new(new DateOnly(2026, 6, 15));
         List<(string Call, string User)> seen = [];
 

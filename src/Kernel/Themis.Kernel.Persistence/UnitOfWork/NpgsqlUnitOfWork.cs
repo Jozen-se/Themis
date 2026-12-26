@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using Npgsql;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Persistence.UnitOfWork;
 
@@ -18,6 +19,7 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
     private readonly NpgsqlConnection _connection;
     private readonly NpgsqlTransaction _transaction;
     private DatabaseRole? _currentRole;
+    private CompanyContext? _context;
     private bool _completed;
     private bool _disposed;
 
@@ -35,7 +37,9 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
     /// <summary>Persistence-internal, like <see cref="Connection"/>.</summary>
     public DbTransaction Transaction => _transaction;
 
-    public static async Task<NpgsqlUnitOfWork> BeginAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken, bool readOnly = false, bool snapshot = false)
+    public CompanyContext? Context => _context;
+
+    public static async Task<NpgsqlUnitOfWork> BeginAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken, bool readOnly = false, bool snapshot = false, bool installationContext = false)
     {
         NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         try
@@ -48,6 +52,15 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
                 // RR-81: a query's transaction refuses every write and row lock with 25006, whatever its code tries.
                 await using NpgsqlCommand command = unitOfWork.CreateCommand("SET TRANSACTION READ ONLY", null);
                 await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (installationContext)
+            {
+                // D-79, P13a-1: the pipeline's first phase, the outbox relay and the idempotency purge see every company. The setting
+                // is transaction-local (is_local true), so it ends with the transaction and never reaches the next user of the
+                // pooled connection.
+                await unitOfWork.SetCompanyContextAsync(CompanyContextValues.Installation, cancellationToken);
+                unitOfWork._context = new CompanyContext(CompanyContextState.Installation, null);
             }
 
             return unitOfWork;
@@ -127,7 +140,37 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
         return rows;
     }
 
-    public Task SavepointAsync(string name, CancellationToken cancellationToken) => _transaction.SaveAsync(name, cancellationToken);
+    /// <summary>
+    /// D-79, P13a-1: narrows the installation context once. A rollback to a savepoint would undo a later set_config, so no
+    /// savepoint may be taken before the narrowing (see <see cref="SavepointAsync"/>), and a second call is refused.
+    /// </summary>
+    public async Task NarrowAsync(RequestScope scope, CancellationToken cancellationToken)
+    {
+        if (_context is null)
+        {
+            throw new InvalidOperationException("This unit of work was opened without a company context and cannot gain one (D-79).");
+        }
+
+        if (_context.State != CompanyContextState.Installation)
+        {
+            throw new InvalidOperationException("The company context of this unit of work is narrowed already and is never set again (D-79).");
+        }
+
+        if (scope.Kind == ScopeKind.Installation)
+        {
+            _context = new CompanyContext(CompanyContextState.Narrowed, null);
+            return;
+        }
+
+        Guid company = scope.CompanyId ?? throw new InvalidOperationException("A company or site scope names its company.");
+        await SetCompanyContextAsync(company.ToString(), cancellationToken);
+        _context = new CompanyContext(CompanyContextState.Narrowed, company);
+    }
+
+    public Task SavepointAsync(string name, CancellationToken cancellationToken) =>
+        _context is { State: CompanyContextState.Installation }
+            ? throw new InvalidOperationException("No savepoint before the company context is narrowed: a rollback to it would widen the context again (D-79).")
+            : _transaction.SaveAsync(name, cancellationToken);
 
     public async Task RollbackToSavepointAsync(string name, CancellationToken cancellationToken)
     {
@@ -196,6 +239,13 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
         await _connection.DisposeAsync();
     }
 
+    // D-79: the one statement that sets the company context; the architecture test allows the setting's name only in this file.
+    private async Task SetCompanyContextAsync(string value, CancellationToken cancellationToken)
+    {
+        await using NpgsqlCommand command = CreateCommand("SELECT pg_catalog.set_config('themis.company', @value, true)", new Dictionary<string, object?> { ["value"] = value });
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     private NpgsqlCommand CreateCommand(string sql, IReadOnlyDictionary<string, object?>? parameters)
     {
         NpgsqlCommand command = _connection.CreateCommand();
@@ -211,6 +261,12 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
 
         return command;
     }
+}
+
+/// <summary>The value of the setting themis.company for the installation context (D-79); any other value is a company id.</summary>
+internal static class CompanyContextValues
+{
+    public const string Installation = "installation";
 }
 
 /// <summary>

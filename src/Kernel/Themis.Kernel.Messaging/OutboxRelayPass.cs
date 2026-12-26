@@ -62,7 +62,7 @@ internal sealed partial class OutboxRelayPass : IOutboxRelay
     public async Task<int> PublishPendingAsync(int batchSize, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(batchSize, 0);
-        await using IKernelUnitOfWork unitOfWork = await _unitOfWorks.BeginAsync(cancellationToken);
+        await using IKernelUnitOfWork unitOfWork = await _unitOfWorks.BeginAsync(UnitOfWorkContext.Installation, cancellationToken); // D-79, P13a-4
         DateTimeOffset now = _time.GetUtcNow();
 
         // The gauge first, before claiming, so that a failing pass still reports how far behind the relay is.
