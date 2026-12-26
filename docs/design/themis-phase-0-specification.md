@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 517, taken 2026-12-26.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 518, taken 2026-12-26.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -1217,7 +1217,7 @@ Nineteen invariants define "the books are correct". Each is an automated test af
 | I-16 | A reversing entry (one that names the entry it reverses) names an entry of the same company and the same document that is not itself a reversing entry, and its document is Reversed. A reversing InventoryEntry also names an entry of the same document line, item, warehouse, lot and stock status, and has the opposite quantity. | R-LED-01, D-74 |
 | I-17 | No JournalLine without an account role is on a control account. | R-ACC-01, D-75 |
 | I-18 | Every InventoryEntry and StockBalance row of a lot-tracked item names a lot, and no such row of an item that is not lot-tracked names one. That the lot is of the row’s item is held by a foreign key. | R-INV-01, D-76 |
-| I-19 | An InventoryEntry names the item, warehouse and lot of its document line. A document line has a to-status only when its document is a stock status change. For each line of a Posted or Reversed stock status change, the entries that are not reversing entries are exactly two: one out of the line’s stock status and one into its to-status, with opposite quantities of the line’s base quantity and the same item, warehouse and lot. | R-INV-01, R-INV-08, D-76 |
+| I-19 | An InventoryEntry names the item, warehouse and lot of its document line. A document line has a to-status only when its document is a stock status change. A Cancelled line has no entries. For each line that is not Cancelled of a Posted or Reversed stock status change, the entries that are not reversing entries are exactly two: one out of the line’s stock status and one into its to-status, with opposite quantities of the line’s base quantity and the same item, warehouse and lot. | R-INV-01, R-INV-08, D-76 |
 
 **Scenario catalogue** (RR-17, RR-20; D-73). One row per scenario; its step-by-step script is written when its phase is specified and becomes that phase’s acceptance test.
 
