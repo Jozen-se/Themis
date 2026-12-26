@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Identity;
 
 namespace Themis.Integration.Tests.Identity;
 
@@ -136,6 +137,25 @@ public sealed class RoleCommandTests : IClassFixture<SeededDatabase>, IAsyncLife
         Assert.Contains("MANUAL_JOURNAL.POST", refused.Body, StringComparison.Ordinal);
         Assert.Equal(["ITEM.READ"], await StoredAsync(role));
         Assert.Equal(2L, await _access.ScalarAsync("SELECT version FROM kernel.role WHERE id = @role", ("role", role)));
+    }
+
+    [Theory]
+    [InlineData("ROLE_ASSIGNMENT.ASSIGN")]
+    [InlineData("ROLE.SET_PERMISSIONS")]
+    public async Task R_SEC_02_D_78_no_role_holds_the_handler_checked_AUDIT_READ_PERSONAL_DATA_beside_a_permission_that_gives_out_roles(string administers)
+    {
+        // Checked inside a handler and without a command of its own (P6-8, P8-14), it counts in the check like any other permission.
+        Assert.Contains("AUDIT.READ_PERSONAL_DATA", PermissionCatalog.HandlerChecked.Keys);
+        (Guid role, _) = await _access.CreateRoleAsync("AUDIT.READ_PERSONAL_DATA", "AUDIT.READ");
+
+        CommandReply refused = await _access.SetPermissionsAsync(role, 2, "AUDIT.READ_PERSONAL_DATA", "AUDIT.READ", administers);
+
+        Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (refused.Status, refused.RuleId, refused.Code));
+        JsonNode details = Assert.Single(refused.Json!["errors"]!.AsArray())!["details"]!;
+        Assert.Equal(("AUDIT.READ_PERSONAL_DATA", administers), (details["permissionA"]!.GetValue<string>(), details["permissionB"]!.GetValue<string>()));
+        Assert.Equal(["AUDIT.READ", "AUDIT.READ_PERSONAL_DATA"], await StoredAsync(role));
+        CommandReply without = await _access.SetPermissionsAsync(role, 2, "AUDIT.READ", administers);
+        Assert.True(without.Status == 200, without.Body);
     }
 
     [Fact]

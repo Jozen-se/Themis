@@ -506,7 +506,7 @@ public sealed class AccountCommandTests : IAsyncLifetime
     [Fact]
     public async Task R_SEC_02_D_70_the_conflict_pairs_in_the_database_equal_the_catalogue_in_code_after_the_migration()
     {
-        string pairs = (string)(await _host.ScalarAsync("SELECT string_agg(permission_a || ' ' || permission_b, ',' ORDER BY permission_a, permission_b) FROM kernel.sod_conflict", Ct))!;
+        string pairs = (string)(await _host.ScalarAsync("SELECT string_agg(permission_a || ' ' || permission_b, ',' ORDER BY permission_a COLLATE \"C\", permission_b COLLATE \"C\") FROM kernel.sod_conflict", Ct))!;
 
         Assert.Equal(string.Join(",", PermissionCatalog.Definition.Conflicts.Select(pair => $"{pair.PermissionA} {pair.PermissionB}").Order(StringComparer.Ordinal)), pairs);
         Assert.DoesNotContain("ACCOUNT.MAINTAIN", pairs, StringComparison.Ordinal);

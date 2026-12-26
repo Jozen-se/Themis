@@ -180,6 +180,54 @@ public sealed class RoleAssignmentCommandTests : IClassFixture<SeededDatabase>, 
         Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (installationPair.Status, installationPair.RuleId, installationPair.Code));
     }
 
+    [Theory]
+    [InlineData("AUDIT.READ_PERSONAL_DATA", "ROLE_ASSIGNMENT.ASSIGN")]
+    [InlineData("AUDIT.READ_PERSONAL_DATA", "ROLE.SET_PERMISSIONS")]
+    [InlineData("ROLE_ASSIGNMENT.ASSIGN", "AUDIT.READ_PERSONAL_DATA")]
+    [InlineData("ROLE.SET_PERMISSIONS", "AUDIT.READ_PERSONAL_DATA")]
+    public async Task R_SEC_02_D_70_D_78_ASSIGN_refuses_reading_personal_data_beside_giving_out_roles_in_the_same_and_in_another_company(string held, string added)
+    {
+        Guid elsewhere = await _access.CreateCompanyAsync();
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid first, _) = await _access.CreateRoleAsync(held);
+        (Guid second, _) = await _access.CreateRoleAsync(added);
+        await _access.AssignAsync(user, first);
+
+        foreach (Guid company in new[] { AccessControlHarness.Company, elsewhere })
+        {
+            CommandReply refused = await _access.TryAssignAsync(user, second, company: company);
+
+            Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (refused.Status, refused.RuleId, refused.Code));
+            Assert.Equal(user.ToString(), Assert.Single(refused.Json!["errors"]!.AsArray())!["details"]!["userIds"]!.GetValue<string>());
+        }
+
+        Assert.Equal(1L, await _access.ScalarAsync("SELECT count(*) FROM kernel.role_assignment WHERE user_id = @user", ("user", user)));
+    }
+
+    [Fact]
+    public async Task R_SEC_02_D_78_RR_158_an_access_administrator_cannot_give_themself_the_right_to_read_personal_data_by_a_new_role()
+    {
+        Guid elsewhere = await _access.CreateCompanyAsync();
+        (Guid reader, _) = await _access.CreateRoleAsync("AUDIT.READ_PERSONAL_DATA");
+        (Guid harmless, _) = await _access.CreateRoleAsync("ITEM.READ");
+        await _access.AssignAsync(AccessControlHarness.AdministratorId, harmless);
+
+        CommandReply assigned = await _access.TryAssignAsync(AccessControlHarness.AdministratorId, reader);
+        CommandReply assignedElsewhere = await _access.TryAssignAsync(AccessControlHarness.AdministratorId, reader, company: elsewhere);
+        // The other way in: a role the administrator already holds gets the permission.
+        CommandReply extended = await _access.SetPermissionsAsync(harmless, 2, "ITEM.READ", "AUDIT.READ_PERSONAL_DATA");
+
+        foreach (CommandReply refused in new[] { assigned, assignedElsewhere, extended })
+        {
+            Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (refused.Status, refused.RuleId, refused.Code));
+            // Both shipped pairs are named, since ACCESS_ADMINISTRATOR holds the other half of each.
+            Assert.Equal(["ROLE.SET_PERMISSIONS", "ROLE_ASSIGNMENT.ASSIGN"], refused.Json!["errors"]!.AsArray().Select(error => error!["details"]!["permissionB"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        }
+
+        Assert.Equal(0L, await _access.ScalarAsync(
+            "SELECT count(*) FROM kernel.role_assignment a JOIN kernel.role_permission p ON p.role_id = a.role_id WHERE a.user_id = @user AND p.permission_code = 'AUDIT.READ_PERSONAL_DATA'", ("user", AccessControlHarness.AdministratorId)));
+    }
+
     [Fact]
     public async Task R_TIME_01_R_API_02_END_takes_a_day_from_today_or_a_later_start_up_to_the_present_end_and_no_other()
     {

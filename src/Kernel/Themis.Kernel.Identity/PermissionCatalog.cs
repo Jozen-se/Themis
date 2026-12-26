@@ -229,7 +229,7 @@ internal static class PermissionCatalog
             new(InstallationNumberSeriesUpdate, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(InstallationNumberSeriesRead, PermissionRiskLevel.Normal, InstallationScope: true),
             // Step 8a brief (milestone 2; D-73, P8-14): AUDIT.READ_PERSONAL_DATA is Sensitive and installation-scope, checked by the
-            // personal data resolver for the audit trail query of step 13; no new conflict pair.
+            // personal data resolver for the audit trail query of step 13; since release 13-3 in two conflict pairs below.
             new(AuditReadPersonalData, PermissionRiskLevel.Sensitive, InstallationScope: true),
             // Step 8b brief (milestone 2; P8-12, P8-14): PARTY is installation scope; CREATE, UPDATE, BLOCK, UNBLOCK, DEACTIVATE,
             // REACTIVATE and READ are Normal, ANONYMISE is Sensitive; PARTY.OVERRIDE_DUPLICATE is Sensitive and handler-checked by
@@ -251,7 +251,7 @@ internal static class PermissionCatalog
             new(LotRelease, PermissionRiskLevel.Normal, InstallationScope: true),
             new(LotRead, PermissionRiskLevel.Normal, InstallationScope: true),
             // Step 13 brief (milestone 2; D-78, P13-5 to P13-7): every command on users, roles and role assignments is Sensitive and
-            // every read Normal, all installation-scope; no new conflict pair.
+            // every read Normal, all installation-scope; ROLE.SET_PERMISSIONS and ROLE_ASSIGNMENT.ASSIGN are each in one conflict pair below (release 13-3).
             new(UserCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(UserUpdate, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(UserDisable, PermissionRiskLevel.Sensitive, InstallationScope: true),
@@ -286,6 +286,11 @@ internal static class PermissionCatalog
             Pair(PostingProfileRuleCreate, InventoryAdjustmentPost),
             Pair(PostingProfileRuleUpdate, InventoryAdjustmentPost),
             Pair(PostingProfileRuleEnd, InventoryAdjustmentPost),
+            // Release 13-3 (D-78 as amended 2026-12-26; RR-158): nobody can hold the right to read personal data while they give out roles. An access
+            // administrator can still schedule it for themself for a period without their administrator role, which the audit trail shows.
+            // All three permissions are installation-scope, so both pairs are checked over all of a user's assignments (D-70).
+            Pair(AuditReadPersonalData, RoleAssignmentAssign),
+            Pair(AuditReadPersonalData, RoleSetPermissions),
         ],
         [AccessRoles.AccessAdministrator]);
 
