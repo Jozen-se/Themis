@@ -12,6 +12,9 @@ namespace Themis.Integration.Tests.Identity;
 [Trait("Category", "Integration")]
 public sealed class AccessControlRaceTests : IClassFixture<SeededDatabase>, IAsyncLifetime
 {
+    private const string West = "Etc/GMT+12";
+    private const string East = "Pacific/Kiritimati";
+
     private readonly PostgresFixture _server;
     private readonly SeededDatabase _db;
     private AccessControlHarness _access = null!;
@@ -101,6 +104,71 @@ public sealed class AccessControlRaceTests : IClassFixture<SeededDatabase>, IAsy
         Assert.True(won.Status == 200, won.Body);
         Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (lost.Status, lost.RuleId, lost.Code));
         Assert.Equal(assignFirst ? 0L : 1L, await _access.ScalarAsync("SELECT count(*) FROM kernel.sod_conflict WHERE permission_a = 'AUDIT.READ_PERSONAL_DATA' AND permission_b = @b", ("b", permission)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R_SEC_02_R_LED_08_R_TIME_01_ASSIGN_against_a_COMPANY_UPDATE_of_the_time_zone_that_completes_the_pair_is_never_both_accepted(bool assignFirst)
+    {
+        // Until day 3 in Stockholm, and from day 3 in the other company: apart at UTC-12, overlapping at UTC+14.
+        Guid company = await _access.CreateUpdatableCompanyAsync(West);
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid assigner, _) = await _access.CreateRoleAsync("ROLE_ASSIGNMENT.ASSIGN");
+        (Guid reader, _) = await _access.CreateRoleAsync("AUDIT.READ_PERSONAL_DATA");
+        await _access.AssignAsync(user, assigner, to: AccessControlHarness.Days(3));
+        Task<CommandReply> Assign() => _access.TryAssignAsync(user, reader, from: AccessControlHarness.Days(3), company: company);
+        Task<CommandReply> Move() => _access.UpdateCompanyAsync(company, East);
+        SeamHold hold = assignFirst ? HoldAfterLock("ROLE_ASSIGNMENT.ASSIGN") : new SeamHold();
+        if (!assignFirst)
+        {
+            _access.Host.CompanyUpdateSeam.AfterVersionedUpdate = (_, cancellationToken) => hold.EnterAsync(cancellationToken);
+        }
+
+        (CommandReply won, CommandReply lost) = await RaceAsync(hold, assignFirst ? Assign : Move, assignFirst ? Move : Assign);
+
+        Assert.True(won.Status == 200, won.Body);
+        Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (lost.Status, lost.RuleId, lost.Code));
+        Assert.Equal((assignFirst ? West : East, assignFirst ? 1L : 0L), ((string)(await _access.ScalarAsync("SELECT time_zone FROM kernel.company WHERE id = @id", ("id", company)))!,
+            (long)(await _access.ScalarAsync("SELECT count(*) FROM kernel.role_assignment WHERE user_id = @user AND company_id = @company", ("user", user), ("company", company)))!));
+    }
+
+    [Fact]
+    public async Task R_LED_08_a_COMPANY_UPDATE_of_the_time_zone_and_a_key_field_waits_for_the_access_lock_after_class_0_and_before_any_row_lock()
+    {
+        Guid company = await _access.CreateUpdatableCompanyAsync(West);
+        (Guid user, _) = await _access.CreateUserAsync();
+        (Guid role, _) = await _access.CreateRoleAsync("ITEM.READ");
+        SeamHold hold = HoldAfterLock("ROLE_ASSIGNMENT.ASSIGN");
+        Task<CommandReply> assign = _access.TryAssignAsync(user, role);
+        await hold.Paused.WaitAsync(SeamHold.Wait, Ct);
+
+        Task<CommandReply> move = _access.UpdateCompanyAsync(company, East, TestPersonalData.Name("Moved company"));
+        await _access.Host.WaitForLockWaiterAsync(Ct);
+        const string waiter = "(SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid = 1414024531 AND objid = 2 AND objsubid = 2 AND NOT granted)";
+        object? waiting = await _access.ScalarAsync($"SELECT count(*) FROM {waiter} w");
+        object? classZero = await _access.ScalarAsync($"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 1414024531 AND objid = 1 AND objsubid = 2 AND granted AND pid IN {waiter}");
+        object? rows = await _access.ScalarAsync($"SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname IN ('company', 'party', 'role_assignment', 'user_account', 'role') AND l.mode IN ('RowShareLock', 'RowExclusiveLock') AND l.pid IN {waiter}");
+        hold.Release();
+
+        Assert.Equal((200, 200), ((await assign).Status, (await move).Status));
+        Assert.Equal((1L, 1L, 0L), ((long)waiting!, (long)classZero!, (long)rows!));
+        Assert.Equal(0L, _access.Host.Retries);
+    }
+
+    [Fact]
+    public async Task R_LED_08_a_COMPANY_UPDATE_takes_the_access_lock_only_when_the_time_zone_changes()
+    {
+        const string held = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid = 1414024531 AND objid = 2 AND objsubid = 2 AND granted";
+        Guid company = await _access.CreateUpdatableCompanyAsync(West);
+        List<long> seen = [];
+        _access.Host.CompanyUpdateSeam.AfterVersionedUpdate = async (_, _) => seen.Add((long)(await _access.ScalarAsync(held))!);
+
+        CommandReply renamed = await _access.UpdateCompanyAsync(company, legalName: TestPersonalData.Name("Renamed company"));
+        CommandReply moved = await _access.UpdateCompanyAsync(company, East);
+
+        Assert.Equal((200, 200), (renamed.Status, moved.Status));
+        Assert.Equal([0L, 1L], seen);
     }
 
     [Fact]

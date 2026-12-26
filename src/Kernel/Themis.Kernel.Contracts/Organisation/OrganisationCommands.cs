@@ -88,11 +88,14 @@ public sealed record CreateCompany(
 /// Since milestone 2 step 8c (D-73, P8-8, P8-9, P8-15): a change of the legal name, organisation number, VAT number or country
 /// takes the party duplicate check lock first (Lock order, class 0) and runs the R-MD-01 check on the party keys whose value
 /// changes, leaving out the company's own party, with the same override as PARTY.UPDATE.
+/// Since milestone 2 step 13, release 13-4 (R-SEC-02, D-78): a change of the time zone takes the access control lock (Lock order,
+/// class 0b) and is refused with segregation_of_duties_conflict when, with the new zone, a user who has an assignment in the
+/// company that has not ended would hold a conflict pair, also one they hold already for another reason.
 /// </summary>
-[CommandRules("D-64", "D-65", "D-73", "R-API-02", "R-MD-01", "R-MD-05", "R-MD-06", "RR-130", "R-DOC-01", "R-SEC-01", "R-LED-08")]
+[CommandRules("D-64", "D-65", "D-70", "D-73", "D-78", "R-API-02", "R-MD-01", "R-MD-05", "R-MD-06", "RR-130", "R-DOC-01", "R-SEC-01", "R-SEC-02", "R-LED-08")]
 [CommandAudits("Company", "Party")]
 [CommandEvents("COMPANY_UPDATED", "PARTY_UPDATED")]
-[CommandErrors("fiscal_year_start_month_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed", "transition_not_allowed", "reason_required", "reason_too_long", "override_reason_without_override", "duplicate_party", "override_not_permitted")]
+[CommandErrors("fiscal_year_start_month_required", "legal_name_required", "legal_name_too_long", "organisation_number_required", "organisation_number_too_long", "organisation_number_invalid", "vat_number_too_long", "time_zone_required", "time_zone_invalid", "country_code_required", "base_currency_required", "fiscal_year_start_month_out_of_range", "chart_of_accounts_required", "tax_rounding_level_required", "rounding_mode_required", "company_not_found", "version_stale", "base_currency_unknown", "chart_of_accounts_unknown", "organisation_number_duplicate", "company_code_fixed", "company_base_currency_fixed", "company_time_zone_fixed", "company_country_code_fixed", "company_organisation_number_fixed", "company_rounding_mode_fixed", "company_chart_of_accounts_fixed", "company_fiscal_year_start_month_fixed", "transition_not_allowed", "reason_required", "reason_too_long", "override_reason_without_override", "duplicate_party", "override_not_permitted", "segregation_of_duties_conflict")]
 [Command("COMPANY.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record UpdateCompany(

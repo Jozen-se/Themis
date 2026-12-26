@@ -7,8 +7,8 @@ namespace Themis.Kernel.Identity;
 /// The segregation-of-duties check (R-SEC-02, D-70, D-78) as a pure function over permission sets and dates: a role, or the
 /// roles one user holds in one company at the same time, may not contain both permissions of a conflict pair; a pair with an
 /// installation-scope permission is checked over all of the user's assignments. The fixture seeder runs it before any insert;
-/// ROLE_ASSIGNMENT.ASSIGN and RECOVER, ROLE.SET_PERMISSIONS, SOD_CONFLICT.CREATE and INSTALLATION.BOOTSTRAP run the same function on the rows as
-/// they would stand, under the access control lock. Each violated pair is one error; its details name the pair and the user
+/// ROLE_ASSIGNMENT.ASSIGN and RECOVER, ROLE.SET_PERMISSIONS, SOD_CONFLICT.CREATE, INSTALLATION.BOOTSTRAP and a COMPANY.UPDATE that changes
+/// the time zone run the same function on the rows as they would stand, under the access control lock. Each violated pair is one error; its details name the pair and the user
 /// ids, never a name.
 /// </summary>
 internal static class SegregationOfDuties

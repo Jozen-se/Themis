@@ -142,6 +142,7 @@ internal static class KernelIdentityServices
     {
         services.TryAddSingleton<IIdentitySeam, NoIdentitySeam>();
         services.AddSingleton<IInstallationIdentity, InstallationIdentity>();
+        services.AddSingleton<ICompanyAccessCheck, CompanyAccessCheck>();
 
         services.AddScoped<ICommandHandler<CreateUser, UserView>, CreateUserHandler>();
         services.AddScoped<ICommandHandler<UpdateUser, UserView>, UpdateUserHandler>();
