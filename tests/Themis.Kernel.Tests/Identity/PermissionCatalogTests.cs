@@ -153,9 +153,11 @@ public sealed class PermissionCatalogTests
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 
         // D-69: ACCOUNT.MAINTAIN with MANUAL_JOURNAL.POST is replaced by four pairs; D-71 (P5-12): the three rule commands, each with INVENTORY_ADJUSTMENT.POST.
+        // Release 13-3 (D-78 as amended 2026-12-26): AUDIT.READ_PERSONAL_DATA with each of the two permissions that give out roles.
         Assert.Equal(
             [
                 ("ACCOUNT.CREATE", "MANUAL_JOURNAL.POST"), ("ACCOUNT.REACTIVATE", "MANUAL_JOURNAL.POST"), ("ACCOUNT.UNBLOCK", "MANUAL_JOURNAL.POST"), ("ACCOUNT.UPDATE", "MANUAL_JOURNAL.POST"),
+                ("AUDIT.READ_PERSONAL_DATA", "ROLE.SET_PERMISSIONS"), ("AUDIT.READ_PERSONAL_DATA", "ROLE_ASSIGNMENT.ASSIGN"),
                 ("CUSTOMER.SET_CREDIT_LIMIT", "SALES_ORDER.APPROVE_CREDIT"), ("FISCAL_PERIOD.REOPEN", "MANUAL_JOURNAL.POST"),
                 ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.CREATE"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.END"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.UPDATE"),
             ],

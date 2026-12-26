@@ -105,7 +105,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         Assert.Contains(("INVENTORY_ADJUSTMENT.POST", "Sensitive"), rows);
 
         List<(string A, string B)> pairs = [];
-        await using (NpgsqlCommand command = new("SELECT permission_a, permission_b FROM kernel.sod_conflict ORDER BY permission_a, permission_b", connection))
+        await using (NpgsqlCommand command = new("SELECT permission_a, permission_b FROM kernel.sod_conflict ORDER BY permission_a COLLATE \"C\", permission_b COLLATE \"C\"", connection))
         await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(Ct))
         {
             while (await reader.ReadAsync(Ct))

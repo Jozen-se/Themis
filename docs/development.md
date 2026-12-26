@@ -434,6 +434,9 @@ their reads (`docs/commands.md` lists each command's rules, events and error cod
   answer names the roles, also one nobody is assigned) or a user holds both now or later (it names the users). Pairs the
   code ships, and permissions a release adds to the shipped role, come from the migrator, which checks no holder: such a
   pair shows at the user's next assignment change (known limit, RR-157).
+- **Reading personal data.** Two shipped pairs (D-78, release 13-3) keep AUDIT.READ_PERSONAL_DATA away from a holder of
+  ROLE_ASSIGNMENT.ASSIGN or ROLE.SET_PERMISSIONS, in any company, so an access administrator cannot give it to themself.
+  Give it to another user, through a role that holds neither of those two.
 - **The shipped role.** `ACCESS_ADMINISTRATOR` (`role.is_system`) is seeded with the permission catalogue on every migrator
   run, which also adds a permission a new release gives it, with an audit event. No command changes it (`role_is_system`).
 
