@@ -619,7 +619,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     // ---- the properties --------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_I_16_I_17_and_I_18_true_after_every_command()
+    public async Task Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_I_16_I_17_I_18_and_I_19_true_after_every_command()
     {
         string seed = Seed;
         int sequences = Sequences;
