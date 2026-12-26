@@ -162,7 +162,7 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         {
             try
             {
-                return await AttemptAsync<TCommand, TResult>(command, correlationId, metadata, subject, operatorPrincipal, idempotencyKey, cancellationToken);
+                return await AttemptAsync<TCommand, TResult>(command, correlationId, metadata, subject, operatorPrincipal, idempotencyKey, attempt >= KernelPipelineOptions.MaxAttempts, cancellationToken);
             }
             catch (Exception exception) when (DatabaseErrors.IsRetryable(exception) && attempt < KernelPipelineOptions.MaxAttempts)
             {
@@ -175,14 +175,16 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         }
     }
 
-    private async Task<CommandResponse> AttemptAsync<TCommand, TResult>(TCommand command, CorrelationId correlationId, CommandMetadata metadata, AuthenticatedSubject? subject, Principal? operatorPrincipal, IdempotencyKey idempotencyKey, CancellationToken cancellationToken)
+    private async Task<CommandResponse> AttemptAsync<TCommand, TResult>(TCommand command, CorrelationId correlationId, CommandMetadata metadata, AuthenticatedSubject? subject, Principal? operatorPrincipal, IdempotencyKey idempotencyKey, bool lastAttempt, CancellationToken cancellationToken)
         where TCommand : ICommand<TResult>
     {
         // R-API-04: the fingerprint covers the command type, the body and the If-Match version.
         string requestHash = RequestHash.Compute(command, (command as IVersionedCommand)?.ExpectedVersion);
         DateTimeOffset now = _clock.GetUtcNow();
 
-        await using IKernelUnitOfWork unitOfWork = await _unitOfWorkFactory.BeginAsync(cancellationToken);
+        // D-79, P13a-1: the transaction starts in the installation context; the installation status, the principal, the scope
+        // resolver and the access check read rows of every company before the request's company is known.
+        await using IKernelUnitOfWork unitOfWork = await _unitOfWorkFactory.BeginAsync(UnitOfWorkContext.Installation, cancellationToken);
 
         // D-78: the installation's status comes first, so a 503 tells nothing about users or stored results and is never stored.
         InstallationStatus? installation = await _installation.FindAsync(unitOfWork, cancellationToken);
@@ -241,6 +243,39 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
             return ProblemDetailsBody.ToResponse(authorised.Errors, correlationId);
         }
 
+        // D-79, P13a-1: narrowed once to the resolved scope, before the idempotency lookup, the business savepoint and any handler code.
+        await unitOfWork.NarrowAsync(scope.Value, cancellationToken);
+        using IDisposable? contextScope = _logger.BeginScope(new Dictionary<string, object> { ["CompanyContext"] = scope.Value.CompanyId?.ToString() ?? "installation" });
+        try
+        {
+            return await RunNarrowedAsync<TCommand, TResult>(command, correlationId, metadata, principal, idempotencyKey, requestHash, now, unitOfWork, cancellationToken);
+        }
+        catch (Exception exception) when (LogUnexpected(exception, metadata.Name, lastAttempt))
+        {
+            // Never reached: the filter logs and returns false, so the exception keeps its existing path (500, rollback).
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// D-79, P13a-7: an unexpected error after narrowing, such as a write a row-level security policy refuses (42501), is
+    /// logged here while the CorrelationId, UserId and CompanyContext scopes are still open; the exception handler
+    /// middleware logs it again after these scopes have closed. A retryable error that will be retried is not logged here
+    /// (D-41 logs the retry). The filter returns false, so nothing is caught.
+    /// </summary>
+    private bool LogUnexpected(Exception exception, string commandName, bool lastAttempt)
+    {
+        if (lastAttempt || !DatabaseErrors.IsRetryable(exception))
+        {
+            LogFailedInContext(_logger, exception, commandName);
+        }
+
+        return false;
+    }
+
+    private async Task<CommandResponse> RunNarrowedAsync<TCommand, TResult>(TCommand command, CorrelationId correlationId, CommandMetadata metadata, Principal principal, IdempotencyKey idempotencyKey, string requestHash, DateTimeOffset now, IKernelUnitOfWork unitOfWork, CancellationToken cancellationToken)
+        where TCommand : ICommand<TResult>
+    {
         // R-API-01: a concurrent duplicate cannot take the lock and is answered at once with 409; nothing is stored,
         // so the client retries after the first request completed and then receives the replay.
         if (!await unitOfWork.TryAdvisoryLockAsync(AdvisoryLockKey.For(principal.UserId, idempotencyKey), cancellationToken))
@@ -356,6 +391,9 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Command {CommandName} hit SQLSTATE {SqlState} on {Constraint} inside the handler, mapped to {Code} ({RuleId}) and stored as its rejection (RR-45).")]
     private static partial void LogMappedDatabaseRejection(ILogger logger, string commandName, string sqlState, string? constraint, string code, string? ruleId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Command {CommandName} failed with an unexpected error in its company context (D-79, P13a-7).")]
+    private static partial void LogFailedInContext(ILogger logger, Exception exception, string commandName);
 
     private static string Outcome(CommandResponse response) => response.Replayed ? "replayed" : response.IsSuccess ? "success" : "rejected";
 }

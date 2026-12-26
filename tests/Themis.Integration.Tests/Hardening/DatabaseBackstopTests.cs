@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Integration.Tests.RowLevelSecurity;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
@@ -19,6 +20,9 @@ namespace Themis.Integration.Tests.Hardening;
 [Trait("Category", "Integration")]
 public sealed class DatabaseBackstopTests : IAsyncLifetime
 {
+    /// <summary>The row-level security functions of step 13a (D-79), the named exception to the RR-47/RT-23 function rule.</summary>
+    private static readonly string[] RowLevelSecurityFunctions = ["kernel.company_visible", "kernel.company_writable"];
+
     private const string CheckViolation = "23514";
     private const string ExclusionViolation = "23P01";
     private const string June = "2026-06-15";
@@ -133,10 +137,34 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
             }
         }
 
-        // The RR-47 balance check, the D-60 immutability trigger function and the P8-4 personal data value trigger function, and nothing else outside extensions.
-        Assert.Equal(["kernel.journal_entry_balance_check", "kernel.ledger_row_immutable", "kernel.personal_data_value_immutable"], rows.Select(row => row.Name));
+        // The RR-47 balance check, the D-60 immutability trigger function and the P8-4 personal data value trigger function, the two
+        // row-level security functions of step 13a (D-79), and nothing else outside extensions: a third function of any kind fails here.
+        Assert.Equal(["kernel.company_visible", "kernel.company_writable", "kernel.journal_entry_balance_check", "kernel.ledger_row_immutable", "kernel.personal_data_value_immutable"], rows.Select(row => row.Name));
         foreach ((string name, string owner, bool securityDefiner, string? config, string acl, string signature) in rows)
         {
+            if (RowLevelSecurityFunctions.Contains(name))
+            {
+                // D-79, P13a-2 (planner ruling on the stop point, 2026-12-26): the one exception. Not SECURITY DEFINER and no SET
+                // clause, so PostgreSQL inlines them into the policies; every call in the body is schema-qualified instead; EXECUTE
+                // for themis_kernel and themis_migrator only.
+                Assert.Equal((name, "themis_migrator", false, (string?)null), (name, owner, securityDefiner, config));
+                foreach ((string role, bool expected) in new[] { ("public", false), ("themis_app", false), ("themis_kernel", true), ("themis_reporting", false), ("themis_fixture", false), ("themis_migrator", true) })
+                {
+                    await using NpgsqlCommand privilege = new("SELECT has_function_privilege(@role, @function, 'EXECUTE')", connection);
+                    privilege.Parameters.AddWithValue("role", role);
+                    privilege.Parameters.AddWithValue("function", signature);
+                    Assert.True(expected == (bool)(await privilege.ExecuteScalarAsync(Ct))!, $"{role} EXECUTE on {signature} is not {expected}.");
+                }
+
+                await using NpgsqlCommand body = new("SELECT prosrc FROM pg_proc WHERE oid = @function::regprocedure", connection);
+                body.Parameters.AddWithValue("function", signature);
+                string source = (string)(await body.ExecuteScalarAsync(Ct))!;
+                int calls = System.Text.RegularExpressions.Regex.Count(source, @"\bcurrent_setting\(");
+                Assert.True(calls > 0, $"{name} reads no setting.");
+                Assert.Equal((name, calls), (name, System.Text.RegularExpressions.Regex.Count(source, @"\bpg_catalog\.current_setting\(")));
+                continue;
+            }
+
             // RT-23: pg_temp is named, last; left out, PostgreSQL searches it first for tables.
             Assert.Equal((name, "themis_migrator", true, "search_path=pg_catalog, kernel, pg_temp"), (name, owner, securityDefiner, config));
             // An empty access list: not the default (owner all, PUBLIC execute), nobody. A trigger fires without EXECUTE.
@@ -210,6 +238,7 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), Ct);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        await ExecuteAsync(connection, TestCompanyContext.InstallationSql);
         await ExecuteAsync(connection, "SET LOCAL ROLE themis_kernel; " + sql);
         await transaction.CommitAsync(Ct);
     }

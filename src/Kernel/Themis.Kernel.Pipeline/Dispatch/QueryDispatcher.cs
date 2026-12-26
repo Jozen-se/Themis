@@ -88,9 +88,10 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
 
         // RR-81: a read-only transaction, so a query that tries to write or lock rows is refused by PostgreSQL (25006).
         // P6-3 (milestone 2 step 6): a query marked QuerySnapshot reads one snapshot, at REPEATABLE READ.
+        // D-79, P13a-1: in the installation context until the scope is resolved and the permission granted, as for a command.
         await using IKernelUnitOfWork unitOfWork = typeof(TQuery).GetCustomAttribute<QuerySnapshotAttribute>(inherit: false) is not null
-            ? await _unitOfWorkFactory.BeginReadOnlySnapshotAsync(cancellationToken)
-            : await _unitOfWorkFactory.BeginReadOnlyAsync(cancellationToken);
+            ? await _unitOfWorkFactory.BeginReadOnlySnapshotAsync(UnitOfWorkContext.Installation, cancellationToken)
+            : await _unitOfWorkFactory.BeginReadOnlyAsync(UnitOfWorkContext.Installation, cancellationToken);
         try
         {
             Result<Principal> resolved = await _accessControl.ResolvePrincipalAsync(unitOfWork, subject, cancellationToken);
@@ -119,22 +120,43 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
                 return ProblemDetailsBody.ToResponse(authorised.Errors, correlation);
             }
 
-            IQueryHandler<TQuery, TResult> handler = _services.GetRequiredService<IQueryHandler<TQuery, TResult>>();
-            await unitOfWork.ResetRoleAsync(cancellationToken);
-            Result<TResult> result = await handler.HandleAsync(query, new QueryContext(principal, unitOfWork), cancellationToken);
-            if (!result.IsSuccess)
+            // D-79, P13a-1: narrowed once to the resolved scope before the handler runs.
+            await unitOfWork.NarrowAsync(scope.Value, cancellationToken);
+            using IDisposable? contextScope = _logger.BeginScope(new Dictionary<string, object> { ["CompanyContext"] = scope.Value.CompanyId?.ToString() ?? "installation" });
+            try
             {
-                LogRejected(_logger, permission, result.Primary!.Code, result.Primary.RuleId);
-                return ProblemDetailsBody.ToResponse(result.Errors, correlation);
-            }
+                IQueryHandler<TQuery, TResult> handler = _services.GetRequiredService<IQueryHandler<TQuery, TResult>>();
+                await unitOfWork.ResetRoleAsync(cancellationToken);
+                Result<TResult> result = await handler.HandleAsync(query, new QueryContext(principal, unitOfWork), cancellationToken);
+                if (!result.IsSuccess)
+                {
+                    LogRejected(_logger, permission, result.Primary!.Code, result.Primary.RuleId);
+                    return ProblemDetailsBody.ToResponse(result.Errors, correlation);
+                }
 
-            return new CommandResponse(StatusCodes.Status200OK, CommandResponse.JsonContentType, JsonSerializer.Serialize(result.Value, ThemisJson.Options), Replayed: false, (result.Value as IVersionedResult)?.Version);
+                return new CommandResponse(StatusCodes.Status200OK, CommandResponse.JsonContentType, JsonSerializer.Serialize(result.Value, ThemisJson.Options), Replayed: false, (result.Value as IVersionedResult)?.Version);
+            }
+            catch (Exception exception) when (LogUnexpected(exception, permission))
+            {
+                // Never reached: the filter logs and returns false, so the exception keeps its existing path (500).
+                throw;
+            }
         }
         finally
         {
             await unitOfWork.RollbackAsync(cancellationToken);
         }
     }
+
+    /// <summary>D-79, P13a-7: an unexpected error after narrowing is logged while the CompanyContext scope is still open; the filter returns false, so nothing is caught.</summary>
+    private bool LogUnexpected(Exception exception, string queryName)
+    {
+        LogFailedInContext(_logger, exception, queryName);
+        return false;
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Query {QueryName} failed with an unexpected error in its company context (D-79, P13a-7).")]
+    private static partial void LogFailedInContext(ILogger logger, Exception exception, string queryName);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Query {QueryName} rejected with {Code} ({RuleId}).")]
     private static partial void LogRejected(ILogger logger, string queryName, string code, string? ruleId);

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Contracts.Persistence;
 
@@ -72,6 +73,43 @@ public interface IKernelUnitOfWork : IUnitOfWork, IAsyncDisposable
     Task CommitAsync(CancellationToken cancellationToken);
 
     Task RollbackAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The company context of the transaction (D-79, step 13a P13a-1): the transaction-local setting the row-level security
+    /// policies read. Null for a unit of work opened without a context, whose transaction sees no guarded row and writes none.
+    /// </summary>
+    CompanyContext? Context { get; }
+
+    /// <summary>
+    /// Narrows the installation context once to the scope of the request (D-79, P13a-1): to its company for a Company or Site
+    /// scope, or keeps installation for an Installation scope. Refused (InvalidOperationException) on a unit of work opened
+    /// without a context and on a second call, so a context is never widened again. The pipeline calls it after the access
+    /// check and before the idempotency lookup, the business savepoint and any handler code.
+    /// </summary>
+    Task NarrowAsync(RequestScope scope, CancellationToken cancellationToken);
+}
+
+/// <summary>Where the company context of a unit of work stands (D-79, P13a-1).</summary>
+public enum CompanyContextState
+{
+    /// <summary>The installation context of the pipeline's first phase, the outbox relay and the idempotency purge: every row.</summary>
+    Installation,
+
+    /// <summary>Narrowed once to the request's scope; never changed again.</summary>
+    Narrowed,
+}
+
+/// <summary>The company context of a unit of work (D-79): its state and, once narrowed to a company, that company.</summary>
+public sealed record CompanyContext(CompanyContextState State, Guid? CompanyId);
+
+/// <summary>The company context a unit of work opens with (D-79, P13a-1).</summary>
+public enum UnitOfWorkContext
+{
+    /// <summary>No context: the row-level security policies show no guarded row and accept no write (fail closed).</summary>
+    None,
+
+    /// <summary>The installation context, narrowed once later; for the dispatchers, the outbox relay and the idempotency purge only.</summary>
+    Installation,
 }
 
 /// <summary>The shared connection and transaction a module's data context enlists in (RR-62).</summary>
@@ -84,14 +122,29 @@ public interface IUnitOfWorkFactory
 
     /// <summary>
     /// The query's unit of work (RR-81): SET TRANSACTION READ ONLY right after BEGIN, so a write, a row lock or a
-    /// temporary table is refused with 25006; role switches and advisory locks still work. Used by the query dispatcher only.
+    /// temporary table is refused with 25006; role switches and advisory locks still work. Used by the query dispatcher only, which opens it with a company context (D-79).
     /// </summary>
     Task<IKernelUnitOfWork> BeginReadOnlyAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// The read-only unit of work of a query that must read one snapshot (milestone 2 step 6, P6-3): the same as
-    /// <see cref="BeginReadOnlyAsync"/>, at REPEATABLE READ, so every statement of the transaction reads the snapshot its first
+    /// <see cref="BeginReadOnlyAsync(CancellationToken)"/>, at REPEATABLE READ, so every statement of the transaction reads the snapshot its first
     /// statement took. Used by the query dispatcher for a query marked with QuerySnapshotAttribute only.
     /// </summary>
     Task<IKernelUnitOfWork> BeginReadOnlySnapshotAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// <see cref="BeginAsync(CancellationToken)"/> with a company context (D-79, P13a-1). With <see cref="UnitOfWorkContext.Installation"/>
+    /// the transaction starts in the installation context, so the policies show every company, and the
+    /// unit of work can be narrowed once (<see cref="IKernelUnitOfWork.NarrowAsync"/>). Only the command dispatcher, the outbox
+    /// relay and the idempotency purge pass Installation in src; an architecture test lists them. A unit of work opened
+    /// without a context sees no guarded row and writes none.
+    /// </summary>
+    Task<IKernelUnitOfWork> BeginAsync(UnitOfWorkContext context, CancellationToken cancellationToken);
+
+    /// <summary><see cref="BeginReadOnlyAsync(CancellationToken)"/> with a company context (D-79); the query dispatcher's form.</summary>
+    Task<IKernelUnitOfWork> BeginReadOnlyAsync(UnitOfWorkContext context, CancellationToken cancellationToken);
+
+    /// <summary><see cref="BeginReadOnlySnapshotAsync(CancellationToken)"/> with a company context (D-79); the query dispatcher's form.</summary>
+    Task<IKernelUnitOfWork> BeginReadOnlySnapshotAsync(UnitOfWorkContext context, CancellationToken cancellationToken);
 }

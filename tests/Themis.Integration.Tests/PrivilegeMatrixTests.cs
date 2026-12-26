@@ -70,6 +70,37 @@ public sealed class PrivilegeMatrixTests
     }
 
     [Fact]
+    public async Task D_79_P13a_4_no_Themis_role_bypasses_row_level_security_and_only_the_kernel_and_migrator_roles_have_policies()
+    {
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, TestContext.Current.CancellationToken);
+        // The four Themis roles and the test-only fixture role: none is a superuser or has BYPASSRLS, so FORCE binds the owner too.
+        await using (NpgsqlCommand roles = new("SELECT rolname || ' super=' || rolsuper || ' bypassrls=' || rolbypassrls FROM pg_roles WHERE rolname IN ('themis_app', 'themis_kernel', 'themis_reporting', 'themis_migrator', 'themis_fixture') ORDER BY 1", connection))
+        {
+            List<string> rows = [];
+            await using NpgsqlDataReader reader = await roles.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            {
+                rows.Add(reader.GetString(0));
+            }
+
+            Assert.Equal(["themis_app super=false bypassrls=false", "themis_fixture super=false bypassrls=false", "themis_kernel super=false bypassrls=false", "themis_migrator super=false bypassrls=false", "themis_reporting super=false bypassrls=false"], rows);
+        }
+
+        // Every policy in the database names themis_kernel or themis_migrator, never PUBLIC, themis_app or themis_reporting (P13a-4).
+        await using NpgsqlCommand policies = new("SELECT DISTINCT roles::text FROM pg_policies ORDER BY 1", connection);
+        List<string> holders = [];
+        await using (NpgsqlDataReader reader = await policies.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+        {
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            {
+                holders.Add(reader.GetString(0));
+            }
+        }
+
+        Assert.Equal(["{themis_kernel}", "{themis_migrator}"], holders);
+    }
+
+    [Fact]
     public async Task R_DB_01_login_role_holds_no_table_privilege_anywhere()
     {
         HashSet<string> actual = await ActualPrivilegesAsync();
@@ -152,6 +183,9 @@ public sealed class PrivilegeMatrixTests
             """));
     }
 
+    /// <summary>The EXECUTE grants of the two row-level security functions of step 13a (D-79), the only ones besides the owner's.</summary>
+    private static readonly string[] RowLevelSecurityExecute = ["themis_kernel kernel.company_visible", "themis_kernel kernel.company_writable"];
+
     [Fact]
     public async Task I_14_RT_15_nobody_but_the_owner_executes_a_function_of_the_migrations_and_RT_23_neither_would_PUBLIC_a_function_without_its_own_REVOKE()
     {
@@ -163,7 +197,9 @@ public sealed class PrivilegeMatrixTests
             """;
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
         Assert.NotEmpty(await RowsAsync(connection, "SELECT p.proname::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'kernel'"));
-        Assert.Empty(await RowsAsync(connection, executable));
+        // D-79, P13a-2 (planner ruling on the stop point, 2026-12-26): the two row-level security functions are the one exception,
+        // executable by themis_kernel (and their owner); every other function of the migrations stays executable by nobody else.
+        Assert.Equal(RowLevelSecurityExecute, (await RowsAsync(connection, executable)).Order(StringComparer.Ordinal));
 
         // RT-23, D-77: the bootstrap's one default privilege names no schema (defaclnamespace 0) and leaves PUBLIC out, so a function that a
         // migration forgets to REVOKE is closed all the same, in both schemas.
@@ -174,7 +210,7 @@ public sealed class PrivilegeMatrixTests
         await ExecuteAsync(connection, "CREATE FUNCTION reporting.rt23_probe() RETURNS integer LANGUAGE sql AS 'SELECT 1'");
         Assert.Equal(["kernel.rt23_probe", "reporting.rt23_probe"], (await RowsAsync(connection,
             "SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = 'rt23_probe'")).Order(StringComparer.Ordinal));
-        Assert.Empty(await RowsAsync(connection, executable));
+        Assert.Equal(RowLevelSecurityExecute, (await RowsAsync(connection, executable)).Order(StringComparer.Ordinal));
         await transaction.RollbackAsync(Ct);
     }
 

@@ -3,6 +3,7 @@ using Npgsql;
 using Themis.Integration.Tests.Invariants;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Integration.Tests.Posting;
+using Themis.Integration.Tests.RowLevelSecurity;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Posting;
@@ -563,6 +564,7 @@ public sealed class FiscalPeriodCommandTests : IAsyncLifetime
         int month = int.Parse(date.AsSpan(5, 2), System.Globalization.CultureInfo.InvariantCulture);
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_host.SuperuserConnectionString, Ct);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        await ExecuteAsync(connection, TestCompanyContext.InstallationSql);
         await ExecuteAsync(connection, "SET LOCAL ROLE themis_kernel");
         await ExecuteAsync(connection, JournalEntrySql(entry, document, date, Period(month)));
         await ExecuteAsync(connection, JournalLineSql(entry, 1, Inventory, "INVENTORY", amount));

@@ -46,7 +46,7 @@ internal sealed partial class IdempotencyPurgePass : IIdempotencyPurge
     public async Task<int> PurgeExpiredAsync(int batchSize, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(batchSize, 0);
-        await using IKernelUnitOfWork unitOfWork = await _unitOfWorks.BeginAsync(cancellationToken);
+        await using IKernelUnitOfWork unitOfWork = await _unitOfWorks.BeginAsync(UnitOfWorkContext.Installation, cancellationToken); // D-79, P13a-4
         DateTimeOffset now = _time.GetUtcNow();
         int purged = await unitOfWork.ExecuteAsync(DatabaseRole.Kernel, PurgeSql, new Dictionary<string, object?> { ["now"] = now, ["batch"] = batchSize }, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);

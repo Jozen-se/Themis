@@ -137,7 +137,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     public TestPostingProfileValidationSeam PostingProfileValidationSeam => Services.GetRequiredService<TestPostingProfileValidationSeam>();
 
     /// <summary>Starts the host against the fixture's database, or against <paramref name="database"/> on the same server when named.</summary>
-    public static async Task<PipelineTestHost> StartAsync(PostgresFixture db, string? database = null)
+    public static async Task<PipelineTestHost> StartAsync(PostgresFixture db, string? database = null, Action<IServiceCollection>? configure = null)
     {
         string applicationConnectionString = WithDatabase(db.ConnectionStringFor("themis_app"), database);
         string superuserConnectionString = WithDatabase(db.SuperuserConnectionString, database);
@@ -216,6 +216,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddKernelMessaging(builder.Configuration);
         builder.Services.AddKernelOpenApi();
         builder.Services.AddKernelProblemDetails();
+        // Step 13a (P13a-8): a test may replace a kernel registration, such as a scope resolver, after the kernel's own.
+        configure?.Invoke(builder.Services);
 
         WebApplication app = builder.Build();
         // RR-72: the correlation id surrounds the exception handler, so a 500 and its log line carry it.

@@ -59,7 +59,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
     [Fact]
     public async Task R_DOC_07_numbers_are_consecutive_from_the_locked_series_row_and_a_rolled_back_transaction_returns_them_and_P6_2_the_version_stays()
     {
-        await using (NpgsqlUnitOfWork rolledBack = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct))
+        await using (NpgsqlUnitOfWork rolledBack = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true))
         {
             Result<IReadOnlyList<NumberTaken>> taken = await TakeAsync(rolledBack, Adjustment, Journal);
             Assert.True(taken.IsSuccess);
@@ -72,7 +72,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
         Assert.Equal(1L, await ScalarAsync($"SELECT next_number FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'"));
         Assert.Equal(1L, await ScalarAsync($"SELECT next_number FROM kernel.number_series WHERE id = '{Milestone1NumberSeriesFixture.JournalEntrySeriesId}'"));
 
-        await using (NpgsqlUnitOfWork first = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct))
+        await using (NpgsqlUnitOfWork first = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true))
         {
             // The same series twice in one call gives consecutive numbers; the row advances once per call.
             Result<IReadOnlyList<NumberTaken>> taken = await TakeAsync(first, Adjustment, Adjustment, Journal);
@@ -85,7 +85,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
             await first.CommitAsync(Ct);
         }
 
-        await using (NpgsqlUnitOfWork second = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct))
+        await using (NpgsqlUnitOfWork second = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true))
         {
             Result<IReadOnlyList<NumberTaken>> taken = await TakeAsync(second, Journal, Adjustment);
             Assert.Equal(["JE2026-000002", "IA-000003"], taken.Value.Select(number => number.Number));
@@ -102,7 +102,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
     public async Task D_64_the_installation_level_PARTY_series_numbers_consecutively_after_the_fixture_party_and_a_company_scoped_request_for_it_or_an_installation_request_for_a_company_type_is_R_DOC_08()
     {
         NumberRequest party = new(DocumentTypes.Party);
-        await using (NpgsqlUnitOfWork first = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct))
+        await using (NpgsqlUnitOfWork first = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true))
         {
             // The fixture party took P-000001 (D-64); the series has no company (company_id IS NULL) and is Continuous.
             Result<IReadOnlyList<NumberTaken>> taken = await _service.TakeInstallationAsync(first, [party, party], Now, WellKnownUsers.System, Ct);
@@ -114,7 +114,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
 
         Assert.Equal(4L, await ScalarAsync("SELECT next_number FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'"));
 
-        await using NpgsqlUnitOfWork second = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+        await using NpgsqlUnitOfWork second = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
         // R-DOC-08: the series of a type and scope must exist; a company has no PARTY series and the installation no INVENTORY_ADJUSTMENT series.
         Result<IReadOnlyList<NumberTaken>> companyScoped = await TakeAsync(second, party);
         Assert.True(companyScoped.IsFailure);
@@ -131,8 +131,8 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
     [Fact]
     public async Task R_LED_08_two_commands_taking_both_series_in_opposite_order_complete_without_deadlock()
     {
-        await using NpgsqlUnitOfWork first = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
-        await using NpgsqlUnitOfWork second = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+        await using NpgsqlUnitOfWork first = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
+        await using NpgsqlUnitOfWork second = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
 
         Result<IReadOnlyList<NumberTaken>> firstTaken = await TakeAsync(first, Adjustment, Journal);
         // The second command asks in the opposite order; it waits on the row locks instead of deadlocking. That the lower id is locked first is proven below.
@@ -157,7 +157,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
             await using NpgsqlConnection holder = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
             await using NpgsqlTransaction held = await holder.BeginTransactionAsync(Ct);
             await ExecuteAsync(holder, $"SELECT 1 FROM kernel.number_series WHERE id = '{series[0]}' FOR UPDATE");
-            await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+            await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
             Task<Result<IReadOnlyList<NumberTaken>>> waiting = TakeAsync(unitOfWork, order);
             await WaitForLockWaiterAsync();
 
@@ -198,7 +198,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
     {
         await ScalarAsync($"UPDATE kernel.number_series SET next_number = 999999 WHERE id = '{Milestone1NumberSeriesFixture.InventoryAdjustmentSeriesId}'");
 
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
         Result<IReadOnlyList<NumberTaken>> taken = await TakeAsync(unitOfWork, Adjustment, Adjustment);
         await unitOfWork.CommitAsync(Ct);
 
@@ -209,7 +209,7 @@ public sealed class NumberSeriesServiceTests : IAsyncLifetime
     [Fact]
     public async Task A_series_the_company_does_not_have_is_refused_and_nothing_is_taken()
     {
-        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct);
+        await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(_dataSource, Ct, installationContext: true);
 
         Result<IReadOnlyList<NumberTaken>> otherYear = await TakeAsync(unitOfWork, Adjustment, new NumberRequest(DocumentTypes.JournalEntry, Guid.NewGuid()));
         Result<IReadOnlyList<NumberTaken>> otherCompany = await _service.TakeAsync(unitOfWork, Guid.NewGuid(), [Adjustment], Now, WellKnownUsers.System, Ct);
