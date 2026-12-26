@@ -183,7 +183,8 @@ fiscal periods (RR-44; it stops with a message on a database that already holds 
 keeps stock on hand at or above 0 (RR-47, I-03) and the deferred constraint triggers that reject at commit a journal
 entry with fewer than two lines or out of balance (RR-47, I-01). The trigger function is SECURITY DEFINER with a fixed
 search path and nobody, PUBLIC and its owner included, holds EXECUTE on it; a test asserts that no role holds EXECUTE
-on any kernel or reporting function outside extensions. The triggers raise SQLSTATE 23514 with constraint name
+on any kernel or reporting function outside extensions, apart from the two row-level security functions of step 13a,
+which `themis_kernel` and `themis_migrator` may execute (see Row-level security on company scope). The triggers raise SQLSTATE 23514 with constraint name
 `ct_journal_entry_balanced`, which the pipeline neither retries nor maps; they are backstops behind code that checks
 first, and a commit they refuse is a 500 with the SQLSTATE in the log, no idempotency record and the key free for the
 retry.
@@ -369,10 +370,14 @@ forgets its company filter, not against hostile code in the process: `themis_ker
 **The context.** One transaction-local setting, `themis.company`, set by the unit of work with
 `pg_catalog.set_config('themis.company', value, true)`, so it ends with the transaction and never leaks through the
 connection pool. Its values: absent or empty (no context: no guarded row is visible and no write is accepted, fail
-closed), `installation` (every row visible and writable), or a company id. Any other value raises 22P02 on the first
-guarded statement. Two SQL functions read it, `kernel.company_visible(company_id)` and
-`kernel.company_writable(company_id)`: STABLE, not SECURITY DEFINER, no SET clause (so PostgreSQL inlines them into
-the policies), every call schema-qualified, EXECUTE for `themis_kernel` and `themis_migrator` only.
+closed), `installation` (every row visible and writable), or a company id. Any other value raises 22P02 as soon as a
+guarded row is checked, null-company rows and the read-open tables included; a statement that checks no row returns 0
+rows without an error. A company id that is well formed but names no company (the all-zero id, say) is not malformed: it
+sees the null-company rows and the read-open tables, as any company context does, and nothing else. Two SQL functions
+read it, `kernel.company_visible(company_id)` and `kernel.company_writable(company_id)`: STABLE, not SECURITY DEFINER,
+no SET clause (so PostgreSQL inlines them into the policies), with a SQL-standard body (`RETURN CASE ... END`) that
+PostgreSQL binds when the function is created, so no operator, type or function in it is looked up on the caller's
+search path; EXECUTE for `themis_kernel` and `themis_migrator` only.
 
 **The policies.** Per table, one policy per statement kind for `themis_kernel`: SELECT uses visible (the context is
 installation, the row's company equals the context, or the row has no company); INSERT, UPDATE and DELETE use writable
@@ -384,7 +389,8 @@ commands name another company's site or warehouse in their refusals), and an `ou
 inserted in any context that is set (COMPANY.UPDATE publishes a party event). `themis_migrator` has one allow-all
 policy per table, so migrations, the seeders and the invariant queries of `db/invariants` work unchanged. The `company`
 table, `audit_event`, `idempotency_record` and `document_transition` have no policy. `PolicyCatalogueTests` generates
-the expected outcome of every statement kind per table from the catalogue.
+the expected outcome of every statement kind per table from the catalogue, and fails when a table with a company column
+in any schema but PostgreSQL's own has no policy; the one schema it skips is `fixture`, the test-only module.
 
 **Its life in a request.** The command and query dispatchers open the transaction in the installation context
 (`IUnitOfWorkFactory.BeginAsync(UnitOfWorkContext.Installation, ...)`), because the installation status, the principal,
@@ -395,8 +401,9 @@ Installation scope keeps the installation context. After that the unit of work r
 savepoint before narrowing, since a rollback to it would widen the context. The outbox relay and the idempotency purge
 open their transactions in the installation context too; any other caller gets a transaction without a context. An
 architecture test (`CompanyContextTests`) lists the callers of `UnitOfWorkContext.Installation` and `NarrowAsync`, keeps
-the setting's name out of every other source file, and holds the list of the 65 request types that declare the
-Installation scope. Every log line after narrowing carries the scope `CompanyContext` (the company id, or
+the setting's name (in any case and spacing) and `set_config` out of every other source file, and holds the list of the
+65 request types that declare the Installation scope. A source test cannot see a name built at run time, by
+concatenation or from a computed value. Every log line after narrowing carries the scope `CompanyContext` (the company id, or
 `installation`).
 
 **Tests and psql sessions.** A test or a psql session that works as `themis_kernel` on a guarded table sets the context
@@ -426,19 +433,30 @@ It is not mapped to a 4xx: the transaction rolls back, nothing is stored, it is 
 and the answer is 500. It means a bug: some code tried to write a row of another company than the request's, or a
 null-company row outside the installation context. The dispatcher logs the error once while the `CorrelationId`,
 `UserId` and `CompanyContext` scopes are still open, and the exception handler logs it again afterwards; the two lines
-share the correlation id. 42501 is also the ordinary privilege error, so read the message, never the code alone.
+share the correlation id. A request that the client cancels is not logged by the dispatcher, as before step 13a. 42501 is also the ordinary privilege error, so read the message, never the code alone.
 
-**Behaviour to know.** These are PostgreSQL's rules, proved by tests and kept as known limits:
+**Behaviour to know.** These are PostgreSQL's rules, kept as known limits. The row lock has a test in
+`PolicyCatalogueTests`; the foreign key and the unique key have tests in `ForeignKeyAndConflictTests`, each on one table
+as an example:
 
 - `SELECT ... FOR SHARE` or `FOR UPDATE` needs the UPDATE policy as well, so a locking read of a read-open row of another
   company (`site`, `warehouse`, `role_assignment`) or of a null-company row returns 0 rows although the plain read sees
   it. No merged statement takes such a lock; one that needs it is a design question, not a code change.
 - Foreign key checks bypass the policies: a single-column foreign key to another company's row or to a null-company row
-  is accepted (the composite foreign keys that carry `company_id` refuse it).
+  is accepted (the composite foreign keys that carry `company_id` refuse it). Six single-column foreign keys point at
+  guarded tables, as before step 13a: `journal_entry.fiscal_period_id`, `journal_entry.reversal_of_entry_id`,
+  `inventory_entry.reversal_of_entry_id`, `journal_line.posting_rule_id`, `item_cost_state.last_inventory_entry_id` and
+  `stock_balance.last_inventory_entry_id`.
 - A unique violation (23505) is raised against a hidden row too, so a duplicate key can show that a row of another
   company exists. `ON CONFLICT DO NOTHING` against a hidden row does nothing silently; `ON CONFLICT DO UPDATE` against
   one is refused with 42501. The two `ON CONFLICT` clauses in product code (`LedgerStore`, on `item_cost_state` and
   `stock_balance`) are `DO NOTHING` on keys that start with `company_id`, written in the request's own company.
+- PostgreSQL cannot estimate the policies' CASE expression, so its row estimates drop. A reviewer measured with 100,000
+  generated rows per large table: for the stock on hand of one company it expected 1 row where 20,000 came (19,860
+  without the policies), and in a join a hash join became a nested loop, 154 ms against 97 ms. The index conditions
+  stay. The step's own timings come from small data; measure again at a realistic volume before Phase 1 lists and reports.
+- FORCE binds the owner too, so `pg_dump` as `themis_migrator` fails with `query would be affected by row-level security
+  policy for table "site"`. A superuser's dump works; take backups as a superuser (RR-27).
 
 ## Identity
 

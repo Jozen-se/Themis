@@ -55,24 +55,49 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
         await _db.TruncateAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// Every schema that is not PostgreSQL's own (D-79: every table with a company_id column), so that a module table of Phase 1
+    /// with a company and no policy fails these tests. The one named exclusion is fixture: the test-only module that the test
+    /// database bootstrap installs (fixture.counter stands in for a module table to prove the module boundary) and that no product
+    /// database holds.
+    /// </summary>
+    private static string ProductSchemas(string column) =>
+        $"{column} NOT IN ('pg_catalog', 'information_schema', 'fixture') AND {column} NOT LIKE 'pg\\_toast%' AND {column} NOT LIKE 'pg\\_temp\\_%'";
+
     [Fact]
     public async Task P13a_2_D_79_every_table_with_a_company_has_forced_row_level_security_and_exactly_the_five_policies_on_the_two_functions()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
         List<string> companyTables = await ListAsync(connection,
-            """
-            SELECT c.table_name FROM information_schema.columns c
+            $"""
+            SELECT c.table_schema || '.' || c.table_name FROM information_schema.columns c
             JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-            WHERE c.table_schema = 'kernel' AND c.column_name = 'company_id' ORDER BY 1
+            WHERE {ProductSchemas("c.table_schema")} AND c.column_name = 'company_id' ORDER BY 1
             """);
-        Assert.Equal(GuardedTables, companyTables);
+        Assert.Equal(GuardedTables.Select(table => $"kernel.{table}"), companyTables);
 
-        // Row-level security on exactly these tables, forced so the owner is bound too; no other table in kernel or reporting has it or a policy.
-        Assert.Equal(GuardedTables.Select(table => $"{table} enabled forced"), await ListAsync(connection,
-            """
-            SELECT c.relname || CASE WHEN c.relrowsecurity THEN ' enabled' ELSE ' disabled' END || CASE WHEN c.relforcerowsecurity THEN ' forced' ELSE ' not forced' END
+        // Every relation of any kind (table, partition, view, materialized view, foreign table) in any of these schemas with a column
+        // named like a company is one of the 20 tables with exactly company_id, or one of the two reporting views, which run with
+        // their owner's rights and so read through the allow-all policy (the BI role sees every company, a known limit): a company
+        // kept under another column name, a module table, or a third view that shows a company fails here (P13a-12).
+        string[] reportingViews = ["reporting.stock_by_lot", "reporting.stock_by_warehouse"];
+        Assert.Equal(
+            GuardedTables.Select(table => $"kernel.{table}.company_id r")
+                .Concat(reportingViews.SelectMany(view => new[] { $"{view}.company_code v", $"{view}.company_id v" })),
+            await ListAsync(connection,
+            $"""
+            SELECT n.nspname || '.' || c.relname || '.' || a.attname || ' ' || c.relkind::text
+            FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE {ProductSchemas("n.nspname")} AND a.attnum > 0 AND NOT a.attisdropped AND a.attname ILIKE '%compan%' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+            ORDER BY 1
+            """));
+
+        // Row-level security on exactly these tables, forced so the owner is bound too; no other table in these schemas has it or a policy.
+        Assert.Equal(GuardedTables.Select(table => $"kernel.{table} enabled forced"), await ListAsync(connection,
+            $"""
+            SELECT n.nspname || '.' || c.relname || CASE WHEN c.relrowsecurity THEN ' enabled' ELSE ' disabled' END || CASE WHEN c.relforcerowsecurity THEN ' forced' ELSE ' not forced' END
             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname IN ('kernel', 'reporting') AND (c.relrowsecurity OR c.relforcerowsecurity) ORDER BY 1
+            WHERE {ProductSchemas("n.nspname")} AND (c.relrowsecurity OR c.relforcerowsecurity) ORDER BY 1
             """));
 
         List<string> expected = [];
@@ -82,17 +107,17 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             string insert = table == "outbox_event"
                 ? "(kernel.company_writable(company_id) OR ((company_id IS NULL) AND kernel.company_visible(company_id)))"
                 : "kernel.company_writable(company_id)";
-            expected.Add($"{table} rls_kernel_delete PERMISSIVE {{themis_kernel}} DELETE using kernel.company_writable(company_id) check -");
-            expected.Add($"{table} rls_kernel_insert PERMISSIVE {{themis_kernel}} INSERT using - check {insert}");
-            expected.Add($"{table} rls_kernel_select PERMISSIVE {{themis_kernel}} SELECT using {select} check -");
-            expected.Add($"{table} rls_kernel_update PERMISSIVE {{themis_kernel}} UPDATE using kernel.company_writable(company_id) check kernel.company_writable(company_id)");
-            expected.Add($"{table} rls_migrator_all PERMISSIVE {{themis_migrator}} ALL using true check true");
+            expected.Add($"kernel.{table} rls_kernel_delete PERMISSIVE {{themis_kernel}} DELETE using kernel.company_writable(company_id) check -");
+            expected.Add($"kernel.{table} rls_kernel_insert PERMISSIVE {{themis_kernel}} INSERT using - check {insert}");
+            expected.Add($"kernel.{table} rls_kernel_select PERMISSIVE {{themis_kernel}} SELECT using {select} check -");
+            expected.Add($"kernel.{table} rls_kernel_update PERMISSIVE {{themis_kernel}} UPDATE using kernel.company_writable(company_id) check kernel.company_writable(company_id)");
+            expected.Add($"kernel.{table} rls_migrator_all PERMISSIVE {{themis_migrator}} ALL using true check true");
         }
 
         Assert.Equal(expected, await ListAsync(connection,
-            """
-            SELECT tablename || ' ' || policyname || ' ' || permissive || ' ' || roles::text || ' ' || cmd || ' using ' || coalesce(qual, '-') || ' check ' || coalesce(with_check, '-')
-            FROM pg_policies WHERE schemaname IN ('kernel', 'reporting') ORDER BY tablename, policyname
+            $"""
+            SELECT schemaname || '.' || tablename || ' ' || policyname || ' ' || permissive || ' ' || roles::text || ' ' || cmd || ' using ' || coalesce(qual, '-') || ' check ' || coalesce(with_check, '-')
+            FROM pg_policies WHERE {ProductSchemas("schemaname")} ORDER BY schemaname, tablename, policyname
             """));
     }
 
@@ -158,7 +183,61 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P13a_8_D_79_with_no_context_every_guarded_table_shows_0_rows_and_refuses_every_insert_and_a_malformed_context_is_an_error()
+    public async Task P13a_2_D_79_a_planted_equals_operator_or_uuid_type_ahead_on_the_search_path_does_not_change_what_the_policies_let_through()
+    {
+        Guid companyA = await DataAsync();
+        await using NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        // The plants (review of PR 127, Note 2): an = for uuid that is always true, and a type named uuid that is text. Planting
+        // needs a superuser or the migrator; no Themis login holds CREATE on a schema. USAGE for everyone, so the lookup finds them.
+        await ExecuteAsync(superuser,
+            """
+            CREATE SCHEMA rls_plant_operator;
+            CREATE FUNCTION rls_plant_operator.always(uuid, uuid) RETURNS boolean LANGUAGE sql IMMUTABLE RETURN true;
+            CREATE OPERATOR rls_plant_operator.= (LEFTARG = uuid, RIGHTARG = uuid, FUNCTION = rls_plant_operator.always);
+            CREATE SCHEMA rls_plant_type;
+            CREATE DOMAIN rls_plant_type.uuid AS text;
+            GRANT USAGE ON SCHEMA rls_plant_operator, rls_plant_type TO PUBLIC;
+            """);
+        try
+        {
+            List<string> plain = await VisibleAsync(companyA, null);
+            Assert.Contains(plain, line => line.EndsWith(" read 0 SE01 rows, insert for SE01 rls", StringComparison.Ordinal));
+            Assert.Equal(plain, await VisibleAsync(companyA, "rls_plant_operator, pg_catalog"));
+            Assert.Equal(plain, await VisibleAsync(companyA, "rls_plant_type, pg_catalog"));
+        }
+        finally
+        {
+            await ExecuteAsync(superuser, "DROP SCHEMA rls_plant_operator CASCADE; DROP SCHEMA rls_plant_type CASCADE");
+        }
+    }
+
+    /// <summary>Per guarded table that themis_kernel may read, in company A's context and on the given search_path: SE01 rows read, and an insert for SE01.</summary>
+    private async Task<List<string>> VisibleAsync(Guid companyA, string? searchPath)
+    {
+        List<string> lines = [];
+        await using NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), Ct);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        await ExecuteAsync(connection, TestCompanyContext.CompanySql(companyA) + "; SET LOCAL ROLE themis_kernel" + (searchPath is null ? "" : $"; SET LOCAL search_path = {searchPath}"));
+        foreach (string table in GuardedTables.Except(ReadOpenTables))
+        {
+            Privileges granted = await PrivilegesAsync(superuser, table);
+            if (!granted.Select)
+            {
+                continue;
+            }
+
+            string read = await RunAsync(connection, $"SELECT 1 FROM kernel.{table} WHERE company_id OPERATOR(pg_catalog.=) '{Se01}'::pg_catalog.uuid");
+            string insert = granted.Insert ? await RunAsync(connection, $"INSERT INTO kernel.{table} (company_id) VALUES ('{Se01}'::pg_catalog.uuid)") : "not granted";
+            lines.Add($"{table} read {read.Replace("row", "SE01 row", StringComparison.Ordinal)}, insert for SE01 {insert}");
+        }
+
+        await transaction.RollbackAsync(Ct);
+        return lines;
+    }
+
+    [Fact]
+    public async Task P13a_8_D_79_with_no_context_every_guarded_table_shows_0_rows_and_refuses_every_insert_a_malformed_context_is_an_error_and_an_unknown_id_sees_only_null_and_read_open_rows()
     {
         await DataAsync();
         await using NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
@@ -173,6 +252,8 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             Privileges granted = await PrivilegesAsync(superuser, table);
             Assert.True(await CountAsync(superuser, $"SELECT count(*) FROM kernel.{table}") > 0, $"kernel.{table} holds no row, so the test proves nothing for it.");
             Probe(expected, actual, table, "SELECT all", granted.Select, "0 rows", await RunAsync(connection, $"SELECT * FROM kernel.{table}"));
+            string column = granted.UpdateColumn ?? "company_id";
+            Probe(expected, actual, table, "UPDATE all", granted.UpdateColumn is not null, "0 rows", await RunAsync(connection, $"UPDATE kernel.{table} SET {column} = {column}"));
             Probe(expected, actual, table, "INSERT for SE01", granted.Insert, RowLevelSecurity, await RunAsync(connection, $"INSERT INTO kernel.{table} (company_id) VALUES ('{Se01}')"));
             if (await NullableAsync(superuser, table))
             {
@@ -190,8 +271,45 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             Assert.Equal((table, "22P02"), (table, await RunAsync(connection, $"SELECT * FROM kernel.{table}")));
         }
 
+        // A well-formed id of no company (all zeros) is not malformed: like any company context it sees the null-company rows
+        // and the read-open tables, and no row of a company.
+        await ExecuteAsync(connection, "SELECT pg_catalog.set_config('themis.company', '00000000-0000-0000-0000-000000000000', true)");
+        foreach (string table in GuardedTables)
+        {
+            long all = await CountAsync(superuser, $"SELECT count(*) FROM kernel.{table}");
+            long none = await CountAsync(superuser, $"SELECT count(*) FROM kernel.{table} WHERE company_id IS NULL");
+            string seen = await RunAsync(connection, $"SELECT * FROM kernel.{table}");
+            long expectedRows = ReadOpenTables.Contains(table) ? all : none;
+            Assert.Equal((table, expectedRows == 1 ? "1 row" : $"{expectedRows} rows"), (table, seen));
+        }
+
         await transaction.RollbackAsync(Ct);
         Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public async Task P13a_2_D_79_in_its_own_company_context_the_kernel_cannot_move_a_row_to_another_company_or_to_no_company()
+    {
+        Guid companyA = await DataAsync();
+        await using NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), Ct);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        await ExecuteAsync(connection, TestCompanyContext.CompanySql(Se01) + "; SET LOCAL ROLE themis_kernel");
+        List<string> expected = [];
+        List<string> actual = [];
+
+        foreach (string table in GuardedTables)
+        {
+            bool granted = await FlagAsync(superuser, $"SELECT has_column_privilege('themis_kernel', 'kernel.{table}', 'company_id', 'UPDATE')");
+            string own = await CtidAsync(superuser, table, $"company_id = '{Se01}'");
+            // The row is the context's own and writable; the new row fails the UPDATE policy's WITH CHECK before any constraint.
+            Probe(expected, actual, table, "UPDATE own row to A", granted, RowLevelSecurity, await RunAsync(connection, $"UPDATE kernel.{table} SET company_id = '{companyA}' WHERE ctid = '{own}'"));
+            Probe(expected, actual, table, "UPDATE own row to null", granted, RowLevelSecurity, await RunAsync(connection, $"UPDATE kernel.{table} SET company_id = NULL WHERE ctid = '{own}'"));
+        }
+
+        await transaction.RollbackAsync(Ct);
+        Assert.Equal(expected, actual);
+        Assert.Contains(actual, line => line.EndsWith("to A: rls", StringComparison.Ordinal));
     }
 
     [Fact]

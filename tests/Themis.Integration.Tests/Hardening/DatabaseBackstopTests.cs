@@ -145,8 +145,9 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
             if (RowLevelSecurityFunctions.Contains(name))
             {
                 // D-79, P13a-2 (planner ruling on the stop point, 2026-12-26): the one exception. Not SECURITY DEFINER and no SET
-                // clause, so PostgreSQL inlines them into the policies; every call in the body is schema-qualified instead; EXECUTE
-                // for themis_kernel and themis_migrator only.
+                // clause, so PostgreSQL inlines them into the policies; instead the body is SQL-standard (RETURN), bound when the function
+                // was created, so that nothing in it is looked up on the caller's search_path (planner ruling after review, PR 127);
+                // EXECUTE for themis_kernel and themis_migrator only.
                 Assert.Equal((name, "themis_migrator", false, (string?)null), (name, owner, securityDefiner, config));
                 foreach ((string role, bool expected) in new[] { ("public", false), ("themis_app", false), ("themis_kernel", true), ("themis_reporting", false), ("themis_fixture", false), ("themis_migrator", true) })
                 {
@@ -156,12 +157,19 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
                     Assert.True(expected == (bool)(await privilege.ExecuteScalarAsync(Ct))!, $"{role} EXECUTE on {signature} is not {expected}.");
                 }
 
-                await using NpgsqlCommand body = new("SELECT prosrc FROM pg_proc WHERE oid = @function::regprocedure", connection);
+                // A string body (AS $$ ... $$) keeps its text in prosrc and no parse tree; a SQL-standard body keeps its parse tree in
+                // prosqlbody and an empty prosrc; pg_get_functiondef prints the bound body.
+                await using NpgsqlCommand body = new("SELECT p.prosrc, p.prosqlbody IS NOT NULL, pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.oid = @function::regprocedure", connection);
                 body.Parameters.AddWithValue("function", signature);
-                string source = (string)(await body.ExecuteScalarAsync(Ct))!;
-                int calls = System.Text.RegularExpressions.Regex.Count(source, @"\bcurrent_setting\(");
-                Assert.True(calls > 0, $"{name} reads no setting.");
-                Assert.Equal((name, calls), (name, System.Text.RegularExpressions.Regex.Count(source, @"\bpg_catalog\.current_setting\(")));
+                await using (NpgsqlDataReader reader = await body.ExecuteReaderAsync(Ct))
+                {
+                    Assert.True(await reader.ReadAsync(Ct));
+                    Assert.Equal((name, "", true), (name, reader.GetString(0), reader.GetBoolean(1)));
+                    string definition = reader.GetString(2);
+                    Assert.Contains("\nRETURN CASE ", definition, StringComparison.Ordinal);
+                    Assert.True(System.Text.RegularExpressions.Regex.Count(definition, @"\bcurrent_setting\(") > 0, $"{name} reads no setting.");
+                }
+
                 continue;
             }
 

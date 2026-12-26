@@ -250,7 +250,7 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         {
             return await RunNarrowedAsync<TCommand, TResult>(command, correlationId, metadata, principal, idempotencyKey, requestHash, now, unitOfWork, cancellationToken);
         }
-        catch (Exception exception) when (LogUnexpected(exception, metadata.Name, lastAttempt))
+        catch (Exception exception) when (LogUnexpected(exception, metadata.Name, lastAttempt, cancellationToken))
         {
             // Never reached: the filter logs and returns false, so the exception keeps its existing path (500, rollback).
             throw;
@@ -261,10 +261,16 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
     /// D-79, P13a-7: an unexpected error after narrowing, such as a write a row-level security policy refuses (42501), is
     /// logged here while the CorrelationId, UserId and CompanyContext scopes are still open; the exception handler
     /// middleware logs it again after these scopes have closed. A retryable error that will be retried is not logged here
-    /// (D-41 logs the retry). The filter returns false, so nothing is caught.
+    /// (D-41 logs the retry), and neither is a request the client cancelled, which on main logged no error either. The filter
+    /// returns false, so nothing is caught.
     /// </summary>
-    private bool LogUnexpected(Exception exception, string commandName, bool lastAttempt)
+    private bool LogUnexpected(Exception exception, string commandName, bool lastAttempt, CancellationToken cancellationToken)
     {
+        if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
         if (lastAttempt || !DatabaseErrors.IsRetryable(exception))
         {
             LogFailedInContext(_logger, exception, commandName);

@@ -1,7 +1,10 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Organisation;
+using Themis.Kernel.Primitives;
 
 namespace Themis.Integration.Tests.RowLevelSecurity;
 
@@ -96,5 +99,88 @@ public sealed class PolicyFailureTests : IAsyncLifetime
             && line.Category.EndsWith("QueryDispatcher", StringComparison.Ordinal)
             && line.Message.Contains("25006", StringComparison.Ordinal));
         Assert.Equal(Company.ToString(), dispatcher.Scopes.GetValueOrDefault("CompanyContext"));
+    }
+
+    [Fact]
+    public async Task P13a_7_D_79_a_command_the_client_cancels_after_narrowing_logs_no_error_line()
+    {
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = "RLS-CANCEL", description = "Cancelled posting", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "rls-cancel-item", cancellationToken: Ct);
+        Assert.True(item.Status == 200, item.Body);
+        CommandReply created = await _host.PostAsync("/v1/kernel/inventory-adjustments", new { companyId = Company, documentDate = June, reasonCode = "CountDifference", warehouseId = Warehouse, postingDate = June, lines = new[] { new { lineNumber = 1, itemId = item.Json!["id"]!.GetValue<Guid>(), quantity = "10", stockStatus = "Available", enteredUnitCost = "2.00" } } }, "rls-cancel-create", cancellationToken: Ct);
+        Assert.True(created.Status == 200, created.Body);
+        Guid document = created.Json!["id"]!.GetValue<Guid>();
+
+        using CancellationTokenSource client = new();
+        TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The seam runs after narrowing, inside the handler; the client goes away there and the command sees its token cancelled.
+        _host.PostingFailures.AfterLedgerWrites = async (_, _, cancellationToken) =>
+        {
+            reached.SetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        };
+        Task<CommandReply> posting = _host.PostAsync($"/v1/kernel/inventory-adjustments/{document}/post", null, "rls-cancel-post", ifMatch: "\"1\"", correlationId: "rls-cancel-command", cancellationToken: client.Token);
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        await client.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => posting);
+        await WaitForRequestEndAsync(_host, $"/v1/kernel/inventory-adjustments/{document}/post");
+        _host.PostingFailures.AfterLedgerWrites = null;
+
+        Assert.DoesNotContain(_host.Logs.Lines, line => line.Level >= LogLevel.Error);
+        Assert.Equal(0L, await _host.CountAsync("kernel.journal_entry", Ct));
+    }
+
+    [Fact]
+    public async Task P13a_7_D_79_a_query_the_client_cancels_after_narrowing_logs_no_error_line()
+    {
+        await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, configure: services =>
+            services.AddScoped<IQueryHandler<WriteAttemptQuery, long>>(_ => new WaitingQueryHandler(_waiting)));
+        using CancellationTokenSource client = new();
+        Task<CommandReply> reading = host.GetAsync($"{WriteAttemptQueryRoutes.Query}?companyId={Company}", cancellationToken: client.Token);
+        await _waiting.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        await client.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+        await WaitForRequestEndAsync(host, WriteAttemptQueryRoutes.Query);
+
+        Assert.DoesNotContain(host.Logs.Lines, line => line.Level >= LogLevel.Error);
+    }
+
+    private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Waits until the hosting layer logged the end of the request to the path, which comes after the dispatcher's filter ran
+    /// and the transaction rolled back.
+    /// </summary>
+    private static async Task WaitForRequestEndAsync(PipelineTestHost host, string path)
+    {
+        for (int attempt = 0; attempt < 300; attempt++)
+        {
+            if (host.Logs.Lines.Any(line => line.Category.StartsWith("Microsoft.AspNetCore.Hosting", StringComparison.Ordinal)
+                && line.Message.StartsWith("Request finished", StringComparison.Ordinal)
+                && line.Message.Contains(path, StringComparison.Ordinal)))
+            {
+                return;
+            }
+
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.Fail($"The request to {path} did not finish.");
+    }
+
+    private sealed class WaitingQueryHandler : IQueryHandler<WriteAttemptQuery, long>
+    {
+        private readonly TaskCompletionSource _reached;
+
+        public WaitingQueryHandler(TaskCompletionSource reached)
+        {
+            _reached = reached;
+        }
+
+        public async Task<Result<long>> HandleAsync(WriteAttemptQuery query, IQueryContext context, CancellationToken cancellationToken)
+        {
+            _reached.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0L;
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Architecture.Tests;
@@ -95,12 +96,30 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
     [Fact]
     public void D_79_P13a_1_only_the_unit_of_work_and_the_migration_name_the_setting_themis_company()
     {
+        // In any case and with any spacing around the dot (PostgreSQL folds an unquoted name to lower case, so SET LOCAL
+        // Themis.Company is the same setting). Out of reach of a source test: a name built at run time, by concatenation or from
+        // a computed value; the unit of work's own text and the database tests hold the rest (D-41).
         Assert.Equal(
             [
                 "src/Kernel/Themis.Kernel.Persistence/Migrations/20261226141824_RowLevelSecurity.cs",
                 "src/Kernel/Themis.Kernel.Persistence/UnitOfWork/NpgsqlUnitOfWork.cs",
             ],
-            SourceFilesContaining("themis.company"));
+            SourceFilesMatching(@"themis\s*\.\s*company"));
+    }
+
+    [Fact]
+    public void D_79_P13a_1_only_the_unit_of_work_calls_set_config()
+    {
+        // set_config is the other way to set a setting (SET and SET LOCAL name it, which the test above finds).
+        Assert.Equal(["src/Kernel/Themis.Kernel.Persistence/UnitOfWork/NpgsqlUnitOfWork.cs"], SourceFilesMatching(@"set_config"));
+    }
+
+    [Fact]
+    public void D_79_P13a_1_only_the_unit_of_work_factory_passes_the_installation_context_by_name()
+    {
+        // The factory's own overloads pass it on as a named argument; nothing else may (the unit of work is opened by the callers
+        // the next test lists).
+        Assert.Equal(["src/Kernel/Themis.Kernel.Persistence/UnitOfWork/UnitOfWorkFactory.cs"], SourceFilesMatching(@"installationContext\s*:"));
     }
 
     [Fact]
@@ -115,7 +134,7 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
                 "src/Kernel/Themis.Kernel.Pipeline/Dispatch/CommandDispatcher.cs",
                 "src/Kernel/Themis.Kernel.Pipeline/Dispatch/QueryDispatcher.cs",
             ],
-            SourceFilesContaining("UnitOfWorkContext.Installation"));
+            SourceFilesMatching(@"UnitOfWorkContext\s*\.\s*Installation"));
     }
 
     [Fact]
@@ -126,7 +145,7 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
                 "src/Kernel/Themis.Kernel.Pipeline/Dispatch/CommandDispatcher.cs",
                 "src/Kernel/Themis.Kernel.Pipeline/Dispatch/QueryDispatcher.cs",
             ],
-            SourceFilesContaining(".NarrowAsync("));
+            SourceFilesMatching(@"\.\s*NarrowAsync\s*\("));
     }
 
     [Fact]
@@ -143,12 +162,14 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
         Assert.Equal(65, actual.Length);
     }
 
-    private static string[] SourceFilesContaining(string text)
+    /// <summary>The source files under src whose text matches the pattern, case-insensitive.</summary>
+    private static string[] SourceFilesMatching(string pattern)
     {
+        Regex regex = new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         string root = RepositoryRoot();
         return [.. Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
-            .Where(path => File.ReadAllText(path).Contains(text, StringComparison.Ordinal))
+            .Where(path => regex.IsMatch(File.ReadAllText(path)))
             .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
             .Order(StringComparer.Ordinal)];
     }

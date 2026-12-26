@@ -136,7 +136,7 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
 
                 return new CommandResponse(StatusCodes.Status200OK, CommandResponse.JsonContentType, JsonSerializer.Serialize(result.Value, ThemisJson.Options), Replayed: false, (result.Value as IVersionedResult)?.Version);
             }
-            catch (Exception exception) when (LogUnexpected(exception, permission))
+            catch (Exception exception) when (LogUnexpected(exception, permission, cancellationToken))
             {
                 // Never reached: the filter logs and returns false, so the exception keeps its existing path (500).
                 throw;
@@ -148,10 +148,17 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
         }
     }
 
-    /// <summary>D-79, P13a-7: an unexpected error after narrowing is logged while the CompanyContext scope is still open; the filter returns false, so nothing is caught.</summary>
-    private bool LogUnexpected(Exception exception, string queryName)
+    /// <summary>
+    /// D-79, P13a-7: an unexpected error after narrowing is logged while the CompanyContext scope is still open; a request the
+    /// client cancelled is not, as on main. The filter returns false, so nothing is caught.
+    /// </summary>
+    private bool LogUnexpected(Exception exception, string queryName, CancellationToken cancellationToken)
     {
-        LogFailedInContext(_logger, exception, queryName);
+        if (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            LogFailedInContext(_logger, exception, queryName);
+        }
+
         return false;
     }
 

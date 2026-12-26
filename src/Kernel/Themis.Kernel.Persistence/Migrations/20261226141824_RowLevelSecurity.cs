@@ -7,8 +7,9 @@ namespace Themis.Kernel.Persistence.Migrations;
 /// <summary>
 /// Milestone 2 step 13a (D-28, D-79; P13a-2, P13a-4): row-level security on company scope. Two SQL functions read the
 /// transaction-local setting themis.company that the unit of work sets (installation, or a company id): company_visible and
-/// company_writable, STABLE, not SECURITY DEFINER, schema-qualified and without a SET clause so that PostgreSQL inlines them
-/// into each policy; executable by themis_kernel and themis_migrator only. Every table with a company_id column gets row-level
+/// company_writable, STABLE, not SECURITY DEFINER and without a SET clause so that PostgreSQL inlines them into each policy, with
+/// a SQL-standard body (RETURN) that PostgreSQL parses and binds when the function is created, so that no operator, type or
+/// function in it is looked up on the caller's search_path (change after review of PR 127); executable by themis_kernel and themis_migrator only. Every table with a company_id column gets row-level
 /// security enabled and forced, one allow-all policy for themis_migrator (the owner, bound by FORCE: migrations, seeders,
 /// views and the SECURITY DEFINER trigger functions) and one policy per statement kind for themis_kernel. SELECT uses
 /// company_visible; INSERT, UPDATE and DELETE use company_writable. role_assignment, site and warehouse are readable in every
@@ -39,25 +40,21 @@ internal sealed partial class RowLevelSecurity : Migration
             """
             CREATE FUNCTION kernel.company_visible(p_company_id uuid) RETURNS boolean
                 LANGUAGE sql STABLE PARALLEL SAFE
-                AS $$
-                    SELECT CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
-                        WHEN '' THEN false
-                        WHEN 'installation' THEN true
-                        ELSE coalesce(p_company_id, pg_catalog.current_setting('themis.company', true)::uuid) = pg_catalog.current_setting('themis.company', true)::uuid
-                    END
-                $$;
+                RETURN CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
+                    WHEN '' THEN false
+                    WHEN 'installation' THEN true
+                    ELSE coalesce(p_company_id, pg_catalog.current_setting('themis.company', true)::uuid) = pg_catalog.current_setting('themis.company', true)::uuid
+                END;
             """);
         migrationBuilder.Sql(
             """
             CREATE FUNCTION kernel.company_writable(p_company_id uuid) RETURNS boolean
                 LANGUAGE sql STABLE PARALLEL SAFE
-                AS $$
-                    SELECT CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
-                        WHEN '' THEN false
-                        WHEN 'installation' THEN true
-                        ELSE coalesce(p_company_id = pg_catalog.current_setting('themis.company', true)::uuid, false)
-                    END
-                $$;
+                RETURN CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
+                    WHEN '' THEN false
+                    WHEN 'installation' THEN true
+                    ELSE coalesce(p_company_id = pg_catalog.current_setting('themis.company', true)::uuid, false)
+                END;
             """);
         migrationBuilder.Sql("REVOKE ALL ON FUNCTION kernel.company_visible(uuid), kernel.company_writable(uuid) FROM PUBLIC;");
         migrationBuilder.Sql("GRANT EXECUTE ON FUNCTION kernel.company_visible(uuid), kernel.company_writable(uuid) TO themis_kernel, themis_migrator;");

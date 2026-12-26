@@ -1,23 +1,19 @@
 START TRANSACTION;
 CREATE FUNCTION kernel.company_visible(p_company_id uuid) RETURNS boolean
     LANGUAGE sql STABLE PARALLEL SAFE
-    AS $$
-        SELECT CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
-            WHEN '' THEN false
-            WHEN 'installation' THEN true
-            ELSE coalesce(p_company_id, pg_catalog.current_setting('themis.company', true)::uuid) = pg_catalog.current_setting('themis.company', true)::uuid
-        END
-    $$;
+    RETURN CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
+        WHEN '' THEN false
+        WHEN 'installation' THEN true
+        ELSE coalesce(p_company_id, pg_catalog.current_setting('themis.company', true)::uuid) = pg_catalog.current_setting('themis.company', true)::uuid
+    END;
 
 CREATE FUNCTION kernel.company_writable(p_company_id uuid) RETURNS boolean
     LANGUAGE sql STABLE PARALLEL SAFE
-    AS $$
-        SELECT CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
-            WHEN '' THEN false
-            WHEN 'installation' THEN true
-            ELSE coalesce(p_company_id = pg_catalog.current_setting('themis.company', true)::uuid, false)
-        END
-    $$;
+    RETURN CASE coalesce(pg_catalog.current_setting('themis.company', true), '')
+        WHEN '' THEN false
+        WHEN 'installation' THEN true
+        ELSE coalesce(p_company_id = pg_catalog.current_setting('themis.company', true)::uuid, false)
+    END;
 
 REVOKE ALL ON FUNCTION kernel.company_visible(uuid), kernel.company_writable(uuid) FROM PUBLIC;
 
