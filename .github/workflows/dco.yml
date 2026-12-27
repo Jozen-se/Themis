@@ -39,10 +39,9 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          DISPATCHED_SHA: ${{ github.sha }}
         run: |
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            .github/scripts/dco-dispatch.sh "${DISPATCHED_SHA}" refs/remotes/origin/main
+            .github/scripts/dco-dispatch.sh "${GITHUB_SHA}" refs/remotes/origin/main
           else
             .github/scripts/dco-check.sh "${PR_BASE}" "${PR_HEAD}"
           fi

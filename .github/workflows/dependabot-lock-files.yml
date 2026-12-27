@@ -36,7 +36,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # RR-134: the lock-file commit's identity and subject, written by the commit step and matched by the head step, in one place.
+    # RR-85: the branch name reaches the shell only as this environment variable, quoted, never as ${{ }} in run:.
     env:
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
       LOCK_COMMIT_NAME: "github-actions[bot]"
       LOCK_COMMIT_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com"
       LOCK_COMMIT_SUBJECT: "deps: regenerate the NuGet lock files after Dependabot's update"
@@ -57,10 +59,7 @@ jobs:
       - name: Prove the result restores in locked mode
         run: dotnet restore Themis.sln --locked-mode
 
-      # RR-85: the branch name reaches the shell only through an environment variable, quoted, never as ${{ }} in run:.
       - name: Commit and push the lock files when they changed
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           if git diff --quiet -- '**/packages.lock.json'; then
             echo "Lock files already consistent; nothing to commit."
@@ -79,8 +78,6 @@ jobs:
       # its own (!cancelled()), so a failed CI dispatch does not skip the DCO one.
       - name: Find whether the branch head is this workflow's lock-file commit
         id: head
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           # RR-134: the branch by its full ref, so a tag of the same name on the remote cannot stand in for it.
           git fetch -q origin "refs/heads/${HEAD_REF}"
@@ -96,7 +93,6 @@ jobs:
         if: ${{ !cancelled() && steps.head.outputs.own == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "refs/heads/${HEAD_REF}"
 
       # RR-134: the DCO check on the new head. dco.yml takes the head from the dispatched ref and checks the commits on it
@@ -105,7 +101,6 @@ jobs:
         if: ${{ !cancelled() && steps.head.outputs.own == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: gh workflow run dco.yml --repo "$GITHUB_REPOSITORY" --ref "refs/heads/${HEAD_REF}"
 
       # D-59 (MC-1, MC-2): dispatched on main, never on the branch, because the scripts are read from the dispatched ref.
