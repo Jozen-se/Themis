@@ -13,7 +13,7 @@ namespace Themis.Integration.Tests.Hardening;
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
-public sealed class LedgerImmutabilityTests
+public sealed class LedgerImmutabilityTests : IAsyncLifetime
 {
     private const string CheckViolation = "23514";
     private const string June = "2026-06-15";
@@ -35,6 +35,11 @@ public sealed class LedgerImmutabilityTests
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>RR-149: the tests use what the fixture holds, whichever class ran before.</summary>
+    public async ValueTask InitializeAsync() => await _db.TruncateAsync(Ct);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task I_14_D_60_the_table_owner_cannot_update_or_delete_a_planted_row_of_any_guarded_table()

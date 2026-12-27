@@ -1,4 +1,5 @@
 using System.Globalization;
+using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
 
@@ -17,6 +18,12 @@ internal sealed record PropertyCompany(int Index, string Code, string Currency, 
 
     /// <summary>The second warehouse of SE01, which the fixture does not have.</summary>
     private static readonly Guid Se01SecondWarehouse = Guid.Parse("00000000-0000-7000-8000-00000000b002");
+
+    /// <summary>
+    /// The second poster of the sequences (RR-149): the fixture's organisation administrator, who gets every role the clerk has here, because the fixture has
+    /// one user who may post and four-eyes posting needs another one who did not make the document.
+    /// </summary>
+    public const string SecondPosterSubject = TestUsers.OrganisationAdministratorSubject;
 
     private static readonly string System = WellKnownUsers.System.Value.ToString();
     private static readonly string Audit = $"now(), '{System}', now(), '{System}'";
@@ -54,7 +61,9 @@ internal sealed record PropertyCompany(int Index, string Code, string Currency, 
         -- RR-74 (milestone 2 step 3): switched before SE01's first posting, which R-MD-06 still allows.
         UPDATE kernel.company SET rounding_mode = '{All[0].RoundingMode}' WHERE id = '{Milestone1OrganisationFixture.CompanyId}';
         {string.Join("\n", All.Skip(1).Select(company => company.CopySql()))}
-        -- R-SEC-03: one user prepares and posts in the sequences.
+        INSERT INTO kernel.role_assignment (id, user_id, role_id, company_id, valid_from, valid_to, assigned_by, created_at, created_by, updated_at, updated_by)
+        SELECT gen_random_uuid(), '{TestUsers.OrganisationAdministrator}', role_id, company_id, valid_from, valid_to, assigned_by, {Audit} FROM kernel.role_assignment WHERE user_id = '{TestUsers.Clerk}';
+        -- R-SEC-03: one user prepares and posts in most sequences; a FourEyesOn step switches the settings on.
         {string.Join("\n", All.Select(company => FourEyesTestSettings.OffSql(company.Id)))}
         """;
 

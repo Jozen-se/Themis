@@ -234,7 +234,7 @@ public sealed class ManualJournalRaceTests : IAsyncLifetime
         Task<CommandReply> Post() => _data.PostAsync(id, "chart");
         Task<CommandReply> Change() => _data.SetChartAsync(company, chart, "race");
 
-        (CommandReply first, CommandReply second) = await RaceAsync(postFirst ? HoldAfterCompanyLock : HoldCompanyUpdate, postFirst ? Post : Change, postFirst ? Change : Post);
+        (CommandReply first, CommandReply second) = await RaceAsync(postFirst ? HoldAfterCompanyLock : HoldCompanyUpdate, postFirst ? Post : Change, postFirst ? Change : Post, "POST and COMPANY.UPDATE do not meet on the company row (R-LED-08, P11-7)");
 
         Assert.True(first.Status == 200, first.Body);
         if (postFirst)
@@ -338,13 +338,13 @@ public sealed class ManualJournalRaceTests : IAsyncLifetime
         command == "control" ? _data.MakeControlAsync(account) : _data.AccountCommandAsync(account, command);
 
     /// <summary>Runs the first command into the seam <paramref name="hold"/> sets, starts the second, proves that it waits on a lock, and lets both finish.</summary>
-    private async Task<(CommandReply First, CommandReply Second)> RaceAsync(Func<Gate> hold, Func<Task<CommandReply>> first, Func<Task<CommandReply>> second)
+    private async Task<(CommandReply First, CommandReply Second)> RaceAsync(Func<Gate> hold, Func<Task<CommandReply>> first, Func<Task<CommandReply>> second, string missingLock = "A lock of R-LED-08 is missing")
     {
         Gate gate = hold();
         Task<CommandReply> held = first();
         await gate.Paused.WaitAsync(Wait, Ct);
         Task<CommandReply> waiting = second();
-        await _host.WaitForLockWaiterAsync(Ct);
+        await _host.WaitForLockWaiterAsync(waiting, missingLock, Ct);
         Assert.False(held.IsCompleted);
         Assert.False(waiting.IsCompleted);
 

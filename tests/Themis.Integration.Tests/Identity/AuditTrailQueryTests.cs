@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Integration.Tests.Identity;
@@ -215,6 +217,88 @@ public sealed class AuditTrailQueryTests : IClassFixture<SeededDatabase>, IAsync
         Assert.Equal("{\"state\":\"unavailable\"}", odd["odd"]!["before"]!.ToJsonString());
         Assert.Equal("plain", odd["odd"]!["after"]!.GetValue<string>());
         Assert.DoesNotContain(missing.ToString(), unavailable.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RR_158_D_66_D_73_an_audit_query_that_meets_a_USER_ANONYMISE_between_its_two_reads_shows_every_field_as_its_one_snapshot_has_it_and_the_next_query_shows_all_erased()
+    {
+        (Guid role, _) = await _access.CreateRoleAsync("AUDIT.READ", "AUDIT.READ_PERSONAL_DATA");
+        (Guid auditor, string auditorSubject) = await _access.CreateUserAsync();
+        await _access.AssignAsync(auditor, role);
+        string email = $"race-{TestPersonalData.Sentinel}@example.com";
+        (Guid user, string subject) = await _access.CreateUserAsync(email);
+        Assert.Equal(200, (await _access.PostAsync($"{AccessControlHarness.Users}/{user}/disable", new { reason = "x" }, 1)).Status);
+        SeamHold hold = new();
+        // A host of its own on the same database, whose resolver waits between the read of the events and the read of the values.
+        await using PipelineTestHost reading = await PipelineTestHost.StartAsync(_server, new NpgsqlConnectionStringBuilder(_db.SuperuserConnectionString).Database, services =>
+        {
+            Type resolver = services.Last(service => service.ServiceType == typeof(IPersonalDataResolver)).ImplementationType!;
+            services.AddSingleton<IPersonalDataResolver>(provider => new PausingResolver((IPersonalDataResolver)ActivatorUtilities.CreateInstance(provider, resolver), hold));
+        });
+        string path = $"{Events}?entityType=User&entityId={user}";
+
+        Task<CommandReply> query = reading.GetAsync(path, auditorSubject, cancellationToken: Ct);
+        await hold.Paused.WaitAsync(SeamHold.Wait, Ct);
+        CommandReply anonymised = await _access.PostAsync($"{AccessControlHarness.Users}/{user}/anonymise", new { reason = "Asked for" }, 2);
+        hold.Release();
+        CommandReply during = await query;
+        CommandReply after = await reading.GetAsync(path, auditorSubject, cancellationToken: Ct);
+
+        Assert.True(anonymised.Status == 200, anonymised.Body);
+        JsonNode shown = during.Json!["items"]![0]!["changes"]!;
+        Assert.Equal((email, subject), (shown["email"]!["after"]!["value"]!.GetValue<string>(), shown["externalSubject"]!["after"]!["value"]!.GetValue<string>()));
+        Assert.Equal("resolved", shown["displayName"]!["after"]!["state"]!.GetValue<string>());
+        AssertErased(after);
+    }
+
+    [Fact]
+    public async Task RR_158_D_66_D_73_an_audit_query_beside_a_USER_ANONYMISE_that_has_not_committed_does_not_wait_and_shows_the_values_until_the_commit()
+    {
+        (Guid role, _) = await _access.CreateRoleAsync("AUDIT.READ", "AUDIT.READ_PERSONAL_DATA");
+        (Guid auditor, string auditorSubject) = await _access.CreateUserAsync();
+        await _access.AssignAsync(auditor, role);
+        string email = $"held-{TestPersonalData.Sentinel}@example.com";
+        (Guid user, _) = await _access.CreateUserAsync(email);
+        Assert.Equal(200, (await _access.PostAsync($"{AccessControlHarness.Users}/{user}/disable", new { reason = "x" }, 1)).Status);
+        SeamHold hold = new();
+        _access.Host.IdentitySeam.AfterVersionedUpdate = (_, _, cancellationToken) => hold.EnterAsync(cancellationToken);
+        string path = $"{Events}?entityType=User&entityId={user}";
+
+        Task<CommandReply> anonymising = _access.PostAsync($"{AccessControlHarness.Users}/{user}/anonymise", new { reason = "Asked for" }, 2);
+        await hold.Paused.WaitAsync(SeamHold.Wait, Ct);
+        CommandReply beside = await _access.GetAsync(path, auditorSubject);
+        Assert.False(anonymising.IsCompleted);
+        hold.Release();
+        CommandReply anonymised = await anonymising;
+
+        Assert.True(anonymised.Status == 200, anonymised.Body);
+        Assert.Equal(("resolved", email), (beside.Json!["items"]![0]!["changes"]!["email"]!["after"]!["state"]!.GetValue<string>(), beside.Json["items"]![0]!["changes"]!["email"]!["after"]!["value"]!.GetValue<string>()));
+        AssertErased(await _access.GetAsync(path, auditorSubject));
+    }
+
+    private static void AssertErased(CommandReply reply)
+    {
+        Assert.True(reply.Status == 200, reply.Body);
+        Assert.All(["externalSubject", "displayName", "email"], field => Assert.Equal("{\"state\":\"erased\"}", reply.Json!["items"]![0]!["changes"]![field]!["after"]!.ToJsonString()));
+        Assert.DoesNotContain(TestPersonalData.Sentinel, reply.Body, StringComparison.Ordinal);
+    }
+
+    private sealed class PausingResolver : IPersonalDataResolver
+    {
+        private readonly IPersonalDataResolver _inner;
+        private readonly SeamHold _hold;
+
+        public PausingResolver(IPersonalDataResolver inner, SeamHold hold)
+        {
+            _inner = inner;
+            _hold = hold;
+        }
+
+        public async Task<IReadOnlyDictionary<Guid, PersonalDataResolution>> ResolveAsync(IUnitOfWork unitOfWork, Principal principal, IReadOnlyCollection<Guid> ids, DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            await _hold.EnterAsync(cancellationToken);
+            return await _inner.ResolveAsync(unitOfWork, principal, ids, now, cancellationToken);
+        }
     }
 
     [Fact]

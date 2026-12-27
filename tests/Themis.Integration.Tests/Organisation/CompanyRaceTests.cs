@@ -14,10 +14,6 @@ namespace Themis.Integration.Tests.Organisation;
 [Trait("Category", "Integration")]
 public sealed class CompanyRaceTests : IAsyncLifetime
 {
-    /// <summary>The class 0 key pair as pg_locks shows it: classid, objid, and objsubid 2 for a two-int key (as PartyRaceTests).</summary>
-    private const string AdvisoryLockHeld =
-        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 1414024531 AND objid = 1 AND objsubid = 2 AND granted";
-
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);
 
     private readonly PostgresFixture _db;
@@ -226,8 +222,8 @@ public sealed class CompanyRaceTests : IAsyncLifetime
     {
         (Guid linkable, string linkNumber, _) = await LinkablePartyAsync("LCK2", "552400-0002");
         List<(string Point, string Code, long Held)> seen = [];
-        _host.OrganisationCreateSeam.AfterDuplicateChecks = async (_, code, cancellationToken) => seen.Add(("create", code.Value!, (long)(await _host.ScalarAsync(AdvisoryLockHeld, cancellationToken))!));
-        _host.CompanyUpdateSeam.AfterVersionedUpdate = async (_, cancellationToken) => seen.Add(("update", string.Empty, (long)(await _host.ScalarAsync(AdvisoryLockHeld, cancellationToken))!));
+        _host.OrganisationCreateSeam.AfterDuplicateChecks = async (_, code, cancellationToken) => seen.Add(("create", code.Value!, (long)(await _host.ScalarAsync(AdvisoryLocks.ClassZeroHeld, cancellationToken))!));
+        _host.CompanyUpdateSeam.AfterVersionedUpdate = async (_, cancellationToken) => seen.Add(("update", string.Empty, (long)(await _host.ScalarAsync(AdvisoryLocks.ClassZeroHeld, cancellationToken))!));
 
         string name = TestPersonalData.Name("Lock Company One");
         string number = TestPersonalData.OrganisationNumber("552400-0001");
@@ -244,7 +240,7 @@ public sealed class CompanyRaceTests : IAsyncLifetime
 
         Assert.Equal([("create", "LCK1", 1L), ("create", "LCK2", 1L), ("update", string.Empty, 1L), ("update", string.Empty, 0L)], seen);
         // Released with the transaction.
-        Assert.Equal(0L, await _host.ScalarAsync(AdvisoryLockHeld, Ct));
+        Assert.Equal(0L, await _host.ScalarAsync(AdvisoryLocks.ClassZeroHeld, Ct));
     }
 
     [Fact]

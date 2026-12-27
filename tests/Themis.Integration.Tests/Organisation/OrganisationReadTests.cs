@@ -26,7 +26,12 @@ public sealed class OrganisationReadTests : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync() => _host = await PipelineTestHost.StartAsync(_db);
+    public async ValueTask InitializeAsync()
+    {
+        // RR-149: the tests read what the fixture holds, whichever class ran before.
+        await _db.TruncateAsync(Ct);
+        _host = await PipelineTestHost.StartAsync(_db);
+    }
 
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 

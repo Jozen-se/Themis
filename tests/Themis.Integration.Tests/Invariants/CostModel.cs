@@ -14,8 +14,10 @@ namespace Themis.Integration.Tests.Invariants;
 /// the entries (quantity, cost, unit cost), the journal lines of each line, every cost state row of every company (so also those the
 /// document must not touch), and the last entry each cost state and balance row names (RT-13; Specification, Caches, and step 5).
 /// The rounding mode and the currency's decimals come from <see cref="PropertyCompany"/>, not from the database, which is checked against it.
-/// Amounts are compared for equality. The stored average and unit cost may differ by one in the tenth decimal, and only where the exact
-/// quotient has more than 28 significant digits, the limit step 6 states; those are counted.
+/// The posted lines of the document are compared too: their cost and unit cost are those of their entries, 0 on a status change, and a
+/// reversal leaves them as they were. Amounts are compared for equality. The stored average and unit cost may differ from the exact value
+/// in one case only (<see cref="Accepts"/>): the quotient cut to what the decimal type holds, 28 or 29 significant digits, is an exact half
+/// of the tenth decimal and the exact value is not (the limit step 6 states); those are counted.
 /// Not covered: whether a refused command should have been accepted, which account or rule a journal line has, manual journals, and the
 /// concurrent variant, whose order of recording the test does not know.
 /// </summary>
@@ -25,10 +27,16 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
     public const string LongQuotient = "averages and unit costs whose exact quotient has more than 28 digits";
     public const string LastDecimal = "of those, stored with another last decimal than the exact value";
 
+    /// <summary>What the run must have done at least once whatever its seed (RR-149), counted from the documents themselves.</summary>
+    public const string InFractions = "postings and reversals of a quantity with decimals";
+    public const string InTwoCompanies = "postings and reversals of an item another company stocks too";
+    public const string ReversedAtCost = "reversals of a document that had a cost";
+
     private const int UnitCostDecimals = 10;
 
     private readonly Dictionary<(Guid Company, Guid Item), Stock> _stock = [];
     private readonly Dictionary<Guid, decimal> _postedCost = [];
+    private readonly Dictionary<Guid, (decimal Cost, decimal UnitCost)> _postedLines = [];
     private readonly Dictionary<(Guid Company, Guid Item), Guid> _lastCosted = [];
     private readonly Dictionary<BalanceKey, Guid> _lastMoved = [];
     private readonly HashSet<Guid> _companies = [];
@@ -37,7 +45,7 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
     internal readonly record struct Stock(decimal Quantity, decimal Value, decimal? Average);
 
     /// <summary>A line of the document: <paramref name="ToStatus"/> is set for a status change only.</summary>
-    private sealed record Line(Guid Id, int Number, Guid Item, Guid Warehouse, Guid? Lot, string Status, string? ToStatus, decimal Quantity, decimal? EnteredUnitCost);
+    private sealed record Line(Guid Id, int Number, Guid Item, Guid Warehouse, Guid? Lot, string Status, string? ToStatus, decimal Quantity, decimal? EnteredUnitCost, decimal? UnitCost, decimal? CostAmount);
 
     private sealed record Entry(Guid Id, Guid Line, Guid Item, Guid Warehouse, Guid? Lot, string Status, decimal Quantity, decimal Cost, decimal UnitCost);
 
@@ -58,8 +66,8 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
         // Printed at the end of the run also when it stays 0.
         counts.TryAdd(LastDecimal, 0);
         IReadOnlyList<Line> lines = await RowsAsync(connection,
-            "SELECT id, line_number, item_id, warehouse_id, lot_id, stock_status, to_stock_status, quantity_base, entered_unit_cost FROM kernel.document_line WHERE document_id = @document AND line_status <> 'Cancelled'",
-            reader => new Line(reader.GetGuid(0), reader.GetInt32(1), reader.GetGuid(2), reader.GetGuid(3), Nullable(reader, 4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetDecimal(7), reader.IsDBNull(8) ? null : reader.GetDecimal(8)),
+            "SELECT id, line_number, item_id, warehouse_id, lot_id, stock_status, to_stock_status, quantity_base, entered_unit_cost, unit_cost, cost_amount FROM kernel.document_line WHERE document_id = @document AND line_status <> 'Cancelled'",
+            reader => new Line(reader.GetGuid(0), reader.GetInt32(1), reader.GetGuid(2), reader.GetGuid(3), Nullable(reader, 4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetDecimal(7), reader.IsDBNull(8) ? null : reader.GetDecimal(8), reader.IsDBNull(9) ? null : reader.GetDecimal(9), reader.IsDBNull(10) ? null : reader.GetDecimal(10)),
             cancellationToken, ("document", document));
         List<Entry> entries = await RowsAsync(connection,
             "SELECT e.id, e.source_line_id, e.item_id, e.warehouse_id, e.lot_id, e.stock_status, e.quantity_base, e.cost_amount, e.unit_cost FROM kernel.inventory_entry e JOIN kernel.document_line l ON l.id = e.source_line_id WHERE l.document_id = @document AND (e.reversal_of_entry_id IS NOT NULL) = @reversal",
@@ -70,8 +78,10 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
             reader => (Line: reader.GetGuid(0), Role: reader.IsDBNull(1) ? null : reader.GetString(1), Amount: reader.GetDecimal(2)),
             cancellationToken, ("document", document), ("reversal", reversal))).ToLookup(row => row.Line, row => (row.Role, row.Amount));
 
+        bool atCost = false;
         foreach (Movement movement in Expected(company, lines, reversal))
         {
+            atCost |= movement.Cost != 0;
             Line line = movement.Line;
             Entry? entry = entries.Find(candidate => candidate.Line == line.Id && (candidate.Item, candidate.Warehouse, candidate.Lot, candidate.Status, candidate.Quantity) == (line.Item, line.Warehouse, line.Lot, movement.Status, movement.Quantity));
             if (entry is null)
@@ -89,6 +99,12 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
             if (!SameAtTenDecimals(entry.UnitCost, unitCost))
             {
                 return Text($"line {line.Number}: the unit cost is {entry.UnitCost} and the model expects {unitCost.Round(UnitCostDecimals, awayFromZero: true)}.");
+            }
+
+            if (!reversal)
+            {
+                // Both entries of a status change cost 0, so either gives the line's values.
+                _postedLines[line.Id] = (movement.Cost, entry.UnitCost);
             }
 
             _lastMoved[new BalanceKey(company.Id, line.Item, line.Warehouse, line.Lot, movement.Status)] = entry.Id;
@@ -111,10 +127,19 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
             return Text($"entries no line of the document explains: {string.Join(", ", entries)}.");
         }
 
+        // R-DOC-05: the posted line repeats the cost and unit cost of its entry, and a reversal does not touch it (D-74).
+        if (lines.FirstOrDefault(line => (line.CostAmount, line.UnitCost) != _postedLines[line.Id]) is { } wrong)
+        {
+            return Text($"line {wrong.Number}: the document line holds cost {wrong.CostAmount} at unit cost {wrong.UnitCost} and its posting has {_postedLines[wrong.Id]} (R-DOC-05).");
+        }
+
         string? difference = await CacheDifferenceAsync(connection, cancellationToken);
         if (difference is null)
         {
             Count(Compared);
+            CountIf(InFractions, lines.Any(line => line.Quantity != decimal.Truncate(line.Quantity)));
+            CountIf(InTwoCompanies, lines.Any(line => _stock.Keys.Any(key => key.Item == line.Item && key.Company != company.Id)));
+            CountIf(ReversedAtCost, reversal && atCost);
         }
 
         return difference;
@@ -223,28 +248,31 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
             : Text($"company {company.Code} is {currency} with {decimals} decimals in {mode}, and the test's own table says {company.Currency} with {company.CurrencyDecimals} in {company.RoundingMode}.");
     }
 
-    /// <summary>Equal at ten decimals, half away from zero; or one apart in the tenth, where the exact quotient has more than 28 digits.</summary>
     private bool SameAtTenDecimals(decimal stored, Fraction exact)
     {
-        bool isLong = exact.HasMoreThanTwentyEightDigits;
-        if (isLong)
-        {
-            Count(LongQuotient);
-        }
+        CountIf(LongQuotient, exact.HasMoreThanTwentyEightDigits);
+        bool accepted = Accepts(stored, exact, out bool lastDecimal);
+        CountIf(LastDecimal, accepted && lastDecimal);
+        return accepted;
+    }
 
-        decimal difference = Math.Abs(stored - exact.Round(UnitCostDecimals, awayFromZero: true));
-        if (difference == 0)
-        {
-            return true;
-        }
+    /// <summary>
+    /// True for the exact value at ten decimals, half away from zero, and for what the quotient as the decimal type holds it gives at ten
+    /// decimals (<paramref name="lastDecimal"/> where that is another number). The two differ only where cutting the quotient to 28 or 29
+    /// digits makes an exact half of the tenth decimal out of a value beside it; a truncated average is not accepted anywhere else (RR-149).
+    /// </summary>
+    internal static bool Accepts(decimal stored, Fraction exact, out bool lastDecimal)
+    {
+        lastDecimal = stored != exact.Round(UnitCostDecimals, awayFromZero: true);
+        return !lastDecimal || stored == exact.AsDecimalQuotient().Round(UnitCostDecimals, awayFromZero: true);
+    }
 
-        if (!isLong || difference != 0.0000000001m)
+    private void CountIf(string check, bool made)
+    {
+        if (made)
         {
-            return false;
+            Count(check);
         }
-
-        Count(LastDecimal);
-        return true;
     }
 
     private void Count(string check) => counts.AddOrUpdate(check, 1, (_, count) => count + 1);
@@ -308,6 +336,27 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
             bool up = twiceRest > Denominator || (twiceRest == Denominator && (awayFromZero || !below.IsEven));
             string digits = (up ? below + 1 : below).ToString(CultureInfo.InvariantCulture).PadLeft(decimals + 1, '0');
             return decimal.Parse($"{(_numerator.Sign < 0 ? "-" : string.Empty)}{digits[..^decimals]}.{digits[^decimals..]}", NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The nearest number the decimal type holds: at most 28 decimals and a coefficient below two to the 96th, so 28 or 29 significant digits; exactly between two, the even one.</summary>
+        public Fraction AsDecimalQuotient()
+        {
+            for (int decimals = 28; ; decimals--)
+            {
+                BigInteger scale = BigInteger.Pow(10, decimals);
+                BigInteger below = BigInteger.DivRem(BigInteger.Abs(_numerator) * scale, Denominator, out BigInteger rest);
+                bool up = 2 * rest > Denominator || (2 * rest == Denominator && !below.IsEven);
+                BigInteger coefficient = up ? below + 1 : below;
+                if (coefficient < BigInteger.Pow(2, 96))
+                {
+                    return new Fraction(_numerator.Sign * coefficient, scale);
+                }
+
+                if (decimals == 0)
+                {
+                    throw new OverflowException("The quotient is beyond the decimal type.");
+                }
+            }
         }
 
         /// <summary>True for a fraction that never ends as a decimal number, and for one that ends after more than 28 significant digits.</summary>

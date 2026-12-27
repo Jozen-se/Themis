@@ -25,7 +25,7 @@ namespace Themis.Integration.Tests.Identity;
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
-public sealed class KeycloakSmokeTests
+public sealed class KeycloakSmokeTests : IAsyncLifetime
 {
     private const string Image = "quay.io/keycloak/keycloak:26.8";
 
@@ -37,6 +37,11 @@ public sealed class KeycloakSmokeTests
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>RR-149: the tests use what the fixture holds, whichever class ran before.</summary>
+    public async ValueTask InitializeAsync() => await _db.TruncateAsync(Ct);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task The_clerk_signs_in_through_Keycloak_and_runs_a_command_with_the_token()

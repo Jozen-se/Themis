@@ -60,6 +60,36 @@ public sealed class CostModelTests
     public void P9_13_a_quotient_that_never_ends_or_has_more_than_28_digits_is_known_as_such(string numerator, string denominator, bool isLong) =>
         Assert.Equal(isLong, Exact(numerator, "1", denominator).HasMoreThanTwentyEightDigits);
 
+    [Theory]
+    // Beside a half: the quotient of 28 or 29 digits is the half itself, and either last decimal is accepted.
+    [InlineData("5000000000000000", "0.011", "454545454545454545.4545454545", "454545454545454545.4545454546")]
+    // Whole quantities and short quotients: one last decimal only, whether the other comes from truncating or from rounding up.
+    [InlineData("2", "3", "0.6666666667", null)]
+    [InlineData("10", "3", "3.3333333333", null)]
+    [InlineData("1", "8", "0.125", null)]
+    [InlineData("9999999999999999.99", "7", "1428571428571428.57", null)]
+    public void R_INV_05_RR_149_an_average_is_accepted_one_last_decimal_off_only_where_the_decimal_type_makes_a_half_of_it(string value, string quantity, string exact, string? other)
+    {
+        CostModel.Fraction average = Exact(value, "1", quantity);
+        for (int step = -2; step <= 2; step++)
+        {
+            decimal stored = average.Round(10, awayFromZero: true) + (step * 0.0000000001m);
+            bool accepted = CostModel.Accepts(stored, average, out bool lastDecimal);
+
+            Assert.Equal((stored == Number(exact) || (other is not null && stored == Number(other)), step != 0), (accepted, lastDecimal));
+        }
+    }
+
+    [Theory]
+    [InlineData("5000000000000000", "0.011")]
+    [InlineData("9999999999999999.99", "0.017")]
+    [InlineData("1", "3")]
+    [InlineData("2", "3")]
+    [InlineData("-10", "7")]
+    [InlineData("9999999999999999.99", "0.001")]
+    public void P9_13_the_quotient_as_the_decimal_type_holds_it_is_the_one_a_decimal_division_gives(string numerator, string denominator) =>
+        Assert.Equal(CostModel.Fraction.Of(Number(numerator) / Number(denominator)), Exact(numerator, "1", denominator).AsDecimalQuotient());
+
     private static CostModel.Fraction Exact(string left, string right, string divisor) =>
         CostModel.Fraction.Of(Number(left)) * CostModel.Fraction.Of(Number(right)) / CostModel.Fraction.Of(Number(divisor));
 

@@ -144,6 +144,55 @@ public sealed class PolicyFailureTests : IAsyncLifetime
         Assert.DoesNotContain(host.Logs.Lines, line => line.Level >= LogLevel.Error);
     }
 
+    [Fact]
+    public async Task RR_159_4_P13a_7_D_79_a_command_cancelled_from_inside_while_its_client_waits_is_logged_as_an_error_answers_500_and_writes_nothing()
+    {
+        CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Company, itemNumber = "RLS-INNER", description = "Cancelled inside", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "rls-inner-item", cancellationToken: Ct);
+        Assert.True(item.Status == 200, item.Body);
+        CommandReply created = await _host.PostAsync("/v1/kernel/inventory-adjustments", new { companyId = Company, documentDate = June, reasonCode = "CountDifference", warehouseId = Warehouse, postingDate = June, lines = new[] { new { lineNumber = 1, itemId = item.Json!["id"]!.GetValue<Guid>(), quantity = "10", stockStatus = "Available", enteredUnitCost = "2.00" } } }, "rls-inner-create", cancellationToken: Ct);
+        Assert.True(created.Status == 200, created.Body);
+        Guid document = created.Json!["id"]!.GetValue<Guid>();
+
+        // The same exception type as a client that goes away, of a token that is not the request's, such as a timeout inside a library.
+        _host.PostingFailures.AfterLedgerWrites = (_, _, _) => throw new OperationCanceledException(InnerCancellation, new CancellationToken(canceled: true));
+        CommandReply failed = await _host.PostAsync($"/v1/kernel/inventory-adjustments/{document}/post", null, "rls-inner-post", ifMatch: "\"1\"", correlationId: "rls-inner-command", cancellationToken: Ct);
+        _host.PostingFailures.AfterLedgerWrites = null;
+
+        Assert.Equal(500, failed.Status);
+        AssertLoggedWithCompany(_host, "CommandDispatcher");
+        Assert.Equal(0L, await _host.CountAsync("kernel.journal_entry", Ct));
+        Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.idempotency_record WHERE key = 'rls-inner-post'", Ct));
+        Assert.Equal("Draft", await _host.ScalarAsync("SELECT status FROM kernel.document WHERE id = @id", Ct, ("id", document)));
+    }
+
+    [Fact]
+    public async Task RR_159_4_P13a_7_D_79_a_query_cancelled_from_inside_while_its_client_waits_is_logged_as_an_error_and_answers_500()
+    {
+        await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, configure: services =>
+            services.AddScoped<IQueryHandler<WriteAttemptQuery, long>>(_ => new CancelledQueryHandler()));
+
+        CommandReply failed = await host.GetAsync($"{WriteAttemptQueryRoutes.Query}?companyId={Company}", cancellationToken: Ct);
+
+        Assert.Equal(500, failed.Status);
+        AssertLoggedWithCompany(host, "QueryDispatcher");
+    }
+
+    private const string InnerCancellation = "Cancelled inside, not by the client.";
+
+    private static void AssertLoggedWithCompany(PipelineTestHost host, string dispatcher)
+    {
+        LogLine line = Assert.Single(host.Logs.Lines, line => line.Level == LogLevel.Error
+            && line.Category.EndsWith(dispatcher, StringComparison.Ordinal)
+            && line.Message.Contains(InnerCancellation, StringComparison.Ordinal));
+        Assert.Equal(Company.ToString(), line.Scopes.GetValueOrDefault("CompanyContext"));
+    }
+
+    private sealed class CancelledQueryHandler : IQueryHandler<WriteAttemptQuery, long>
+    {
+        public Task<Result<long>> HandleAsync(WriteAttemptQuery query, IQueryContext context, CancellationToken cancellationToken) =>
+            throw new OperationCanceledException(InnerCancellation, new CancellationToken(canceled: true));
+    }
+
     private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>

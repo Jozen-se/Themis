@@ -77,6 +77,11 @@ public sealed class OperatorToolTests : IAsyncLifetime
             await ScalarAsync("SELECT string_agg(event_type || ':' || n, ',' ORDER BY event_type COLLATE \"C\") FROM (SELECT event_type, count(*) n FROM kernel.outbox_event GROUP BY event_type) t"));
         Assert.Equal($"{Operator}|Set up the test", await ScalarAsync("SELECT concat_ws('|', changes->'operatorName'->>'after', changes->'reason'->>'after') FROM kernel.audit_event WHERE entity_type = 'Installation'"));
         Assert.Equal($"{Operator}|Set up the test", await ScalarAsync("SELECT concat_ws('|', payload->>'operatorName', payload->>'reason') FROM kernel.outbox_event WHERE event_type = 'INSTALLATION_CREATED'"));
+        // RR-158: the subject carries no sentinel, so it is looked at by name: a reference in the audit event to the value kept apart, and in no plain text.
+        string change = (string)(await ScalarAsync("SELECT changes->'externalSubject'->>'after' FROM kernel.audit_event WHERE entity_type = 'User' AND entity_id = @id", ("id", administrator)))!;
+        KeyValuePair<string, JsonNode?> reference = Assert.Single(JsonNode.Parse(change)!.AsObject());
+        Assert.Equal(("ref", AdministratorSubject), (reference.Key, await ScalarAsync("SELECT value FROM kernel.personal_data_value WHERE id = @id", ("id", reference.Value!.GetValue<Guid>()))));
+        Assert.Equal(0L, await ScalarAsync("SELECT (SELECT count(*) FROM kernel.audit_event WHERE changes::text LIKE @needle) + (SELECT count(*) FROM kernel.outbox_event WHERE payload::text LIKE @needle)", ("needle", $"%{AdministratorSubject}%")));
         // D-66, D-73: the company's, the party's and the administrator's values are references in the audit trail and in no event.
         Assert.Equal(0L, await ScalarAsync("SELECT (SELECT count(*) FROM kernel.audit_event WHERE changes::text LIKE @needle) + (SELECT count(*) FROM kernel.outbox_event WHERE payload::text LIKE @needle)", ("needle", $"%{TestPersonalData.Sentinel}%")));
     }
@@ -276,6 +281,33 @@ public sealed class OperatorToolTests : IAsyncLifetime
         Assert.Equal(200, (await host.GetAsync(AccessControlHarness.Users, "rescuer", cancellationToken: Ct)).Status);
         Assert.Equal($"{Operator}|Locked out", await ScalarAsync("SELECT concat_ws('|', changes->'operatorName'->>'after', changes->'reason'->>'after') FROM kernel.audit_event WHERE command_name = 'ROLE_ASSIGNMENT.RECOVER'"));
         Assert.Equal($"{Operator}|Locked out", await ScalarAsync("SELECT concat_ws('|', payload->>'operatorName', payload->>'reason') FROM kernel.outbox_event WHERE aggregate_id = @id", ("id", assignment["id"]!.GetValue<Guid>())));
+    }
+
+    [Fact]
+    public async Task R_SEC_02_D_78_RECOVER_is_refused_for_a_user_who_may_read_personal_data_and_assigns_nothing()
+    {
+        Assert.Equal(0, (await BootstrapAsync(BootstrapFile())).ExitCode);
+        await using PipelineTestHost host = await HostAsync();
+        async Task<Guid> PostedAsync(string path, object body, string key, string? version = null)
+        {
+            CommandReply reply = await host.PostAsync(path, body, key, ifMatch: version, subject: AdministratorSubject, cancellationToken: Ct);
+            Assert.True(reply.Status == 200, reply.Body);
+            return AccessControlHarness.Id(reply);
+        }
+
+        Guid user = await PostedAsync(AccessControlHarness.Users, AccessControlHarness.UserBody("auditor"), "sod-user");
+        Guid role = await PostedAsync(AccessControlHarness.Roles, new { code = "AUDITOR", name = "Auditor" }, "sod-role");
+        await PostedAsync($"{AccessControlHarness.Roles}/{role}/set-permissions", new { permissions = new List<string> { "AUDIT.READ_PERSONAL_DATA" } }, "sod-permissions", "\"1\"");
+        Guid company = (Guid)(await ScalarAsync("SELECT id FROM kernel.company"))!;
+        await PostedAsync(AccessControlHarness.Assignments, new { userId = user, roleId = role, companyId = company, validFrom = AccessControlHarness.Today.ToString() }, "sod-assign");
+
+        (int exitCode, string output, string error) = await RunAsync("grant-access-administrator", "auditor", "C1", "--operator-name", Operator, "--reason", "Locked out");
+
+        Assert.Equal((4, string.Empty), (exitCode, output));
+        JsonNode problem = JsonNode.Parse(error)!;
+        Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (problem["status"]!.GetValue<int>(), problem["ruleId"]!.GetValue<string>(), problem["code"]!.GetValue<string>()));
+        Assert.Equal(1L, await ScalarAsync("SELECT count(*) FROM kernel.role_assignment WHERE user_id = @user", ("user", user)));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE command_name = 'ROLE_ASSIGNMENT.RECOVER'"));
     }
 
     [Fact]

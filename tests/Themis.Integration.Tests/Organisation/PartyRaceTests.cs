@@ -13,10 +13,6 @@ namespace Themis.Integration.Tests.Organisation;
 [Trait("Category", "Integration")]
 public sealed class PartyRaceTests : IAsyncLifetime
 {
-    /// <summary>The class 0 key pair as pg_locks shows it: classid, objid, and objsubid 2 for a two-int key.</summary>
-    private const string AdvisoryLockHeld =
-        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 1414024531 AND objid = 1 AND objsubid = 2 AND granted";
-
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);
 
     private readonly PostgresFixture _db;
@@ -96,8 +92,8 @@ public sealed class PartyRaceTests : IAsyncLifetime
     public async Task R_LED_08_P8_8_at_the_seam_PARTY_CREATE_and_a_key_changing_PARTY_UPDATE_hold_the_advisory_lock_and_a_PARTY_UPDATE_of_language_does_not()
     {
         List<(string Point, string Verb, long Held)> seen = [];
-        _host.PartySeam.AfterAdvisoryLock = async (verb, _, cancellationToken) => seen.Add(("lock", verb, (long)(await _host.ScalarAsync(AdvisoryLockHeld, cancellationToken))!));
-        _host.PartySeam.AfterVersionedUpdate = async (verb, _, cancellationToken) => seen.Add(("update", verb, (long)(await _host.ScalarAsync(AdvisoryLockHeld, cancellationToken))!));
+        _host.PartySeam.AfterAdvisoryLock = async (verb, _, cancellationToken) => seen.Add(("lock", verb, (long)(await _host.ScalarAsync(AdvisoryLocks.ClassZeroHeld, cancellationToken))!));
+        _host.PartySeam.AfterVersionedUpdate = async (verb, _, cancellationToken) => seen.Add(("update", verb, (long)(await _host.ScalarAsync(AdvisoryLocks.ClassZeroHeld, cancellationToken))!));
 
         (Guid party, _) = await PartyBodies.CreateAsync(_host, "guard-create", PartyBodies.Create(TestPersonalData.Name("Guarded Party")), Ct);
         Assert.Equal(200, (await _host.PostAsync(PartyBodies.Path(party, "update"), PartyBodies.Update(TestPersonalData.Name("Guarded Party Renamed")), "guard-rename", ifMatch: "\"1\"", cancellationToken: Ct)).Status);
@@ -107,7 +103,7 @@ public sealed class PartyRaceTests : IAsyncLifetime
             [("lock", "CREATE", 1L), ("lock", "UPDATE", 1L), ("update", "UPDATE", 1L), ("update", "UPDATE", 0L)],
             seen);
         // Released with the transaction.
-        Assert.Equal(0L, await _host.ScalarAsync(AdvisoryLockHeld, Ct));
+        Assert.Equal(0L, await _host.ScalarAsync(AdvisoryLocks.ClassZeroHeld, Ct));
     }
 
     [Theory]
