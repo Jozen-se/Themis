@@ -72,21 +72,27 @@ LEAD_GAP = {"blocks"}  # at the start of a page: the children read already
 REVISION_LINE = re.compile(r"(\(https://claude\.ai/[^)]*\)), revision \d+, taken \d{4}-\d{2}-\d{2}\.$")
 
 # Prose escaping (RR-148; the owner's rule of 2026-11-06 allows no character beyond these four, line-start markers and the
-# "<" of before). A character is escaped only in a paragraph whose prose holds a pair that would become emphasis, a code
-# span or a link, so posting_rule_id, "Relay:*" and [Accept] keep their text. The pair is looked for in the prose alone, not
-# together with the marks the converter writes. The patterns are wider than CommonMark's rules: a needless escape renders
-# the same.
+# "<" of before). A character is escaped only in a paragraph whose prose holds a pair that could become emphasis, a code
+# span or a link, or that starts as a link definition ("[a]: b"), so posting_rule_id, "Relay:*" and [Accept] keep their
+# text. The prose alone is searched, not what the converter writes itself. The tests hold the inputs this is proved for; it
+# is not CommonMark's full rule, and a needless escape renders the same.
 PAIRS = {
     "*": re.compile(r"(?<!\*)\*+(?=[^\s*]).*?(?<=[^\s*])\*+", re.DOTALL),
     "_": re.compile(r"(?<!\w)_+(?=[^\s_]).*?(?<=[^\s_])_+(?!\w)", re.DOTALL),
     "`": re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL),
-    "[": re.compile(r"\[[^\[\]]*\]\("),
+    "[": re.compile(r"\[.*\]\(|^\s*\[[^\[\]]+\]:", re.DOTALL),  # a link, or a paragraph that would define one and vanish
 }
 
-# Known limits, each pinned by a test: a heading whose text ends in " #" loses that "#" when rendered; a list item whose
-# text is two dashes renders as a rule; a backslash is not escaped, so one before punctuation disappears.
+# Known limits, each pinned by a test, for text that renders differently from the live document:
+# - a heading whose text ends in " #" loses that "#";
+# - a list item whose text is two dashes, whose first block is a horizontal rule, or which opens two nested bullet lists
+#   down to an empty item ("- - -"), becomes a rule;
+# - a chip followed by "(" becomes a link, and a paragraph that is a chip followed by ":" and text disappears;
+# - a backslash before punctuation disappears, "&copy;" becomes its character, and "~~a~~" is struck through on GitHub;
+# - two quotes in a row, or two lists of one kind, join into one.
 
 # A paragraph that starts with one of these would start a heading, a list, a quote, a fence or a rule instead.
+LONE_MARKER = re.compile(r"(?:-|\d+\.)\s*$")
 LINE_START = re.compile(r"(?:(?:#{1,6}|[-+*]|\d{1,9}[.)])(?=\s|$)|>|~~~|```+(?=[^`]*$)|([-*_])(?:\s*\1){2,}\s*$)")
 
 
@@ -269,10 +275,14 @@ def _list(el, out):
         lines = []
         previous = None
         for child in item:
-            # A list or a code block can follow a paragraph directly; anything else needs a blank line before it.
-            if lines and lines[-1] and not (previous == "paragraph" and child.tag in ("list", "codeBlock")):
+            block = []
+            _block(child, block)
+            # A list or a code block can follow a paragraph directly; anything else needs a blank line before it. So does a
+            # list whose first line is its marker alone: "-" would underline the paragraph as a heading.
+            tight = previous == "paragraph" and child.tag in ("list", "codeBlock") and not LONE_MARKER.match(block[0])
+            if lines and lines[-1] and not tight:
                 lines.append("")
-            _block(child, lines)
+            lines.extend(block)
             if child.tag != "codeBlock":
                 while lines and not lines[-1]:
                     lines.pop()

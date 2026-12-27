@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -189,6 +190,13 @@ class ConvertTests(unittest.TestCase):
         nested = f"<list kind='bullet'><listItem>{_p('n')}</listItem></list>"
         self.assertEqual(["1. A", "   - n", "", "   more A", ""], _convert_items("ordered", _p("A") + nested + _p("more A")))
 
+    def test_RR_148_a_nested_list_whose_first_item_is_empty_stays_apart_from_the_paragraph_above_it(self):
+        for kind, first, second in (("bullet", "-", "- n"), ("ordered", "1.", "2. n")):
+            for empty in ("", "<paragraph/>"):
+                nested = f"<list kind='{kind}'><listItem>{empty}</listItem><listItem>{_p('n')}</listItem></list>"
+                with self.subTest(kind=kind, empty=empty):
+                    self.assertEqual(["- Parent", "", "  " + first, "  " + second, ""], _convert_items("bullet", _p("Parent") + nested))
+
     def test_RR_148_an_element_or_text_the_converter_does_not_write_is_refused_wherever_it_stands(self):
         item, row = f"<listItem>{_p('A')}</listItem>", f"<row><cell>{_p('A')}</cell></row>"
         refused = {
@@ -282,17 +290,41 @@ class ConvertTests(unittest.TestCase):
                 self.assertEqual(text, _convert_paragraph(_text(text)))
 
     def test_RR_148_a_bracket_is_escaped_where_it_would_start_a_link_and_a_lone_one_is_not(self):
-        for text, expected in (("see [x](y)", "see \\[x](y)"),):
+        for text, expected in (("see [x](y)", "see \\[x](y)"), ("see [a [b]](x) c", "see \\[a \\[b]](x) c"),
+                               ("see [a [b] c](x)", "see \\[a \\[b] c](x)"), ("[Accept]: yes", "\\[Accept]: yes")):
             with self.subTest(text=text):
                 self.assertEqual(expected, _convert_paragraph(_text(text)))
-        for text in ("[Accept]", "a [b] (c)"):
+        for text in ("[Accept]", "a [b] (c)", "see [Accept]: yes", "[a [b]]"):
             with self.subTest(text=text):
                 self.assertEqual(text, _convert_paragraph(_text(text)))
 
-    def test_RR_148_known_limits_a_heading_that_ends_in_a_hash_an_item_of_dashes_and_a_backslash_are_written_as_they_are(self):
+    def test_RR_148_the_pair_is_looked_for_in_bold_italic_and_link_text_too(self):
+        for tag, attributes, start, end in (("bold", "", "**", "**"), ("italic", "", "*", "*"), ("link", " href='u'", "[", "](u)")):
+            with self.subTest(tag=tag):
+                self.assertEqual(f"{start}\\_a{end} b\\_", _convert_paragraph(f"<{tag}{attributes}>_a</{tag}><text> b_</text>"))
+
+    def test_RR_148_prose_from_a_mention_is_escaped_with_its_paragraph(self):
+        pair = "<text>_a_ </text>"
+        self.assertEqual("\\_a\\_ b\\_c", _convert_paragraph(pair + "<mention label='@b_c'/>"))
+        self.assertEqual("\\_a\\_ b\\_c", _convert_paragraph(pair + "<mention name='b_c'/>"))
+        with mock.patch.dict(snapshot.DOCUMENTS, {"d-1": "b_c"}):
+            self.assertEqual("\\_a\\_ b\\_c", _convert_paragraph(pair + "<mention ref='project/d-1'/>"))
+
+    def test_RR_148_known_limits_are_written_as_they_are(self):
         self.assertEqual("## Issue #\n", snapshot.convert("<doc><paragraph heading='2'><text>Issue #</text></paragraph></doc>"))
         self.assertEqual(["- --", ""], _convert_items("bullet", _p("--")))
-        self.assertEqual("a \\. b", _convert_paragraph(_text("a \\. b")))
+        self.assertEqual(["- ---", ""], _convert_items("bullet", "<horizontalRule/>"))
+        inner = "<list kind='bullet'><listItem/></list>"
+        self.assertEqual(["- - -", ""], _convert_items("bullet", f"<list kind='bullet'><listItem>{inner}</listItem></list>"))
+        chip = "<dropdown enum='e' index='0'>Decided</dropdown>"
+        self.assertEqual("[Decided](D-74)", _convert_paragraph(chip + "<text>(D-74)</text>"))
+        self.assertEqual("[Decided]: yes", _convert_paragraph(chip + "<text>: yes</text>"))
+        for text in ("a \\. b", "&copy; 2026", "~~a~~"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _convert_paragraph(_text(text)))
+        quote, items = f"<blockquote>{_p('a')}</blockquote>", f"<list kind='bullet'><listItem>{_p('a')}</listItem></list>"
+        self.assertEqual("> a\n>\n> a\n>", snapshot.convert(f"<doc>{quote}{quote}</doc>"))
+        self.assertEqual("- a\n\n- a\n", snapshot.convert(f"<doc>{items}{items}</doc>"))
 
     def test_RR_148_a_known_document_mention_is_written_with_its_mapped_name_whatever_title_the_read_carries(self):
         for title in ("Themis Foundation Design", "Jozen ERP Foundation Design", "Themis Found", ""):
