@@ -7,7 +7,8 @@ namespace Themis.Integration.Tests.Invariants;
 /// <summary>
 /// The invariant queries of <c>db/invariants</c> (step 11 brief): one SQL file per checkable invariant, named by its
 /// ID, returning the violating rows. Written once and read here by the property-based runs and the negative tests,
-/// and later by the production nightly check. The tests run them as the table owner, themis_migrator.
+/// and by the production check, Themis.InvariantCheck. On committed data they run as that program's role, themis_invariant (D-80, RR-88);
+/// the tests that plant a violation in a transaction they roll back run them on that connection, as the table owner.
 /// </summary>
 internal static class InvariantQueries
 {
@@ -51,12 +52,20 @@ internal static class InvariantQueries
         return violations;
     }
 
-    /// <summary>Runs every covered query as themis_migrator against the database of the connection string.</summary>
-    public static async Task<IReadOnlyList<InvariantViolation>> ViolationsAsync(string migratorConnectionString, CancellationToken cancellationToken)
+    /// <summary>Runs every covered query as themis_invariant against the database of the connection string, whatever role the string names.</summary>
+    public static async Task<IReadOnlyList<InvariantViolation>> ViolationsAsync(string connectionString, CancellationToken cancellationToken)
     {
-        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(migratorConnectionString, cancellationToken);
+        await using NpgsqlConnection connection = await OpenAsync(connectionString, cancellationToken);
         return await ViolationsAsync(connection, cancellationToken);
     }
+
+    /// <summary>A connection as themis_invariant (P14-9) to the database of the connection string, whatever role the string names.</summary>
+    public static Task<NpgsqlConnection> OpenAsync(string connectionString, CancellationToken cancellationToken) =>
+        PostgresFixture.OpenAsync(ConnectionStringOf(connectionString), cancellationToken);
+
+    /// <summary>The connection string with themis_invariant and its test password in place of the role it names.</summary>
+    public static string ConnectionStringOf(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(connectionString) { Username = "themis_invariant", Password = PostgresFixture.TestRolePassword }.ConnectionString;
 
     /// <summary>The violating rows of one invariant's query, each rendered as "column=value" pairs.</summary>
     public static async Task<IReadOnlyList<string>> RowsAsync(NpgsqlConnection connection, string id, CancellationToken cancellationToken)

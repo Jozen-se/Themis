@@ -50,9 +50,10 @@ On first start PostgreSQL runs `docker/postgres/initdb/10-themis-bootstrap.sh` (
 1. `db/bootstrap/01-roles.sql` creates the roles and the `kernel` and `reporting` schemas, revokes every default and
    installs the `btree_gist` extension, which the no-overlap exclusion constraints on effective-dated rows need (R-MD-02;
    first used by `kernel.posting_profile_rule`). It is plain SQL and sets no password (RR-65).
-2. `db/bootstrap/02-role-passwords.psql` (psql only, `ON_ERROR_STOP`) sets the three LOGIN passwords from the psql
-   variables `themis_migrator_password`, `themis_app_password` and `themis_reporting_password`. The compose script
-   fills them with `\getenv` from `THEMIS_MIGRATOR_PASSWORD`, `THEMIS_APP_PASSWORD` and `THEMIS_REPORTING_PASSWORD`,
+2. `db/bootstrap/02-role-passwords.psql` (psql only, `ON_ERROR_STOP`) sets the four LOGIN passwords from the psql
+   variables `themis_migrator_password`, `themis_app_password`, `themis_reporting_password` and, since milestone 2 step 14,
+   `themis_invariant_password`. The compose script fills them with `\getenv` from `THEMIS_MIGRATOR_PASSWORD`,
+   `THEMIS_APP_PASSWORD`, `THEMIS_REPORTING_PASSWORD` and `THEMIS_INVARIANT_PASSWORD`,
    which `compose.yaml` defaults to the placeholder `themis`, so no password appears on a command line. A missing
    variable stops the bootstrap with a non-zero exit code and a message naming it.
 
@@ -68,6 +69,7 @@ handing over those values happens outside the coder's work (Build Brief, Secrets
 | `themis_app` | yes, password from `themis_app_password` (`themis` in development) | The application's connection; no table privileges; `SET LOCAL ROLE` to a module role inside each transaction (R-DB-01, D-41) |
 | `themis_kernel` | no | The kernel's role; privileges only as granted explicitly by migrations |
 | `themis_reporting` | yes, password from `themis_reporting_password` (`themis` in development) | BI tools; SELECT on `reporting` views only |
+| `themis_invariant` | yes, password from `themis_invariant_password` (`themis` in development) | `Themis.InvariantCheck` only (D-80); SELECT on what the invariant queries read, SELECT and INSERT on its two result tables; no BYPASSRLS |
 | `themis_fixture` | no | Test-only module role, created by the integration tests |
 
 PostgreSQL runs the init scripts only on an empty volume. To reset the database, or to switch an existing local stack
@@ -75,7 +77,11 @@ to this bootstrap (it used `/var/lib/postgresql/data` and mounted `db/bootstrap`
 run `docker compose down`, then `docker volume rm themis_postgres-data` (above); the next start re-runs the bootstrap.
 
 When `db/bootstrap/01-roles.sql` changes, an existing development or test database needs the file run again: once per
-database, as a superuser. It is safe to re-run and touches no table, row or password. The last change is release R3 of the
+database, as a superuser. It is safe to re-run and touches no table, row or password. The last change is release 14-1
+of milestone 2 (D-80): the role `themis_invariant`. It must run **before** the migrator: without the role the migration
+`InvariantCheck` stops with exit code 8 and `PostgreSQL error 42704: role "themis_invariant" does not exist`; the migrations
+before it stay applied, and after the re-run the same migrator command applies the rest. The role has no password until one is
+set, for the local stack with `ALTER ROLE themis_invariant PASSWORD 'themis'`. The change before it was release R3 of the
 retest fixes (RT-23, D-77): the default privilege that keeps PUBLIC from executing a function the migrations create names
 no schema now, because the earlier form had no effect. Without the re-run nothing breaks, since every function also
 has a REVOKE of its own, but `PrivilegeMatrixTests` describes a database that has it. For the local stack:
@@ -367,10 +373,10 @@ is refused with 42501. The posting service alone turns a numeric overflow (22003
 ## Row-level security on company scope
 
 Since milestone 2 step 13a (D-79) the database itself refuses to show or change a row of another company than the one
-a request names, on the 20 `kernel` tables with a `company_id` column (`document`, `document_line`, `fiscal_period`,
+a request names, on the 20 `kernel` tables that had a `company_id` column then (`document`, `document_line`, `fiscal_period`,
 `fiscal_year`, `inventory_adjustment`, `inventory_entry`, `item_company`, `item_cost_state`, `journal_entry`,
 `journal_line`, `manual_journal`, `number_series`, `outbox_event`, `posting_profile_rule`, `role_assignment`,
-`setting_value`, `site`, `stock_balance`, `stock_status_change`, `warehouse`). Row-level security is enabled and forced
+`setting_value`, `site`, `stock_balance`, `stock_status_change`, `warehouse`) and, since step 14, on `invariant_finding`. Row-level security is enabled and forced
 on each, so the owner `themis_migrator` is bound too; no Themis role has BYPASSRLS, and the migration
 `RowLevelSecurity` needs no superuser and no SECURITY DEFINER. It is a defence against mistakes, such as a query that
 forgets its company filter, not against hostile code in the process: `themis_kernel` can call `set_config` itself.
@@ -1399,7 +1405,7 @@ fixture seeder: its number series, its fiscal years with their journal entry ser
 | `FISCAL_YEAR.READ` | `GET /v1/kernel/fiscal-years/{id}`, `GET /v1/kernel/companies/{companyId}/fiscal-years` | a year with its periods (their versions are the ETags of the period commands) |
 | `FISCAL_PERIOD.SOFT_CLOSE` | `POST /v1/kernel/fiscal-periods/{id}/soft-close` | Open to SoftClosed; rejected with `posting_profile_incomplete` (R-PP-05) on a gap |
 | `FISCAL_PERIOD.REOPEN` | `POST /v1/kernel/fiscal-periods/{id}/reopen` | SoftClosed to Open, with a `reason` of at most 500 characters |
-| `FISCAL_PERIOD.CLOSE` | `POST /v1/kernel/fiscal-periods/{id}/close` | SoftClosed to Closed, final (R-PER-01); every earlier period Closed, and I-06 holds up to the period's end |
+| `FISCAL_PERIOD.CLOSE` | `POST /v1/kernel/fiscal-periods/{id}/close` | SoftClosed to Closed, final (R-PER-01); every earlier period Closed, I-06 holds up to the period's end, and the latest invariant check run does not stand in the way (D-80, The invariant check program below) |
 | `VALIDATE_POSTING_PROFILE` | `GET /v1/kernel/companies/{companyId}/posting-profile/validation` | a query under `POSTING_PROFILE_RULE.READ`: the gaps, the roles of unbuilt events as information and the hidden-rule warnings, read from one snapshot |
 
 A company is set up in this order:
@@ -1420,7 +1426,10 @@ Month end runs `FISCAL_PERIOD.SOFT_CLOSE`, then `FISCAL_PERIOD.CLOSE`. A SoftClo
 user who holds `FISCAL_PERIOD.POST_SOFT_CLOSED` in the document's company; anyone else gets `fiscal_period_soft_closed`
 (R-LED-04). `FISCAL_PERIOD.REOPEN` returns a SoftClosed period to Open with a reason. `CLOSE` needs every earlier
 period of the company Closed and the inventory ledger to reconcile with the general ledger (I-06) at every posting date
-up to the period's end; a Closed period is final in v1.
+up to the period's end; a Closed period is final in v1. Since step 14 (D-80) it is also refused while the latest invariant
+check run has a finding of the company or one without a company (`invariant_check_failed`), and otherwise while that run
+finished longer ago than `fiscal_period.invariant_check_max_age_hours` allows (`invariant_check_stale`); both under
+R-DOC-01, at most one of the two. Before the first run nothing is refused.
 
 Locks (P6-1, P6-2, P6-13): the company row is the one lock per company. Every company-scope step 6 change command takes
 it FOR UPDATE (lock class 1b); a posting holds it FOR SHARE until commit and reads its period in its own statement right
@@ -1471,9 +1480,8 @@ other KPI definitions, values at a past date, a read replica.
 ## Invariant queries and property-based runs
 
 Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-19.sql`, named by ID;
-see the README there): each returns the violating rows, takes no parameters and runs as the table owner
-`themis_migrator`. The same files serve the tests now and the production nightly check later (built before Phase 0 is
-declared complete). `InvariantQueryTests` proves them: every invariant of the Specification has a query, is held by
+see the README there): each returns the violating rows with their company first and takes no parameters. The same files serve
+the tests and the invariant check program (below), and on committed data both run them as `themis_invariant` (RR-88). `InvariantQueryTests` proves them: every invariant of the Specification has a query, is held by
 the privilege tests (I-11, I-14) or is listed with the phase that makes it checkable (I-05 reservations and I-10
 document links in Phase 1; I-07 receivables, I-12 open items and I-13 ROUNDING lines in Phase 2; never faked as
 passing); every query is empty on the seeded database; where a constraint makes a violation impossible the test shows
@@ -1558,6 +1566,35 @@ and the four of the concurrent variant) are met by chance, with a wide margin at
 THEMIS_PROPERTY_SEQUENCES=20 dotnet test --project tests/Themis.Integration.Tests --filter-trait "Category=Invariant"
 THEMIS_PROPERTY_SEED=77n5PqrBEsc1 dotnet test --project tests/Themis.Integration.Tests --filter-trait "Category=Invariant"   # reproduce a reported sequence
 ```
+
+## The invariant check program
+
+`Themis.InvariantCheck` (milestone 2 step 14; D-80, RR-88) runs every query of `db/invariants` once against a database, stores
+the result and ends. It references no other Themis project (ARCH-09), never migrates and takes no arguments. What an operator
+needs is in [operations-notes.md](operations-notes.md), The invariant check. Locally:
+
+```bash
+export ConnectionStrings__InvariantCheck="Host=localhost;Port=5432;Database=themis;Username=themis_invariant;Password=themis"
+dotnet run --project src/Themis.InvariantCheck; echo "exit code $?"
+```
+
+- **One snapshot.** All queries run in one read-only REPEATABLE READ transaction, so a violation committed after the run
+  started is left for the next one. The result is written in a second transaction. `InvariantCheck__StatementTimeoutSeconds`
+  limits each query (1 to 86,400 seconds, 1,800 when it is not set).
+- **The query files** are copied beside the program at build time. A file is named after its invariant and returns `company_id`
+  (uuid, null for a row of no company) as its first column. The rows of one query and company are one finding. An empty folder,
+  another file name or another first column stops the run.
+- **What is stored.** `kernel.invariant_run`: when it started and finished by the database's clock, the program's version and a
+  hash of the query files. `kernel.invariant_finding`: per invariant and company the number of rows and the first 20 of them,
+  every value as text. Insert-only by grants; no audit or outbox event (R-AUD-01). `invariant_finding.company_id` has no foreign
+  key, so a finding that names a company that does not exist is stored too.
+- **The role** `themis_invariant` is the exception to R-DB-01 that D-80 makes: it holds its privileges itself. Its grants are
+  `KernelPrivilegeMatrix.InvariantCheck`, and each guarded table it reads has the policy `rls_invariant_select`. A query that reads a
+  new table needs both, and `InvariantCheckRoleTests` compares what the role and the owner see.
+- **Reading the result.** `GET /v1/kernel/invariant-runs/latest` (INVARIANT_RUN.READ, shipped to ACCESS_ADMINISTRATOR): without
+  `companyId` every finding, with it those of the company and those without a company, and their number. 404
+  `invariant_run_not_found` before the first run. A new column in a query is shown there, so `InvariantCheckRoleTests` holds the
+  list of columns, none of which may be personal data.
 
 ## The OpenAPI document
 

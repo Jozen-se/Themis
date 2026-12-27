@@ -71,8 +71,7 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
     [Fact]
     public async Task Every_query_returns_no_rows_on_the_migrated_and_seeded_database()
     {
-        await using NpgsqlConnection connection = await Migrator();
-        Assert.Empty(await InvariantQueries.ViolationsAsync(connection, Ct));
+        Assert.Empty(await InvariantQueries.ViolationsAsync(_db.SuperuserConnectionString, Ct));
     }
 
     // ---- the constraints that make a violation impossible --------------------------------------------------------

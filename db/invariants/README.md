@@ -1,13 +1,16 @@
 # Invariant queries
 
 One SQL file per checkable invariant of the Phase 0 Specification, named by its ID (`I-01.sql`, ...). Each query
-returns the violating rows; an empty result means the invariant holds. The queries take no parameters, read every
-company and run as the table owner `themis_migrator` (the kernel role sees the same tables; the reporting role does
-not). They are written once (Build Brief, step 11) and read in two places:
+returns the violating rows; an empty result means the invariant holds. The first column is `company_id` (uuid), the
+company the row belongs to, null for a row of no company (P14-2). The queries take no parameters, read every company and
+run as `themis_invariant`, a login role that may read what they read and nothing else (D-80, RR-88): a query that reads a
+new table needs a grant and, on a table with a company, a policy for that role in the same pull request. No column may
+hold personal data, because the rows are stored and shown (P14-8). They are written once (Build Brief, step 11) and read in two places:
 
 - the tests: `tests/Themis.Integration.Tests/Invariants` runs every query after every command of the property-based
-  runs and plants a violation of every part a constraint does not already refuse, to prove that the query reports it;
-- the production nightly check, which is built before Phase 0 is declared complete and will run the same files.
+  runs and plants a violation of every part a constraint does not already refuse, to prove that the query reports it (the planted rows are read in the same transaction, as the table owner);
+- `Themis.InvariantCheck` (milestone 2 step 14), which runs the same files against an installation and stores what they
+  return (docs/operations-notes.md, The invariant check).
 
 | File | Invariant | Where the database already refuses the violation |
 |---|---|---|

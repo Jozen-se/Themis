@@ -68,6 +68,7 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
         "Themis.Kernel.Contracts.Organisation.DeactivateParty",
         "Themis.Kernel.Contracts.Organisation.GetAccount",
         "Themis.Kernel.Contracts.Organisation.GetChartOfAccounts",
+        "Themis.Kernel.Contracts.Organisation.GetLatestInvariantRun",
         "Themis.Kernel.Contracts.Organisation.GetParty",
         "Themis.Kernel.Contracts.Organisation.ListAccounts",
         "Themis.Kernel.Contracts.Organisation.ListChartsOfAccounts",
@@ -159,7 +160,7 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
             .Order(StringComparer.Ordinal)];
 
         Assert.Equal(InstallationScopeRequests, actual);
-        Assert.Equal(65, actual.Length);
+        Assert.Equal(66, actual.Length);
     }
 
     /// <summary>The source files under src whose text matches the pattern, case-insensitive.</summary>

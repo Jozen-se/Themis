@@ -1360,6 +1360,96 @@ namespace Themis.Kernel.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Invariants.InvariantFinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("InvariantId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("invariant_id");
+
+                    b.Property<long>("RowCount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("row_count");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("Sample")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sample");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invariant_finding");
+
+                    b.HasIndex("RunId", "InvariantId", "CompanyId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_invariant_finding_run_invariant_company");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("RunId", "InvariantId", "CompanyId"), false);
+
+                    b.ToTable("invariant_finding", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_invariant_finding_invariant_id", "invariant_id ~ '^I-[0-9]{2}$'");
+
+                            t.HasCheckConstraint("ck_invariant_finding_row_count", "row_count > 0");
+
+                            t.HasCheckConstraint("ck_invariant_finding_sample", "CASE WHEN jsonb_typeof(sample) = 'array' THEN jsonb_array_length(sample) BETWEEN 1 AND 20 ELSE false END");
+                        });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Invariants.InvariantRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("QueryHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("query_hash");
+
+                    b.Property<string>("RunnerVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("runner_version");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invariant_run");
+
+                    b.HasIndex("FinishedAt", "Id")
+                        .HasDatabaseName("ix_invariant_run_finished_at");
+
+                    b.ToTable("invariant_run", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_invariant_run_query_hash", "query_hash ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_invariant_run_times", "finished_at >= started_at");
+                        });
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Currency", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3853,6 +3943,16 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_role_permission_role");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Invariants.InvariantFinding", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Invariants.InvariantRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_invariant_finding_run");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Item", b =>

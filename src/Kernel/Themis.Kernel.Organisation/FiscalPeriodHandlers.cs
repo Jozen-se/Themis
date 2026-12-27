@@ -6,6 +6,7 @@ using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
+using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Organisation;
@@ -195,16 +196,18 @@ internal sealed class ReopenFiscalPeriodHandler : ICommandHandler<ReopenFiscalPe
 /// FISCAL_PERIOD.CLOSE (step 6 brief, Build item 5; P6-1, P6-9, P6-13): SoftClosed to Closed under the shared lock order, final in
 /// v1 (R-PER-01). Its guards run under the company row lock (class 1b), which it holds through the I-06 scan: every earlier period
 /// of the company, in any year, is Closed (R-DOC-01, fiscal_period_earlier_not_closed); I-06 holds for the company at every posting
-/// date up to the period's end (R-DOC-01, reconciliation_failed, naming I-06 and the first failing date); the I-07 step. Every
-/// failing guard is reported.
+/// date up to the period's end (R-DOC-01, reconciliation_failed, naming I-06 and the first failing date); the I-07 step; the
+/// latest invariant check run (D-80, <see cref="InvariantCheckGuard"/>). Every failing guard is reported.
 /// </summary>
 internal sealed class CloseFiscalPeriodHandler : ICommandHandler<CloseFiscalPeriod, FiscalPeriodView>
 {
     private readonly IFiscalPeriodSeam _seam;
+    private readonly ISettingsReader _settings;
 
-    public CloseFiscalPeriodHandler(IFiscalPeriodSeam seam)
+    public CloseFiscalPeriodHandler(IFiscalPeriodSeam seam, ISettingsReader settings)
     {
         _seam = seam;
+        _settings = settings;
     }
 
     public Task<Result<FiscalPeriodView>> HandleAsync(CloseFiscalPeriod command, ICommandContext context, CancellationToken cancellationToken)
@@ -229,6 +232,12 @@ internal sealed class CloseFiscalPeriodHandler : ICommandHandler<CloseFiscalPeri
             if (await I07Async(context.UnitOfWork, period, ct) is { } receivables)
             {
                 errors.Add(receivables);
+            }
+
+            // D-80 (milestone 2 step 14, P14-7): the latest run of the invariant check program, read under the same locks.
+            if (await InvariantCheckGuard.CheckAsync(context.UnitOfWork, _settings, period, context.Now, ct) is { } invariants)
+            {
+                errors.Add(invariants);
             }
 
             return errors;

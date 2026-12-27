@@ -98,7 +98,7 @@ internal sealed class ReversalTestData
     /// <summary>Every invariant query of db/invariants over everything posted so far (I-01 to I-09 and I-15 as they apply).</summary>
     public async Task AssertInvariantsAsync()
     {
-        IReadOnlyList<InvariantViolation> violations = await InvariantQueries.ViolationsAsync(_db.ConnectionStringFor("themis_migrator"), _ct);
+        IReadOnlyList<InvariantViolation> violations = await InvariantQueries.ViolationsAsync(_db.SuperuserConnectionString, _ct);
         Assert.True(violations.Count == 0, InvariantQueries.Describe(violations));
     }
 

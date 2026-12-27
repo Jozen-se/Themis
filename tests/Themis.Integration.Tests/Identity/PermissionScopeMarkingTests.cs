@@ -283,6 +283,8 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(GetMasterDataDomain)] = _ => [Sample<GetMasterDataDomain>(("Code", "ITEM"))],
         [typeof(ListMasterDataDomains)] = _ => [Sample<ListMasterDataDomains>()],
         [typeof(ListAuditEvents)] = _ => [Sample<ListAuditEvents>()],
+        // Milestone 2 step 14 (P14-8): the latest invariant check run, installation scope or one company's.
+        [typeof(GetLatestInvariantRun)] = _ => [Sample<GetLatestInvariantRun>(), Sample<GetLatestInvariantRun>(("CompanyId", (Guid?)Company))],
         [typeof(SetSetting)] = _ => SettingSamples<SetSetting>(),
         [typeof(ClearSetting)] = _ => SettingSamples<ClearSetting>(),
         [typeof(GetSetting)] = _ =>

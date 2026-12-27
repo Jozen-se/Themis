@@ -61,6 +61,7 @@ jobs:
           THEMIS_MIGRATOR_PASSWORD: ci-migrator-placeholder
           THEMIS_APP_PASSWORD: ci-app-placeholder
           THEMIS_REPORTING_PASSWORD: ci-reporting-placeholder
+          THEMIS_INVARIANT_PASSWORD: ci-invariant-placeholder
         run: |
           docker compose up -d --wait
           dotnet run --project src/Themis.Migrator --configuration Release --no-build -- --connection "Host=127.0.0.1;Port=5432;Database=themis;Username=themis_migrator;Password=${THEMIS_MIGRATOR_PASSWORD}"

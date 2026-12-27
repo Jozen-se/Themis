@@ -66,7 +66,7 @@ public sealed class PermissionCatalogTests
 
         Assert.Equal(
             // Release 13-2 (P13-4, P13-9, P13-11, P13-12): and the conflict pair and domain permissions with AUDIT.READ, but not AUDIT.READ_PERSONAL_DATA.
-            ["AUDIT.READ", "MASTER_DATA_DOMAIN.READ", "MASTER_DATA_DOMAIN.SET_OWNER", "ROLE.CREATE", "ROLE.READ", "ROLE.SET_PERMISSIONS", "ROLE.UPDATE", "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ", "SOD_CONFLICT.CREATE", "SOD_CONFLICT.READ", "USER.ANONYMISE", "USER.CREATE", "USER.DISABLE", "USER.ENABLE", "USER.READ", "USER.UPDATE"],
+            ["AUDIT.READ", "INVARIANT_RUN.READ", "MASTER_DATA_DOMAIN.READ", "MASTER_DATA_DOMAIN.SET_OWNER", "ROLE.CREATE", "ROLE.READ", "ROLE.SET_PERMISSIONS", "ROLE.UPDATE", "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ", "SOD_CONFLICT.CREATE", "SOD_CONFLICT.READ", "USER.ANONYMISE", "USER.CREATE", "USER.DISABLE", "USER.ENABLE", "USER.READ", "USER.UPDATE"],
             AccessRoles.AccessAdministrator.Permissions.Order(StringComparer.Ordinal));
         // The planner's ruling of 2026-12-25: the party owner takes neither the anonymisation nor the override of the duplicate check.
         SystemRoleDefinition party = Assert.Single(owners, role => role.Permissions.Contains("PARTY.CREATE"));
@@ -149,6 +149,8 @@ public sealed class PermissionCatalogTests
             "ROLE_ASSIGNMENT.ASSIGN", "ROLE_ASSIGNMENT.END", "ROLE_ASSIGNMENT.READ",
             // Release 13-2 (P13-9, P13-11, P13-12): conflict pairs, master data domains and the audit trail query.
             "SOD_CONFLICT.CREATE", "SOD_CONFLICT.READ", "MASTER_DATA_DOMAIN.SET_OWNER", "MASTER_DATA_DOMAIN.READ", "AUDIT.READ",
+            // Milestone 2 step 14 (P14-8, D-80): the latest invariant check run, installation scope or one company's.
+            "INVARIANT_RUN.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

@@ -71,12 +71,14 @@ public sealed record ReopenFiscalPeriod(Guid Id, string? Reason, long ExpectedVe
 /// (R-PER-01). Under the company row lock: every earlier period of the company, in any year, is Closed (R-DOC-01,
 /// fiscal_period_earlier_not_closed); I-06 holds for the company at every posting date up to the period's end (R-DOC-01,
 /// reconciliation_failed, naming the invariant and the first failing date); I-07 is a named step that checks nothing until
-/// receivables exist (Phase 2). Locks as SOFT_CLOSE and holds the company row through its I-06 scan. Company scope and Sensitive.
+/// receivables exist (Phase 2); once an invariant check run exists (D-80), the latest one has no finding for the company and none
+/// without a company (R-DOC-01, invariant_check_failed, naming the invariants) and is not older than
+/// fiscal_period.invariant_check_max_age_hours (R-DOC-01, invariant_check_stale). Locks as SOFT_CLOSE and holds the company row through its I-06 scan. Company scope and Sensitive.
 /// </summary>
 [CommandRules("R-DOC-01", "R-PER-01", "R-API-02", "R-LED-08", "I-06", "I-07")]
 [CommandAudits("FiscalPeriod")]
 [CommandEvents("FISCAL_PERIOD_CLOSED")]
-[CommandErrors("fiscal_period_not_found", "version_stale", "transition_not_allowed", "fiscal_period_earlier_not_closed", "reconciliation_failed")]
+[CommandErrors("fiscal_period_not_found", "version_stale", "transition_not_allowed", "fiscal_period_earlier_not_closed", "reconciliation_failed", "invariant_check_failed", "invariant_check_stale")]
 [Command("FISCAL_PERIOD.CLOSE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CloseFiscalPeriod(Guid Id, long ExpectedVersion) : ICommand<FiscalPeriodView>, IVersionedCommand;

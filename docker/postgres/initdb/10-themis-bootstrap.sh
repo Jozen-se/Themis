@@ -4,8 +4,8 @@
 #
 # 1. db/bootstrap/01-roles.sql: roles, schemas and revokes, without passwords.
 # 2. db/bootstrap/02-role-passwords.psql: the LOGIN passwords, taken by \getenv from THEMIS_MIGRATOR_PASSWORD,
-#    THEMIS_APP_PASSWORD and THEMIS_REPORTING_PASSWORD, so they never appear on a command line. A missing variable
-#    stops the bootstrap with a message naming it. compose.yaml sets development placeholders only.
+#    THEMIS_APP_PASSWORD, THEMIS_REPORTING_PASSWORD and THEMIS_INVARIANT_PASSWORD, so they never appear on a command
+#    line. A missing variable stops the bootstrap with a message naming it. compose.yaml sets development placeholders only.
 set -eu
 
 bootstrap=/themis-bootstrap
@@ -17,4 +17,5 @@ psql --no-psqlrc -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTG
     -c '\getenv themis_migrator_password THEMIS_MIGRATOR_PASSWORD' \
     -c '\getenv themis_app_password THEMIS_APP_PASSWORD' \
     -c '\getenv themis_reporting_password THEMIS_REPORTING_PASSWORD' \
+    -c '\getenv themis_invariant_password THEMIS_INVARIANT_PASSWORD' \
     -f "$bootstrap/02-role-passwords.psql"

@@ -54,6 +54,14 @@ public sealed class RuleSelfTests : IClassFixture<ArchitectureFixture>
         AssertCatches([ThemisArchitectureRules.NothingDependsOnHostOrMigrator], "Themis.Modules.Beta.Application.UsesHost");
 
     [Fact]
+    public void ARCH_03_catches_code_that_uses_the_invariant_check_program() =>
+        AssertCatches([ThemisArchitectureRules.NothingDependsOnHostOrMigrator], "Themis.Modules.Beta.Application.UsesInvariantCheck");
+
+    [Fact]
+    public void ARCH_09_catches_an_invariant_check_program_that_uses_the_kernel() =>
+        AssertCatches([ThemisArchitectureRules.InvariantCheckUsesNothingOfThemis], "Themis.InvariantCheck.UsesKernel");
+
+    [Fact]
     public void ARCH_04_catches_a_module_that_uses_a_kernel_capability() =>
         AssertCatches(ThemisArchitectureRules.ModulesUseOnlyPrimitivesAndContracts(_architecture.Fixtures).Select(pair => pair.Rule), "Themis.Modules.Alpha.Domain.UsesKernelInternals");
 

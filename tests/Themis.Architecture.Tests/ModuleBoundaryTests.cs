@@ -94,6 +94,15 @@ public sealed class ModuleBoundaryTests : IClassFixture<ArchitectureFixture>
     [Fact]
     public void ARCH_08_kernel_capabilities_use_only_contracts() => AssertHold(ThemisArchitectureRules.KernelCapabilitiesUseOnlyContracts(_architecture.Production));
 
+    [Fact]
+    public void ARCH_09_D_80_the_invariant_check_program_uses_no_kernel_project_no_module_and_no_other_program()
+    {
+        Assert.Contains("Themis.InvariantCheck", _architecture.ProductionAssemblyNames);
+        AssertHolds("ARCH-09", ThemisArchitectureRules.InvariantCheckUsesNothingOfThemis);
+        // A reference nothing uses would not show in the types.
+        Assert.DoesNotContain(Assembly.Load("Themis.InvariantCheck").GetReferencedAssemblies(), name => name.Name!.StartsWith("Themis.", StringComparison.Ordinal));
+    }
+
     private void AssertHold(IEnumerable<(string Id, IArchRule Rule)> rules)
     {
         foreach ((string id, IArchRule rule) in rules)

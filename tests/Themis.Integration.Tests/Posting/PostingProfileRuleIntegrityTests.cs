@@ -378,7 +378,7 @@ public sealed class PostingProfileRuleIntegrityTests : IAsyncLifetime
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.journal_line WHERE account_role = 'INVENTORY' AND posting_rule_id = @rule AND account_id = @account", Ct, ("rule", InventoryRule), ("account", Inventory1460)));
         Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.journal_line WHERE account_role = 'INVENTORY' AND posting_rule_id = @rule AND account_id = @account", Ct, ("rule", successor), ("account", newInventory)));
 
-        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
+        await using NpgsqlConnection connection = await InvariantQueries.OpenAsync(_db.SuperuserConnectionString, Ct);
         IReadOnlyList<string> i06 = await InvariantQueries.RowsAsync(connection, "I-06", Ct);
         IReadOnlyList<string> i15 = await InvariantQueries.RowsAsync(connection, "I-15", Ct);
         Assert.True(i06.Count == 0, "I-06: " + string.Join(Environment.NewLine, i06));

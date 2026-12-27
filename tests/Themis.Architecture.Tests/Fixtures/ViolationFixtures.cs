@@ -28,6 +28,15 @@ namespace Themis.Migrator
     }
 }
 
+namespace Themis.InvariantCheck
+{
+    /// <summary>ARCH-09: the invariant check program must not use the kernel.</summary>
+    internal sealed class UsesKernel
+    {
+        public Type PrimitiveType => typeof(Themis.Kernel.Primitives.FixturePrimitive);
+    }
+}
+
 namespace Themis.Kernel.Primitives
 {
     public sealed class FixturePrimitive
@@ -178,6 +187,12 @@ namespace Themis.Modules.Beta.Application
     internal sealed class UsesHost
     {
         public Type HostType => typeof(Themis.Host.HostFixtureType);
+    }
+
+    /// <summary>ARCH-03: nothing depends on the invariant check program.</summary>
+    internal sealed class UsesInvariantCheck
+    {
+        public Type RunnerType => typeof(Themis.InvariantCheck.UsesKernel);
     }
 }
 

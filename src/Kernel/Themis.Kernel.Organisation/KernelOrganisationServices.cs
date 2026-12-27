@@ -149,6 +149,8 @@ internal static class KernelOrganisationServices
         // Milestone 2 step 6 (P6-1, P6-5, P6-9, P6-10): the fiscal year and period commands and reads.
         services.AddFiscalYearCommands();
         services.AddFiscalPeriodCommands();
+        // Milestone 2 step 14 (D-80, P14-8): the latest invariant check run.
+        services.AddScoped<IQueryHandler<GetLatestInvariantRun, InvariantRunView>, GetLatestInvariantRunHandler>();
         return services;
     }
 }

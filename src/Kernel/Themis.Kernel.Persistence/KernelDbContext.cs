@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Themis.Kernel.Persistence.Entities;
 using Themis.Kernel.Persistence.Entities.Documents;
 using Themis.Kernel.Persistence.Entities.Identity;
+using Themis.Kernel.Persistence.Entities.Invariants;
 using Themis.Kernel.Persistence.Entities.MasterData;
 using Themis.Kernel.Persistence.Entities.Organisation;
 using Themis.Kernel.Persistence.Entities.Posting;
@@ -108,6 +109,10 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<SettingValueRow> SettingValues => Set<SettingValueRow>();
 
+    public DbSet<InvariantRun> InvariantRuns => Set<InvariantRun>();
+
+    public DbSet<InvariantFinding> InvariantFindings => Set<InvariantFinding>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -118,6 +123,7 @@ internal sealed class KernelDbContext : DbContext
         DocumentModel.Configure(modelBuilder);
         LedgerModel.Configure(modelBuilder);
         SettingsModel.Configure(modelBuilder);
+        InvariantModel.Configure(modelBuilder);
 
         modelBuilder.Entity<IdempotencyRecord>(entity =>
         {

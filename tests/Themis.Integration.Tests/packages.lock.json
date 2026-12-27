@@ -338,6 +338,12 @@
           "Themis.Kernel.Primitives": "[1.0.0, )"
         }
       },
+      "themis.invariantcheck": {
+        "type": "Project",
+        "dependencies": {
+          "Npgsql": "[10.0.4, )"
+        }
+      },
       "themis.kernel.contracts": {
         "type": "Project",
         "dependencies": {

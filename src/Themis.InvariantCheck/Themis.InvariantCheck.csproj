@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Themis.InvariantCheck: the invariant check program (milestone 2 step 14; D-80, RR-88), started by operations. It runs the query
+    files of db/invariants, which it brings along, on one read-only snapshot and stores the result, as its own login role
+    themis_invariant. The one program with logic of its own instead of wiring (P14-1): it references no kernel project and no
+    module, does not run through the command pipeline and never migrates.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../db/invariants/I-*.sql" Link="db/invariants/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
