@@ -11,7 +11,9 @@ namespace Themis.Architecture.Tests;
 /// database cannot tell them apart; this guard does. It reads the SQL texts of the source with the literal reader of
 /// <see cref="RowLockScanner"/>, and it holds the three mapped entities to the classes that map them, since a row can also be
 /// written by adding an entity to the context. Texts that + joins are read as one text; a table name the guard cannot read whole counts
-/// as a ledger table (RR-149). What it cannot see is a statement whose keywords come from a value. Tests may plant ledger rows; they are
+/// as a ledger table (RR-149). Two spellings are out of its reach: keywords that come from a value, and keywords in texts that something
+/// other than + puts together where the first text ends right after INSERT or MERGE, such as Append("INSERT").Append(" INTO ..."); the
+/// bare word is also the name of a privilege in GrantSql.cs. Tests may plant ledger rows; they are
 /// not under src.
 /// </summary>
 [Trait("Category", "Architecture")]
@@ -49,7 +51,7 @@ public sealed partial class LedgerWriteGuardTests : IClassFixture<ArchitectureFi
     private static partial Regex UnreadableInsert();
 
     /// <summary>A character written as a C# escape (\u, \U, \x), which the literal reader leaves as it stands.</summary>
-    [GeneratedRegex(@"\\(?:u(?<code>[0-9a-f]{4})|U(?<code>[0-9a-f]{8})|x(?<code>[0-9a-f]{1,4}))", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\\(?:u(?<code>[0-9a-fA-F]{4})|U(?<code>[0-9a-fA-F]{8})|x(?<code>[0-9a-fA-F]{1,4}))")]
     private static partial Regex CharacterEscape();
 
     /// <summary>The migration operation that adds rows, up to the text that names the table; without such a text the table comes from elsewhere.</summary>
@@ -123,6 +125,7 @@ public sealed partial class LedgerWriteGuardTests : IClassFixture<ArchitectureFi
     [InlineData("migrationBuilder.InsertData(\n    table: \"journal_entry\",\n    column: \"id\", value: id);", "journal_entry")]
     [InlineData("migrationBuilder.InsertData(\"inventory_entry\", \"id\", id);", "inventory_entry")]
     [InlineData("migrationBuilder.InsertData(table: name, column: \"id\", value: id);", null)]
+    [InlineData("string sql = \"INSERT INTO kernel.\\U0000006Aournal_line (id) VALUES (@id)\";", "journal_line")]
     [InlineData("string sql = \"INSERT \" + rest;", null)]
     [InlineData("string sql = \"INSERT INTO kernel.journal_\" + suffix + \" (id) VALUES (@id)\";", null)]
     [InlineData("string sql = $\"INSERT INTO kernel.journal_{suffix} (id) VALUES (@id)\";", null)]

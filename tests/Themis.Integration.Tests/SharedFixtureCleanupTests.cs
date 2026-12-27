@@ -4,10 +4,12 @@ using Npgsql;
 namespace Themis.Integration.Tests;
 
 /// <summary>
-/// The shared cleanup restores what the fixture seeded (RR-149, RR-133): every column a command can change is changed in every fixture
-/// row, a row is added to every table, and after <see cref="PostgresFixture.TruncateAsync"/> the tables hold what a freshly seeded
+/// The shared cleanup restores what the fixture seeded (RR-149, RR-133): in each of the 11 tables listed below, every column a command can change is
+/// changed in every fixture row, a row is added, and after <see cref="PostgresFixture.TruncateAsync"/> the tables hold what a freshly seeded
 /// database holds. The columns the test does not change are named, so a new column fails here until someone decides whether the
-/// cleanup must restore it. Who wrote a row and when is not restored and not compared.
+/// cleanup must restore it; a new table does not, and must be added to the list. Left out are the identity tables with fixture rows
+/// (<c>user_account</c>, <c>role</c>, <c>role_permission</c> and SE01's <c>role_assignment</c>): the cleanup does not restore them, and the
+/// tests that send identity commands use a <see cref="SeededDatabase"/> of their own. Who wrote a row and when is not restored and not compared.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]

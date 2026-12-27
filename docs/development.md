@@ -270,7 +270,8 @@ schema that is not PostgreSQL's own, with the declared matrix in `Themis.Kernel.
 migration cannot grant more than it declares. `LedgerWriteGuardTests` (architecture tests) fail when SQL text or an Entity Framework
 entity writes `journal_entry`, `journal_line` or `inventory_entry` anywhere but in the posting service's own store (R-LED-05, R-LED-07). They read texts joined by `+` as one, and refuse a table name they
 cannot read whole (cut off at a hole, a placeholder or the end of the text), a migration's `InsertData` on a ledger table and an object
-made from a type found at run time. They cannot see a statement whose keywords come from a value.
+made from a type found at run time. They cannot see a statement whose keywords come from a value, or whose first text ends right after
+`INSERT` or `MERGE` and is put together by something other than `+`, such as `Append("INSERT").Append(" INTO ...")`.
 
 The command pipeline tests start an in-memory host (`tests/Themis.Integration.Tests/Pipeline`) wired like
 `Themis.Host`, with the fixture module's two commands on `/v1/fixture/counters`, the kernel's own commands and
@@ -1541,7 +1542,7 @@ Specification as an exact fraction, and shares no code with the product. The ent
 journal lines of each line, every cost state row and the last entry each cache row names must agree. Amounts must be equal. The stored
 average and unit cost must be the exact quotient at ten decimals, half away from zero, or what the quotient as the decimal type holds it
 (28 or 29 significant digits) gives at ten decimals. The two differ only where that cut makes an exact half of the tenth decimal out of a
-value beside it, such as 5,000,000,000,000,000.00 over 0.011 kg (`CostRoundingTests`); a truncated average fails. The run prints how many
+value beside it, such as 5,000,000,000,000,000.00 over 0.011 kg (`CostRoundingTests`). A truncated average fails for every seed: `EveryCostStep` has 2 over 3 pieces. The run prints how many
 quotients of more than 28 digits it met and how many differed. The model does not say whether a refused command should have been accepted, which account a line posts to, or anything about
 manual journals, and the concurrent variant runs without it, because the order of recording is not known there.
 

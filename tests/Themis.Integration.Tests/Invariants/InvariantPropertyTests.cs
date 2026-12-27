@@ -569,6 +569,10 @@ public sealed partial class InvariantPropertyTests : IAsyncLifetime
         new(Kind.Post, 0, 2, null, false, false, Expect: 200),
         new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(2, false, -1m, null, "Available", null)]), false, false, Expect: 200),
         new(Kind.Post, 0, 3, null, false, false, Expect: 200),
+        // 2 over 3 pieces is 0.6666666666..., so the average rounds up in its tenth decimal and a truncated one fails for every seed (RR-149).
+        new(Kind.CreateItem, 4, 0, null, false, false, Expect: 200),
+        new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-04-15", 0, [new LineSpec(4, false, 3m, null, "Available", 0.6666666667m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 3, null, false, false, Expect: 200, ExpectCosts: [2m]),
     ];
 
     /// <summary>
