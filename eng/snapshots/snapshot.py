@@ -54,6 +54,7 @@ body is the converted document, whose title must equal the snapshot's. Proved by
 """
 
 import argparse
+import datetime
 import json
 import re
 import sys
@@ -68,16 +69,62 @@ with open(DOCUMENTS_PATH, encoding="utf-8") as _f:
 # The gap attributes the real paged reads use (RR-148); a gap with any other set is refused.
 FILL_GAP = {"blocks", "cap", "from"}  # where a read stops: a later page fills it
 LEAD_GAP = {"blocks"}  # at the start of a page: the children read already
-REVISION_LINE = re.compile(r"(\(https://claude\.ai/[^)]*\)), revision \d+, taken [0-9-]+\.")
+REVISION_LINE = re.compile(r"(\(https://claude\.ai/[^)]*\)), revision \d+, taken \d{4}-\d{2}-\d{2}\.$")
+
+# Prose escaping (RR-148; the owner's rule of 2026-11-06 allows no character beyond these four, line-start markers and the
+# "<" of before). A character is escaped only in a paragraph whose prose holds a pair that would become emphasis, a code
+# span or a link, so posting_rule_id, "Relay:*" and [Accept] keep their text. The pair is looked for in the prose alone, not
+# together with the marks the converter writes. The patterns are wider than CommonMark's rules: a needless escape renders
+# the same.
+PAIRS = {
+    "*": re.compile(r"(?<!\*)\*+(?=[^\s*]).*?(?<=[^\s*])\*+", re.DOTALL),
+    "_": re.compile(r"(?<!\w)_+(?=[^\s_]).*?(?<=[^\s_])_+(?!\w)", re.DOTALL),
+    "`": re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL),
+    "[": re.compile(r"\[[^\[\]]*\]\("),
+}
+
+# Known limits, each pinned by a test: a heading whose text ends in " #" loses that "#" when rendered; a list item whose
+# text is two dashes renders as a rule; a backslash is not escaped, so one before punctuation disappears.
+
+# A paragraph that starts with one of these would start a heading, a list, a quote, a fence or a rule instead.
+LINE_START = re.compile(r"(?:(?:#{1,6}|[-+*]|\d{1,9}[.)])(?=\s|$)|>|~~~|```+(?=[^`]*$)|([-*_])(?:\s*\1){2,}\s*$)")
 
 
-def _escape(text, code):
-    # Prose: escape "<" so a Markdown renderer does not take <sha> for an HTML tag; code spans stay literal.
-    return text if code else text.replace("<", "\\<")
+def _escape(text, code, special=""):
+    """Prose: escapes "<", so a Markdown renderer does not take <sha> for an HTML tag, and the characters in special.
+    Code spans stay literal."""
+    if code:
+        return text
+    return re.sub("[" + re.escape("<" + special) + "]", lambda m: "\\" + m.group(), text)
+
+
+def _escape_line_start(text):
+    """Escapes a paragraph's leading block marker (RR-148): "- a" becomes "\\- a", "2026. a" becomes "2026\\. a"."""
+    marker = LINE_START.match(text)
+    if not marker:
+        return text
+    at = len(re.match(r"\d*", text).group())
+    return text[:at] + "\\" + text[at:]
+
+
+def _prose(el):
+    """The text of a paragraph's plain text runs; code and everything written from an attribute is one neutral letter."""
+    out = el.text or ""
+    for child in el:
+        out += _prose(child) if child.tag in ("text", "bold", "italic", "link") else "x"
+        out += child.tail or ""
+    return out
+
+
+def _special(el):
+    """The characters to escape in a paragraph's prose: those that would pair up into markup (see PAIRS)."""
+    prose = _prose(el)
+    return "".join(char for char, pair in PAIRS.items() if pair.search(prose))
 
 
 MARKS = {"bold": "**", "italic": "*", "code": "`"}
 INLINE_TAGS = {"text", "bold", "italic", "code", "link", "mention", "date", "dropdown", "embed", "hardBreak"}
+LIST_KINDS = {"bullet", "ordered", "number", "check"}
 BLOCK_TAGS = {"paragraph", "list", "table", "codeBlock", "blockquote", "embed", "horizontalRule"}
 
 
@@ -91,32 +138,56 @@ def _mark_run(child):
     return None, None
 
 
+def _fence(content, minimum):
+    """A code fence one backtick longer than the longest backtick run in the content, so the content cannot close it."""
+    return "`" * max(minimum, max((len(run) for run in re.findall(r"`+", content)), default=0) + 1)
+
+
 def _wrap(tag, inner):
-    """Wraps a run's text in its mark. A code span's fence is longer than any backtick run inside it (CommonMark)."""
+    """Wraps a run's text in its mark."""
     if tag != "code":
-        return MARKS[tag] + inner + MARKS[tag]
-    fence = "`" * (max((len(run) for run in re.findall(r"`+", inner)), default=0) + 1)
-    pad = " " if inner.startswith("`") or inner.endswith("`") else ""
+        # Whitespace at an edge goes outside the mark: "**a **" is not emphasis in CommonMark (RR-148).
+        text = inner.strip()
+        if not text:
+            return inner
+        start = inner.index(text)
+        return inner[:start] + MARKS[tag] + text + MARKS[tag] + inner[start + len(text):]
+    if "\n" in inner:
+        raise ValueError(f"the code span {inner!r} holds a line break, which a Markdown code span cannot; ask the planner")
+    fence = _fence(inner, 1)
+    # Padded where CommonMark would strip a space from each side, or read a backtick as part of the fence.
+    pad = " " if inner.startswith("`") or inner.endswith("`") or (inner[0] == inner[-1] == " " and inner.strip()) else ""
     return fence + pad + inner + pad + fence
 
 
-def _mention(el, code):
+def _check(el, children=(), text=False):
+    """Refuses an element that holds anything but the children named, and text of its own unless text is true: what the
+    converter does not write is refused, never dropped (RR-148)."""
+    for child in el:
+        if child.tag not in children:
+            raise ValueError(f"a <{el.tag}> holds <{child.tag}>, which the converter does not know there")
+    if not text and "".join([el.text or ""] + [child.tail or "" for child in el]).strip():
+        raise ValueError(f"a <{el.tag}> holds text of its own, which the converter does not know there")
+
+
+def _mention(el, code, special):
     """A mention's text (RR-148): a document from the fixed map, never from the read's title; a person from label or name."""
     ref = el.get("ref")
     if ref and ref.startswith("project/"):
         name = DOCUMENTS.get(ref[len("project/"):])
         if name is None:
             raise ValueError(f"the mention of {ref!r} names a document that is not in eng/snapshots/documents.json")
-        return _escape(name, code)
+        return _escape(name, code, special)
     text = (el.get("label") or "").lstrip("@") or (el.get("name") or "").lstrip("@")
     if not text:
         # Stripped first, so a label or name of "@" alone is refused rather than written as nothing.
         raise ValueError(f"a mention ({'ref ' + repr(ref) if ref else 'no ref'}) has no label or name in the read")
-    return _escape(text, code)
+    return _escape(text, code, special)
 
 
-def _inline(el, code=False):
-    out = _escape(el.text or "", code)
+def _inline(el, code=False, special=""):
+    """The Markdown of an element's inline content; a hard break is a newline, which the caller writes as <br>."""
+    out = _escape(el.text or "", code, special)
     run = None  # [tag, text] of the open mark run; adjacent runs of one mark join into one span
 
     def flush():
@@ -131,7 +202,7 @@ def _inline(el, code=False):
             raise ValueError(f"unknown inline element <{tag}> in the read")
         mark_tag, mark_el = (None, None) if code else _mark_run(child)
         if mark_tag:
-            inner = _inline(mark_el, mark_tag == "code")
+            inner = _inline(mark_el, mark_tag == "code", special)
             if inner:  # an empty run writes nothing
                 if run and run[0] == mark_tag:
                     run[1] += inner
@@ -140,17 +211,21 @@ def _inline(el, code=False):
                     run = [mark_tag, inner]
             if child.tail:
                 flush()
-                out += _escape(child.tail, code)
+                out += _escape(child.tail, code, special)
             continue
         flush()
+        if tag in ("mention", "date", "hardBreak"):
+            _check(child)
         if tag == "text" or (tag in MARKS and code):
-            out += _inline(child, code or tag == "code")
+            out += _inline(child, code or tag == "code", special)
         elif tag == "link":
-            out += "[" + _inline(child, code) + "](" + child.get("href", "") + ")"
+            out += "[" + _inline(child, code, special) + "](" + child.get("href", "") + ")"
         elif tag == "mention":
-            out += _mention(child, code)
+            out += _mention(child, code, special)
         elif tag == "date":
-            out += child.get("value", "")
+            if not child.get("value"):
+                raise ValueError("a date in the read has no value")
+            out += child.get("value")
         elif tag == "dropdown":
             # The read carries the selected option's name; a status is never guessed from its index. A chip nobody
             # has picked yet has no index and is written as a visible empty choice.
@@ -168,55 +243,67 @@ def _inline(el, code=False):
                              "has no Markdown form; ask the planner")
         elif tag == "hardBreak":
             out += "\n"
-        out += _escape(child.tail or "", code)
+        out += _escape(child.tail or "", code, special)
     flush()
     return out
 
 
-def _block(el, out, depth=0):
+def _paragraph(el):
+    """A paragraph's text on one line. A hard break is written as <br>, which holds in a heading, a list item, a quote
+    and a table cell alike, so no line of the paragraph can start a block of its own (RR-148)."""
+    return _inline(el, special=_special(el)).strip().replace("\n", "<br>")
+
+
+def _list(el, out):
+    """Each item is written from the blocks it holds, whatever their kind: the marker goes before the item's first line
+    and every other line is indented by the marker's width (two columns for "- ", three for "1. "), as CommonMark needs
+    for it to stay in the item. An empty item is its marker alone."""
+    _check(el, ("listItem",))
+    kind = el.get("kind", "bullet")
+    if kind not in LIST_KINDS:
+        raise ValueError(f"a list has the kind {kind!r}, which the converter does not know")
+    for i, item in enumerate(el):
+        _check(item, BLOCK_TAGS)
+        marker = f"{i + 1}. " if kind in ("ordered", "number") else "- "
+        box = ("[x] " if item.get("checked") == "true" else "[ ] ") if kind == "check" else ""
+        lines = []
+        previous = None
+        for child in item:
+            # A list or a code block can follow a paragraph directly; anything else needs a blank line before it.
+            if lines and lines[-1] and not (previous == "paragraph" and child.tag in ("list", "codeBlock")):
+                lines.append("")
+            _block(child, lines)
+            if child.tag != "codeBlock":
+                while lines and not lines[-1]:
+                    lines.pop()
+            previous = child.tag
+        out.append(marker + box + (lines[0] if lines else ""))
+        out.extend(" " * len(marker) + line if line else line for line in lines[1:])
+    out.append("")
+
+
+def _block(el, out):
     tag = el.tag
     if tag not in BLOCK_TAGS:
         # An element the converter does not know (a pending section, for example) is refused, never dropped.
         raise ValueError(f"unknown block element <{tag}> in the read")
     if tag == "paragraph":
-        text = _inline(el).strip()
+        text = _paragraph(el)
         heading = el.get("heading")
-        out.append("#" * int(heading) + " " + text if heading else text)
+        out.append("#" * int(heading) + " " + text if heading else _escape_line_start(text))
         out.append("")
     elif tag == "list":
-        # depth is the indent, in columns, of this list's markers. Content under an item is indented by the width of
-        # the item's marker (two columns for "- ", three for "1. "), as CommonMark needs for it to stay in the item.
-        # The marker goes on the item's first line, whatever its first child is.
-        kind = el.get("kind", "bullet")
-        for i, item in enumerate(el):
-            marker = f"{i + 1}. " if kind in ("ordered", "number") else "- "
-            box = ("[x] " if item.get("checked") == "true" else "[ ] ") if kind == "check" else ""
-            inner = depth + len(marker)
-            first = True
-            for child in item:
-                if child.tag == "paragraph":
-                    out.append(" " * depth + (marker + box if first else " " * len(marker)) + _inline(child).strip())
-                elif child.tag == "list":
-                    _block(child, out, inner)
-                else:
-                    lines = []
-                    _block(child, lines, 0)
-                    for n, line in enumerate(lines):
-                        lead = " " * depth + marker + box if first and n == 0 else " " * inner
-                        out.append(lead + line if line else line)
-                first = False
-        if depth == 0:
-            out.append("")
+        _list(el, out)
     elif tag == "table":
-        # A cell is one line: its hard breaks become <br>, and "|" is escaped. A cell holds paragraphs only.
+        # A cell is one line, "|" is escaped, and a cell holds paragraphs only.
+        _check(el, ("row",))
         rows = []
-        for row in el.iter("row"):
+        for row in el:
+            _check(row, ("cell",))
             cells = []
             for cell in row:
-                for part in cell:
-                    if part.tag != "paragraph":
-                        raise ValueError(f"a table cell holds <{part.tag}>, which a Markdown table cannot")
-                cells.append(" ".join(_inline(p).strip() for p in cell.iter("paragraph")).replace("|", "\\|").replace("\n", "<br>"))
+                _check(cell, ("paragraph",))
+                cells.append(" ".join(_paragraph(p) for p in cell).replace("|", "\\|"))
             rows.append(cells)
         if rows:
             out.append("| " + " | ".join(rows[0]) + " |")
@@ -224,23 +311,28 @@ def _block(el, out, depth=0):
             out.extend("| " + " | ".join(row) + " |" for row in rows[1:])
             out.append("")
     elif tag == "codeBlock":
-        # The fence is one backtick longer than the longest backtick run in the content, so the content cannot close it.
         # The content is written line by line, so a list item or a quote prefixes every line.
+        _check(el, ("text",), text=True)
+        for run in el:
+            _check(run, text=True)
         content = "".join(el.itertext())
-        fence = "`" * max(3, max((len(run) for run in re.findall(r"`+", content)), default=0) + 1)
+        fence = _fence(content, 3)
         out.append(fence + (el.get("language") or ""))
         out.extend(content.split("\n"))
         out.append(fence)
         out.append("")
     elif tag == "blockquote":
+        _check(el, BLOCK_TAGS)
         for child in el:
             start = len(out)
-            _block(child, out, depth)
+            _block(child, out)
             out[start:] = ["> " + line for line in out[start:]]
     elif tag == "embed":
+        _check(el)
         out.append(f"*[Diagram in the live document: {el.get('caption', '')}]*")
         out.append("")
     elif tag == "horizontalRule":
+        _check(el)
         out.append("---")
         out.append("")
 
@@ -252,6 +344,7 @@ def convert(xml):
     gap = root.find(".//gap")
     if gap is not None:
         raise ValueError(f"the read has a gap of {gap.get('blocks')} blocks; give the follow-up page reads with --page")
+    _check(root, BLOCK_TAGS)
     out = []
     for child in root:
         _block(child, out)
@@ -263,7 +356,9 @@ def _load_data(path):
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)
     if isinstance(raw, list):
-        raw = next(json.loads(x["text"]) for x in raw if x.get("text", "").lstrip().startswith("{"))
+        raw = next((json.loads(x["text"]) for x in raw if x.get("text", "").lstrip().startswith("{")), None)
+        if raw is None:
+            raise ValueError(f"{path} holds no text element with a JSON object; save the read tool's whole answer")
     return raw["data"]
 
 
@@ -394,6 +489,8 @@ def write_snapshot(snapshot_text, body, revision, date):
     The body must be the same document: its title line must equal the snapshot's, so a read written into the wrong
     snapshot is refused.
     """
+    if datetime.date.fromisoformat(date).isoformat() != date:
+        raise ValueError(f"the date {date!r} is not written as YYYY-MM-DD")
     lines = snapshot_text.split("\n")
     header = lines[:HEADER_LINES]
     if len(lines) <= HEADER_LINES or not lines[HEADER_LINES].startswith("# "):
