@@ -453,6 +453,31 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         Assert.Fail("No backend waited on a lock within 15 seconds.");
     }
 
+    /// <summary>
+    /// Waits until a backend waits on a lock while <paramref name="second"/> runs, and fails at once when that command finishes instead:
+    /// the lock it should have met is missing (RR-149). Without this a missing lock shows only as a timeout.
+    /// </summary>
+    public async Task WaitForLockWaiterAsync(Task<CommandReply> second, string missingLock, CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 600; attempt++)
+        {
+            if ((long)(await ScalarAsync("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", cancellationToken))! > 0)
+            {
+                return;
+            }
+
+            if (second.IsCompleted)
+            {
+                CommandReply reply = await second;
+                Assert.Fail($"{missingLock}: the second command answered {reply.Status} {reply.Code} while the first still held its locks.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(25), cancellationToken);
+        }
+
+        Assert.Fail("No backend waited on a lock within 15 seconds.");
+    }
+
     public async ValueTask DisposeAsync()
     {
         _meterListener.Dispose();

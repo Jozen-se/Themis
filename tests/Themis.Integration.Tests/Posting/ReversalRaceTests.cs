@@ -48,6 +48,7 @@ public sealed class ReversalRaceTests : IAsyncLifetime
         _host.PostingLockSeam.AfterCompanyLock = null;
         _host.FiscalPeriodSeam.AfterLocks = null;
         _host.ItemCompanyLifecycleSeam.AfterLocks = null;
+        _host.OrganisationLifecycleSeam.AfterLocks = null;
         _host.PostingFailures.AfterLedgerWrites = null;
         await _host.DisposeAsync();
         await _db.TruncateAsync(CancellationToken.None);
@@ -283,6 +284,56 @@ public sealed class ReversalRaceTests : IAsyncLifetime
         else
         {
             await _data.AssertRefusedAsync(lost, id, "R-DOC-01", "item_not_active", line: 1);
+        }
+
+        await AssertCleanAsync();
+    }
+
+    [Theory]
+    [InlineData("warehouse", true)]
+    [InlineData("warehouse", false)]
+    [InlineData("company", true)]
+    [InlineData("company", false)]
+    public async Task RR_149_R_LED_08_P7_2_P7_7_a_REVERSE_that_brings_stock_back_against_WAREHOUSE_or_COMPANY_DEACTIVATE_leaves_no_stock_behind_an_Inactive_one(string what, bool reversalFirst)
+    {
+        (Guid item, _) = await _data.MasterData.ItemAsync("RACE-ORG");
+        Guid warehouse = await _data.MasterData.WarehouseAsync("W2");
+        await _data.PostedAsync("org-in", Line(1, item, "10", "1.00", warehouse));
+        Guid id = await _data.PostedAsync("org-out", Line(1, item, "-10", warehouse: warehouse));
+        Gate gate = new();
+        Task<CommandReply> Reverse() => _data.ReverseAsync(id, "org");
+        Task<CommandReply> Deactivate() => what == "company" ? _data.MasterData.CompanyCommandAsync(Se01, "deactivate", 1, "org-deactivate") : _data.MasterData.WarehouseCommandAsync(warehouse, "deactivate", 1, "org-deactivate");
+        if (reversalFirst)
+        {
+            _host.PostingLockSeam.AfterCompanyLock = (_, _, ct) => gate.HoldAsync(ct);
+        }
+        else
+        {
+            _host.OrganisationLifecycleSeam.AfterLocks = (_, _, _, ct) => gate.HoldAsync(ct);
+        }
+
+        Task<CommandReply> first = reversalFirst ? Reverse() : Deactivate();
+        await gate.Paused.WaitAsync(Wait, Ct);
+        Task<CommandReply> second = reversalFirst ? Deactivate() : Reverse();
+        await _host.WaitForLockWaiterAsync(second, "REVERSE and DEACTIVATE do not meet on the company row (R-LED-08)", Ct);
+        Assert.False(second.IsCompleted);
+
+        gate.Release();
+        CommandReply won = await first.WaitAsync(Wait, Ct);
+        CommandReply lost = await second.WaitAsync(Wait, Ct);
+
+        Assert.True(won.Status == 200, won.Body);
+        if (reversalFirst)
+        {
+            Assert.Equal((422, "R-DOC-01", "stock_on_hand"), (lost.Status, lost.RuleId, lost.Code));
+        }
+        else if (what == "company")
+        {
+            await _data.AssertRefusedAsync(lost, id, "R-DOC-01", "company_not_active");
+        }
+        else
+        {
+            await _data.AssertRefusedAsync(lost, id, "R-DOC-01", "warehouse_not_active", line: 1);
         }
 
         await AssertCleanAsync();

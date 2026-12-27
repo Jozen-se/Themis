@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Themis.Host;
 using Themis.Kernel.Contracts.Security;
@@ -138,16 +141,115 @@ public sealed class HostSmokeTests : IDisposable
         Assert.Contains($"Idempotency:Purge:{option}", Assert.Single(failure.Failures), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RR_149_a_host_that_starts_where_a_test_expects_a_refusal_is_stopped_and_its_test_fails_at_once()
+    {
+        (OptionsValidationException? refusal, IHostApplicationLifetime? started) = await RunHostAsync("--Outbox:Relay:Enabled=false");
+
+        Assert.Null(refusal);
+        Assert.NotNull(started);
+        // The entry point has returned, so the server is down; a host left running would keep its port and its services for the rest of the run.
+        Assert.True(started.ApplicationStopped.IsCancellationRequested);
+        await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() => StartRefusedAsync("--Outbox:Relay:Enabled=false"));
+    }
+
     /// <summary>
     /// The options error the host's own entry point ends with (RT-18). The host is started as in production, not through the test
     /// server: the test server disposes the host while its start is failing, and then reports either the options error or an
-    /// ObjectDisposedException, whichever comes first. A host that starts anyway never returns, so the wait is bounded.
+    /// ObjectDisposedException, whichever comes first.
     /// </summary>
     private static async Task<OptionsValidationException> StartRefusedAsync(params string[] settings)
     {
+        (OptionsValidationException? refusal, IHostApplicationLifetime? started) = await RunHostAsync(settings);
+        Assert.True(started is null, "The host started although its options are invalid; it was stopped again.");
+        return Assert.IsType<OptionsValidationException>(refusal);
+    }
+
+    /// <summary>
+    /// Runs the host's entry point until it ends: with its options error, or, when it starts after all, stopped as soon as it runs
+    /// (RR-149). The host is found as the test server finds it, through the event the host builder writes when a host is built, and only
+    /// the one built on this run's own thread.
+    /// </summary>
+    private static async Task<(OptionsValidationException? Refusal, IHostApplicationLifetime? Started)> RunHostAsync(params string[] settings)
+    {
         string[] args = ["--environment=Testing", "--urls=http://127.0.0.1:0", .. settings];
-        Task host = Task.Factory.StartNew(() => Program.Main(args), TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        return await Assert.ThrowsAsync<OptionsValidationException>(() => host.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
+        IHostApplicationLifetime? started = null;
+        Task host = Task.Factory.StartNew(() =>
+        {
+            int thread = Environment.CurrentManagedThreadId;
+            using HostBuiltObserver observer = new(built =>
+            {
+                if (Environment.CurrentManagedThreadId != thread)
+                {
+                    return;
+                }
+
+                IHostApplicationLifetime lifetime = built.Services.GetRequiredService<IHostApplicationLifetime>();
+                lifetime.ApplicationStarted.Register(() =>
+                {
+                    started = lifetime;
+                    lifetime.StopApplication();
+                });
+            });
+            Program.Main(args);
+        }, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await host.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+            return (null, started);
+        }
+        catch (OptionsValidationException refusal)
+        {
+            return (refusal, started);
+        }
+    }
+
+    /// <summary>Calls back for every host built while it lives: the HostBuilt event of the Microsoft.Extensions.Hosting diagnostic source.</summary>
+    private sealed class HostBuiltObserver : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly Action<IHost> _built;
+        private readonly List<IDisposable> _subscriptions = [];
+
+        public HostBuiltObserver(Action<IHost> built)
+        {
+            _built = built;
+            _subscriptions.Add(DiagnosticListener.AllListeners.Subscribe(this));
+        }
+
+        public void OnNext(DiagnosticListener value)
+        {
+            if (value.Name == "Microsoft.Extensions.Hosting")
+            {
+                lock (_subscriptions)
+                {
+                    _subscriptions.Add(value.Subscribe(this));
+                }
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> value)
+        {
+            if (value is { Key: "HostBuilt", Value: IHost host })
+            {
+                _built(host);
+            }
+        }
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+
+        public void Dispose()
+        {
+            lock (_subscriptions)
+            {
+                _subscriptions.ForEach(subscription => subscription.Dispose());
+            }
+        }
     }
 
     public void Dispose() => _factory.Dispose();

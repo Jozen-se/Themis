@@ -12,6 +12,7 @@ using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Posting;
 
 namespace Themis.Integration.Tests.Invariants;
@@ -31,7 +32,9 @@ namespace Themis.Integration.Tests.Invariants;
 /// sequence runs in one of the companies of <see cref="PropertyCompany"/>. Since the retest fix release R2 (D-77) one sequence in five stocks an
 /// item in a second company and runs some of its later steps there (RT-10), some items are in kilograms with fractional quantities (RT-11), every
 /// posting and reversal is compared with a cost model that shares no code with the product (<see cref="CostModel"/>, RT-09), and after every
-/// command no amount has more decimals than its currency (RR-74, RT-08). Each sequence starts from a fresh database cloned from a
+/// command no amount has more decimals than its currency (RR-74, RT-08). Since the hardening release H-2 (RR-149) the run states in advance every
+/// refusal it can know (InvariantPropertyTests.Refusals.cs) and the reply must be that one, one sequence in four has four-eyes posting on (R-SEC-03), the stale
+/// version is not always the next one, and fixed sequences prove for every seed what the random ones reach by chance. Each sequence starts from a fresh database cloned from a
 /// migrated and seeded template. A failing run shrinks to the smallest failing sequence and
 /// prints its seed and commands; THEMIS_PROPERTY_SEED reproduces it. The concurrent variant runs two sequences on the
 /// same items at once: the invariants hold afterwards and no command retried after a deadlock (40P01), which R-LED-08
@@ -42,7 +45,7 @@ namespace Themis.Integration.Tests.Invariants;
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Invariant")]
-public sealed class InvariantPropertyTests : IAsyncLifetime
+public sealed partial class InvariantPropertyTests : IAsyncLifetime
 {
     private const string Items = "/v1/kernel/items";
     private const string LotsRoute = "/v1/kernel/lots";
@@ -138,6 +141,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         PeriodClose,
         Relay,
         CreateItemCompany,
+        FourEyesOn,
     }
 
     /// <summary>The command each kind sends; its declared errors are the only codes a 422 of that kind may carry.</summary>
@@ -145,6 +149,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     {
         [Kind.CreateItem] = typeof(CreateItem),
         [Kind.CreateItemCompany] = typeof(CreateItemCompany),
+        [Kind.FourEyesOn] = typeof(SetSetting),
         [Kind.Create] = typeof(CreateInventoryAdjustment),
         [Kind.Update] = typeof(UpdateInventoryAdjustment),
         [Kind.Discard] = typeof(DiscardInventoryAdjustment),
@@ -232,30 +237,44 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// the one of <paramref name="Item"/>); <paramref name="Company"/> is the index of the <see cref="PropertyCompany"/> the step runs in, null for SE01. <paramref name="LotTracked"/> makes the item of an ITEM.CREATE lot-tracked, and <paramref name="Lot"/> is the lot of
     /// <paramref name="Item"/> a lot step targets, by index (milestone 2 step 12); both are left out of a stored list that has none, and so is <paramref name="Kilograms"/>, which gives the item of an ITEM.CREATE the unit KGM (RT-11). <paramref name="Expect"/> is written by hand in a stored list only: the HTTP status the command must answer (MC-3);
     /// <paramref name="ExpectCosts"/> too: the signed cost of every entry the command must have written, by line (RT-17).
+    /// <paramref name="StaleBy"/> is how far the version of a stale step is from the row's, null for the next one, and <paramref name="BySecond"/> sends an UPDATE or a
+    /// POST as the second poster, who is neither the clerk nor the preparer (RR-149). A FourEyesOn step names its document type by its slot (<see cref="FourEyesKeys"/>).
     /// </summary>
-    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null, JournalSpec? Journal = null, bool? LotTracked = null, int? Lot = null, bool? Kilograms = null, IReadOnlyList<decimal>? ExpectCosts = null)
+    private sealed record Step(Kind Kind, int Item, int Slot, DraftSpec? Draft, bool StaleVersion, bool AsPreparer, string? ReversalDate = null, StatusSpec? Status = null, int? Expect = null, int? Company = null, int? Warehouse = null, int? Period = null, JournalSpec? Journal = null, bool? LotTracked = null, int? Lot = null, bool? Kilograms = null, IReadOnlyList<decimal>? ExpectCosts = null, int? StaleBy = null, bool? BySecond = null)
     {
         public bool OnStatusChange => Kind is Kind.StatusCreate or Kind.StatusPost or Kind.StatusReverse;
 
         public bool OnJournal => Kind is Kind.JournalCreate or Kind.JournalPost or Kind.JournalReverse;
 
+        /// <summary>The user the step runs as; null for the clerk.</summary>
+        [JsonIgnore]
+        public string? Subject => AsPreparer ? TestUsers.PreparerSubject : BySecond == true ? PropertyCompany.SecondPosterSubject : null;
+
+        private string As => AsPreparer ? " as preparer" : BySecond == true ? " as second poster" : string.Empty;
+
+        private string Stale => !StaleVersion ? string.Empty : StaleBy is { } by ? $" stale version ({by.ToString("+0;-0", CultureInfo.InvariantCulture)})" : " stale version";
+
+        /// <summary>The version the step sends for a row at <paramref name="current"/>: its own, or for a stale step another one, which is at least 1 and never the row's (R-API-02).</summary>
+        public long VersionSent(long current) => !StaleVersion ? current : current + (StaleBy is { } by && current + by >= 1 ? by : 1);
+
         public override string ToString() => Kind switch
         {
-            Kind.CreateItem => $"ITEM.CREATE item{Item}{(LotTracked == true ? " lot-tracked" : string.Empty)}{(Kilograms == true ? " in kilograms" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.CreateItem => $"ITEM.CREATE item{Item}{(LotTracked == true ? " lot-tracked" : string.Empty)}{(Kilograms == true ? " in kilograms" : string.Empty)}{As}",
             Kind.Create => $"INVENTORY_ADJUSTMENT.CREATE slot{Slot} {Draft}",
-            Kind.Update => $"INVENTORY_ADJUSTMENT.UPDATE slot{Slot}{(StaleVersion ? " stale version" : string.Empty)} {Draft}",
-            Kind.Discard => $"INVENTORY_ADJUSTMENT.DISCARD slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}",
-            Kind.Post => $"INVENTORY_ADJUSTMENT.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
-            Kind.Reverse => $"INVENTORY_ADJUSTMENT.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.Update => $"INVENTORY_ADJUSTMENT.UPDATE slot{Slot}{Stale}{As} {Draft}",
+            Kind.Discard => $"INVENTORY_ADJUSTMENT.DISCARD slot{Slot}{Stale}",
+            Kind.Post => $"INVENTORY_ADJUSTMENT.POST slot{Slot}{Stale}{As}",
+            Kind.Reverse => $"INVENTORY_ADJUSTMENT.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{Stale}{As}",
             Kind.StatusCreate => $"STOCK_STATUS_CHANGE.CREATE slot{Slot} {Status}",
-            Kind.StatusPost => $"STOCK_STATUS_CHANGE.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
-            Kind.StatusReverse => $"STOCK_STATUS_CHANGE.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
+            Kind.StatusPost => $"STOCK_STATUS_CHANGE.POST slot{Slot}{Stale}{As}",
+            Kind.StatusReverse => $"STOCK_STATUS_CHANGE.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{Stale}{As}",
             Kind.JournalCreate => $"MANUAL_JOURNAL.CREATE slot{Slot} {Journal}",
-            Kind.JournalPost => $"MANUAL_JOURNAL.POST slot{Slot}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
-            Kind.JournalReverse => $"MANUAL_JOURNAL.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{(StaleVersion ? " stale version" : string.Empty)}{(AsPreparer ? " as preparer" : string.Empty)}",
-            Kind.LotCreate or Kind.LotBlock or Kind.LotRelease => $"{CommandOf[Kind].GetCustomAttribute<CommandAttribute>()!.PermissionCode} item{Item} lot{Lot}{(StaleVersion ? " stale version" : string.Empty)}",
+            Kind.JournalPost => $"MANUAL_JOURNAL.POST slot{Slot}{Stale}{As}",
+            Kind.JournalReverse => $"MANUAL_JOURNAL.REVERSE slot{Slot} posting={ReversalDate ?? "none"}{Stale}{As}",
+            Kind.LotCreate or Kind.LotBlock or Kind.LotRelease => $"{CommandOf[Kind].GetCustomAttribute<CommandAttribute>()!.PermissionCode} item{Item} lot{Lot}{Stale}",
             Kind.Relay => "RELAY PASS",
-            _ => $"{CommandOf[Kind].GetCustomAttribute<CommandAttribute>()!.PermissionCode} {(Period is not null ? $"period{Period}" : Warehouse is not null ? $"wh{Warehouse}" : $"item{Item}")}{(StaleVersion ? " stale version" : string.Empty)}",
+            Kind.FourEyesOn => $"SETTING.SET {FourEyesKeys[Slot]} on",
+            _ => $"{CommandOf[Kind].GetCustomAttribute<CommandAttribute>()!.PermissionCode} {(Period is not null ? $"period{Period}" : Warehouse is not null ? $"wh{Warehouse}" : $"item{Item}")}{Stale}",
         };
     }
 
@@ -367,6 +386,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private static readonly Gen<DraftSpec> Draft = Gen.Select(ReasonCode, PostingDate, HeaderWarehouse, Line.List[1, 3], (reason, date, warehouse, lines) => new DraftSpec(reason, date, warehouse, lines));
 
     private static readonly Gen<bool> Stale = Gen.Frequency((9, false), (1, true));
+
+    /// <summary>How far a stale version is from the row's (RR-149): the next one, the one before, or one further off; an older version than 1 becomes the next one.</summary>
+    private static readonly Gen<int?> StaleBy = OneOf<int?>(null, -1, 2, 1000);
     private static readonly Gen<bool> Preparer = Gen.Frequency((9, false), (1, true));
 
     /// <summary>Two lines in three move Available stock to Blocked, the rest back; one in twenty names the same status twice.</summary>
@@ -471,6 +493,14 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         (1, ItemIndex.Select(item => new[] { Kind.ItemBlock, Kind.ItemUnblock, Kind.ItemDeactivate, Kind.ItemReactivate }.Select(kind => new Step(kind, item, 0, null, false, false)).ToArray())),
         (1, Gen.Const(new[] { Kind.WarehouseBlock, Kind.WarehouseUnblock, Kind.WarehouseDeactivate, Kind.WarehouseReactivate }.Select(kind => new Step(kind, 0, 0, null, false, false, Warehouse: 1)).ToArray())));
 
+    /// <summary>
+    /// One sequence in four switches four-eyes posting on for all three document types after its other openings (RR-149; R-SEC-03, D-62), in the company of
+    /// the sequence; the second poster then sends most of its later POST steps.
+    /// </summary>
+    private static readonly Gen<Step[]> FourEyesOpening = Gen.Frequency(
+        (3, Gen.Const(Array.Empty<Step>())),
+        (1, Gen.Const(Enumerable.Range(0, 3).Select(type => new Step(Kind.FourEyesOn, 0, type, null, false, false)).ToArray())));
+
     /// <summary>The placeholder an opening gives a step of the second company; <see cref="InCompanies"/> replaces it.</summary>
     private const int Second = 1;
 
@@ -539,6 +569,10 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         new(Kind.Post, 0, 2, null, false, false, Expect: 200),
         new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-03-15", 0, [new LineSpec(2, false, -1m, null, "Available", null)]), false, false, Expect: 200),
         new(Kind.Post, 0, 3, null, false, false, Expect: 200),
+        // 2 over 3 pieces is 0.6666666666..., so the average rounds up in its tenth decimal and a truncated one fails for every seed (RR-149).
+        new(Kind.CreateItem, 4, 0, null, false, false, Expect: 200),
+        new(Kind.Create, 0, 3, new DraftSpec("CountDifference", "2026-04-15", 0, [new LineSpec(4, false, 3m, null, "Available", 0.6666666667m)]), false, false, Expect: 200),
+        new(Kind.Post, 0, 3, null, false, false, Expect: 200, ExpectCosts: [2m]),
     ];
 
     /// <summary>
@@ -610,11 +644,15 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     private static readonly Gen<Sequence> SequenceGen = Gen.Select(
         Gen.Select(ItemIndex, Preparer, LotTracked, Kilograms, (item, preparer, tracked, kilograms) => new Step(Kind.CreateItem, item, 0, null, false, preparer, LotTracked: tracked, Kilograms: kilograms)).List[1, 3],
         Gen.Select(SlotIndex, Draft, (slot, draft) => new Step(Kind.Create, 0, slot, draft, false, false)),
-        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, JournalOpening, LotOpening, TwoCompanyOpening, (zeroValue, lifecycle, status, journal, lot, twoCompanies) => (Step[])[.. zeroValue, .. lifecycle, .. status, .. journal, .. lot, .. twoCompanies]),
-        Gen.Select(StepGen, Gen.Frequency((2, false), (1, true)), (step, elsewhere) => (Step: step, Elsewhere: elsewhere)).List[0, 22],
+        Gen.Select(ZeroValueOpening, LifecycleOpening, StatusOpening, JournalOpening, LotOpening, TwoCompanyOpening, FourEyesOpening, (zeroValue, lifecycle, status, journal, lot, twoCompanies, fourEyes) => (Step[])[.. zeroValue, .. lifecycle, .. status, .. journal, .. lot, .. twoCompanies, .. fourEyes]),
+        Gen.Select(StepGen, Gen.Frequency((2, false), (1, true)), Gen.Frequency((3, true), (1, false)), StaleBy, (step, elsewhere, second, staleBy) => (Step: step.StaleVersion ? step with { StaleBy = staleBy } : step, Elsewhere: elsewhere, Second: second)).List[0, 22],
         CompanyIndex,
         (items, draft, opening, steps, company) => new Sequence([.. InCompanies(
-            items.Append(draft).Concat(opening).Concat(steps.Select(row => row.Elsewhere && opening.Any(step => step.Company == Second) ? row.Step with { Company = Second } : row.Step)), company)]));
+            items.Append(draft).Concat(opening).Concat(steps.Select(row => ToSecondPoster(row.Elsewhere && opening.Any(step => step.Company == Second) ? row.Step with { Company = Second } : row.Step, row.Second && opening.Any(step => step.Kind == Kind.FourEyesOn)))), company)]));
+
+    /// <summary>With four-eyes on, three POST steps in four come from the second poster, and so do three UPDATE steps in four, after which that user may not post either.</summary>
+    private static Step ToSecondPoster(Step step, bool second) =>
+        second && !step.AsPreparer && (step.Kind is Kind.Post or Kind.StatusPost or Kind.JournalPost or Kind.Update) ? step with { BySecond = true } : step;
 
     // ---- the properties --------------------------------------------------------------------------------------------
 
@@ -629,8 +667,9 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         // MC-4, MC-5: one fixed sequence per company first, so that what the run must have exercised does not depend on the seed.
         foreach (PropertyCompany company in PropertyCompany.All)
         {
-            await RunSequenceAsync(new Sequence([.. EveryLifecycleStep.Select(step => step with { Company = company.Index })]), _fixedOutcomes, _fixedChecks);
-            await RunSequenceAsync(new Sequence([.. InCompanies(EveryCostStep, company.Index)]), _fixedOutcomes, _fixedChecks);
+            await RunFixedAsync(nameof(EveryLifecycleStep), EveryLifecycleStep.Select(step => step with { Company = company.Index }));
+            await RunFixedAsync(nameof(EveryCostStep), InCompanies(EveryCostStep, company.Index));
+            await RunFixedAsync(nameof(EveryFourEyesStep), EveryFourEyesStep.Select(step => step with { Company = company.Index }));
         }
 
         // The run is deterministic from its seed: the seed itself is the first sequence, every further sequence has a seed
@@ -670,6 +709,14 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         TestContext.Current.TestOutputHelper?.WriteLine("Checks made, fixed sequences: " + string.Join(", ", _fixedChecks.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")));
 
+        // RR-149: what the bars on the random sequences below reach by chance, the fixed lists prove for every seed, and beyond it quantities with decimals, an
+        // item in two companies, a reversal at a cost, and both kinds of refusal.
+        Assert.All(
+            (string[])["Post 200", "Post 422", "Reverse 200", "Reverse 422", "StatusPost 200", "StatusPost 422", "StatusReverse 200", "StatusReverse 422", "Post 422 four_eyes_required", "StatusPost 422 four_eyes_required", "JournalPost 422 four_eyes_required"],
+            outcome => Assert.True(_fixedOutcomes.Any(pair => pair.Key == outcome || pair.Key.StartsWith(outcome + " ", StringComparison.Ordinal)), $"The fixed sequences have no {outcome} (RR-149)."));
+        Assert.All((string[])[CostModel.InFractions, CostModel.InTwoCompanies, CostModel.ReversedAtCost, RefusalsStated, RefusalsDeclared], check => Assert.True(_fixedChecks.GetValueOrDefault(check) > 0, $"The fixed sequences have no {check} (RR-149)."));
+
+        // These eight bars are on the random sequences alone and so are met by chance, at 200 sequences too with a wide margin.
         // The property is not vacuous: postings succeeded, and rejections of every kind the guards produce occurred.
         Assert.True(_outcomes.GetValueOrDefault("Post 200") > 0, "No INVENTORY_ADJUSTMENT.POST succeeded in the run.");
         Assert.True(_outcomes.Any(pair => pair.Key.StartsWith("Post 422 ", StringComparison.Ordinal)), "No INVENTORY_ADJUSTMENT.POST was rejected by a guard in the run.");
@@ -702,8 +749,21 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         ConcurrentDictionary<string, long> journals = new(StringComparer.Ordinal);
 
         // Milestone 2 step 11: one fixed pair first, counted apart, so that what the run must have done with manual journals does not depend on the seed.
+        // RR-149: and so with the reversals and the status changes. The bars on the random pairs at the end stay, and are met by chance.
         ConcurrentDictionary<string, long> fixedJournals = new(StringComparer.Ordinal);
-        await RunConcurrentPairAsync(FixedConcurrentList, FixedConcurrentList, new ConcurrentDictionary<int, long>(), new ConcurrentDictionary<string, long>(StringComparer.Ordinal), fixedJournals);
+        ConcurrentDictionary<string, long> fixedStatusChanges = new(StringComparer.Ordinal);
+        ConcurrentDictionary<int, long> fixedReversals = new();
+        try
+        {
+            await RunConcurrentPairAsync(FixedConcurrentList, FixedConcurrentList, fixedReversals, fixedStatusChanges, fixedJournals);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException($"The fixed concurrent list {nameof(FixedConcurrentList)}, run as both lists at once, failed: {exception.Message}{Environment.NewLine}{Describe(FixedConcurrentList)}", exception);
+        }
+
+        Assert.Equal([new(200, 2L)], fixedReversals);
+        Assert.Equal((2L, 2L, 2L), (fixedStatusChanges.GetValueOrDefault("POST 200"), fixedStatusChanges.GetValueOrDefault("POST 422"), fixedStatusChanges.GetValueOrDefault("REVERSE 200")));
         Assert.Equal((4L, 2L, 4L), (fixedJournals.GetValueOrDefault("POST 200"), fixedJournals.GetValueOrDefault("POST 422"), fixedJournals.GetValueOrDefault("REVERSE 200")));
         for (int pair = 1; pair <= pairs; pair++)
         {
@@ -760,12 +820,12 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         Gen.Frequency((1, Gen.Const((StatusSpec?)null)), (3, ConcurrentStatus.Select(status => (StatusSpec?)status))), Gen.Bool, Gen.Frequency((1, Gen.Const((JournalSpec?)null)), (1, JournalDraft.Select(journal => (JournalSpec?)journal))), Gen.Bool,
         (draft, reverse, status, reverseStatus, journal, reverseJournal) => new ConcurrentSpec(draft, reverse, status, reverseStatus, journal, reverseJournal));
 
-    /// <summary>Two manual journals posted and reversed and one refused, each beside an adjustment that takes a journal entry number too; run as both lists at once.</summary>
+    /// <summary>Two manual journals posted and reversed and one refused, each beside an adjustment that takes a journal entry number too, one of which is reversed; a status change posted and reversed, and one of more than the stock refused; run as both lists at once.</summary>
     private static readonly ConcurrentSpec[] FixedConcurrentList =
     [
-        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(0, false, 1m, null, "Available", 1.25m)]), null, null, false, new JournalSpec("2026-06-15", [new PostingSpec(1, 40m), new PostingSpec(2, -40m)]), true),
-        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(1, false, 1m, null, "Available", 1.25m)]), null, null, false, new JournalSpec("2026-06-15", [new PostingSpec(1, 40m), new PostingSpec(2, -39m)])),
-        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(0, false, 1m, null, "Available", 1.25m)]), null, null, false, new JournalSpec("2026-07-15", [new PostingSpec(2, 12.5m), new PostingSpec(0, -12.5m)]), true),
+        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(0, false, 1m, null, "Available", 1.25m)]), 0, null, false, new JournalSpec("2026-06-15", [new PostingSpec(1, 40m), new PostingSpec(2, -40m)]), true),
+        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(1, false, 1m, null, "Available", 1.25m)]), null, new StatusSpec("QualityHold", "2026-06-15", 0, [new MoveSpec(0, 2m, null, "Available", "Blocked")]), true, new JournalSpec("2026-06-15", [new PostingSpec(1, 40m), new PostingSpec(2, -39m)])),
+        new(new DraftSpec("CountDifference", "2026-06-15", 0, [new LineSpec(0, false, 1m, null, "Available", 1.25m)]), null, new StatusSpec("QualityHold", "2026-06-15", 0, [new MoveSpec(1, 9_999m, null, "Available", "Blocked")]), false, new JournalSpec("2026-07-15", [new PostingSpec(2, 12.5m), new PostingSpec(0, -12.5m)]), true),
     ];
 
     // ---- known failures (MC-3) -------------------------------------------------------------------------------------
@@ -802,6 +862,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
 
         private RunState(RunState shared, PropertyCompany company)
         {
+            (Documents, Statuses) = (shared.Documents, shared.Statuses);
             (_companies, Company, Accounts) = (shared._companies, company, shared.Accounts);
             (Items, Kilograms, LotTracked, Lots) = (shared.Items, shared.Kilograms, shared.LotTracked, shared.Lots);
         }
@@ -845,6 +906,16 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         public Dictionary<int, (Guid Id, long Version)> JournalSlots { get; } = [];
 
         public Guid[] Accounts { get; init; } = [];
+
+        /// <summary>What the run knows of every document (RR-149), and the status of every other row that has left its first one.</summary>
+        public Dictionary<Guid, KnownDocument> Documents { get; } = [];
+
+        public Dictionary<Guid, string> Statuses { get; } = [];
+
+        /// <summary>The versions of this company's four-eyes settings in the order of <see cref="FourEyesKeys"/>: the template switches the first two off at version 1; a version changes when the run switches one on.</summary>
+        public long[] FourEyesVersions { get; } = [1, 1, 0];
+
+        public bool FourEyes(int type) => FourEyesVersions[type] > (type == 2 ? 0 : 1);
 
         /// <summary>The item of a line: the pool item by its index, one with a row in this company if there is any, another created item when that index was not created yet, an unknown id when none exists or the line asks for one.</summary>
         public Guid ItemOf(LineSpec line) => line.UnknownItem ? Guid.NewGuid() : ItemAt(line.Item);
@@ -895,6 +966,20 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         }
     }
 
+    /// <summary>Runs a fixed list, counted apart from the random sequences; its failure prints the list in the stored form too, as a random sequence's does (RR-149).</summary>
+    private async Task RunFixedAsync(string name, IEnumerable<Step> steps)
+    {
+        Sequence sequence = new([.. steps]);
+        try
+        {
+            await RunSequenceAsync(sequence, _fixedOutcomes, _fixedChecks);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException($"The fixed list {name} failed: {exception.Message}{Environment.NewLine}{sequence.Report()}", exception);
+        }
+    }
+
     private Task RunSequenceAsync(Sequence sequence) => RunSequenceAsync(sequence, _outcomes, _checks);
 
     private async Task RunSequenceAsync(Sequence sequence, ConcurrentDictionary<string, long> outcomes, ConcurrentDictionary<string, long> checks)
@@ -912,6 +997,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             {
                 Step step = sequence.Steps[i];
                 RunState state = states.In(step.Company);
+                Refusal? known = RefusalOf(state, step);
                 CommandReply? reply = await ExecuteStepAsync(host, state, step, $"seq-{i + 1}");
                 outcomes.AddOrUpdate($"{step.Kind} {reply?.Status.ToString(CultureInfo.InvariantCulture) ?? "pass"}{(reply is { Status: not 200, Code: { } code } ? " " + code : string.Empty)}", 1, (_, count) => count + 1);
                 if (reply is not null && !AllowedStatuses.Contains(reply.Status))
@@ -932,6 +1018,23 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 if (reply?.Status == 422 && !CommandOf[step.Kind].GetCustomAttribute<CommandErrorsAttribute>()!.Codes.Contains(reply.Code, StringComparer.Ordinal))
                 {
                     throw new InvalidOperationException($"Command {i + 1} ({step}) was refused with a code its command does not declare: {reply.Body}");
+                }
+
+                if (reply is not null)
+                {
+                    if (RefusalDifference(known, reply) is { } unexpected)
+                    {
+                        throw new InvalidOperationException($"Command {i + 1} ({step}) {unexpected}");
+                    }
+
+                    if (reply.Status == 200)
+                    {
+                        Learn(state, step, reply);
+                    }
+                    else
+                    {
+                        checks.AddOrUpdate(known is null ? RefusalsDeclared : RefusalsStated, 1, (_, count) => count + 1);
+                    }
                 }
 
                 if (reply?.Status == 200 && (step.Kind is Kind.Post or Kind.Reverse or Kind.StatusPost or Kind.StatusReverse))
@@ -1151,7 +1254,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>Runs one step against the host and keeps the run state (item ids, draft ids and versions) in step with the replies; a relay pass returns null.</summary>
     private static async Task<CommandReply?> ExecuteStepAsync(PipelineTestHost host, RunState state, Step step, string key)
     {
-        string? subject = step.AsPreparer ? TestUsers.PreparerSubject : null;
+        string? subject = step.Subject;
         switch (step.Kind)
         {
             case Kind.CreateItem:
@@ -1205,7 +1308,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
                 {
                     (Guid id, string ifMatch) = Target(state, step);
                     DraftSpec draft = step.Draft!;
-                    CommandReply reply = await host.PostAsync($"{Adjustments}/{id}/update", new { documentDate = "2026-06-15", reasonCode = draft.ReasonCode, warehouseId = WarehouseOf(state, draft.Warehouse), postingDate = draft.PostingDate, lines = Lines(state, draft) }, key, ifMatch: ifMatch, cancellationToken: Ct);
+                    CommandReply reply = await host.PostAsync($"{Adjustments}/{id}/update", new { documentDate = "2026-06-15", reasonCode = draft.ReasonCode, warehouseId = WarehouseOf(state, draft.Warehouse), postingDate = draft.PostingDate, lines = Lines(state, draft) }, key, ifMatch: ifMatch, subject: subject, cancellationToken: Ct);
                     Advance(state, step, reply);
                     return reply;
                 }
@@ -1293,19 +1396,25 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             case Kind.LotBlock:
             case Kind.LotRelease:
                 {
-                    // The lot of the step, another one when it was not created yet, or an unknown id when there is none (a 404 is a valid outcome).
-                    (Guid Item, int Lot) lot = (state.ItemAt(step.Item), step.Lot!.Value);
-                    if (!state.Lots.ContainsKey(lot) && state.Lots.Count > 0)
-                    {
-                        lot = state.Lots.OrderBy(pair => pair.Value.Id).ElementAt(step.Item % state.Lots.Count).Key;
-                    }
-
+                    (Guid Item, int Lot) lot = LotTarget(state, step) ?? default;
                     (Guid id, long current) = state.Lots.GetValueOrDefault(lot, (Guid.NewGuid(), 1));
-                    long version = step.StaleVersion ? current + 1 : current;
+                    long version = step.VersionSent(current);
                     CommandReply reply = await host.PostAsync($"{LotsRoute}/{id}/{(step.Kind == Kind.LotBlock ? "block" : "release")}", new { reason = "Property run" }, key, ifMatch: $"\"{version.ToString(CultureInfo.InvariantCulture)}\"", cancellationToken: Ct);
                     if (reply.Status == 200)
                     {
                         state.Lots[lot] = (id, long.Parse(reply.ETag!.Trim('"'), CultureInfo.InvariantCulture));
+                    }
+
+                    return reply;
+                }
+
+            case Kind.FourEyesOn:
+                {
+                    long version = state.FourEyesVersions[step.Slot];
+                    CommandReply reply = await host.PostAsync("/v1/kernel/settings/set", new { key = FourEyesKeys[step.Slot], level = "Company", companyId = state.Company.Id, value = "true" }, key, ifMatch: $"\"{version.ToString(CultureInfo.InvariantCulture)}\"", subject: TestUsers.SettingsAdministratorSubject, cancellationToken: Ct);
+                    if (reply.Status == 200)
+                    {
+                        state.FourEyesVersions[step.Slot] = version + 1;
                     }
 
                     return reply;
@@ -1323,19 +1432,11 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
     /// <summary>Runs a lifecycle step on an item company row, a warehouse or a period (MC-5) and keeps the row's version from the reply; an item that was not created yet is resolved as <see cref="RunState.ItemAt"/> does.</summary>
     private static async Task<CommandReply> LifecycleAsync(PipelineTestHost host, RunState state, Step step, string key)
     {
-        (string route, Dictionary<int, (Guid Id, long Version)> rows, int index) = step switch
-        {
-            { Warehouse: { } warehouse } => (Warehouses, state.WarehouseRows, warehouse),
-            { Period: { } period } => (Periods, state.PeriodRows, period),
-            _ => (ItemCompanies, state.ItemRows, RunState.SlotOf(state.ItemRows, step.Item)?.Slot ?? step.Item),
-        };
-        if (!rows.TryGetValue(index, out (Guid Id, long Version) row))
-        {
-            row = (step.Warehouse is { } w ? state.Company.Warehouse(w) : step.Period is { } p ? state.Company.Period(p) : Guid.NewGuid(), 1);
-        }
-
+        string route = step.Warehouse is not null ? Warehouses : step.Period is not null ? Periods : ItemCompanies;
+        (Dictionary<int, (Guid Id, long Version)> rows, int index, (Guid Id, long Version)? known) = RowTarget(state, step);
+        (Guid Id, long Version) row = known ?? (Guid.NewGuid(), 1);
         (string action, bool reason) = LifecycleOf(step.Kind);
-        long version = step.StaleVersion ? row.Version + 1 : row.Version;
+        long version = step.VersionSent(row.Version);
         CommandReply reply = await host.PostAsync($"{route}/{row.Id}/{action}", reason ? new { reason = "Property run" } : null, key, ifMatch: $"\"{version.ToString(CultureInfo.InvariantCulture)}\"", cancellationToken: Ct);
         if (reply.Status == 200)
         {
@@ -1345,7 +1446,28 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
         return reply;
     }
 
-    /// <summary>The draft a step targets with the If-Match it sends; a stale step sends the next version, which no row has at any version, so that it is stale on a new row too (RT-17; R-API-02 rejects it with 412).</summary>
+    /// <summary>The lot a step targets: its own, another one when that was not created yet, or null when there is none (a 404 is a valid outcome).</summary>
+    private static (Guid Item, int Lot)? LotTarget(RunState state, Step step) =>
+        state.Lots.ContainsKey((state.ItemAt(step.Item), step.Lot!.Value)) ? (state.ItemAt(step.Item), step.Lot.Value)
+        : state.Lots.Count == 0 ? null
+        : state.Lots.OrderBy(pair => pair.Value.Id).ElementAt(step.Item % state.Lots.Count).Key;
+
+    /// <summary>The row a lifecycle step targets, by its index in the rows of its kind; no row for an item that no company row exists for.</summary>
+    private static (Dictionary<int, (Guid Id, long Version)> Rows, int Index, (Guid Id, long Version)? Row) RowTarget(RunState state, Step step)
+    {
+        (Dictionary<int, (Guid Id, long Version)> rows, int index) = step switch
+        {
+            { Warehouse: { } warehouse } => (state.WarehouseRows, warehouse),
+            { Period: { } period } => (state.PeriodRows, period),
+            _ => (state.ItemRows, RunState.SlotOf(state.ItemRows, step.Item)?.Slot ?? step.Item),
+        };
+        return (rows, index, rows.TryGetValue(index, out (Guid Id, long Version) row) ? row
+            : step.Warehouse is { } w ? (state.Company.Warehouse(w), 1)
+            : step.Period is { } p ? (state.Company.Period(p), 1)
+            : null);
+    }
+
+    /// <summary>The draft a step targets with the If-Match it sends; a stale step sends another version than the row's (<see cref="Step.VersionSent"/>), on a new row too (RT-17; R-API-02 rejects it with 412).</summary>
     private static (Guid Id, string IfMatch) Target(RunState state, Step step)
     {
         if (RunState.SlotOf(SlotsOf(state, step), step.Slot) is not { } slot)
@@ -1353,7 +1475,7 @@ public sealed class InvariantPropertyTests : IAsyncLifetime
             return (Guid.NewGuid(), "\"1\"");
         }
 
-        long version = step.StaleVersion ? slot.Version + 1 : slot.Version;
+        long version = step.VersionSent(slot.Version);
         return (slot.Id, $"\"{version.ToString(CultureInfo.InvariantCulture)}\"");
     }
 

@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
 using static Themis.Integration.Tests.Posting.ReversalTestData;
 
 namespace Themis.Integration.Tests.Posting;
 
 /// <summary>
-/// R-LED-08 and D-61 on the statements PostgreSQL receives (retest finding RT-22 f): once a POST or a REVERSE has locked its number
+/// R-LED-08 and D-61 on the statements PostgreSQL receives (retest finding RT-22 f; PARTY.CREATE and COMPANY.CREATE: RR-149): once a command has locked its number
 /// series, and once it has begun to write the ledger, nothing is read any more but settings, and no row is locked explicitly. The
 /// statements come from Npgsql's own trace of the command's connection, so no seam in the product is needed. A handler that reads the
 /// document's lines for its answer after the posting service returned, as the three REVERSE handlers did, shows here as a SELECT after
@@ -75,6 +76,26 @@ public sealed class StatementOrderTests : IAsyncLifetime
         AssertNothingReadAfterTheNumber(await StatementsAsync(() => _changes.ReverseAsync(id, "order-status")), takesNumber: false);
     }
 
+    [Fact]
+    public async Task RR_149_R_LED_08_D_61_PARTY_CREATE_and_COMPANY_CREATE_read_nothing_after_the_party_number()
+    {
+        AssertNothingReadAfterTheMasterDataNumber("kernel.party", await StatementsAsync(() => _host.PostAsync(PartyBodies.Parties, PartyBodies.Create(TestPersonalData.Name("Ordered party")), "order-party", cancellationToken: Ct)));
+        AssertNothingReadAfterTheMasterDataNumber("kernel.company", await StatementsAsync(() => _host.PostAsync(OrganisationBodies.Companies,
+            CompanyBodies.Create("ORD1", TestPersonalData.Name("Ordered company"), TestPersonalData.OrganisationNumber("553100-0001")), "order-company", cancellationToken: Ct)));
+    }
+
+    /// <summary>The same rule for a command that numbers master data: it writes no ledger, so its own insert stands in for the ledger row.</summary>
+    private static void AssertNothingReadAfterTheMasterDataNumber(string table, IReadOnlyList<string> statements)
+    {
+        string all = string.Join(Environment.NewLine, statements.Select((statement, index) => $"{index}: {statement}"));
+        int number = Index(statements, statement => Has(statement, "kernel.number_series") && Has(statement, "FOR UPDATE"));
+        int insert = Index(statements, statement => Has(statement, $"INSERT INTO {table} "));
+        Assert.True(number >= 0 && number < insert, $"The number series lock is at {number} and the insert into {table} at {insert}.{Environment.NewLine}{all}");
+        // The duplicate check read the table, and before the number: without this a trace that misses reads would pass.
+        Assert.Contains(statements.Take(number), statement => IsRead(statement) && Has(statement, table));
+        AssertNoneLate(statements, number, all);
+    }
+
     private static void AssertNothingReadAfterTheNumber(IReadOnlyList<string> statements, bool takesNumber)
     {
         string all = string.Join(Environment.NewLine, statements.Select((statement, index) => $"{index}: {statement}"));
@@ -85,6 +106,11 @@ public sealed class StatementOrderTests : IAsyncLifetime
         int from = takesNumber ? number : ledger;
         Assert.Contains(statements.Take(from), statement => IsRead(statement) && Has(statement, "kernel.document_line"));
 
+        AssertNoneLate(statements, from, all);
+    }
+
+    private static void AssertNoneLate(IReadOnlyList<string> statements, int from, string all)
+    {
         string[] late = [.. statements.Skip(from + 1).Where(statement => (IsRead(statement) && !Has(statement, "kernel.setting_value")) || Has(statement, "FOR UPDATE") || Has(statement, "FOR SHARE"))];
         Assert.True(late.Length == 0, $"Read or locked after the number (R-LED-08, D-61):{Environment.NewLine}{string.Join(Environment.NewLine, late)}{Environment.NewLine}All statements:{Environment.NewLine}{all}");
     }
@@ -108,7 +134,7 @@ public sealed class StatementOrderTests : IAsyncLifetime
         return -1;
     }
 
-    /// <summary>The statements of the connection the command wrote the ledger on, in the order they were sent, on one line each.</summary>
+    /// <summary>The statements of the connection the command stored its result on, in the order they were sent, on one line each.</summary>
     private static async Task<IReadOnlyList<string>> StatementsAsync(Func<Task<CommandReply>> command)
     {
         ConcurrentQueue<(string Connection, string Text)> seen = new();

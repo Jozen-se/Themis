@@ -36,7 +36,7 @@ public sealed class FourEyesPostingTests : IClassFixture<SeededDatabase>, IAsync
     public ValueTask DisposeAsync() => _access.DisposeAsync();
 
     [Fact]
-    public async Task R_SEC_03_D_62_the_product_fixture_keeps_the_defaults_so_the_creator_posts_a_status_change_and_neither_an_adjustment_nor_a_manual_journal()
+    public async Task R_SEC_03_D_62_the_product_fixture_keeps_the_defaults_so_the_creator_posts_a_status_change_and_neither_the_creator_nor_the_last_changer_an_adjustment_or_a_manual_journal()
     {
         string database = await _server.CreateSeededDatabaseAsync(Ct);
         try
@@ -54,7 +54,15 @@ public sealed class FourEyesPostingTests : IClassFixture<SeededDatabase>, IAsync
             {
                 Guid draft = await documents.DraftAsync(type, TestUsers.ClerkSubject);
                 await documents.AssertRefusedAsync(await documents.PostAsync(type, draft, TestUsers.ClerkSubject), type, draft, version: 1);
+
+                // The default binds the last changer, who did not create the draft, as much as the creator.
+                Guid changed = await documents.DraftAsync(type, TestUsers.PreparerSubject);
+                CommandReply update = await documents.UpdateAsync(type, changed, Guid.Empty, TestUsers.ClerkSubject);
+                Assert.True(update.Status == 200, update.Body);
+                await documents.AssertRefusedAsync(await documents.PostAsync(type, changed, TestUsers.ClerkSubject, version: 2), type, changed, version: 2);
             }
+
+            Assert.Equal(0L, await host.CountAsync("kernel.setting_value", Ct));
 
             // The status change moves stock, which someone else than its creator posted.
             Guid moved = await documents.StockedItemAsync(TestUsers.ClerkSubject, await PosterAsync(host));

@@ -204,8 +204,8 @@ internal static partial class RowLockScanner
 
     private static string Display(string statement) => Whitespace().Replace(statement.Replace(Hole.ToString(), "{…}", StringComparison.Ordinal), " ").Trim();
 
-    /// <summary>A C# string literal: the line it starts on, its text with each interpolation hole as one Hole character, and whether + joins it to something.</summary>
-    internal sealed record SourceLiteral(int Line, string Text, bool Concatenated);
+    /// <summary>A C# string literal: the line it starts on, its text with each interpolation hole as one Hole character, whether + joins it to something, and whether + joins it to the literal right before it.</summary>
+    internal sealed record SourceLiteral(int Line, string Text, bool Concatenated, bool JoinsPrevious);
 
     /// <summary>
     /// The string literals of a C# source text, comments skipped: regular, verbatim (@), raw (three or more quotes) and the
@@ -277,7 +277,7 @@ internal static partial class RowLockScanner
                 (string text, int end) = ReadLiteral(source, i);
                 line += Count(source, i, end, '\n');
                 bool joinedBefore = lastCode == '+' || (lastCode == '=' && beforeLastCode == '+');
-                literals.Add(new SourceLiteral(startLine, text, joinedBefore));
+                literals.Add(new SourceLiteral(startLine, text, joinedBefore, JoinsPrevious: lastCode == '+' && beforeLastCode == '"'));
                 lastLiteral = literals.Count - 1;
                 i = end;
                 beforeLastCode = lastCode;

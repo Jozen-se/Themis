@@ -183,11 +183,12 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P13a_2_D_79_a_planted_equals_operator_or_uuid_type_ahead_on_the_search_path_does_not_change_what_the_policies_let_through()
+    public async Task P13a_2_D_79_a_planted_equals_operator_for_uuid_or_text_uuid_type_or_current_setting_ahead_on_the_search_path_does_not_change_what_the_policies_let_through()
     {
         Guid companyA = await DataAsync();
         await using NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
-        // The plants (review of PR 127, Note 2): an = for uuid that is always true, and a type named uuid that is text. Planting
+        // The plants (review of PR 127, Note 2; RR-159 (4)): an = for uuid and one for text that are always true, a type named uuid
+        // that is text, and a current_setting that answers SE01, whatever the context is. Planting
         // needs a superuser or the migrator; no Themis login holds CREATE on a schema. USAGE for everyone, so the lookup finds them.
         await ExecuteAsync(superuser,
             """
@@ -196,18 +197,31 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             CREATE OPERATOR rls_plant_operator.= (LEFTARG = uuid, RIGHTARG = uuid, FUNCTION = rls_plant_operator.always);
             CREATE SCHEMA rls_plant_type;
             CREATE DOMAIN rls_plant_type.uuid AS text;
-            GRANT USAGE ON SCHEMA rls_plant_operator, rls_plant_type TO PUBLIC;
-            """);
+            CREATE SCHEMA rls_plant_text;
+            CREATE FUNCTION rls_plant_text.always(text, text) RETURNS boolean LANGUAGE sql IMMUTABLE RETURN true;
+            CREATE OPERATOR rls_plant_text.= (LEFTARG = text, RIGHTARG = text, FUNCTION = rls_plant_text.always);
+            CREATE SCHEMA rls_plant_setting;
+            """ +
+            $"CREATE FUNCTION rls_plant_setting.current_setting(text, boolean) RETURNS text LANGUAGE sql STABLE RETURN '{Se01}'::text; " +
+            $"CREATE FUNCTION rls_plant_setting.current_setting(text) RETURNS text LANGUAGE sql STABLE RETURN '{Se01}'::text; " +
+            "GRANT USAGE ON SCHEMA rls_plant_operator, rls_plant_type, rls_plant_text, rls_plant_setting TO PUBLIC;");
         try
         {
             List<string> plain = await VisibleAsync(companyA, null);
             Assert.Contains(plain, line => line.EndsWith(" read 0 SE01 rows, insert for SE01 rls", StringComparison.Ordinal));
             Assert.Equal(plain, await VisibleAsync(companyA, "rls_plant_operator, pg_catalog"));
             Assert.Equal(plain, await VisibleAsync(companyA, "rls_plant_type, pg_catalog"));
+            // The two later plants are what an unqualified name finds, so equal answers mean that the policies use none.
+            await ExecuteAsync(superuser, "SET search_path = rls_plant_text, pg_catalog");
+            Assert.Equal(1L, await CountAsync(superuser, "SELECT count(*) WHERE 'a'::text = 'b'::text"));
+            await ExecuteAsync(superuser, "SET search_path = rls_plant_setting, pg_catalog");
+            Assert.Equal(1L, await CountAsync(superuser, $"SELECT count(*) WHERE current_setting('themis.no_such_setting', true) = '{Se01}' AND current_setting('themis.no_such_setting') = '{Se01}'"));
+            Assert.Equal(plain, await VisibleAsync(companyA, "rls_plant_text, pg_catalog"));
+            Assert.Equal(plain, await VisibleAsync(companyA, "rls_plant_setting, pg_catalog"));
         }
         finally
         {
-            await ExecuteAsync(superuser, "DROP SCHEMA rls_plant_operator CASCADE; DROP SCHEMA rls_plant_type CASCADE");
+            await ExecuteAsync(superuser, "DROP SCHEMA rls_plant_operator CASCADE; DROP SCHEMA rls_plant_type CASCADE; DROP SCHEMA rls_plant_text CASCADE; DROP SCHEMA rls_plant_setting CASCADE");
         }
     }
 

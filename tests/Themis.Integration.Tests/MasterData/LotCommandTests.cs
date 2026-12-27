@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Kernel.Contracts.Organisation;
 
 namespace Themis.Integration.Tests.MasterData;
 
@@ -173,6 +174,25 @@ public sealed class LotCommandTests : IAsyncLifetime
         Assert.Equal([second], Ids(blocked));
         Assert.Equal((404, "lot_not_found"), (unknown.Status, unknown.Code));
         Assert.Equal((400, "item_required"), (noItem.Status, noItem.Code));
+    }
+
+    [Fact]
+    public async Task RR_149_D_47_D_76_the_lot_list_of_an_item_stops_at_the_list_limit_with_the_first_lots_by_number_also_for_one_status()
+    {
+        Guid item = await _lots.ItemAsync("LOT-LIMIT");
+        string system = Themis.Kernel.Contracts.Security.WellKnownUsers.System.Value.ToString();
+        // One lot more than the limit in each status, the Blocked ones first by number.
+        await _host.ScalarAsync(
+            "INSERT INTO kernel.lot (id, item_id, lot_number, status, created_at, created_by, updated_at, updated_by) " +
+            $"SELECT gen_random_uuid(), '{item}', s.prefix || lpad(n::text, 5, '0'), s.status, now(), '{system}', now(), '{system}' FROM generate_series(1, {OrganisationRoutes.ListLimit + 1}) n, (VALUES ('A-', 'Blocked'), ('B-', 'Released')) s(prefix, status)", Ct);
+
+        CommandReply all = await _host.GetAsync($"{LotTestData.Lots}?itemId={item}", cancellationToken: Ct);
+        CommandReply released = await _host.GetAsync($"{LotTestData.Lots}?itemId={item}&status=Released", cancellationToken: Ct);
+
+        string[] Numbers(CommandReply reply) => [.. reply.Json!.AsArray().Select(lot => lot!["lotNumber"]!.GetValue<string>())];
+        Assert.Equal((200, 200), (all.Status, released.Status));
+        Assert.Equal((OrganisationRoutes.ListLimit, "A-00001", $"A-{OrganisationRoutes.ListLimit:00000}"), (Numbers(all).Length, Numbers(all)[0], Numbers(all)[^1]));
+        Assert.Equal((OrganisationRoutes.ListLimit, "B-00001", $"B-{OrganisationRoutes.ListLimit:00000}"), (Numbers(released).Length, Numbers(released)[0], Numbers(released)[^1]));
     }
 
     [Fact]

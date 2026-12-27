@@ -110,9 +110,9 @@ internal sealed class ManualJournalTestData
     /// A company whose chart of accounts COMPANY.UPDATE may still change (R-MD-06): no posting profile rule and no posting. It is on the
     /// fixture chart, with its fiscal year 2026, its MANUAL_JOURNAL series and the clerk's journal roles.
     /// </summary>
-    public async Task<Guid> CompanyWithoutRulesAsync()
+    public async Task<Guid> CompanyWithoutRulesAsync(string baseCurrency = "EUR")
     {
-        Guid company = await AccountTestData.CreateCompanyAsync(_host, "SE02", "556000-0002", chart: null, _ct);
+        Guid company = await AccountTestData.CreateCompanyAsync(_host, "SE02", "556000-0002", chart: null, _ct, baseCurrency);
         CommandReply year = await _host.PostAsync(FiscalYearTestData.Years, new { companyId = company, code = "2026", startDate = "2026-01-01", months = 12, journalEntryPrefixTemplate = "SE02JE{fiscal_year}-", journalEntryPadding = 6 }, "mj-se02-year", cancellationToken: _ct);
         Assert.True(year.Status == 200, year.Body);
         CommandReply series = await CreateSeriesAsync(company, await FiscalYearAsync(company, "2026"), "se02", "SE02MJ{fiscal_year}-");

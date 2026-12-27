@@ -268,7 +268,10 @@ the reporting role touching `kernel`, and the login role assuming the migrator r
 compares every table and column privilege of every grantee but the owner, `PUBLIC` and roles nobody declared among them, in every
 schema that is not PostgreSQL's own, with the declared matrix in `Themis.Kernel.Persistence` (plus the fixture table's own), so a
 migration cannot grant more than it declares. `LedgerWriteGuardTests` (architecture tests) fail when SQL text or an Entity Framework
-entity writes `journal_entry`, `journal_line` or `inventory_entry` anywhere but in the posting service's own store (R-LED-05, R-LED-07).
+entity writes `journal_entry`, `journal_line` or `inventory_entry` anywhere but in the posting service's own store (R-LED-05, R-LED-07). They read texts joined by `+` as one, and refuse a table name they
+cannot read whole (cut off at a hole, a placeholder or the end of the text), a migration's `InsertData` on a ledger table and an object
+made from a type found at run time. They cannot see a statement whose keywords come from a value, or whose first text ends right after
+`INSERT` or `MERGE` and is put together by something other than `+`, such as `Append("INSERT").Append(" INTO ...")`.
 
 The command pipeline tests start an in-memory host (`tests/Themis.Integration.Tests/Pipeline`) wired like
 `Themis.Host`, with the fixture module's two commands on `/v1/fixture/counters`, the kernel's own commands and
@@ -1494,7 +1497,11 @@ costs present or absent, stock statuses, reason codes (Scrap included), posting 
 Closed period 1, none and a date outside every fiscal year, two warehouses, stale versions, the clerk and the preparer,
 the four lifecycle commands of item company rows and warehouses, SOFT_CLOSE, REOPEN and CLOSE of periods, interleaved with relay
 passes. A rejected command (400, 403, 404, 412, 422) is a valid outcome; a 500 fails the run, and so
-do a 422 whose code the command does not declare and a success on a stale version.
+do a 422 whose code the command does not declare and a success on a stale version. Since the hardening release H-2 (RR-149) the run also
+states a refusal in advance where it can: from its own commands it knows each document's status, version, posting date, creator and last
+changer, and the status of each item company row, warehouse, period and lot. A stated refusal must come with its status and code, and
+those codes may come nowhere else (`InvariantPropertyTests.Refusals.cs`). Refusals for stock, periods, reasons, line guards and the
+validation of a draft are not stated; they are accepted when the command declares the code, and the run prints how many of each it had.
 After every command every query in `db/invariants` must return no rows. Every sequence starts from a fresh database
 cloned with `CREATE DATABASE ... TEMPLATE` from a template that the test class migrates and seeds once (the milestone
 1 fixture plus the companies of `PropertyCompany`); the clone is dropped afterwards. The run is
@@ -1510,7 +1517,7 @@ category `Invariant` runs in the CI job "Random sequences", beside "Build and te
 those is the category `Replay` (MC-3): every sequence that once failed, from its stored commands, on every pull request, at the same time as the
 random run and not before it. The random run takes 2,000 sequences instead of 200 on a pull request that changes the posting, documents, primitives,
 persistence or pipeline project of the kernel, `db/invariants` or the file that runs those queries (`InvariantQueries.cs`). Known limit: a
-change to any other file under the tests, the generator of the sequences included, takes 200. The workflow `.github/workflows/invariants-long-run.yml` runs
+change to any other file under the tests, the generator of the sequences included, takes 200 (run 2,000 locally before such a change is handed over). The workflow `.github/workflows/invariants-long-run.yml` runs
 the same tests with many more sequences on manual start; a nightly schedule comes when the repository goes public.
 
 Since the merge controls task (MC-4, MC-5) a sequence runs in one of three companies: SE01 (HalfEven, two decimals), one in a
@@ -1531,11 +1538,21 @@ one item in three is in kilograms, whose lines take thousandths. A second fixed 
 reverses a document that took out before it brought in, whose cost depends on the order the lines are undone in (D-74). After every command
 no amount has more decimals than its currency (RR-74). After every posting and reversal `CostModel` compares what was written with an
 expectation of its own: it carries quantity, value and average per company and item, computes the cost of each line by the algorithm of the
-Specification as an exact fraction, and shares no code with the product. The entries, the journal lines of each line, every cost state row
-and the last entry each cache row names must agree. Amounts must be equal. The stored average and unit cost may differ by one in the tenth
-decimal, and only where the exact quotient has more than 28 significant digits; the run prints how many such quotients it met and how many
-differed. The model does not say whether a refused command should have been accepted, which account a line posts to, or anything about
+Specification as an exact fraction, and shares no code with the product. The entries, the cost and unit cost of the document lines, the
+journal lines of each line, every cost state row and the last entry each cache row names must agree. Amounts must be equal. The stored
+average and unit cost must be the exact quotient at ten decimals, half away from zero, or what the quotient as the decimal type holds it
+(28 or 29 significant digits) gives at ten decimals. The two differ only where that cut makes an exact half of the tenth decimal out of a
+value beside it, such as 5,000,000,000,000,000.00 over 0.011 kg (`CostRoundingTests`). A truncated average fails for every seed: `EveryCostStep` has 2 over 3 pieces. The run prints how many
+quotients of more than 28 digits it met and how many differed. The model does not say whether a refused command should have been accepted, which account a line posts to, or anything about
 manual journals, and the concurrent variant runs without it, because the order of recording is not known there.
+
+Since the hardening release H-2 one sequence in four switches four-eyes posting on for the three document types through SETTING.SET, and a
+second poster sends most of its later POST steps (R-SEC-03). A stale version is the next one, the one before or one further off. A third
+fixed sequence per company, `EveryFourEyesStep`, has every stated refusal of a document once. The three fixed sequences, counted apart, prove for every
+seed that each document type was posted, reversed and refused, that a quantity had decimals, that an item was stocked in two companies and
+that a reversal had a cost; the fixed pair of the concurrent variant does the same for its reversals and status changes. A failure in a
+fixed sequence prints the stored form too. The bars on the random sequences alone (a posting, a reversal and a refusal of adjustments and status changes,
+and the four of the concurrent variant) are met by chance, with a wide margin at 200 sequences.
 
 ```bash
 THEMIS_PROPERTY_SEQUENCES=20 dotnet test --project tests/Themis.Integration.Tests --filter-trait "Category=Invariant"

@@ -119,7 +119,7 @@ internal sealed class AccessControlHarness : IAsyncDisposable
     }
 
     /// <summary>COMPANY.UPDATE of a company that <see cref="CreateUpdatableCompanyAsync"/> made: its stored values on its current version, with the changes given.</summary>
-    public async Task<CommandReply> UpdateCompanyAsync(Guid company, string? timeZone = null, string? legalName = null)
+    public async Task<CommandReply> UpdateCompanyAsync(Guid company, string? timeZone = null, string? legalName = null, long? version = null, string? key = null)
     {
         JsonNode row = JsonNode.Parse((string)(await ScalarAsync("SELECT to_jsonb(c)::text FROM kernel.company c WHERE id = @id", ("id", company)))!)!;
         return await PostAsync(Organisation.OrganisationBodies.CompanyUpdate(company), new
@@ -134,8 +134,14 @@ internal sealed class AccessControlHarness : IAsyncDisposable
             chartOfAccountsId = row["chart_of_accounts_id"]!.GetValue<Guid>(),
             roundingMode = row["rounding_mode"]!.GetValue<string>(),
             taxRoundingLevel = row["tax_rounding_level"]!.GetValue<string>(),
-        }, row["version"]!.GetValue<long>(), TestUsers.OrganisationAdministratorSubject);
+        }, version ?? row["version"]!.GetValue<long>(), TestUsers.OrganisationAdministratorSubject, key);
     }
+
+    /// <summary>An assignment written past the commands: one that started in the past, or one that completes a pair as the migrator's new pairs can (RR-157).</summary>
+    public Task<object?> PlantAssignmentAsync(Guid user, Guid role, Guid company, BusinessDate from, BusinessDate? to = null) => ScalarAsync(
+        "INSERT INTO kernel.role_assignment (id, user_id, role_id, company_id, valid_from, valid_to, assigned_by, created_at, created_by, updated_at, updated_by) " +
+        $"VALUES (gen_random_uuid(), @user, @role, @company, '{from}', {(to is { } end ? $"'{end}'" : "NULL")}, @by, now(), @by, now(), @by)",
+        ("user", user), ("role", role), ("company", company), ("by", WellKnownUsers.System.Value));
 
     public static Guid Id(CommandReply reply) => reply.Json!["id"]!.GetValue<Guid>();
 

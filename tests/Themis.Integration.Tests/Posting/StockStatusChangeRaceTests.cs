@@ -221,6 +221,48 @@ public sealed class StockStatusChangeRaceTests : IAsyncLifetime
         await AssertCleanAsync();
     }
 
+    /// <summary>
+    /// A posted status change can be reversed after its stock has left, so a deactivation can come first; the stock the reversal needs is
+    /// then gone too, and the status of the warehouse or the company decides before it. A reversal that comes first has stock to move
+    /// back, which refuses the deactivation: the stock never leaves its warehouse (R-INV-08).
+    /// </summary>
+    [Theory]
+    [InlineData("warehouse", true)]
+    [InlineData("warehouse", false)]
+    [InlineData("company", true)]
+    [InlineData("company", false)]
+    public async Task RR_149_R_LED_08_P7_2_P7_7_REVERSE_of_a_status_change_against_WAREHOUSE_or_COMPANY_DEACTIVATE_the_second_waits_and_is_refused(string what, bool reversalFirst)
+    {
+        Guid warehouse = await _data.MasterData.WarehouseAsync("W2");
+        (Guid item, _) = await _data.StockedItemAsync("RACE-ORG", warehouse: warehouse);
+        Guid id = await _data.PostedAsync("org", Move(1, item, "10", warehouse: warehouse));
+        if (!reversalFirst)
+        {
+            await _data.Adjustments.PostedAsync("org-out", ReversalTestData.Line(1, item, "-10", warehouse: warehouse, stockStatus: "Blocked"));
+        }
+
+        Task<CommandReply> Reverse() => _data.ReverseAsync(id, "org");
+        Task<CommandReply> Deactivate() => what == "company" ? _data.MasterData.CompanyCommandAsync(Se01, "deactivate", 1, "org-deactivate") : _data.MasterData.WarehouseCommandAsync(warehouse, "deactivate", 1, "org-deactivate");
+
+        (CommandReply first, CommandReply second) = await RaceAsync(reversalFirst ? HoldAfterCompanyLock : HoldLifecycle, reversalFirst ? Reverse : Deactivate, reversalFirst ? Deactivate : Reverse);
+
+        Assert.True(first.Status == 200, first.Body);
+        if (reversalFirst)
+        {
+            Assert.Equal((422, "R-DOC-01", "stock_on_hand"), (second.Status, second.RuleId, second.Code));
+        }
+        else if (what == "company")
+        {
+            await _data.AssertRefusedAsync(second, id, "R-DOC-01", "company_not_active");
+        }
+        else
+        {
+            await _data.AssertRefusedAsync(second, id, "R-DOC-01", "warehouse_not_active", line: 1);
+        }
+
+        await AssertCleanAsync();
+    }
+
     // ---- P10-13 ----------------------------------------------------------------------------------------------------
 
     /// <summary>

@@ -302,4 +302,26 @@ public sealed class RoleAssignmentCommandTests : IClassFixture<SeededDatabase>, 
         Assert.True(JsonNode.DeepEquals(first.Json, second.Json));
         Assert.Equal(1L, await _access.ScalarAsync("SELECT count(*) FROM kernel.role_assignment WHERE user_id = @user", ("user", user)));
     }
+
+    [Fact]
+    public async Task R_SEC_02_D_78_ASSIGN_of_ACCESS_ADMINISTRATOR_is_refused_for_a_user_who_may_read_personal_data_and_the_reverse()
+    {
+        Guid administrator = (Guid)(await _access.ScalarAsync("SELECT id FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR'"))!;
+        (Guid reader, _) = await _access.CreateRoleAsync("AUDIT.READ_PERSONAL_DATA");
+        Guid otherCompany = await _access.CreateCompanyAsync();
+        foreach ((Guid held, Guid added) in new[] { (reader, administrator), (administrator, reader) })
+        {
+            (Guid user, _) = await _access.CreateUserAsync();
+            await _access.AssignAsync(user, held);
+
+            // One of the two permissions is of installation scope, so another company is no way around it (D-70).
+            foreach (Guid company in new[] { AccessControlHarness.Company, otherCompany })
+            {
+                CommandReply refused = await _access.TryAssignAsync(user, added, company: company);
+                Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (refused.Status, refused.RuleId, refused.Code));
+            }
+
+            Assert.Equal(1L, await _access.ScalarAsync("SELECT count(*) FROM kernel.role_assignment WHERE user_id = @user", ("user", user)));
+        }
+    }
 }

@@ -94,6 +94,27 @@ public sealed class CostRoundingTests : IClassFixture<CostRoundingTests.Companie
         Assert.Equal(0.0000000001m, await ScalarAsync("SELECT e.unit_cost FROM kernel.inventory_entry e JOIN kernel.document_line l ON l.id = e.source_line_id WHERE l.document_id = @document", ("document", issue)));
     }
 
+    /// <summary>
+    /// The one place where the product's average is one last decimal off the exact value (RR-149): 5,000,000,000,000,000.00 over 0.011 kg is
+    /// 454,545,454,545,454,545.45454545454..., which 29 significant digits round to an exact half of the tenth decimal. The random runs allow
+    /// this and nothing else (<see cref="CostModel.Accepts"/>).
+    /// </summary>
+    [Fact]
+    public async Task R_INV_05_RR_149_an_average_beyond_the_digits_of_the_decimal_type_is_one_last_decimal_off_where_its_last_digit_makes_a_half()
+    {
+        Guid item = await ItemAsync("LONG-AVERAGE", HalfEven, baseUnit: "KGM");
+
+        await PostedAsync(HalfEven, Line(item, "0.011", "454545454545454545.4545454545"));
+
+        Assert.Equal((0.011m, 5_000_000_000_000_000m), await StockAsync(HalfEven, item));
+        decimal stored = (decimal)(await ScalarAsync("SELECT average_cost FROM kernel.item_cost_state WHERE item_id = @item", ("item", item)))!;
+        Assert.Equal(454545454545454545.4545454546m, stored);
+        CostModel.Fraction exact = CostModel.Fraction.Of(5_000_000_000_000_000m) / CostModel.Fraction.Of(0.011m);
+        Assert.Equal(454545454545454545.4545454545m, exact.Round(10, awayFromZero: true));
+        Assert.True(CostModel.Accepts(stored, exact, out bool lastDecimal) && lastDecimal);
+        await AssertInvariantsAsync();
+    }
+
     [Fact]
     public async Task R_INV_05_R_INV_09_an_item_stocked_in_two_companies_is_costed_in_each_on_that_companys_stock_alone()
     {

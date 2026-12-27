@@ -31,6 +31,8 @@ public sealed class AccessControlTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        // RR-149: the tests read what the fixture holds, whichever class ran before.
+        await _db.TruncateAsync(Ct);
         _data = await IdentityTestData.CreateAsync(_db, Ct);
         _dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
     }

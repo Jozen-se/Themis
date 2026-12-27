@@ -297,23 +297,28 @@ public sealed class ManualJournalTests : IAsyncLifetime
     [Fact]
     public async Task P11_5_R_MON_02_in_a_currency_without_decimals_POST_refuses_a_fraction_and_posts_whole_amounts()
     {
-        (Guid debit, Guid credit) = await _data.AccountsAsync();
-        Guid fraction = await _data.DraftAsync("no-decimals", Pair(debit, credit, "100.5"));
-        Guid whole = await _data.DraftAsync("no-decimals-whole", Pair(debit, credit, "100"));
-        // Test data: every seeded currency has two decimals, so SEK loses its own for the two postings.
-        await _db.ExecuteAsMigratorAsync("UPDATE kernel.currency SET minor_units = 0 WHERE code = 'SEK'", Ct);
+        // Every seeded currency has two decimals. XTS is the ISO 4217 code for tests; the row is this test's own, so no shared one changes (RR-149).
+        string system = WellKnownUsers.System.Value.ToString();
+        await _db.ExecuteAsMigratorAsync($"INSERT INTO kernel.currency (id, code, name, minor_units, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'XTS', 'Test currency', 0, now(), '{system}', now(), '{system}')", Ct);
         try
         {
+            Guid company = await _data.CompanyWithoutRulesAsync("XTS");
+            (Guid debit, Guid credit) = await _data.AccountsAsync();
+            Guid fraction = Id(await _data.CreateAsync("no-decimals", Pair(debit, credit, "100.5"), company: company));
+            Guid whole = Id(await _data.CreateAsync("no-decimals-whole", Pair(debit, credit, "100"), company: company));
+
             await _data.AssertRefusedAsync(await _data.PostAsync(fraction, "no-decimals"), fraction, "R-MON-02", "amount_precision_exceeded", line: 1);
             CommandReply posted = await _data.PostAsync(whole, "no-decimals-whole");
+
             Assert.True(posted.Status == 200, posted.Body);
+            Assert.Equal((2L, 2L), (await _data.NextNumberAsync("MANUAL_JOURNAL", "2026", company), await _data.NextNumberAsync("JOURNAL_ENTRY", "2026", company)));
         }
         finally
         {
-            await _db.ExecuteAsMigratorAsync("UPDATE kernel.currency SET minor_units = 2 WHERE code = 'SEK'", CancellationToken.None);
+            // The company that uses the currency goes first.
+            await _db.TruncateAsync(CancellationToken.None);
+            await _db.ExecuteAsMigratorAsync("DELETE FROM kernel.currency WHERE code = 'XTS'", CancellationToken.None);
         }
-
-        Assert.Equal((2L, 2L), await _data.NextNumbersAsync());
     }
 
     [Fact]
