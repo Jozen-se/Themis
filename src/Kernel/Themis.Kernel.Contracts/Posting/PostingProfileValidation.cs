@@ -24,7 +24,7 @@ public sealed record ValidatePostingProfile(Guid CompanyId) : IQuery<PostingProf
 public sealed record UnbuiltPostingEvent(string EventId, string Description, string? DocumentType, IReadOnlyList<string> Roles);
 
 /// <summary>
-/// The hidden-rule warning (P6-4, D4 and E2, owner 2026-12-18): a pair of the company's rules with the same role and overlapping
+/// The hidden-rule warning (P6-4, P6-20, owner 2026-12-18): a pair of the company's rules with the same role and overlapping
 /// validity, where neither rule's keys specialise the other's and both match some key combination (<see cref="SharedKeys"/>, the
 /// most specific pattern both match). <see cref="HiddenRuleId"/> is the pair's rule that the key order ranks lower.
 /// <see cref="WinnerRuleId"/> is the rule that resolution picks for <see cref="SharedKeys"/> on <see cref="From"/>, the first day

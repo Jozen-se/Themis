@@ -108,7 +108,7 @@ internal static class QueryEndpoints
         }
         catch (JsonException exception)
         {
-            return ProblemDetailsBody.Http(StatusCodes.Status400BadRequest, "request_invalid", null, exception.Message, correlationId);
+            return ProblemDetailsBody.Unreadable("request_invalid", exception, correlationId);
         }
 
         IQueryDispatcher dispatcher = http.RequestServices.GetRequiredService<IQueryDispatcher>();

@@ -722,6 +722,130 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
             await AssertRejectedAsync(connection, CheckViolation, "ck_lot_status", $"UPDATE kernel.lot SET status = 'Quarantined' WHERE id = '{lot}'");
         });
 
+    // ---- entries against their document line (hardening release H-1, H1-6) ------------------------------------------------
+
+    [Fact]
+    public async Task I_19_R_INV_01_D_76_a_planted_entry_of_another_item_warehouse_or_lot_than_its_line_or_of_a_Cancelled_line_is_reported_reversing_or_not() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            Scaffold other = await ScaffoldAsync(connection, "I19ITEM");
+            Guid lot = await LotAsync(connection, scaffold.Item, "I19-LOT");
+            Guid otherLot = await LotAsync(connection, scaffold.Item, "I19-OTHER");
+            Guid journal = await JournalEntryAsync(connection, scaffold, "I19-1");
+            Guid original = await InventoryEntryAsync(connection, scaffold, "3", "30.00", journal);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            await PlantedAsync(scaffold with { Item = other.Item }, "entry of another item than its document line");
+            await PlantedAsync(scaffold, "entry of another warehouse than its document line", warehouse: scaffold.OtherWarehouse);
+            await PlantedAsync(scaffold, "entry of another lot than its document line", lot: lot);
+            // A reversing entry is held to its line too.
+            await PlantedAsync(scaffold, "entry of another warehouse than its document line", warehouse: scaffold.OtherWarehouse, reversalOf: original);
+
+            // The line names a lot: the entry of that lot is right, one of another lot and one without a lot are not.
+            Scaffold lotLine = scaffold with { Document = Guid.NewGuid(), Line = Guid.NewGuid() };
+            await ExecuteAsync(connection, DocumentSql(lotLine, "I19-LOTLINE"));
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET lot_id = '{lot}' WHERE id = '{lotLine.Line}'");
+            await ExecuteAsync(connection, InventoryEntrySql(lotLine, "1", "0", June, journal, lot: lot));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+            await ExecuteAsync(connection, "SAVEPOINT part");
+            await PlantedAsync(lotLine, "entry of another lot than its document line", lot: otherLot);
+            await PlantedAsync(lotLine, "entry of another lot than its document line");
+
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET line_status = 'Cancelled' WHERE id = '{scaffold.Line}'");
+            await AssertReportedAsync(connection, "I-19", $"entity_id={original}; table_name=kernel.inventory_entry; violation=entry of a Cancelled document line");
+
+            async Task PlantedAsync(Scaffold line, string violation, Guid? warehouse = null, Guid? lot = null, Guid? reversalOf = null)
+            {
+                Guid entry = Guid.NewGuid();
+                await ExecuteAsync(connection, InventoryEntrySql(line, "-3", "0", June, journal, warehouse: warehouse, id: entry, reversalOf: reversalOf, lot: lot));
+                await AssertReportedAsync(connection, "I-19", $"entity_id={entry}; table_name=kernel.inventory_entry; violation={violation}");
+            }
+        });
+
+    [Fact]
+    public async Task I_19_R_INV_08_a_planted_to_status_on_a_line_of_another_document_type_is_reported_whatever_the_documents_status() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET to_stock_status = 'Blocked' WHERE id = '{scaffold.Line}'");
+            string expected = $"entity_id={scaffold.Line}; table_name=kernel.document_line; violation=line with a to-status of a document that is not a stock status change";
+            Assert.Contains(expected, Assert.Single(await InvariantQueries.RowsAsync(connection, "I-19", Ct)), StringComparison.Ordinal);
+
+            await ExecuteAsync(connection, $"UPDATE kernel.document SET status = 'Draft' WHERE id = '{scaffold.Document}'");
+            Assert.Contains(expected, Assert.Single(await InvariantQueries.RowsAsync(connection, "I-19", Ct)), StringComparison.Ordinal);
+
+            await ExecuteAsync(connection, $"UPDATE kernel.document SET document_type = 'STOCK_STATUS_CHANGE' WHERE id = '{scaffold.Document}'");
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task I_19_R_INV_08_every_broken_part_of_the_entries_of_a_planted_Posted_or_Reversed_status_change_line_is_reported(bool reversed) =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            const string Count = "status change line without exactly two original entries";
+            const string Out = "status change line without one entry of its quantity out of its stock status";
+            const string In = "status change line without one entry of its quantity into its to-status";
+            Guid journal = await JournalEntryAsync(connection, scaffold, "I19-1");
+            // Two units from Available to Blocked; a Draft needs no entries, and neither does a Cancelled line.
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET quantity = 2, quantity_base = 2, to_stock_status = 'Blocked' WHERE id = '{scaffold.Line}'");
+            await ExecuteAsync(connection, $"UPDATE kernel.document SET document_type = 'STOCK_STATUS_CHANGE', status = 'Draft' WHERE id = '{scaffold.Document}'");
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+            await ExecuteAsync(connection, $"UPDATE kernel.document SET status = 'Posted' WHERE id = '{scaffold.Document}'");
+            if (reversed)
+            {
+                await ReversedAsync(connection, scaffold);
+            }
+
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET line_status = 'Cancelled' WHERE id = '{scaffold.Line}'");
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET line_status = 'Open' WHERE id = '{scaffold.Line}'");
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            await EntriesAsync([], Count, Out, In);
+            await EntriesAsync([("-2", "Available")], Count, In);
+            await EntriesAsync([("2", "Blocked")], Count, Out);
+            await EntriesAsync([("-2", "Available"), ("2", "Blocked"), ("1", "Blocked")], Count);
+            await EntriesAsync([("-2", "Available"), ("2", "Blocked"), ("2", "Blocked")], Count, In);
+            // Two entries: a wrong status, a wrong quantity and the wrong direction, each on one side, then the move the other way round.
+            await EntriesAsync([("-2", "Blocked"), ("2", "Blocked")], Out);
+            await EntriesAsync([("-2", "Available"), ("2", "Available")], In);
+            await EntriesAsync([("-1", "Available"), ("2", "Blocked")], Out);
+            await EntriesAsync([("-2", "Available"), ("1", "Blocked")], In);
+            await EntriesAsync([("2", "Available"), ("2", "Blocked")], Out);
+            await EntriesAsync([("-2", "Available"), ("-2", "Blocked")], In);
+            await EntriesAsync([("2", "Available"), ("-2", "Blocked")], Out, In);
+
+            // The right two are no violation, and entries that reverse them are not counted.
+            Guid entryOut = Guid.NewGuid();
+            Guid entryIn = Guid.NewGuid();
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "-2", "0", June, journal, id: entryOut));
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "2", "0", June, journal, "Blocked", id: entryIn));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "2", "0", June, journal, reversalOf: entryOut));
+            await ExecuteAsync(connection, InventoryEntrySql(scaffold, "-2", "0", June, journal, "Blocked", reversalOf: entryIn));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+
+            async Task EntriesAsync((string Quantity, string Status)[] entries, params string[] violations)
+            {
+                foreach ((string quantity, string status) in entries)
+                {
+                    await ExecuteAsync(connection, InventoryEntrySql(scaffold, quantity, "0", June, journal, status));
+                }
+
+                await AssertReportedAsync(connection, "I-19", [.. violations.Select(violation => $"entity_id={scaffold.Line}; table_name=kernel.document_line; violation={violation}")]);
+            }
+        });
+
+    /// <summary>The query reports exactly these rows, each by the end of its text; then the plant is undone up to the savepoint, because a ledger row cannot be changed.</summary>
+    private static async Task AssertReportedAsync(NpgsqlConnection connection, string invariant, params string[] expected)
+    {
+        IReadOnlyList<string> rows = await InvariantQueries.RowsAsync(connection, invariant, Ct);
+        Assert.Equal(expected.Order(StringComparer.Ordinal), rows.Select(row => row[row.IndexOf("entity_id=", StringComparison.Ordinal)..]).Order(StringComparer.Ordinal));
+        await ExecuteAsync(connection, "ROLLBACK TO SAVEPOINT part");
+    }
+
     private static string LotSql(Guid id, Guid item, string number) =>
         $"INSERT INTO kernel.lot (id, item_id, lot_number, status, created_at, created_by, updated_at, updated_by) VALUES ('{id}', '{item}', '{number}', 'Released', {Audit})";
 

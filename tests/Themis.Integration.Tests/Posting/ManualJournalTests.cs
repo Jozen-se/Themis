@@ -648,6 +648,28 @@ public sealed class ManualJournalTests : IAsyncLifetime
         Assert.Equal(("23514", constraint), (refused.SqlState, refused.ConstraintName));
     }
 
+    [Theory]
+    [InlineData("item_id", "gen_random_uuid()")]
+    [InlineData("quantity", "1")]
+    [InlineData("unit_code", "'H87'")]
+    [InlineData("quantity_base", "1")]
+    [InlineData("warehouse_id", "gen_random_uuid()")]
+    [InlineData("lot_id", "gen_random_uuid()")]
+    [InlineData("stock_status", "'Available'")]
+    [InlineData("to_stock_status", "'Blocked'")]
+    [InlineData("entered_unit_cost", "0")]
+    [InlineData("unit_cost", "0")]
+    [InlineData("cost_amount", "0")]
+    public async Task H1_5_D_75_D_80_the_database_refuses_each_item_field_on_an_account_line(string column, string value)
+    {
+        (Guid debit, Guid credit) = await _data.AccountsAsync();
+        Guid id = await _data.DraftAsync("db-item-field", Pair(debit, credit));
+
+        Npgsql.PostgresException refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _db.ExecuteAsMigratorAsync($"UPDATE kernel.document_line SET {column} = {value} WHERE document_id = '{id}' AND line_number = 1", Ct));
+
+        Assert.Equal(("23514", "ck_document_line_account_line_item_fields"), (refused.SqlState, refused.ConstraintName));
+    }
+
     private async Task<string> AccountAsync(Guid account) => (string)(await _host.ScalarAsync("SELECT status || '|' || version FROM kernel.account WHERE id = @id", Ct, ("id", account)))!;
 
     /// <summary>An account of a chart SE01 does not use.</summary>

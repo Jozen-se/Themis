@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Persistence;
@@ -71,7 +72,7 @@ internal sealed class ListAuditEventsHandler : IQueryHandler<ListAuditEvents, Au
     }
 }
 
-/// <summary>An audit event as read, before and after as stored.</summary>
+/// <summary>An audit event as read, before and after as stored; no changes and <paramref name="UnreadableChanges"/> when the stored change is not a set of before and after pairs (H1-1, D-80).</summary>
 internal sealed record StoredAuditEvent(
     Guid Id,
     DateTimeOffset OccurredAt,
@@ -81,6 +82,7 @@ internal sealed record StoredAuditEvent(
     string EntityType,
     Guid EntityId,
     IReadOnlyDictionary<string, (JsonNode? Before, JsonNode? After)> Changes,
+    bool UnreadableChanges,
     string? IdempotencyKey,
     string? CorrelationId)
 {
@@ -94,7 +96,8 @@ internal sealed record StoredAuditEvent(
         EntityId,
         Changes.ToDictionary(change => change.Key, change => new AuditChangeView(AuditReferences.Shown(change.Value.Before, answers), AuditReferences.Shown(change.Value.After, answers)), StringComparer.Ordinal),
         IdempotencyKey,
-        CorrelationId);
+        CorrelationId,
+        UnreadableChanges);
 }
 
 /// <summary>
@@ -178,15 +181,58 @@ internal static class AuditTrailStore
             parameters, Read, cancellationToken);
     }
 
-    private static StoredAuditEvent Read(DbDataReader reader) => new(
-        reader.GetGuid(0),
-        reader.GetFieldValue<DateTimeOffset>(1),
-        reader.GetGuid(2),
-        reader.IsDBNull(3) ? null : reader.GetGuid(3),
-        reader.GetString(4),
-        reader.GetString(5),
-        reader.GetGuid(6),
-        JsonNode.Parse(reader.GetString(7))!.AsObject().ToDictionary(change => change.Key, change => (change.Value?["before"], change.Value?["after"]), StringComparer.Ordinal),
-        reader.IsDBNull(8) ? null : reader.GetString(8),
-        reader.IsDBNull(9) ? null : reader.GetString(9));
+    private static StoredAuditEvent Read(DbDataReader reader)
+    {
+        IReadOnlyDictionary<string, (JsonNode? Before, JsonNode? After)>? changes = Pairs(reader.GetString(7));
+        return new(
+            reader.GetGuid(0),
+            reader.GetFieldValue<DateTimeOffset>(1),
+            reader.GetGuid(2),
+            reader.IsDBNull(3) ? null : reader.GetGuid(3),
+            reader.GetString(4),
+            reader.GetString(5),
+            reader.GetGuid(6),
+            changes ?? new Dictionary<string, (JsonNode? Before, JsonNode? After)>(),
+            changes is null,
+            reader.IsDBNull(8) ? null : reader.GetString(8),
+            reader.IsDBNull(9) ? null : reader.GetString(9));
+    }
+
+    /// <summary>
+    /// The stored change as its before and after pairs, or null when it is not a set of them (H1-1, D-80): every writer stores an object
+    /// whose members each hold a before and an after, a text, null or a reference. The stored value of anything else is not shown, since
+    /// it could hold personal data (D-66); it is an answer about the row, never a 500.
+    /// </summary>
+    private static Dictionary<string, (JsonNode? Before, JsonNode? After)>? Pairs(string stored)
+    {
+        JsonNode? node;
+        try
+        {
+            node = JsonNode.Parse(stored);
+        }
+        catch (JsonException)
+        {
+            // jsonb holds valid JSON only, but nested deeper than the reader follows.
+            return null;
+        }
+
+        if (node is not JsonObject changes)
+        {
+            return null;
+        }
+
+        Dictionary<string, (JsonNode? Before, JsonNode? After)> pairs = new(StringComparer.Ordinal);
+        foreach ((string field, JsonNode? change) in changes)
+        {
+            if (change is not JsonObject pair || !pair.TryGetPropertyValue("before", out JsonNode? before) || !pair.TryGetPropertyValue("after", out JsonNode? after)
+                || before is JsonArray || after is JsonArray)
+            {
+                return null;
+            }
+
+            pairs[field] = (before, after);
+        }
+
+        return pairs;
+    }
 }

@@ -92,9 +92,9 @@ internal static class SettingStore
         return rows.Count == 0 ? null : rows[0];
     }
 
-    /// <summary>The rows of kernel.sod_conflict, the entity behind security.sod_conflicts (R-SEC-02, D-63), in pair order.</summary>
+    /// <summary>The rows of kernel.sod_conflict, the entity behind security.sod_conflicts (R-SEC-02, D-63), in pair order whatever the database's collation (H1-7).</summary>
     public static Task<IReadOnlyList<PermissionCodePair>> SodConflictPairsAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
-        unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT permission_a, permission_b FROM kernel.sod_conflict ORDER BY permission_a, permission_b",
+        unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT permission_a, permission_b FROM kernel.sod_conflict ORDER BY permission_a COLLATE \"C\", permission_b COLLATE \"C\"",
             new Dictionary<string, object?>(), reader => new PermissionCodePair(reader.GetString(0), reader.GetString(1)), cancellationToken);
 
     /// <summary>The rows of kernel.master_data_domain, the entity behind master_data.domains (R-MD-04, D-63), in order of their code.</summary>

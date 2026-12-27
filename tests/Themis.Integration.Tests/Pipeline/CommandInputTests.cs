@@ -290,6 +290,15 @@ public sealed class CommandInputTests : IAsyncLifetime
             .Concat(["0", "9", "NoSuchValue", string.Empty, $"{first}, {names[^1]}", $"{first},", $",{first}", $" {first}", $"{first} ", first.ToLowerInvariant(), first.ToUpperInvariant()]);
     }
 
+    /// <summary>H1-3 (R-API-03, D-80): the refusal names the field, in the text and in details.field, and the allowed values, and is the same text whatever the type is called. Null when it does.</summary>
+    internal static string? NamesFieldAndValues(CommandReply reply, string field, Type memberType)
+    {
+        string expected = $"'{field}' is one of {string.Join(", ", Enum.GetNames(Nullable.GetUnderlyingType(memberType) ?? memberType))}, sent as that name (D-77).";
+        JsonNode? error = reply.Json?["errors"]?.AsArray().Single();
+        (string? Detail, string? Message, string? Field) actual = (reply.Json?["detail"]?.GetValue<string>(), error?["message"]?.GetValue<string>(), error?["details"]?["field"]?.GetValue<string>());
+        return actual == (expected, expected, field) ? null : $"{actual}, expected {expected}";
+    }
+
     [Fact]
     public async Task RT_02_R_API_03_D_77_every_enum_member_of_every_command_takes_a_defined_name_only_and_a_number_or_another_text_is_400()
     {
@@ -314,6 +323,10 @@ public sealed class CommandInputTests : IAsyncLifetime
                     if ((reply.Status, reply.Code) != (400, "request_body_invalid"))
                     {
                         problems.Add($"{command.Name} {Json(member)} = {value.ToJsonString()}: {reply.Status} {reply.Code}.");
+                    }
+                    else if (NamesFieldAndValues(reply, inLine ? $"{Lines}[0].{Json(member)}" : Json(member), member.PropertyType) is { } problem)
+                    {
+                        problems.Add($"{command.Name} {Json(member)} = {value.ToJsonString()}: {problem}");
                     }
                 }
             }

@@ -154,7 +154,7 @@ internal static class CommandEndpoints
         }
         catch (JsonException exception)
         {
-            return ProblemDetailsBody.Http(StatusCodes.Status400BadRequest, "request_body_invalid", null, exception.Message, correlationId);
+            return ProblemDetailsBody.Unreadable("request_body_invalid", exception, correlationId);
         }
 
         // RR-73: the binder matches members without regard to letter case, so a body member that names a route value in
@@ -209,7 +209,7 @@ internal static class CommandEndpoints
         }
         catch (JsonException exception)
         {
-            return ProblemDetailsBody.Http(StatusCodes.Status400BadRequest, "request_body_invalid", null, exception.Message, correlationId);
+            return ProblemDetailsBody.Unreadable("request_body_invalid", exception, correlationId);
         }
 
         ICommandDispatcher dispatcher = http.RequestServices.GetRequiredService<ICommandDispatcher>();

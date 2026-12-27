@@ -247,6 +247,23 @@ public sealed class CompanyRaceTests : IAsyncLifetime
         Assert.Equal(0L, await _host.ScalarAsync(AdvisoryLockHeld, Ct));
     }
 
+    [Fact]
+    public async Task H1_4_R_MD_05_D_64_D_80_a_link_to_a_party_that_became_another_companys_own_after_the_checks_is_refused_by_the_index_with_party_already_company_party()
+    {
+        (Guid party, string number, string code) = await LinkablePartyAsync("UXP1", "552500-0001");
+        string other = TestPersonalData.OrganisationNumber("552500-0002");
+        // No two commands get here, since the link holds its party's version; the other company is test data, with a code and a number of its own.
+        _host.OrganisationCreateSeam.AfterDuplicateChecks = async (_, _, cancellationToken) => await _host.ScalarAsync(
+            "INSERT INTO kernel.company (id, code, party_id, legal_name, organisation_number, organisation_number_normalised, country_code, base_currency, time_zone, fiscal_year_start_month, chart_of_accounts_id, rounding_mode, tax_rounding_level, status, created_at, created_by, updated_at, updated_by) " +
+            $"SELECT gen_random_uuid(), 'UXP2', @party, @name, @number, '{DuplicateKeys.Normalise(other)}', country_code, base_currency, time_zone, fiscal_year_start_month, chart_of_accounts_id, rounding_mode, tax_rounding_level, status, created_at, created_by, updated_at, updated_by FROM kernel.company WHERE id = '{Milestone1OrganisationFixture.CompanyId}'",
+            cancellationToken, ("party", party), ("name", TestPersonalData.Name("Company of the party")), ("number", other));
+
+        CommandReply reply = await _host.PostAsync(OrganisationBodies.Companies, CompanyBodies.Create(code, TestPersonalData.Name("Linked too late"), number, partyId: party, partyVersion: 1), "uxp-link", cancellationToken: Ct);
+
+        Assert.Equal((422, "R-MD-05", "party_already_company_party"), (reply.Status, reply.RuleId, reply.Code));
+        Assert.Equal((1L, 0L), (await CompaniesOfAsync(party), await _host.ScalarAsync("SELECT count(*) FROM kernel.company WHERE code = @code", Ct, ("code", code))));
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------------------
 
     /// <summary>An Organisation party that a COMPANY.CREATE with the returned code and organisation number may link.</summary>

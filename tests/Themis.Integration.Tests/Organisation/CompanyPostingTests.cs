@@ -82,6 +82,22 @@ public sealed class CompanyPostingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task H1_2_R_MD_06_D_65_D_80_after_the_first_posting_the_same_time_zone_in_another_letter_case_is_no_change_of_it_and_is_stored_as_typed()
+    {
+        const string Typed = "europe/STOCKHOLM";
+        Guid item = await CreateItemAsync("CP-CASE");
+        (_, CommandReply posted) = await PostNewAsync("cp-case", [Line(1, item, "10", enteredUnitCost: "1.00")]);
+        Assert.True(posted.Status == 200, posted.Body);
+
+        CommandReply typed = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(timeZone: Typed), "cp-case-typed", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply another = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(timeZone: "europe/helsinki"), "cp-case-another", ifMatch: "\"2\"", cancellationToken: Ct);
+
+        Assert.True(typed.Status == 200, typed.Body);
+        Assert.Equal((422, "R-MD-06", "company_time_zone_fixed"), (another.Status, another.RuleId, another.Code));
+        Assert.Equal($"{Typed} 2", await _host.ScalarAsync("SELECT time_zone || ' ' || version FROM kernel.company WHERE id = @id", Ct, ("id", Se01)));
+    }
+
+    [Fact]
     public async Task R_MD_06_D_65_the_first_posting_alone_fixes_the_chart_of_accounts_when_the_company_has_no_posting_profile_rule_left()
     {
         CommandReply chart = await _host.PostAsync(OrganisationBodies.Charts, new { code = "K3", name = "K3-kontoplan" }, "chart-k3", cancellationToken: Ct);
