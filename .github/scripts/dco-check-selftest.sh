@@ -2,8 +2,9 @@
 # Proves the DCO check (D-36) on synthetic repositories: a signed commit passes, an unsigned commit fails, a sign-off
 # by another identity fails, a sign-off with the e-mail in another case passes, dependabot[bot] and
 # github-actions[bot] commits pass without a sign-off, an impostor using a bot's name with a non-GitHub address fails,
-# a merge commit passes without a sign-off, and an unsigned root commit merged in from an unrelated history fails
-# (RR-142). The dispatch wrapper (dco-dispatch.sh, RR-134) checks <main>..<head>:
+# a merge commit passes without a sign-off, and of two root commits merged in from an unrelated history the unsigned
+# one fails (RR-142) and the signed one passes (RR-149). The dispatch wrapper (dco-dispatch.sh, RR-134) checks
+# <main>..<head>:
 # it fails an unsigned commit under an exempt lock-file commit, ignores main's own commits, refuses a short main name
 # and is not shadowed by a tag, also when the main ref itself is absent.
 # Run by .github/workflows/dco.yml and by hand:
@@ -115,36 +116,49 @@ git -C "$repo" merge -q --no-ff --allow-unrelated-histories --no-edit unrelated
 git -C "$repo" branch -q -D unrelated
 expect "RR-142: an unsigned root commit merged in from an unrelated history fails" 1 "$repo"
 
+# RR-149: the counterpart, so a field read that failed every root commit would not pass this self-test.
+git -C "$repo" checkout -q --orphan unrelated
+git -C "$repo" rm -rfq .
+commit "$repo" p.txt "Alice Example" "alice@example.com" "Signed root commit" -s
+git -C "$repo" checkout -q work
+git -C "$repo" merge -q --no-ff --allow-unrelated-histories --no-edit unrelated
+git -C "$repo" branch -q -D unrelated
+expect "RR-149: a signed root commit merged in from an unrelated history passes" 0 "$repo"
+
 # RR-134: the dispatch path. The range is <main full ref>..<head>, the commits on the head that main does not have.
 dispatch="$(cd "$(dirname "$0")" && pwd)/dco-dispatch.sh"
 drepo="$work/dispatch"
+# dispatch_case <case name> <expected exit code> <main ref>: dco-dispatch.sh on the tip of the work branch.
+dispatch_case() {
+  run_case "$1" "$2" "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" "$3"
+}
 new_repo "$drepo"
 commit "$drepo" u.txt "Alice Example" "alice@example.com" "Unsigned"
-run_case "RR-134: a dispatch fails an unsigned branch" 1 "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" refs/heads/main
+dispatch_case "RR-134: a dispatch fails an unsigned branch" 1 refs/heads/main
 # A tag named like the main branch, pointing at the head: a short name would resolve to the tag and check nothing.
 # update-ref, not git tag: a developer's global tag.gpgSign would make git tag ask for a message and abort the run.
 git -C "$drepo" update-ref refs/tags/main work
 git -C "$drepo" update-ref refs/tags/refs/heads/main work
-run_case "RR-134: a short main name is refused, so a tag cannot shadow it" 2 "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" main
-run_case "RR-134: HEAD is refused, so a pseudo-ref cannot make the range empty" 2 "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" HEAD
-run_case "RR-134: the full main ref ignores a tag named after it and still fails the unsigned branch" 1 "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" refs/heads/main
+dispatch_case "RR-134: a short main name is refused, so a tag cannot shadow it" 2 main
+dispatch_case "RR-134: HEAD is refused, so a pseudo-ref cannot make the range empty" 2 HEAD
+dispatch_case "RR-134: the full main ref ignores a tag named after it and still fails the unsigned branch" 1 refs/heads/main
 # With the main ref itself absent, git's name lookup would fall back to the tag refs/tags/refs/heads/main and check nothing.
 main_sha="$(git -C "$drepo" show-ref --verify --hash refs/heads/main)"
 git -C "$drepo" update-ref -d refs/heads/main
-run_case "RR-134: an absent main ref is refused, not replaced by a tag of the same name" 2 "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" refs/heads/main
+dispatch_case "RR-134: an absent main ref is refused, not replaced by a tag of the same name" 2 refs/heads/main
 git -C "$drepo" update-ref refs/heads/main "$main_sha"
 git -C "$drepo" tag -d main refs/heads/main >/dev/null
 # The real shape of a lock-file head: an unsigned human commit under the exempt github-actions[bot] commit. A range
 # that checked only the tip would pass it.
 commit "$drepo" g.txt "github-actions[bot]" "41898282+github-actions[bot]@users.noreply.github.com" "Regenerate lock files"
-run_case "RR-134: a dispatch on a lock-file commit still fails the unsigned commit under it" 1 "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" refs/heads/main
+dispatch_case "RR-134: a dispatch on a lock-file commit still fails the unsigned commit under it" 1 refs/heads/main
 reset_work "$drepo"
 commit "$drepo" s.txt "Alice Example" "alice@example.com" "Signed" -s
 git -C "$drepo" checkout -q main
 # Main's own commit is unsigned, as squash commits on main are not checked (D-36): a range that reached into main fails.
 commit "$drepo" n.txt "Alice Example" "alice@example.com" "Main moves on"
 git -C "$drepo" checkout -q work
-run_case "RR-134: a dispatch passes a signed branch after main moved on and never checks main's own commits" 0 "$drepo" "$dispatch" "$(git -C "$drepo" rev-parse work)" refs/heads/main
+dispatch_case "RR-134: a dispatch passes a signed branch after main moved on and never checks main's own commits" 0 refs/heads/main
 
 if [ "$failures" -gt 0 ]; then
   echo "DCO self-test: $failures case(s) failed."

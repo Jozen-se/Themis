@@ -6,6 +6,8 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import snapshot  # noqa: E402
@@ -74,6 +76,20 @@ HEADER = "\n".join([
 
 def _convert_paragraph(inner):
     return snapshot.convert(f"<doc node='n' rev='1'><paragraph id='p'>{inner}</paragraph></doc>").rstrip("\n")
+
+
+def _text(text):
+    return f"<text>{escape(text)}</text>"
+
+
+def _p(text):
+    return f"<paragraph>{_text(text)}</paragraph>"
+
+
+def _convert_items(kind, *items):
+    """The lines of a list whose items hold the given blocks."""
+    items = "".join(f"<listItem>{item}</listItem>" for item in items)
+    return snapshot.convert(f"<doc node='n' rev='1'><list kind='{kind}'>{items}</list></doc>").split("\n")
 
 
 class ConvertTests(unittest.TestCase):
@@ -162,6 +178,153 @@ class ConvertTests(unittest.TestCase):
         doc = snapshot.convert("<doc node='n' rev='1'><embed id='e.2' caption='Lock order'/></doc>")
         self.assertEqual("*[Diagram in the live document: Lock order]*\n", doc)
 
+    def test_RR_148_an_item_keeps_its_marker_whatever_its_first_child_is_and_an_empty_item_is_its_marker_alone(self):
+        nested = "<list kind='bullet'><listItem>{0}</listItem><listItem>{1}</listItem></list>".format(_p("n1"), _p("n2"))
+        self.assertEqual(["1. A", "2. - n1", "   - n2", "3. C", ""], _convert_items("ordered", _p("A"), nested, _p("C")))
+        self.assertEqual(["1. A", "2.", "3. C", ""], _convert_items("ordered", _p("A"), "", _p("C")))
+        self.assertEqual(["- > q", "  >", ""], _convert_items("bullet", f"<blockquote>{_p('q')}</blockquote>"))
+
+    def test_RR_148_the_blocks_of_one_item_stay_apart_and_inside_the_item(self):
+        self.assertEqual(["1. First", "", "   Second", "2. Next", ""], _convert_items("ordered", _p("First") + _p("Second"), _p("Next")))
+        self.assertEqual(["- Text", "", "  ---", ""], _convert_items("bullet", _p("Text") + "<horizontalRule/>"))
+        nested = f"<list kind='bullet'><listItem>{_p('n')}</listItem></list>"
+        self.assertEqual(["1. A", "   - n", "", "   more A", ""], _convert_items("ordered", _p("A") + nested + _p("more A")))
+
+    def test_RR_148_a_nested_list_whose_first_item_is_empty_stays_apart_from_the_paragraph_above_it(self):
+        for kind, first, second in (("bullet", "-", "- n"), ("ordered", "1.", "2. n")):
+            for empty in ("", "<paragraph/>"):
+                nested = f"<list kind='{kind}'><listItem>{empty}</listItem><listItem>{_p('n')}</listItem></list>"
+                with self.subTest(kind=kind, empty=empty):
+                    self.assertEqual(["- Parent", "", "  " + first, "  " + second, ""], _convert_items("bullet", _p("Parent") + nested))
+
+    def test_RR_148_an_element_or_text_the_converter_does_not_write_is_refused_wherever_it_stands(self):
+        item, row = f"<listItem>{_p('A')}</listItem>", f"<row><cell>{_p('A')}</cell></row>"
+        refused = {
+            "<list> holds <pending>": f"<list kind='ordered'>{item}<pending id='x' intent='y'/>{item}</list>",
+            "<listItem> holds <pending>": "<list kind='bullet'><listItem><pending/></listItem></list>",
+            "<table> holds <pending>": f"<table>{row}<pending/></table>",
+            "<row> holds <pending>": f"<table><row><cell>{_p('A')}</cell><pending/></row></table>",
+            "<cell> holds <list>": f"<table><row><cell><list kind='bullet'>{item}</list></cell></row></table>",
+            "<codeBlock> holds <hardBreak>": "<codeBlock>a<hardBreak/>b</codeBlock>",
+            "<text> holds <pending>": "<codeBlock><text>a<pending/></text></codeBlock>",
+            "<blockquote> holds <pending>": "<blockquote><pending/></blockquote>",
+            "<doc> holds <pending>": "<pending/>",
+            "<embed> holds <paragraph>": f"<embed caption='c'>{_p('A')}</embed>",
+            "<horizontalRule> holds <text>": "<horizontalRule><text>a</text></horizontalRule>",
+            "<mention> holds <text>": "<paragraph><mention label='A'><text>a</text></mention></paragraph>",
+            "the kind 'numbered'": f"<list kind='numbered'>{item}</list>",
+            "a date in the read has no value": "<paragraph><date id='d'/></paragraph>",
+            "<doc> holds text of its own": "loose",
+            "<list> holds text of its own": f"<list kind='bullet'>{item}loose</list>",
+            "<listItem> holds text of its own": "<list kind='bullet'><listItem>loose</listItem></list>",
+            "<table> holds text of its own": f"<table>{row}loose</table>",
+            "<row> holds text of its own": "<table><row>loose</row></table>",
+            "<cell> holds text of its own": "<table><row><cell>loose</cell></row></table>",
+            "<blockquote> holds text of its own": "<blockquote>loose</blockquote>",
+            "<date> holds text of its own": "<paragraph><date value='2026-11-05'>loose</date></paragraph>",
+        }
+        for message, xml in refused.items():
+            with self.subTest(xml=xml), self.assertRaisesRegex(ValueError, message):
+                snapshot.convert(f"<doc node='n' rev='1'>{xml}</doc>")
+
+    def test_RR_148_whitespace_at_the_edge_of_a_mark_goes_outside_it(self):
+        self.assertEqual("**Parties** numbered", _convert_paragraph("<bold>Parties </bold><text>numbered</text>"))
+        self.assertEqual("a *b* c", _convert_paragraph("<text>a</text><italic> b </italic><text>c</text>"))
+        self.assertEqual("a b", _convert_paragraph("<text>a</text><bold> </bold><text>b</text>"))
+        self.assertEqual("**Parties (later)** x", _convert_paragraph("<bold>Parties </bold><bold>(later)</bold><text> x</text>"))
+
+    def test_RR_148_a_code_span_that_starts_and_ends_with_a_space_keeps_both(self):
+        self.assertEqual("a `  =  `", _convert_paragraph("<text>a </text><code> = </code>"))
+        self.assertEqual("a ` =`", _convert_paragraph("<text>a </text><code> =</code>"))
+        self.assertEqual("a ` ` b", _convert_paragraph("<text>a </text><code> </code><text> b</text>"))
+
+    def test_RR_148_a_hard_break_stays_on_the_line_of_its_heading_item_or_quote(self):
+        broken = "<text>x</text><hardBreak/><text>- y</text>"
+        self.assertEqual("x<br>- y", _convert_paragraph(broken))
+        self.assertEqual("## x<br>- y\n", snapshot.convert(f"<doc><paragraph heading='2'>{broken}</paragraph></doc>"))
+        self.assertEqual(["- x<br>- y", ""], _convert_items("bullet", f"<paragraph>{broken}</paragraph>"))
+        self.assertEqual(["> x<br>- y", ">"], snapshot.convert(
+            f"<doc><blockquote><paragraph>{broken}</paragraph></blockquote></doc>").split("\n"))
+        self.assertEqual("**a**<br>b", _convert_paragraph("<bold>a<hardBreak/></bold><text>b</text>"))
+        with self.assertRaisesRegex(ValueError, "code span .* holds a line break"):
+            _convert_paragraph("<code>a<hardBreak/>b</code>")
+
+    def test_RR_148_a_leading_block_marker_in_prose_is_escaped_in_a_paragraph_and_an_item(self):
+        for text, expected in (("- a", "\\- a"), ("+ a", "\\+ a"), ("* a", "\\* a"), ("-", "\\-"), ("2026. A year", "2026\\. A year"),
+                               ("1) a", "1\\) a"), ("# a", "\\# a"), ("> a", "\\> a"), ("---", "\\---"), ("~~~ a", "\\~~~ a"),
+                               ("``` a", "\\``` a"), ("_ _ _", "\\_ _ _")):
+            with self.subTest(text=text):
+                self.assertEqual(expected, _convert_paragraph(_text(text)))
+                self.assertEqual(["- " + expected, ""], _convert_items("bullet", f"<paragraph>{_text(text)}</paragraph>"))
+        for text in ("-a", "2026.5 a", "#1 a", "a - b", "1234567890. a"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _convert_paragraph(_text(text)))
+        self.assertEqual("**a** - b", _convert_paragraph("<bold>a</bold><text> - b</text>"))
+        self.assertEqual("## 1. Scope\n", snapshot.convert("<doc><paragraph heading='2'><text>1. Scope</text></paragraph></doc>"))
+
+    def test_RR_148_asterisks_are_escaped_where_they_pair_up_and_a_lone_one_is_not(self):
+        for text, expected in (("cost a*b and c*d", "cost a\\*b and c\\*d"), ("a **b** c", "a \\*\\*b\\*\\* c")):
+            with self.subTest(text=text):
+                self.assertEqual(expected, _convert_paragraph(_text(text)))
+        for text in ("Outbox:Relay:*, step 9", "5 * 6 * 7", "a*b"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _convert_paragraph(_text(text)))
+        # The pair counts across runs of one paragraph; what stands in a code span neither counts nor is escaped.
+        self.assertEqual("a\\*b `x*y` c\\*d", _convert_paragraph("<text>a*b </text><code>x*y</code><text> c*d</text>"))
+        self.assertEqual("a*b `x*y`", _convert_paragraph("<text>a*b </text><code>x*y</code>"))
+
+    def test_RR_148_underscores_are_escaped_where_they_pair_up_and_those_in_names_are_not(self):
+        for text, expected in (("an _id_ here", "an \\_id\\_ here"),):
+            with self.subTest(text=text):
+                self.assertEqual(expected, _convert_paragraph(_text(text)))
+        for text in ("posting_rule_id and party_role_id", "_UPDATED, _BLOCKED", "a _b"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _convert_paragraph(_text(text)))
+
+    def test_RR_148_backticks_are_escaped_where_they_pair_up_and_a_lone_run_is_not(self):
+        for text, expected in (("a `b` c", "a \\`b\\` c"),):
+            with self.subTest(text=text):
+                self.assertEqual(expected, _convert_paragraph(_text(text)))
+        for text in ("a ` b", "uses ``` and a `"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _convert_paragraph(_text(text)))
+
+    def test_RR_148_a_bracket_is_escaped_where_it_would_start_a_link_and_a_lone_one_is_not(self):
+        for text, expected in (("see [x](y)", "see \\[x](y)"), ("see [a [b]](x) c", "see \\[a \\[b]](x) c"),
+                               ("see [a [b] c](x)", "see \\[a \\[b] c](x)"), ("[Accept]: yes", "\\[Accept]: yes")):
+            with self.subTest(text=text):
+                self.assertEqual(expected, _convert_paragraph(_text(text)))
+        for text in ("[Accept]", "a [b] (c)", "see [Accept]: yes", "[a [b]]"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _convert_paragraph(_text(text)))
+
+    def test_RR_148_the_pair_is_looked_for_in_bold_italic_and_link_text_too(self):
+        for tag, attributes, start, end in (("bold", "", "**", "**"), ("italic", "", "*", "*"), ("link", " href='u'", "[", "](u)")):
+            with self.subTest(tag=tag):
+                self.assertEqual(f"{start}\\_a{end} b\\_", _convert_paragraph(f"<{tag}{attributes}>_a</{tag}><text> b_</text>"))
+
+    def test_RR_148_prose_from_a_mention_is_escaped_with_its_paragraph(self):
+        pair = "<text>_a_ </text>"
+        self.assertEqual("\\_a\\_ b\\_c", _convert_paragraph(pair + "<mention label='@b_c'/>"))
+        self.assertEqual("\\_a\\_ b\\_c", _convert_paragraph(pair + "<mention name='b_c'/>"))
+        with mock.patch.dict(snapshot.DOCUMENTS, {"d-1": "b_c"}):
+            self.assertEqual("\\_a\\_ b\\_c", _convert_paragraph(pair + "<mention ref='project/d-1'/>"))
+
+    def test_RR_148_known_limits_are_written_as_they_are(self):
+        self.assertEqual("## Issue #\n", snapshot.convert("<doc><paragraph heading='2'><text>Issue #</text></paragraph></doc>"))
+        self.assertEqual(["- --", ""], _convert_items("bullet", _p("--")))
+        self.assertEqual(["- ---", ""], _convert_items("bullet", "<horizontalRule/>"))
+        inner = "<list kind='bullet'><listItem/></list>"
+        self.assertEqual(["- - -", ""], _convert_items("bullet", f"<list kind='bullet'><listItem>{inner}</listItem></list>"))
+        chip = "<dropdown enum='e' index='0'>Decided</dropdown>"
+        self.assertEqual("[Decided](D-74)", _convert_paragraph(chip + "<text>(D-74)</text>"))
+        self.assertEqual("[Decided]: yes", _convert_paragraph(chip + "<text>: yes</text>"))
+        for text in ("a \\. b", "&copy; 2026", "~~a~~"):
+            with self.subTest(text=text):
+                self.assertEqual(text, _convert_paragraph(_text(text)))
+        quote, items = f"<blockquote>{_p('a')}</blockquote>", f"<list kind='bullet'><listItem>{_p('a')}</listItem></list>"
+        self.assertEqual("> a\n>\n> a\n>", snapshot.convert(f"<doc>{quote}{quote}</doc>"))
+        self.assertEqual("- a\n\n- a\n", snapshot.convert(f"<doc>{items}{items}</doc>"))
 
     def test_RR_148_a_known_document_mention_is_written_with_its_mapped_name_whatever_title_the_read_carries(self):
         for title in ("Themis Foundation Design", "Jozen ERP Foundation Design", "Themis Found", ""):
@@ -214,6 +377,26 @@ class SnapshotTests(unittest.TestCase):
     def test_RR_141_a_snapshot_without_its_header_is_refused(self):
         with self.assertRaises(ValueError):
             snapshot.write_snapshot("# Themis Fixture\n\nBody\n", FIXTURE_MARKDOWN, 9, "2026-11-05")
+
+    def test_RR_148_a_date_that_is_not_a_real_day_written_as_yyyy_mm_dd_is_refused(self):
+        current = HEADER + "\n# Themis Fixture\n\nOld body\n"
+        for date in ("05.11.2026", "2026-13-01", "2026-02-30", "20261105", "2026-W45-4", "2026-11-5", ""):
+            with self.subTest(date=date), self.assertRaises(ValueError):
+                snapshot.write_snapshot(current, FIXTURE_MARKDOWN, 9, date)
+
+    def test_RR_148_a_revision_line_whose_date_is_malformed_is_refused_rather_than_rewritten_in_part(self):
+        for taken in ("05.11.2026.", "2026-01-01.11.2026.", "2026-01-01. More"):
+            current = HEADER.replace("taken 2026-01-01.", "taken " + taken) + "\n# Themis Fixture\n\nOld body\n"
+            with self.subTest(taken=taken), self.assertRaisesRegex(ValueError, "no revision line"):
+                snapshot.write_snapshot(current, FIXTURE_MARKDOWN, 9, "2026-11-05")
+
+    def test_RR_148_a_saved_read_without_a_json_text_is_refused_naming_its_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            saved = os.path.join(directory, "notice.json")
+            with open(saved, "w", encoding="utf-8") as f:
+                json.dump([{"type": "text", "text": "notice only"}], f)
+            with self.assertRaisesRegex(ValueError, "notice.json holds no text element with a JSON object"):
+                snapshot.load_read(saved)
 
     def test_RR_141_a_read_of_another_document_is_refused(self):
         current = HEADER + "\n# Themis Other Document\n\nOld body\n"
@@ -515,6 +698,25 @@ class CutPageTests(unittest.TestCase):
             snapshot.main(args + [arg for page in SPEC_420_PAGES[1:] for arg in ("--page", page)])
             with open(target, encoding="utf-8") as f:
                 self.assertTrue(f.read().endswith("\n" + SPEC_420_MARKDOWN + "\n"))
+
+    def test_RR_149_the_gaps_a_cut_page_leaves_are_filled_before_the_gaps_that_were_open_after_it(self):
+        def item(name):
+            return f"<listItem id='{name}'>{_p(name)}</listItem>"
+
+        def gap(blocks, start):
+            return f"<gap blocks='{blocks}' cap='true' from='{start}'/>"
+
+        def page(inner, parent=""):
+            return _page_of(f"<doc node='n' rev='1'{parent}>{inner}</doc>")
+
+        # Page 2 fills the list's gap while the document's gap is still open, and is itself cut inside the list.
+        first = page(f"<list id='l.0' kind='bullet'>{item('i.1')}{gap(3, 'i.2')}</list>{gap(1, 'p.1')}")
+        cut = page(f"<list id='l.0' kind='bullet'><gap blocks='1'/>{item('i.2')}{gap(2, 'i.3')}</list>", " parent='l.0'")
+        rest = page(f"<list id='l.0' kind='bullet'><gap blocks='2'/>{item('i.3')}{item('i.4')}</list>", " parent='l.0'")
+        end = page("<gap blocks='1'/><paragraph id='p.1'><text>End</text></paragraph>")
+        merged = snapshot.merge_pages(first, [cut, rest, end])
+        self.assertEqual(["- i.1", "- i.2", "- i.3", "- i.4", "", "End", ""], snapshot.convert(merged).split("\n"))
+        self._refused("page 3 fills under the document.*give the pages in the order they were read", [first, cut, end, rest])
 
     def test_RR_148_a_gap_a_cut_page_leaves_that_no_later_page_fills_is_refused(self):
         reads = self._reads()
