@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 using Themis.Host.Messaging;
 using Themis.Host.Observability;
@@ -65,6 +67,16 @@ public sealed class Program
         }
 
         builder.Services.AddKernelOpenApi();
+        // P14-8: a missing value in a finding's sample is null, which the generator does not see on a dictionary's values.
+        builder.Services.Configure<OpenApiOptions>("v1", options => options.AddSchemaTransformer((schema, context, _) =>
+        {
+            if (context.JsonTypeInfo.Type == typeof(InvariantFindingView))
+            {
+                ((OpenApiSchema)((OpenApiSchema)((OpenApiSchema)schema.Properties!["sample"]).Items!).AdditionalProperties!).Type = JsonSchemaType.String | JsonSchemaType.Null;
+            }
+
+            return Task.CompletedTask;
+        }));
         builder.Services.AddKernelProblemDetails();
 
         WebApplication app = builder.Build();
@@ -141,7 +153,8 @@ public sealed class Program
         app.MapQuery<GetMasterDataDomain, MasterDataDomainView>(MasterDataDomainRoutes.Domain);
         app.MapQuery<ListMasterDataDomains, IReadOnlyList<MasterDataDomainView>>(MasterDataDomainRoutes.Domains);
         app.MapQuery<ListAuditEvents, AuditEventPage>(AuditRoutes.AuditEvents);
-        app.MapQuery<GetLatestInvariantRun, InvariantRunView>(InvariantRunRoutes.Latest);
+        app.MapQuery<GetLatestInvariantRun, InvariantRunView>(InvariantRunRoutes.Latest)
+            .WithDescription("The latest run of the invariant check with its findings, or with companyId those of that company and those without a company. INVARIANT_RUN.READ is installation-wide, as SETTING.SET is: a holder in any company can read the findings of every company (R-SEC-01, RR-52).");
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
 

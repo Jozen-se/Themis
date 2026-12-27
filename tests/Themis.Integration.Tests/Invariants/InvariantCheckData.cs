@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using Npgsql;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Posting;
@@ -22,9 +25,9 @@ internal static class InvariantCheckData
     private static readonly string Audit = $"now(), '{SystemUser}', now(), '{SystemUser}'";
 
     /// <summary>One run in process, on the query folder given or the one the program ships with.</summary>
-    public static async Task<InvariantCheckResult> RunAsync(string? connectionString, CancellationToken cancellationToken, string? folder = null, string? timeoutSeconds = null)
+    public static async Task<InvariantCheckResult> RunAsync(string? connectionString, CancellationToken cancellationToken, string? folder = null, string? timeoutSeconds = null, bool outputFails = false)
     {
-        await using StringWriter output = new();
+        await using StringWriter output = outputFails ? new FullDiskWriter() : new StringWriter();
         await using StringWriter error = new();
         int exit = await Themis.InvariantCheck.Program.RunAsync(connectionString, timeoutSeconds, folder ?? InvariantQueries.Directory, output, error, cancellationToken);
         return new InvariantCheckResult(exit, output.ToString(), error.ToString());
@@ -88,7 +91,7 @@ internal static class InvariantCheckData
             cancellationToken);
     }
 
-    private static string RepositoryRoot()
+    public static string RepositoryRoot()
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Themis.sln")))
@@ -104,6 +107,87 @@ internal static class InvariantCheckData
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(connectionString, cancellationToken);
         await using NpgsqlCommand command = new(sql, connection);
         return await command.ExecuteScalarAsync(cancellationToken);
+    }
+}
+
+/// <summary>Standard output on a full disk.</summary>
+internal sealed class FullDiskWriter : StringWriter
+{
+    public override Task WriteLineAsync(string? value) => throw new IOException("No space left on device");
+}
+
+/// <summary>
+/// A relay in front of the PostgreSQL server that passes everything on until the client sends its second COMMIT, which is the one of the
+/// invariant check's result: that one reaches the server, its answer does not reach the client, and the connection ends.
+/// </summary>
+internal sealed class LostCommitProxy : IAsyncDisposable
+{
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly string _host;
+    private readonly int _port;
+    private readonly Task _relay;
+
+    public LostCommitProxy(string connectionString)
+    {
+        NpgsqlConnectionStringBuilder target = new(connectionString);
+        (_host, _port) = (target.Host!, target.Port);
+        _listener.Start();
+        ConnectionString = new NpgsqlConnectionStringBuilder(connectionString) { Host = "127.0.0.1", Port = ((IPEndPoint)_listener.LocalEndpoint).Port, SslMode = SslMode.Disable, GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString;
+        _relay = RelayAsync();
+    }
+
+    public string ConnectionString { get; }
+
+    /// <summary>True once the server has answered a COMMIT that the client never heard of.</summary>
+    public bool Withheld { get; private set; }
+
+    private async Task RelayAsync()
+    {
+        using TcpClient client = await _listener.AcceptTcpClientAsync();
+        using TcpClient server = new();
+        await server.ConnectAsync(_host, _port);
+        NetworkStream fromClient = client.GetStream();
+        NetworkStream fromServer = server.GetStream();
+        byte[] request = new byte[65536];
+        byte[] answer = new byte[65536];
+        int commits = 0;
+        Task<int> asked = fromClient.ReadAsync(request).AsTask();
+        Task<int> answered = fromServer.ReadAsync(answer).AsTask();
+        while (true)
+        {
+            if (await Task.WhenAny(asked, answered) == asked)
+            {
+                int length = await asked;
+                if (length == 0)
+                {
+                    return;
+                }
+
+                // The statement ends with a zero byte, so READ COMMITTED does not count.
+                commits += Encoding.ASCII.GetString(request, 0, length).Contains("COMMIT\0", StringComparison.Ordinal) ? 1 : 0;
+                await fromServer.WriteAsync(request.AsMemory(0, length));
+                asked = fromClient.ReadAsync(request).AsTask();
+            }
+            else
+            {
+                int length = await answered;
+                if (commits == 2)
+                {
+                    Withheld = length > 0;
+                    return;
+                }
+
+                await fromClient.WriteAsync(answer.AsMemory(0, length));
+                answered = fromServer.ReadAsync(answer).AsTask();
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _listener.Stop();
+        await _relay;
+        _listener.Dispose();
     }
 }
 

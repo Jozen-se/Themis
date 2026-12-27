@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Themis.Integration.Tests.Identity;
 using Themis.Integration.Tests.Pipeline;
@@ -67,13 +68,20 @@ public sealed class InvariantRunQueryTests : IClassFixture<SeededDatabase>, IAsy
         JsonNode finding = company["findings"]![0]!;
         Assert.Equal(21L, finding["rowCount"]!.GetValue<long>());
         Assert.Equal("""[{"number":null,"violation":"planted"}]""", finding["sample"]!.ToJsonString());
+
+        // A client reads the null back as null, and the published schema allows it.
+        InvariantFindingView read = finding.Deserialize<InvariantFindingView>(JsonSerializerOptions.Web)!;
+        Assert.Equal([new("number", null), new KeyValuePair<string, string?>("violation", "planted")], Assert.Single(read.Sample).OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        JsonNode published = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(InvariantCheckData.RepositoryRoot(), "openapi", "v1.json"), Ct))!;
+        JsonNode values = published["components"]!["schemas"]!["InvariantFindingView"]!["properties"]!["sample"]!["items"]!["additionalProperties"]!["type"]!;
+        Assert.Equal(["null", "string"], values.AsArray().Select(type => type!.GetValue<string>()).Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public async Task R_SEC_01_P14_8_a_reader_in_one_company_reads_it_there_and_not_in_another_and_without_INVARIANT_RUN_READ_it_is_403()
+    public async Task R_SEC_01_P14_8_RR_52_a_reader_in_one_company_may_name_only_that_company_but_reads_every_companys_findings_in_installation_scope_and_without_INVARIANT_RUN_READ_it_is_403()
     {
         Guid other = await _access.CreateCompanyAsync();
-        await PlantAsync(TimeProvider.System.GetUtcNow(), ("I-01", other));
+        await PlantAsync(TimeProvider.System.GetUtcNow(), ("I-01", other), ("I-02", AccessControlHarness.Company));
         (Guid role, _) = await _access.CreateRoleAsync("INVARIANT_RUN.READ");
         (Guid reader, string subject) = await _access.CreateUserAsync();
         await _access.AssignAsync(reader, role, company: other);
@@ -81,7 +89,10 @@ public sealed class InvariantRunQueryTests : IClassFixture<SeededDatabase>, IAsy
         JsonNode own = await ReadAsync($"{Latest}?companyId={other}", subject);
         Assert.Equal([$"I-01 {other}"], Findings(own));
         await AssertForbiddenAsync($"{Latest}?companyId={AccessControlHarness.Company}", subject, "out_of_scope");
+        // A company that does not exist answers the same.
         await AssertForbiddenAsync($"{Latest}?companyId={Guid.NewGuid()}", subject, "out_of_scope");
+        // Installation scope is met by a company-wide assignment in any company, so this reader sees the finding of the company refused above.
+        Assert.Equal([$"I-01 {other}", $"I-02 {AccessControlHarness.Company}"], Findings(await ReadAsync(Latest, subject)));
 
         (_, string stranger) = await _access.CreateUserAsync();
         foreach (string without in new[] { stranger, TestUsers.OrganisationAdministratorSubject, TestUsers.SettingsAdministratorSubject })

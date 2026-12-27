@@ -12067,6 +12067,7 @@
           "Themis.Host"
         ],
         "summary": "INVARIANT_RUN.READ",
+        "description": "The latest run of the invariant check with its findings, or with companyId those of that company and those without a company. INVARIANT_RUN.READ is installation-wide, as SETTING.SET is: a holder in any company can read the findings of every company (R-SEC-01, RR-52).",
         "operationId": "GetLatestInvariantRun",
         "responses": {
           "200": {
@@ -14148,7 +14149,10 @@
             "items": {
               "type": "object",
               "additionalProperties": {
-                "type": "string"
+                "type": [
+                  "null",
+                  "string"
+                ]
               }
             }
           }

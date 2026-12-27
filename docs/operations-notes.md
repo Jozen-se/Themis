@@ -72,11 +72,14 @@ dotnet Themis.InvariantCheck.dll
 |---|---|---|
 | 0 | The run is stored and found nothing | Nothing |
 | 1 | The run is stored and has findings | See below |
-| 2 | The check could not run or could not store its result; nothing is stored, and standard error says why and lists what it had found until then | Remove the cause and run it again |
+| 2 | The check could not run or could not store its result, or another run was in progress. Nothing is stored, and standard error says why and lists what it had found until then. One exception: when the connection is lost while the result is being committed, the run may be stored or not, and standard error says that | Remove the cause and run it again |
 
-The program writes one line per finding, with the invariant, the number of rows and the company, to standard output. The
+The program writes one line per finding, with the invariant, the number of rows and the company, to standard output. If that
+fails after the result is stored, on a full log disk for example, the exit code is still 0 or 1. The
 stored run, with up to 20 rows per finding, is read with `GET /v1/kernel/invariant-runs/latest`, for which the caller needs
-INVARIANT_RUN.READ (shipped with the role ACCESS_ADMINISTRATOR).
+INVARIANT_RUN.READ (shipped with the role ACCESS_ADMINISTRATOR). **That permission is installation-wide wherever it is
+assigned**, as SETTING.SET is (R-SEC-01, RR-52): a holder in any one company can read the findings of every company, with their
+sample rows. Access reviews should treat it so.
 
 **A finding means that stored data contradicts itself.** The commands and the database should make that impossible, so treat it as a defect
 or as a change made past the application, find the cause first and keep the rows. Correct by reversal and a new posting (R-LED-01),
@@ -99,8 +102,8 @@ What to know before you schedule it:
 - **A long run holds back vacuum.** All queries share one snapshot, so while they run PostgreSQL cannot remove row versions that
   have died since the start, in any table. Run it at a quiet time. `InvariantCheck__StatementTimeoutSeconds` limits each query, not the run
   (1 to 86,400, 1,800 when it is not set); a query that reaches it gives exit code 2.
-- **Do not start two runs at once.** The latest run is the one that finished last. A slower run with an older snapshot can finish
-  after a faster one and hide what that one found.
+- **One run at a time.** A run that starts while another is in progress in the same database ends with exit code 2. If a run was
+  cut off from the database, the server can take some time to notice, and new runs are refused until then.
 - **Two clocks.** The age of a run is the host's clock minus the time the database wrote. If the two differ, the limit is off by as much.
 - **The results are not tamper-proof.** The application and `themis_invariant` cannot change or delete a stored run; the owner role
   `themis_migrator` can, and no trigger stops it, unlike for the ledgers.

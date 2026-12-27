@@ -18,11 +18,6 @@ internal sealed class GetLatestInvariantRunHandler : IQueryHandler<GetLatestInva
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);
-        if (query.CompanyId is { } company && await OrganisationStore.FindCompanyAsync(context.UnitOfWork, company, cancellationToken) is null)
-        {
-            return Error.NotFound(OrganisationErrors.CompanyNotFound, $"Company {company} does not exist.");
-        }
-
         InvariantRunView? run = await InvariantRunStore.LatestAsync(context.UnitOfWork, query.CompanyId, cancellationToken);
         return run is null ? Error.NotFound(NotFound, "The invariant check has not run yet.") : run;
     }

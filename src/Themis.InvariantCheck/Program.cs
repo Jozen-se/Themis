@@ -19,7 +19,10 @@ public static class Program
     /// <summary>The run is stored and found violating rows.</summary>
     public const int Findings = 1;
 
-    /// <summary>Nothing is stored: no connection, a wrong role, no or unreadable query files, a query error, a timeout, or the result refused.</summary>
+    /// <summary>
+    /// Nothing is stored: no connection, a wrong role, another run in progress, no or unreadable query files, a query error, a timeout, or
+    /// the result refused. One exception: when the connection is lost during the COMMIT of the result, nobody can know, and the error says so.
+    /// </summary>
     public const int CouldNotRun = 2;
 
     private const string ConnectionVariable = "ConnectionStrings__InvariantCheck";
@@ -35,14 +38,17 @@ public static class Program
         Console.Error,
         CancellationToken.None);
 
-    /// <summary>One run with explicit configuration, query folder and writers; the tests call it in process.</summary>
+    /// <summary>
+    /// One run with explicit configuration, query folder and writers; the tests call it in process. The exit code tells what is stored:
+    /// output or errors that cannot be written, on a full log disk for example, never change it.
+    /// </summary>
     public static async Task<int> RunAsync(string? connectionString, string? timeoutSeconds, string queryFolder, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            await error.WriteLineAsync($"No connection string: set the environment variable {ConnectionVariable}; it names the role {InvariantRunner.RequiredRole}.");
+            await TryWriteAsync(error, $"No connection string: set the environment variable {ConnectionVariable}; it names the role {InvariantRunner.RequiredRole}.");
             return CouldNotRun;
         }
 
@@ -50,47 +56,74 @@ public static class Program
         if (!string.IsNullOrWhiteSpace(timeoutSeconds)
             && (!int.TryParse(timeoutSeconds, NumberStyles.None, CultureInfo.InvariantCulture, out seconds) || seconds is < 1 or > MaxTimeoutSeconds))
         {
-            await error.WriteLineAsync($"{TimeoutVariable} is '{timeoutSeconds}'; it is a whole number of seconds from 1 to {MaxTimeoutSeconds}.");
+            await TryWriteAsync(error, $"{TimeoutVariable} is '{timeoutSeconds}'; it is a whole number of seconds from 1 to {MaxTimeoutSeconds}.");
             return CouldNotRun;
         }
 
         List<Finding> findings = [];
+        string? stored = null;
         try
         {
             QuerySet queries = await QuerySet.LoadAsync(queryFolder, cancellationToken);
-            await using NpgsqlConnection connection = new(connectionString);
+            // Not pooled: closing the connection ends the session, and with it the lock of the run.
+            await using NpgsqlConnection connection = new(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
             await connection.OpenAsync(cancellationToken);
             InvariantRunner runner = new(connection, seconds);
             await runner.RequireRoleAsync(cancellationToken);
+            await runner.RequireOnlyRunAsync(cancellationToken);
             DateTimeOffset startedAt = await runner.CheckAsync(queries, findings, cancellationToken);
             Guid run = await runner.StoreAsync(startedAt, Version, queries.Hash, findings, cancellationToken);
-            await WriteAsync(output, findings);
-            await output.WriteLineAsync($"Invariant check run {run}: {queries.Files.Count} queries, {findings.Count} findings.");
-            return findings.Count == 0 ? Clean : Findings;
+            stored = $"Invariant check run {run}: {queries.Files.Count} queries, {findings.Count} findings.";
+            await runner.ReleaseAsync(cancellationToken);
         }
 #pragma warning disable CA1031 // The exit code is the program's answer to operations: whatever stops the run is 2 (P14-6), never an unhandled exception.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
-            await error.WriteLineAsync($"The invariant check could not run; no result is recorded. {InvariantCheckException.Describe(exception)}");
-            if (findings.Count > 0)
+            // Once the run is stored, an error while the connection closes changes nothing about it.
+            if (stored is null)
             {
-                await error.WriteLineAsync("Found before it stopped, and not recorded:");
-                await WriteAsync(error, findings);
-            }
+                string result = exception is InvariantCheckException { ResultMayBeStored: true } ? "it is not known whether the result is recorded" : "no result is recorded";
+                await TryWriteAsync(error, $"The invariant check could not run; {result}. {InvariantCheckException.Describe(exception)}");
+                if (findings.Count > 0)
+                {
+                    await TryWriteAsync(error, ["Found before it stopped:", .. Lines(findings)]);
+                }
 
-            return CouldNotRun;
+                return CouldNotRun;
+            }
         }
+
+        if (await TryWriteAsync(output, [.. Lines(findings), stored!]) is { } unwritten)
+        {
+            await TryWriteAsync(error, $"{stored} The run is stored, but the output could not be written. {unwritten}");
+        }
+
+        return findings.Count == 0 ? Clean : Findings;
     }
 
     /// <summary>The build's version with its source revision, as the SDK writes it.</summary>
     private static string Version => typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
-    private static async Task WriteAsync(TextWriter writer, List<Finding> findings)
+    private static IEnumerable<string> Lines(List<Finding> findings) =>
+        findings.Select(finding => $"{finding.InvariantId}: {finding.RowCount} violating rows, {(finding.CompanyId is { } company ? $"company {company}" : "no company")}");
+
+    /// <summary>Writes the lines and returns null, or the reason why they could not be written.</summary>
+    private static async Task<string?> TryWriteAsync(TextWriter writer, params string[] lines)
     {
-        foreach (Finding finding in findings)
+        try
         {
-            await writer.WriteLineAsync($"{finding.InvariantId}: {finding.RowCount} violating rows, {(finding.CompanyId is { } company ? $"company {company}" : "no company")}");
+            foreach (string line in lines)
+            {
+                await writer.WriteLineAsync(line);
+            }
+
+            await writer.FlushAsync();
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            return exception.Message;
         }
     }
 }

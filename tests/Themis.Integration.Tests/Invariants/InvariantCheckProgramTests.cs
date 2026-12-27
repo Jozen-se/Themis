@@ -124,10 +124,7 @@ public sealed class InvariantCheckProgramTests : IAsyncLifetime
         await using NpgsqlConnection holder = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
         await ExecuteAsync(holder, $"SELECT pg_advisory_lock({SnapshotLock})");
         Task<InvariantCheckResult> run = InvariantCheckData.RunAsync(Connection, Ct, folder.FullPath);
-        while (!run.IsCompleted && (long)(await ScalarAsync($"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = {SnapshotLock} AND NOT granted"))! == 0)
-        {
-            await Task.Delay(20, Ct);
-        }
+        await WaitAsync(run, $"locktype = 'advisory' AND objid = {SnapshotLock}");
 
         await InvariantCheckData.PlantGapsAsync(_db, Se01, Ct);
         Assert.False(run.IsCompleted);
@@ -138,6 +135,74 @@ public sealed class InvariantCheckProgramTests : IAsyncLifetime
         // The next run, which starts after the violation, reports it.
         Assert.Equal(Themis.InvariantCheck.Program.Findings, (await InvariantCheckData.RunAsync(Connection, Ct)).ExitCode);
         Assert.Equal((2L, 1L), await StoredAsync());
+    }
+
+    [Fact]
+    public async Task P14_6_P14_7_a_second_run_while_one_is_reading_or_storing_exits_2_and_stores_nothing_so_it_cannot_hide_a_finding()
+    {
+        await InvariantCheckData.PlantGapsAsync(_db, Se01, Ct);
+        using QueryFolder folder = new QueryFolder().With(QueryFolder.First, $"SELECT NULL::uuid AS company_id WHERE pg_advisory_xact_lock({SnapshotLock})::text IS NULL");
+        await using NpgsqlConnection holder = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        await ExecuteAsync(holder, $"SELECT pg_advisory_lock({SnapshotLock})");
+        Task<InvariantCheckResult> first = InvariantCheckData.RunAsync(Connection, Ct, folder.FullPath);
+        await WaitAsync(first, $"locktype = 'advisory' AND objid = {SnapshotLock}");
+        AssertRefused(await InvariantCheckData.RunAsync(Connection, Ct));
+
+        // Now the first run reads on and is held where it stores its result, in its second transaction.
+        await using NpgsqlConnection owner = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        await using (NpgsqlTransaction transaction = await owner.BeginTransactionAsync(Ct))
+        {
+            await ExecuteAsync(owner, "LOCK TABLE kernel.invariant_run IN EXCLUSIVE MODE");
+            await ExecuteAsync(holder, $"SELECT pg_advisory_unlock({SnapshotLock})");
+            await WaitAsync(first, "relation = 'kernel.invariant_run'::regclass");
+            AssertRefused(await InvariantCheckData.RunAsync(Connection, Ct));
+            await transaction.RollbackAsync(Ct);
+        }
+
+        Assert.Equal(Themis.InvariantCheck.Program.Findings, (await first).ExitCode);
+        Assert.Equal((1L, 1L), await StoredAsync());
+        // The lock ends with the run.
+        Assert.Equal(Themis.InvariantCheck.Program.Findings, (await InvariantCheckData.RunAsync(Connection, Ct)).ExitCode);
+        Assert.Equal((2L, 2L), await StoredAsync());
+
+        static void AssertRefused(InvariantCheckResult second)
+        {
+            Assert.Equal(Themis.InvariantCheck.Program.CouldNotRun, second.ExitCode);
+            Assert.Contains("no result is recorded. Another run is in progress in this database.", second.Error, StringComparison.Ordinal);
+        }
+    }
+
+    // ---- the result is stored, the answer is not heard or cannot be written ---------------------------------------------
+
+    [Fact]
+    public async Task P14_6_output_that_cannot_be_written_after_the_result_is_stored_does_not_change_the_exit_code()
+    {
+        InvariantCheckResult clean = await InvariantCheckData.RunAsync(Connection, Ct, outputFails: true);
+        await InvariantCheckData.PlantGapsAsync(_db, Se01, Ct);
+        InvariantCheckResult findings = await InvariantCheckData.RunAsync(Connection, Ct, outputFails: true);
+
+        Assert.Equal((Themis.InvariantCheck.Program.Clean, Themis.InvariantCheck.Program.Findings), (clean.ExitCode, findings.ExitCode));
+        Assert.All(new[] { clean, findings }, result => Assert.Contains("The run is stored, but the output could not be written. No space left on device", result.Error, StringComparison.Ordinal));
+        Assert.Equal((2L, 1L), await StoredAsync());
+    }
+
+    [Fact]
+    public async Task P14_6_a_COMMIT_of_the_result_that_the_database_does_not_answer_exits_2_and_says_that_the_result_may_be_stored_or_not()
+    {
+        await InvariantCheckData.PlantGapsAsync(_db, Se01, Ct);
+        InvariantCheckResult result;
+        await using (LostCommitProxy proxy = new(Connection))
+        {
+            result = await InvariantCheckData.RunAsync(proxy.ConnectionString, Ct);
+            Assert.True(proxy.Withheld, result.Error);
+        }
+
+        Assert.Equal(Themis.InvariantCheck.Program.CouldNotRun, result.ExitCode);
+        Assert.Contains("it is not known whether the result is recorded", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("no result is recorded", result.Error, StringComparison.Ordinal);
+        Assert.Contains($"I-09: 25 violating rows, company {Se01}", result.Error, StringComparison.Ordinal);
+        // Here it was: the server committed.
+        Assert.Equal((1L, 1L), await StoredAsync());
     }
 
     // ---- exit code 2: nothing recorded ----------------------------------------------------------------------------------
@@ -218,6 +283,15 @@ public sealed class InvariantCheckProgramTests : IAsyncLifetime
     private async Task<long> CountAsync(string table) => (long)(await ScalarAsync($"SELECT count(*) FROM {table}"))!;
 
     private Task<object?> ScalarAsync(string sql) => InvariantCheckData.ScalarAsync(_db.SuperuserConnectionString, sql, Ct);
+
+    /// <summary>Returns once a session waits for the lock, or once the run has ended.</summary>
+    private async Task WaitAsync(Task run, string condition)
+    {
+        while (!run.IsCompleted && (long)(await ScalarAsync($"SELECT count(*) FROM pg_locks WHERE {condition} AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"))! == 0)
+        {
+            await Task.Delay(20, Ct);
+        }
+    }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
     {

@@ -7,7 +7,9 @@ namespace Themis.Kernel.Contracts.Organisation;
 /// GET /v1/kernel/invariant-runs/latest?companyId= (INVARIANT_RUN.READ; milestone 2 step 14; D-80, P14-8): the latest run of the
 /// invariant check program, by the time it finished, with the findings the caller may see and their number. Without companyId the scope
 /// is the installation and every finding shows; with it the scope is that company, and its own findings and those without a company
-/// show. 404 invariant_run_not_found before the first run, company_not_found for a company that does not exist.
+/// show. INVARIANT_RUN.READ is therefore installation-wide wherever it is assigned, as SETTING.SET is (R-SEC-01, RR-52): a holder in any
+/// company can read the findings of every company. 404 invariant_run_not_found before the first run; a company the caller has no
+/// assignment in, or that does not exist, is 403 out_of_scope.
 /// </summary>
 [Query("INVARIANT_RUN.READ")]
 [ScopeKinds(ScopeKind.Installation, ScopeKind.Company)]

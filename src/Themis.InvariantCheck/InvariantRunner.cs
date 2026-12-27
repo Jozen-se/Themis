@@ -27,6 +27,9 @@ internal sealed class InvariantRunner
     public const string RequiredRole = "themis_invariant";
     private const string CompanyColumn = "company_id";
 
+    /// <summary>The advisory lock of a run, in the two-integer key space of the kernel's fixed locks; 1410 is this program's class.</summary>
+    private const string RunLock = "1410, 1";
+
     private readonly NpgsqlConnection _connection;
     private readonly int _statementTimeoutSeconds;
 
@@ -45,6 +48,26 @@ internal sealed class InvariantRunner
         {
             throw new InvariantCheckException($"Connected as '{role}'; the invariant check runs only as '{RequiredRole}'.");
         }
+    }
+
+    /// <summary>
+    /// One run at a time in a database: the session holds a lock until the result is stored. Without it a slow run on an older snapshot could
+    /// finish after a faster one and hide what that one found, since FISCAL_PERIOD.CLOSE reads the run that finished last (P14-7).
+    /// </summary>
+    public async Task RequireOnlyRunAsync(CancellationToken cancellationToken)
+    {
+        await using NpgsqlCommand command = new($"SELECT pg_try_advisory_lock({RunLock})", _connection);
+        if (await command.ExecuteScalarAsync(cancellationToken) is not true)
+        {
+            throw new InvariantCheckException("Another run is in progress in this database.");
+        }
+    }
+
+    /// <summary>Gives the lock back at once; the server does it by itself some time after a session has ended.</summary>
+    public async Task ReleaseAsync(CancellationToken cancellationToken)
+    {
+        await using NpgsqlCommand command = new($"SELECT pg_advisory_unlock({RunLock})", _connection);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>
@@ -148,7 +171,17 @@ internal sealed class InvariantRunner
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+#pragma warning disable CA1031 // Whatever interrupts the COMMIT leaves the same question open.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            throw new InvariantCheckException($"The database did not confirm the COMMIT of run {run}. {InvariantCheckException.Describe(exception)}", exception) { ResultMayBeStored = true };
+        }
+
         return run;
     }
 }

@@ -1579,8 +1579,9 @@ dotnet run --project src/Themis.InvariantCheck; echo "exit code $?"
 ```
 
 - **One snapshot.** All queries run in one read-only REPEATABLE READ transaction, so a violation committed after the run
-  started is left for the next one. The result is written in a second transaction. `InvariantCheck__StatementTimeoutSeconds`
-  limits each query (1 to 86,400 seconds, 1,800 when it is not set).
+  started is left for the next one. The result is written in a second transaction. A session advisory lock spans both, so a
+  second run at the same time is refused (exit code 2) and cannot hide what the first one found.
+  `InvariantCheck__StatementTimeoutSeconds` limits each query (1 to 86,400 seconds, 1,800 when it is not set).
 - **The query files** are copied beside the program at build time. A file is named after its invariant and returns `company_id`
   (uuid, null for a row of no company) as its first column. The rows of one query and company are one finding. An empty folder,
   another file name or another first column stops the run.
@@ -1592,7 +1593,8 @@ dotnet run --project src/Themis.InvariantCheck; echo "exit code $?"
   `KernelPrivilegeMatrix.InvariantCheck`, and each guarded table it reads has the policy `rls_invariant_select`. A query that reads a
   new table needs both, and `InvariantCheckRoleTests` compares what the role and the owner see.
 - **Reading the result.** `GET /v1/kernel/invariant-runs/latest` (INVARIANT_RUN.READ, shipped to ACCESS_ADMINISTRATOR): without
-  `companyId` every finding, with it those of the company and those without a company, and their number. 404
+  `companyId` every finding, with it those of the company and those without a company, and their number. The permission is
+  installation-wide wherever it is assigned (RR-52): a holder in any company can read every company's findings. 404
   `invariant_run_not_found` before the first run. A new column in a query is shown there, so `InvariantCheckRoleTests` holds the
   list of columns, none of which may be personal data.
 

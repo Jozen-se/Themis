@@ -22,6 +22,9 @@ internal sealed class InvariantCheckException : Exception
     {
     }
 
+    /// <summary>True when the COMMIT of the result was sent and not confirmed: the run may be stored or not (P14-6).</summary>
+    public bool ResultMayBeStored { get; init; }
+
     /// <summary>The reason for the log. A PostgresException's detail can quote a row, so only its state and message are given.</summary>
     public static string Describe(Exception exception) =>
         exception is PostgresException postgres ? $"PostgreSQL error {postgres.SqlState}: {postgres.MessageText}" : exception.Message;
