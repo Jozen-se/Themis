@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Messaging;
+using Themis.Kernel.Identity;
 
 namespace Themis.Architecture.Tests;
 
@@ -296,6 +298,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
             .Append("`THEMIS_COMMANDS_RECORD=1 dotnet test --project tests/Themis.Architecture.Tests --filter-class Themis.Architecture.Tests.CommandCatalogueTests`.\n")
             .Append("The error codes are the command's own; every command also answers 401, 403, 409 for a concurrent duplicate,\n")
             .Append("422 `idempotency_key_reused` and, with If-Match, 428 from the pipeline (Build Brief, API conventions).\n\n");
+        RenderOtherPermissions(text);
         foreach (Type type in commands)
         {
             CommandAttribute command = type.GetCustomAttribute<CommandAttribute>(inherit: false)!;
@@ -317,6 +320,25 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
         }
 
         return text.ToString().TrimEnd('\n') + "\n";
+    }
+
+    /// <summary>The permissions a role can hold that are no command of their own, so that the file names every permission code.</summary>
+    private static void RenderOtherPermissions(StringBuilder text)
+    {
+        text.Append("## Permissions that are not commands\n\n")
+            .Append("A role is a list of permission codes: those of the commands below, except the operator commands, and these. A `TYPE.READ`\n")
+            .Append("permission covers every read of its type; each other one is checked by the commands or the read beside it.\n\n")
+            .Append("| Permission | Scope | Risk | Checked by |\n|---|---|---|---|\n");
+        foreach (PermissionDefinition permission in PermissionCatalog.Definition.Permissions
+            .Where(permission => permission.Code.EndsWith(".READ", StringComparison.Ordinal) || PermissionCatalog.HandlerChecked.ContainsKey(permission.Code))
+            .OrderBy(permission => permission.Code, StringComparer.Ordinal))
+        {
+            text.Append("| `").Append(permission.Code).Append("` | ").Append(permission.InstallationScope ? "installation" : "company").Append(" | ")
+                .Append(permission.RiskLevel).Append(" | ")
+                .Append(PermissionCatalog.HandlerChecked.TryGetValue(permission.Code, out IReadOnlyList<string>? checkedBy) ? Join(checkedBy, code: true) : "its reads").Append(" |\n");
+        }
+
+        text.Append('\n');
     }
 
     private static string Join(IReadOnlyList<string>? values, bool code = false) =>

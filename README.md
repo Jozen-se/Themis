@@ -62,12 +62,17 @@ DCO check again on the result (RR-134).
 
 ## Quick start
 
+This sets up a development database with test data. To install Themis for yourself, from an empty machine to a first posting and a backup,
+follow [`docs/installation.md`](docs/installation.md): a database with the test data cannot be turned into an installation.
+
 ```bash
 docker compose up -d                        # or: podman compose up -d
 dotnet tool restore
 dotnet build
 dotnet test
-DOTNET_ENVIRONMENT=Development dotnet run --project src/Themis.Migrator -- --fixture milestone-1   # needs THEMIS_MIGRATOR_CONNECTION, see docs/development.md
+export THEMIS_MIGRATOR_CONNECTION="Host=localhost;Port=5432;Database=themis;Username=themis_migrator;Password=themis"
+# Test data only. For an installation of your own, leave this out and follow docs/installation.md instead.
+DOTNET_ENVIRONMENT=Development dotnet run --project src/Themis.Migrator -- --fixture milestone-1
 dotnet run --project src/Themis.Host        # http://localhost:5080/health/ready, API reference at /scalar
 ```
 

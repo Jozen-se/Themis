@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
@@ -28,7 +29,9 @@ namespace Themis.Kernel.Contracts.Documents;
 public sealed record CreateNumberSeries(
     Guid CompanyId,
     string DocumentType,
-    string? Prefix,
+    // Specification, "Formats, for every command that sets one": an absent prefix means none, so it is optional under R-API-05. The
+    // attributes stand for "= null", which C# refuses before a parameter without a default; the OpenAPI description reads them.
+    [Optional, DefaultParameterValue(null)] string? Prefix,
     int? Padding,
     [property: RequiredMember] long? StartNumber = null,
     [property: RequiredMember] NumberSeriesScope? SeriesScope = null,
@@ -67,7 +70,9 @@ public sealed record CreateNumberSeries(
 public sealed record UpdateNumberSeries(
     Guid Id,
     long ExpectedVersion,
-    string? Prefix,
+    // Specification, "Formats, for every command that sets one": an absent prefix means none, so it is optional under R-API-05. The
+    // attributes stand for "= null", which C# refuses before a parameter without a default; the OpenAPI description reads them.
+    [Optional, DefaultParameterValue(null)] string? Prefix,
     int? Padding,
     string? PrefixTemplate = null,
     string? DocumentType = null,
@@ -91,7 +96,9 @@ public sealed record UpdateNumberSeries(
 public sealed record UpdateInstallationNumberSeries(
     Guid Id,
     long ExpectedVersion,
-    string? Prefix,
+    // Specification, "Formats, for every command that sets one": an absent prefix means none, so it is optional under R-API-05. The
+    // attributes stand for "= null", which C# refuses before a parameter without a default; the OpenAPI description reads them.
+    [Optional, DefaultParameterValue(null)] string? Prefix,
     int? Padding,
     string? PrefixTemplate = null,
     string? DocumentType = null,

@@ -5,6 +5,7 @@
 - .NET SDK as pinned in `global.json` (10.0.113 or a later patch of the 10.0.1xx band, D-06).
 - Docker or Podman with a compose plugin, for the local stack and for the integration tests, which start PostgreSQL
   through Testcontainers. Podman needs two optional settings; see Podman below.
+- `curl` and `jq`, for the examples that call the API from a shell.
 - No other tools: the licence scanner is a local dotnet tool restored by `dotnet tool restore`.
 
 ## The local stack
@@ -14,7 +15,7 @@
 | Service | Image | Port | Credentials (development only) |
 |---|---|---|---|
 | PostgreSQL | `postgres:19` | 127.0.0.1:5432 | superuser `postgres` / `postgres`, database `themis` |
-| Keycloak | `quay.io/keycloak/keycloak:26.8` | 127.0.0.1:8080 | admin console `admin` / `admin`; realm `themis`, client `themis-api` (secret `themis-dev-secret`), user `dev` / `dev` |
+| Keycloak | `quay.io/keycloak/keycloak:26.8` | 127.0.0.1:8080 | admin console `admin` / `admin`; realm `themis`, client `themis-api` (secret `themis-dev-secret`), users `clerk` / `clerk` and `preparer` / `preparer` |
 
 Both ports are published on the loopback interface only (RR-79), and every credential in the table is a development
 placeholder. The PostgreSQL volume is mounted at `/var/lib/postgresql`, the path `postgres:19` expects (RR-59).
@@ -57,8 +58,8 @@ On first start PostgreSQL runs `docker/postgres/initdb/10-themis-bootstrap.sh` (
    which `compose.yaml` defaults to the placeholder `themis`, so no password appears on a command line. A missing
    variable stops the bootstrap with a non-zero exit code and a message naming it.
 
-A hand-made database needs both files run once as a superuser, or the general ledger migration fails on the missing
-extension. A real installation supplies its own passwords through the same psql variables; choosing, storing and
+A database made by hand needs both files run once as a superuser, see A database without the compose stack below; without them the
+migrations fail. A real installation supplies its own passwords through the same psql variables; choosing, storing and
 handing over those values happens outside the coder's work (Build Brief, Secrets). The integration tests run
 `01-roles.sql` through Npgsql and then set a test-only placeholder password with `ALTER ROLE`
 (`PostgresFixture.TestRolePassword`); CI's compose job proves the psql script. The roles:
@@ -90,6 +91,27 @@ has a REVOKE of its own, but `PrivilegeMatrixTests` describes a database that ha
 docker compose exec -T postgres psql -U postgres -d themis -v ON_ERROR_STOP=1 < db/bootstrap/01-roles.sql
 ```
 
+### A database without the compose stack
+
+A PostgreSQL server of your own, or a database restored from a backup, gets the roles and their passwords by hand. Run this from the root
+of the repository as a superuser, with the four passwords exported in the shell as `THEMIS_MIGRATOR_PASSWORD`, `THEMIS_APP_PASSWORD`,
+`THEMIS_REPORTING_PASSWORD` and `THEMIS_INVARIANT_PASSWORD`, so that none of them is on a command line. `PGHOST` and `PGUSER` name the server
+and the superuser:
+
+```bash
+createdb themis     # leave this out for a database that exists
+psql -d themis -v ON_ERROR_STOP=1 -f db/bootstrap/01-roles.sql
+psql -d themis -v ON_ERROR_STOP=1 \
+  -c '\getenv themis_migrator_password THEMIS_MIGRATOR_PASSWORD' \
+  -c '\getenv themis_app_password THEMIS_APP_PASSWORD' \
+  -c '\getenv themis_reporting_password THEMIS_REPORTING_PASSWORD' \
+  -c '\getenv themis_invariant_password THEMIS_INVARIANT_PASSWORD' \
+  -f db/bootstrap/02-role-passwords.psql
+```
+
+It was tried with the `psql` of PostgreSQL 16; a version without `\getenv` needs the variables set with `-v`, as the header of the second file
+shows, which puts the passwords on the command line.
+
 ### Podman
 
 `podman compose up -d` runs the same stack. Two optional settings help with rootless Podman:
@@ -107,12 +129,16 @@ Keycloak uses its own file database in development; the realm is imported from `
 ```bash
 export THEMIS_MIGRATOR_CONNECTION="Host=localhost;Port=5432;Database=themis;Username=themis_migrator;Password=themis"
 dotnet run --project src/Themis.Migrator     # verifies the role, applies the pending kernel migrations, seeds the permission catalogue
+# Test data only. For an installation of your own, leave the next line out and run the bootstrap (The operator tool, below).
 DOTNET_ENVIRONMENT=Development dotnet run --project src/Themis.Migrator -- --fixture milestone-1   # also seeds the milestone 1 fixtures (idempotent); refused outside Development, Test or Testing (RR-70)
 dotnet run --project src/Themis.Host
 curl -i http://localhost:5080/health/live     # 200 as soon as the process serves requests
 curl -i http://localhost:5080/health/ready    # 200 when PostgreSQL answers as themis_app, 503 otherwise
 open http://localhost:5080/scalar             # API reference (development only); the description is at /openapi/v1.json
 ```
+
+A database with the fixture can never be bootstrapped, so decide before you load it. The order of an installation of your own is in
+[installation.md](installation.md).
 
 The milestone 1 organisation fixture (step 3 brief; `THEMIS_MIGRATOR_FIXTURE=milestone-1` is the environment form)
 runs only in tests and local development, never as part of a production migration. The migrator enforces it (RR-70):
@@ -244,7 +270,8 @@ migrations and the seeders insert only what is missing, so the same command is r
 
 The host never applies migrations. Its configuration comes from `appsettings.json`, `appsettings.Development.json`
 and the environment; the connection string key is `ConnectionStrings:Themis` (environment variable
-`ConnectionStrings__Themis`). Secrets never go into the repository.
+`ConnectionStrings__Themis`). Secrets never go into the repository. How to publish the programs for a server, and what the host needs
+outside Development: [installation.md](installation.md#14-on-a-server-of-your-own).
 
 Telemetry (D-25): traces print to the console in development (`Telemetry:ConsoleExporter`), and everything is
 exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Every response carries `X-Correlation-Id`; send one
@@ -346,9 +373,35 @@ Every command goes through `Themis.Kernel.Pipeline` (brief, One command, one tra
 | Queries | `GET` only; a query names its permission with `[Query("TYPE.READ")]` and its scope like a command, is authenticated and authorised the same way, runs in one read-only transaction that is rolled back, and returns its result or problem details; no idempotency, audit or outbox | P-04, R-SEC-01, D-47 |
 | Numbers | decimals are JSON strings on output and strings or numbers on input; integers stay numbers; the OpenAPI description declares decimals as `string` with format `decimal`, integers as `integer`, keeps `expectedVersion` out of request schemas and documents the `Idempotency-Key`, `If-Match` and `ETag` headers | D-37, R-API-02 |
 
-Idempotency records expire after 7 days (the specification's default). The owner approved a temporary exception to
-P-11: the value stays a constant until the settings framework (review finding RR-12) exists and moves there before
-Phase 0 is declared complete. The purge that deletes expired records is later work.
+Idempotency records expire after the number of days in the setting `idempotency.retention_days` (7 by default), and a pass in the host
+deletes expired ones (see Settings).
+
+### A request by hand
+
+A create and a post, with every header they need. `$TOKEN` is a bearer token (see Identity), and the ids are those of your own records:
+
+```bash
+curl -i -X POST http://localhost:5080/v1/kernel/inventory-adjustments \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: count-2026-001" \
+  -H "Content-Type: application/json" \
+  -d '{"companyId": "<company id>", "documentDate": "2026-12-28", "postingDate": "2026-12-28", "reasonCode": "CountDifference",
+       "warehouseId": "<warehouse id>",
+       "lines": [{"lineNumber": 1, "itemId": "<item id>", "quantity": "5", "stockStatus": "Available", "enteredUnitCost": "1.50"}]}'
+
+curl -i -X POST http://localhost:5080/v1/kernel/inventory-adjustments/<document id>/post \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: count-2026-001-post" \
+  -H 'If-Match: "1"' \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+- **Send a JSON body with every command**, also one that takes no content, such as POST, SOFT_CLOSE and CLOSE: `{}`. A request that says
+  `Content-Type: application/json` and sends no body, as `curl` does without `-d`, is 400 `request_body_invalid`.
+- **`If-Match` is the record's version**, as the `ETag` header or the `version` member of the last answer gives it. `"1"` with its quotes,
+  as in the `ETag`, and the bare `1` are both accepted.
+- **`Idempotency-Key`** is a text of your own, new for each request. Sending the same request again with the same key replays its answer.
 
 A caller outside HTTP (a background service, a test) dispatches through `ICommandDispatcher` with a `CommandEnvelope`;
 when it supplies no correlation id, the pipeline creates one, so audit events always carry it (D-25).
@@ -518,6 +571,16 @@ curl -s -X POST http://localhost:8080/realms/themis/protocol/openid-connect/toke
   -d username=clerk -d password=clerk | jq -r .access_token
 ```
 
+A token of this realm expires after 300 seconds. The API accepts it for up to five minutes more and then answers 401 `authentication_required`; take a new one
+before it expires.
+
+**The `sub` of a user.** The bootstrap file and USER.CREATE want a user's external subject: the `sub` claim of their token. In Keycloak it is the
+user's ID in the admin console. To read it from a token in `$TOKEN`:
+
+```bash
+jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub' <<< "$TOKEN"
+```
+
 **Test token issuer.** The integration tests configure `Identity:TestIssuer:Issuer` and
 `Identity:TestIssuer:SigningKey` (base64, at least 32 bytes) instead of an authority and mint their own HMAC-signed
 tokens, so issuer, audience, signature and lifetime are still validated without a provider running. The host refuses
@@ -574,7 +637,7 @@ every company in order of time and id. Reading writes no audit event.
 
 | Parameter | Meaning |
 |---|---|
-| `entityType` with `entityId`, `userId`, `commandId` | At least one of the three; an event matches every filter given. `userId` is the acting user |
+| `entityType` with `entityId`, `userId`, `commandId` | At least one of the three; an event matches every filter given. `userId` is the acting user. The entity types are the names in the Audits rows of [commands.md](commands.md), such as `Document` |
 | `from` (inclusive), `to` (exclusive) | Instants with an offset, such as `2026-01-31T08:00:00Z`; write the plus sign of `+01:00` as `%2B` |
 | `after`, `limit` | The id of the last event seen, and 1 to 200 events (default 100); `next` in the answer is the next `after` |
 
@@ -630,7 +693,8 @@ dotnet run --project src/Themis.Operator -- grant-access-administrator <external
 
 ### Bootstrap
 
-A database that Themis.Migrator set up without a fixture answers every command 503 `installation_not_bootstrapped`. The
+A database that Themis.Migrator set up without a fixture answers every command 503 `installation_not_bootstrapped`. A read answers 403
+`subject_unknown` instead, because no user exists yet: before the bootstrap that points at the missing set-up, not at the user. The
 bootstrap creates, in one transaction and by the checks of the commands for each: the installation, the first chart of
 accounts (header only), the first company with a party of its own, the first administrator, the five owner roles with the
 five master data domains, and the administrator's assignment of ACCESS_ADMINISTRATOR in the company from its business date
@@ -652,7 +716,7 @@ bootstrapped. A sample file, with test data only:
     "chartOfAccountsCode": "BAS",
     "taxRoundingLevel": "Line"
   },
-  "administrator": { "externalSubject": "<the sub claim the identity provider issues>", "displayName": "Test Administrator" }
+  "administrator": { "externalSubject": "<the sub claim the identity provider issues; see Identity>", "displayName": "Test Administrator" }
 }
 ```
 
@@ -704,8 +768,8 @@ with more than six decimals is refused (`net_weight_kg_precision`).
 The reads `GET /v1/kernel/companies/{companyId}/items/{id}` and
 `GET /v1/kernel/companies/{companyId}/items/by-number/{itemNumber}` need `ITEM.READ` in the company of the route
 (D-47); the scope is checked before anything is loaded, so a company the user is not assigned to is 403 even for an
-item that exists, and an item without a row in that company is 404 `item_not_found`. Default sales and purchase
-units, item updates, status changes, attribute templates, parties, prices and accounts are later steps.
+item that exists, and an item without a row in that company is 404 `item_not_found`. Item updates, status changes
+and the default sales and purchase units have commands of their own ([commands.md](commands.md)); attribute templates and prices are not built.
 
 ## General ledger
 
@@ -841,6 +905,9 @@ the version, with one audit event for the document row and one `INVENTORY_ADJUST
 fields hold only the version.
 
 ## Posting
+
+**Reading what was posted.** Phase 0 has no API route for journal entries or inventory entries and no list of documents: a document is read by
+its id. Stock is read from the `reporting` views with SQL (see Reporting), not from the API.
 
 Step 8 brings the posting service into the kernel (R-LED-05, R-LED-07): the ledger tables `journal_entry`,
 `journal_line` and `inventory_entry`, insert-only for the kernel role (I-11, R-LED-06; the privilege matrix declares
@@ -1222,7 +1289,7 @@ year start month, chart of accounts, VAT rounding level (required while D-10 is 
 documented default of `company.rounding_mode` when left out, read as a setting, P-11). In the same command it writes
 the company's own party (D-64): an Organisation party from the legal name, organisation number, VAT number and
 country, in the installation's default locale, numbered from the installation-level PARTY series as the last lock
-class (R-LED-08); no duplicate check against other parties runs before step 8. The code is unique per installation and
+class (R-LED-08); the duplicate check against other parties came with step 8. The code is unique per installation and
 the organisation number per country, compared normalised like the duplicate key (R-MD-05, 422 `company_code_duplicate`
 or `organisation_number_duplicate`; the column `organisation_number_normalised` and the unique indexes
 `ux_company_code` and `ux_company_country_organisation_number` catch a race, RR-45; `ux_company_party` keeps one
@@ -1232,8 +1299,8 @@ for anything but an IANA name, a Windows id included, `fiscal_year_start_month_o
 `tax_rounding_level_required` and the like) are refused before the transaction and not stored (RR-51). The command
 writes two audit events and two events: `PARTY_CREATED` (aggregate `PARTY`, no company: an installation-scope
 aggregate) and `COMPANY_CREATED` (aggregate `COMPANY`, the new company's id) (D-44, D-50). The creator's installation
-scope does not reach the new company: commands and reads on it need an assignment there, which step 13 provides; until
-then the tests write one as test data. `CHART_OF_ACCOUNTS.CREATE` (code, name, template) and `SITE.CREATE` (company,
+scope does not reach the new company: commands and reads that belong to it answer 403 `out_of_scope` until an access administrator has
+assigned roles in the new company, so do that right after COMPANY.CREATE. An access administrator of any company can. `CHART_OF_ACCOUNTS.CREATE` (code, name, template) and `SITE.CREATE` (company,
 code, name, optional IANA time zone, empty meaning the company's) and `WAREHOUSE.CREATE` (company, site, code, name,
 default flag; status Active; a site that does not exist or belongs to another company than the body names is 400
 `site_unknown` or `site_other_company`, stored as the key's result, never a foreign-key 500) follow the same shape with `chart_of_accounts_code_duplicate`, `site_code_duplicate` (per
@@ -1253,7 +1320,7 @@ key's result. The VAT rounding level is fixed from the first posted tax line, wh
 still changes. The organisation number is rechecked against the other companies of the country on change
 (`organisation_number_duplicate`). The company's own party follows the legal name, organisation number, VAT number and
 country in the same command, with its duplicate key recomputed, its own audit event and `PARTY_UPDATED` only when one
-of them changed (D-64); `COMPANY_UPDATED` always. Status changes, `WAREHOUSE.BLOCK` and the rest of the lifecycle come
+of them changed (D-64); `COMPANY_UPDATED` always. Status changes, `WAREHOUSE.BLOCK` and the rest of the lifecycle came
 with step 7; `PARTY.UPDATE`, which refuses the fields the company commands own, with step 8.
 
 Lock order, class 1 and 1b (D-65, R-LED-08): the versioned UPDATE of the company row is class 1; a posting locks the
@@ -1284,8 +1351,7 @@ normalisation), the two unique indexes, and the PARTY type and series. The miles
 the organisation administrator (`44444444-4444-4444-8444-444444444444`, subject
 `ffffffff-4444-4444-8444-ffffffffffff`, test tokens only), who holds the new role ORGANISATION_ADMINISTRATOR
 (`00000000-0000-7000-8000-000000000305`, the eleven new permissions and COMPANY.READ) company-wide in SE01 through
-assignment `00000000-0000-7000-8000-000000000407`; the clerk holds none of them. A real installation can use these
-commands only once step 13 provides its first administrator. Test seams: the organisation create seam
+assignment `00000000-0000-7000-8000-000000000407`; the clerk holds none of them. Test seams: the organisation create seam
 (`IOrganisationCreateSeam`) holds a create after its duplicate checks for the RR-45 race tests, and the company update
 seam (`ICompanyUpdateSeam`) holds `COMPANY.UPDATE` after its versioned UPDATE for the D-65 concurrency tests
 (docs/development/test-seams.md). Not in step 3: company, site and warehouse status changes, party commands and the
@@ -1411,7 +1477,7 @@ fixture seeder: its number series, its fiscal years with their journal entry ser
 
 | Command | Route | Notes |
 |---|---|---|
-| `NUMBER_SERIES.CREATE` | `POST /v1/kernel/number-series` | `companyId`, `documentType` (not a numbering-only type: `JOURNAL_ENTRY` series come from `FISCAL_YEAR.CREATE`, `PARTY` is installation-level), `prefix` (absent means none), `padding` (required, `padding_required`; 0 to 18, P6-22) and `startNumber` (at least 1, below 10^18); the prefix plus the wider of the padding and 19 digits holds at most 40 characters, the width of every number column (`number_format_too_long`); Continuous, except a `MANUAL_JOURNAL` series, which is PerFiscalYear (`number_series_scope_not_allowed`; milestone 2 step 11): it takes `fiscalYearId` (`fiscal_year_unknown`) and `prefixTemplate` instead of `prefix`, starts at 1, and its expanded prefix must differ from every other of the type (`number_series_prefix_taken`); one per company, type and, for `MANUAL_JOURNAL`, fiscal year (`number_series_exists`, R-MD-05); company-scope, Sensitive |
+| `NUMBER_SERIES.CREATE` | `POST /v1/kernel/number-series` | `companyId`, `documentType` (not a numbering-only type: `JOURNAL_ENTRY` series come from `FISCAL_YEAR.CREATE`, `PARTY` is installation-level), `prefix` (absent means none: with padding 6 the first number is then `000001`), `padding` (required, `padding_required`; 0 to 18, P6-22) and `startNumber` (at least 1, below 10^18); the prefix plus the wider of the padding and 19 digits holds at most 40 characters, the width of every number column (`number_format_too_long`); Continuous, except a `MANUAL_JOURNAL` series, which is PerFiscalYear (`number_series_scope_not_allowed`; milestone 2 step 11): it takes `fiscalYearId` (`fiscal_year_unknown`) and `prefixTemplate` instead of `prefix`, starts at 1, and its expanded prefix must differ from every other of the type (`number_series_prefix_taken`); one per company, type and, for `MANUAL_JOURNAL`, fiscal year (`number_series_exists`, R-MD-05); company-scope, Sensitive |
 | `NUMBER_SERIES.UPDATE` | `POST /v1/kernel/number-series/{id}/update` | the whole format, as `COMPANY.UPDATE` restates a company: a Continuous series takes `prefix` (absent means none) and `padding` (required, `padding_required`); a PerFiscalYear series (journal entry, and manual journal since step 11) takes `prefixTemplate` and `padding`, both required, and no `prefix`: while it has given no number its prefix is the template expanded with its own year code, afterwards the template applies to later years only, and a new template is accepted only on the type's latest series; every format fits the number columns (`number_format_too_long`); a gapless series keeps its format once a number is taken (`number_series_format_fixed`); type, scope, gapless flag and next number never change (`number_series_field_fixed`); a padding is 0 to 18 (P6-22); a re-expanded prefix equal to another prefix of the same type in the company is refused (`number_series_prefix_taken`, P6-21) |
 | `NUMBER_SERIES.READ` | `GET /v1/kernel/number-series/{id}`, `GET /v1/kernel/companies/{companyId}/number-series` | one company series, or the company's series |
 | `INSTALLATION_NUMBER_SERIES.UPDATE` | `POST /v1/kernel/installation-number-series/{id}/update` | the PARTY series' `prefix` and `padding` (required); installation-scope, Sensitive |

@@ -13448,7 +13448,6 @@
         "required": [
           "companyId",
           "documentType",
-          "prefix",
           "padding",
           "startNumber",
           "seriesScope"
@@ -16797,7 +16796,6 @@
       },
       "UpdateInstallationNumberSeries": {
         "required": [
-          "prefix",
           "padding"
         ],
         "type": "object",
@@ -17116,7 +17114,6 @@
       },
       "UpdateNumberSeries": {
         "required": [
-          "prefix",
           "padding"
         ],
         "type": "object",

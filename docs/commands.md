@@ -6,6 +6,42 @@ attributes beside `[Command]` and regenerate with
 The error codes are the command's own; every command also answers 401, 403, 409 for a concurrent duplicate,
 422 `idempotency_key_reused` and, with If-Match, 428 from the pipeline (Build Brief, API conventions).
 
+## Permissions that are not commands
+
+A role is a list of permission codes: those of the commands below, except the operator commands, and these. A `TYPE.READ`
+permission covers every read of its type; each other one is checked by the commands or the read beside it.
+
+| Permission | Scope | Risk | Checked by |
+|---|---|---|---|
+| `ACCOUNT.READ` | installation | Normal | its reads |
+| `AUDIT.READ` | installation | Sensitive | its reads |
+| `AUDIT.READ_PERSONAL_DATA` | installation | Sensitive | `AUDIT.READ` |
+| `CHART_OF_ACCOUNTS.READ` | installation | Normal | its reads |
+| `COMPANY.READ` | company | Normal | its reads |
+| `FISCAL_PERIOD.POST_SOFT_CLOSED` | company | Sensitive | `INVENTORY_ADJUSTMENT.POST`, `INVENTORY_ADJUSTMENT.REVERSE`, `STOCK_STATUS_CHANGE.POST`, `STOCK_STATUS_CHANGE.REVERSE`, `MANUAL_JOURNAL.POST`, `MANUAL_JOURNAL.REVERSE` |
+| `FISCAL_YEAR.READ` | company | Normal | its reads |
+| `INSTALLATION_NUMBER_SERIES.READ` | installation | Normal | its reads |
+| `INVARIANT_RUN.READ` | installation | Normal | its reads |
+| `INVENTORY_ADJUSTMENT.READ` | company | Normal | its reads |
+| `ITEM.READ` | company | Normal | its reads |
+| `ITEM_COMPANY.READ` | company | Normal | its reads |
+| `ITEM_POSTING_GROUP.READ` | installation | Normal | its reads |
+| `LOT.READ` | installation | Normal | its reads |
+| `MANUAL_JOURNAL.READ` | company | Normal | its reads |
+| `MASTER_DATA_DOMAIN.READ` | installation | Normal | its reads |
+| `NUMBER_SERIES.READ` | company | Normal | its reads |
+| `PARTY.OVERRIDE_DUPLICATE` | installation | Sensitive | `PARTY.CREATE`, `PARTY.UPDATE`, `COMPANY.CREATE`, `COMPANY.UPDATE` |
+| `PARTY.READ` | installation | Normal | its reads |
+| `POSTING_PROFILE_RULE.READ` | company | Normal | its reads |
+| `ROLE.READ` | installation | Normal | its reads |
+| `ROLE_ASSIGNMENT.READ` | installation | Normal | its reads |
+| `SETTING.READ` | installation | Normal | its reads |
+| `SITE.READ` | company | Normal | its reads |
+| `SOD_CONFLICT.READ` | installation | Normal | its reads |
+| `STOCK_STATUS_CHANGE.READ` | company | Normal | its reads |
+| `USER.READ` | installation | Normal | its reads |
+| `WAREHOUSE.READ` | company | Normal | its reads |
+
 ## ACCOUNT.BLOCK
 
 | Field | Value |

@@ -414,6 +414,16 @@ public sealed class NumberSeriesCommandTests : IAsyncLifetime
         Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE event_type = 'NUMBER_SERIES_UPDATED' AND aggregate_id = @id AND company_id IS NULL", Ct, ("id", PartySeries)));
     }
 
+    [Fact]
+    public async Task R_API_05_P6_15_INSTALLATION_NUMBER_SERIES_UPDATE_without_a_prefix_leaves_the_series_without_one()
+    {
+        CommandReply noPrefix = await _host.PostAsync(InstallationUpdateRoute(PartySeries), new { padding = 8 }, "ns-party-no-prefix", ifMatch: "\"1\"", cancellationToken: Ct);
+
+        Assert.True(noPrefix.Status == 200, noPrefix.Body);
+        Assert.Null(noPrefix.Json!["prefix"]?.GetValue<string>());
+        Assert.Equal(1L, await _host.ScalarAsync("SELECT count(*) FROM kernel.number_series WHERE id = @id AND prefix IS NULL AND padding = 8 AND version = 2", Ct, ("id", PartySeries)));
+    }
+
     // ---- READ and scope ----------------------------------------------------------------------------------------------
 
     [Fact]
