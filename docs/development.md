@@ -571,7 +571,8 @@ curl -s -X POST http://localhost:8080/realms/themis/protocol/openid-connect/toke
   -d username=clerk -d password=clerk | jq -r .access_token
 ```
 
-A token of this realm is valid for 300 seconds; after that the API answers 401 `authentication_required`, and you take a new one.
+A token of this realm expires after 300 seconds. The API accepts it for up to five minutes more and then answers 401 `authentication_required`; take a new one
+before it expires.
 
 **The `sub` of a user.** The bootstrap file and USER.CREATE want a user's external subject: the `sub` claim of their token. In Keycloak it is the
 user's ID in the admin console. To read it from a token in `$TOKEN`:
@@ -767,8 +768,8 @@ with more than six decimals is refused (`net_weight_kg_precision`).
 The reads `GET /v1/kernel/companies/{companyId}/items/{id}` and
 `GET /v1/kernel/companies/{companyId}/items/by-number/{itemNumber}` need `ITEM.READ` in the company of the route
 (D-47); the scope is checked before anything is loaded, so a company the user is not assigned to is 403 even for an
-item that exists, and an item without a row in that company is 404 `item_not_found`. Default sales and purchase
-units, item updates, status changes, attribute templates, parties, prices and accounts are later steps.
+item that exists, and an item without a row in that company is 404 `item_not_found`. Item updates, status changes
+and the default sales and purchase units have commands of their own ([commands.md](commands.md)); attribute templates and prices are not built.
 
 ## General ledger
 

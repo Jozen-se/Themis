@@ -25,7 +25,8 @@ Everything named or numbered in the examples is test data. Before you use Themis
 
 | Value on this page | Replace with |
 |---|---|
-| The passwords `themis` and `postgres` of the database roles | Passwords of your own, one per role (step 2) |
+| The password `themis` of the four database login roles | Passwords of your own, one per role (step 2) |
+| The password `postgres` of the database superuser | `compose.yaml` fixes it, and the database listens on this machine only. For real use, a database server of your own with a superuser password of your own (section 14) |
 | Keycloak at `localhost:8080`, its realm, the users `clerk` and `preparer`, the secret `themis-dev-secret` | Your own identity provider and users (section 14) |
 | `bootstrap.json`: installation, company, administrator | Your own. The company's code can never change, and its currency, country, organisation number and time zone are fixed from the first posting |
 | Accounts, number series, posting rules, items | Those your finance and master data owners decide |
@@ -38,8 +39,9 @@ docker compose up -d keycloak
 ```
 
 On its first start the database creates the roles and gives the four login roles the password `themis`. To set other passwords, export
-`THEMIS_MIGRATOR_PASSWORD`, `THEMIS_APP_PASSWORD`, `THEMIS_REPORTING_PASSWORD` and `THEMIS_INVARIANT_PASSWORD` before this first start, and use
-them in the connection strings below. Starting again on an empty database: [development.md](development.md#the-local-stack).
+`THEMIS_MIGRATOR_PASSWORD`, `THEMIS_APP_PASSWORD`, `THEMIS_REPORTING_PASSWORD` and `THEMIS_INVARIANT_PASSWORD` before this first start, and
+put them where the commands below say `themis`: `Password=themis` in steps 3, 6 and 10, `PGPASSWORD=themis` in step 9, and one more variable in step 4.
+Starting again on an empty database: [development.md](development.md#the-local-stack).
 
 ## 3. Create the tables
 
@@ -53,7 +55,14 @@ ends with exit code 0 when everything is applied; the other codes are in [develo
 
 ## 4. Start the application
 
-In a second terminal, and leave it running:
+In a second terminal, and leave it running. **If you set a password of your own for `themis_app`, export it in this terminal first**; without this the
+application uses `themis`, and the check below answers `Unhealthy`:
+
+```text
+export ConnectionStrings__Themis="Host=localhost;Port=5432;Database=themis;Username=themis_app;Password=<your password>"
+```
+
+Then start it:
 
 ```bash
 dotnet run --project src/Themis.Host
@@ -91,7 +100,7 @@ sub preparer
 ```
 
 Each `sub` prints one id. That value is also the user's **ID** in the Keycloak admin console. A token of this
-realm is valid for 300 seconds, so `token` takes a new one each time.
+realm expires after 300 seconds, so `token` takes a new one each time.
 
 ## 6. Bootstrap the installation and its administrator
 
