@@ -39,17 +39,17 @@ internal static class ThemisArchitectureRules
         }
     }
 
-    /// <summary>ARCH-02: the kernel knows nothing about any module, the fixture module, the host, the migrator or the operator tool (D-78).</summary>
+    /// <summary>ARCH-02: the kernel knows nothing about any module, the fixture module, the host, the migrator, the operator tool (D-78) or the invariant check program (D-80).</summary>
     public static IArchRule KernelDependsOnNoModuleHostOrMigrator =>
         Types().That().ResideInNamespaceMatching(@"^Themis\.Kernel(?:\.|$)")
-            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Modules|FixtureModule|Host|Migrator|Operator)(?:\.|$)")
-            .Because("ARCH-02: kernel projects never reference a module, the fixture module, the host, the migrator or the operator tool (brief, Reference rules)").WithoutRequiringPositiveResults();
+            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Modules|FixtureModule|Host|Migrator|Operator|InvariantCheck)(?:\.|$)")
+            .Because("ARCH-02: kernel projects never reference a module, the fixture module, the host, the migrator, the operator tool or the invariant check program (brief, Reference rules)").WithoutRequiringPositiveResults();
 
-    /// <summary>ARCH-03: nothing depends on the host, the migrator or the operator tool (D-78); they are composition roots that wire everything else.</summary>
+    /// <summary>ARCH-03: nothing depends on the host, the migrator, the operator tool (D-78) or the invariant check program (D-80); the first three are composition roots that wire everything else, the last holds its own logic (ARCH-09).</summary>
     public static IArchRule NothingDependsOnHostOrMigrator =>
-        Types().That().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator)(?:\.|$)")
-            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator)(?:\.|$)")
-            .Because("ARCH-03: Themis.Host, Themis.Migrator and Themis.Operator reference everything and contain wiring only; nothing references them").WithoutRequiringPositiveResults();
+        Types().That().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator|InvariantCheck)(?:\.|$)")
+            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator|InvariantCheck)(?:\.|$)")
+            .Because("ARCH-03: Themis.Host, Themis.Migrator and Themis.Operator reference everything and contain wiring only, Themis.InvariantCheck stands alone; nothing references them").WithoutRequiringPositiveResults();
 
     /// <summary>
     /// ARCH-04: a module's projects may reference Themis.Kernel.Primitives, Themis.Kernel.Contracts and other modules'
@@ -93,11 +93,11 @@ internal static class ThemisArchitectureRules
             .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(FrameworkNamespaces)
             .Because("ARCH-06: Primitives, Contracts, and module Domain and Contracts projects reference no web, persistence or database framework").WithoutRequiringPositiveResults();
 
-    /// <summary>ARCH-07: public types exist only in Primitives, Contracts and module Contracts; host, migrator and operator tool excepted.</summary>
+    /// <summary>ARCH-07: public types exist only in Primitives, Contracts and module Contracts; host, migrator, operator tool and invariant check program excepted.</summary>
     public static IArchRule PublicTypesOnlyInSharedSurface =>
         Types().That().ResideInNamespaceMatching(@"^Themis(?:\.|$)")
             .And().DoNotResideInNamespaceMatching($@"^(Themis\.Kernel\.{SharedKernel}|{ModuleRoot}\.Contracts)(?:\.|$)")
-            .And().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator)(?:\.|$)")
+            .And().DoNotResideInNamespaceMatching(@"^Themis\.(Host|Migrator|Operator|InvariantCheck)(?:\.|$)")
             .And().DoNotHaveNameStartingWith("<")
             .Should().NotBePublic()
             .Because("ARCH-07: only Primitives, Contracts and module Contracts projects expose public types; everything else is internal (D-26)").WithoutRequiringPositiveResults();
@@ -124,6 +124,12 @@ internal static class ThemisArchitectureRules
                 .Because($"ARCH-08: Themis.Kernel.{capability} reaches other kernel capabilities through Themis.Kernel.Contracts only").WithoutRequiringPositiveResults());
         }
     }
+
+    /// <summary>ARCH-09: the invariant check program stands alone (D-80, P14-1): it uses no kernel project, no module and no other program.</summary>
+    public static IArchRule InvariantCheckUsesNothingOfThemis =>
+        Types().That().ResideInNamespaceMatching(@"^Themis\.InvariantCheck(?:\.|$)")
+            .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Themis\.(?!InvariantCheck(?:\.|$))")
+            .Because("ARCH-09: Themis.InvariantCheck reads the database as its own role and references no other Themis project");
 
     private static ArchRule<IType> LayerRule(string escapedModule, string module, string layer, string forbiddenLayers) =>
         Types().That().ResideInNamespaceMatching($@"^{escapedModule}\.{layer}(?:\.|$)")

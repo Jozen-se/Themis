@@ -286,6 +286,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapQuery<GetMasterDataDomain, MasterDataDomainView>(MasterDataDomainRoutes.Domain);
         app.MapQuery<ListMasterDataDomains, IReadOnlyList<MasterDataDomainView>>(MasterDataDomainRoutes.Domains);
         app.MapQuery<ListAuditEvents, AuditEventPage>(AuditRoutes.AuditEvents);
+        app.MapQuery<GetLatestInvariantRun, InvariantRunView>(InvariantRunRoutes.Latest);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
         app.MapOpenApi().AllowAnonymous();

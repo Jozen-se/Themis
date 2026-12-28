@@ -81,7 +81,7 @@ public sealed class JournalEntryNumberingAcrossYearsTests : IAsyncLifetime
         Assert.Equal(year2027, await _host.ScalarAsync("SELECT p.fiscal_year_id FROM kernel.journal_entry e JOIN kernel.fiscal_period p ON p.id = e.fiscal_period_id WHERE e.entry_number = 'J2027/000001'", Ct));
 
         // I-09: every gapless series' numbers 1 to next_number - 1 exist exactly once among its year's entries, and every entry is counted.
-        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
+        await using NpgsqlConnection connection = await InvariantQueries.OpenAsync(_db.SuperuserConnectionString, Ct);
         Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-09", Ct));
     }
 

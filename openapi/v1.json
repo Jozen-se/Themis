@@ -12061,6 +12061,68 @@
         }
       }
     },
+    "/v1/kernel/invariant-runs/latest": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "INVARIANT_RUN.READ",
+        "description": "The latest run of the invariant check with its findings, or with companyId those of that company and those without a company. INVARIANT_RUN.READ is installation-wide, as SETTING.SET is: a holder in any company can read the findings of every company (R-SEC-01, RR-52).",
+        "operationId": "GetLatestInvariantRun",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvariantRunView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/settings/set": {
       "post": {
         "tags": [
@@ -12757,7 +12819,7 @@
       },
       "CloseFiscalPeriod": {
         "type": "object",
-        "description": "FISCAL_PERIOD.CLOSE (step 6 brief, Build item 5; P6-1, P6-9, P6-13): SoftClosed to Closed on the current version, final in v1\n(R-PER-01). Under the company row lock: every earlier period of the company, in any year, is Closed (R-DOC-01,\nfiscal_period_earlier_not_closed); I-06 holds for the company at every posting date up to the period's end (R-DOC-01,\nreconciliation_failed, naming the invariant and the first failing date); I-07 is a named step that checks nothing until\nreceivables exist (Phase 2). Locks as SOFT_CLOSE and holds the company row through its I-06 scan. Company scope and Sensitive."
+        "description": "FISCAL_PERIOD.CLOSE (step 6 brief, Build item 5; P6-1, P6-9, P6-13): SoftClosed to Closed on the current version, final in v1\n(R-PER-01). Under the company row lock: every earlier period of the company, in any year, is Closed (R-DOC-01,\nfiscal_period_earlier_not_closed); I-06 holds for the company at every posting date up to the period's end (R-DOC-01,\nreconciliation_failed, naming the invariant and the first failing date); I-07 is a named step that checks nothing until\nreceivables exist (Phase 2); once an invariant check run exists (D-80), the latest one has no finding for the company and none\nwithout a company (R-DOC-01, invariant_check_failed, naming the invariants) and is not older than\nfiscal_period.invariant_check_max_age_hours (R-DOC-01, invariant_check_stale). Locks as SOFT_CLOSE and holds the company row through its I-06 scan. Company scope and Sensitive."
       },
       "Code": {
         "type": "string",
@@ -14053,6 +14115,92 @@
           }
         },
         "description": "The hidden-rule warning (P6-4, P6-20, owner 2026-12-18): a pair of the company's rules with the same role and overlapping\nvalidity, where neither rule's keys specialise the other's and both match some key combination (PostingKeys HiddenRuleWarning.SharedKeys, the\nmost specific pattern both match). Guid HiddenRuleWarning.HiddenRuleId is the pair's rule that the key order ranks lower.\nGuid HiddenRuleWarning.WinnerRuleId is the rule that resolution picks for PostingKeys HiddenRuleWarning.SharedKeys on BusinessDate HiddenRuleWarning.From, the first day\nof the overlap, among all the company's rules of the role: the pair's higher-ranking rule, or a third, more specific rule that\nmatches the pattern on that day, which then replaces the pair's winner in the warning. The warning spans BusinessDate HiddenRuleWarning.From to\nBusinessDate? HiddenRuleWarning.To (exclusive; null means open-ended), the pair's overlap; the winner is not resolved again later in it."
+      },
+      "InvariantFindingView": {
+        "required": [
+          "id",
+          "invariantId",
+          "companyId",
+          "rowCount",
+          "sample"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invariantId": {
+            "type": "string"
+          },
+          "companyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
+          }
+        },
+        "description": "The violating rows of one invariant in one company, or without a company, which counts for every company: their number, and the first\n20 as the query returned them, each value as text and a missing value as null."
+      },
+      "InvariantRunView": {
+        "required": [
+          "id",
+          "startedAt",
+          "finishedAt",
+          "runnerVersion",
+          "queryHash",
+          "findingCount",
+          "findings"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runnerVersion": {
+            "type": "string"
+          },
+          "queryHash": {
+            "type": "string"
+          },
+          "findingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvariantFindingView"
+            }
+          }
+        },
+        "description": "A run of the invariant check program as it stored it (D-80). `findingCount` counts the findings shown, not those of other companies."
       },
       "InventoryAdjustmentLineInput": {
         "required": [

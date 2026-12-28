@@ -24,7 +24,7 @@ public sealed class PrivilegeMatrixTests
     public async Task I_14_actual_privileges_equal_the_declared_matrix()
     {
         HashSet<string> actual = await ActualPrivilegesAsync();
-        HashSet<string> declared = KernelPrivilegeMatrix.Declared.Concat(FixtureSchema.Declared).SelectMany(Flatten).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> declared = KernelPrivilegeMatrix.Declared.Concat(KernelPrivilegeMatrix.InvariantCheck).Concat(FixtureSchema.Declared).SelectMany(Flatten).ToHashSet(StringComparer.Ordinal);
 
         IEnumerable<string> undeclared = actual.Except(declared, StringComparer.Ordinal).Order(StringComparer.Ordinal);
         IEnumerable<string> missing = declared.Except(actual, StringComparer.Ordinal).Order(StringComparer.Ordinal);
@@ -38,7 +38,7 @@ public sealed class PrivilegeMatrixTests
     public void The_declared_matrix_covers_the_tables_and_views_of_the_nine_migrations_and_the_kernel_role_never_deletes_a_document_or_changes_a_ledger_entry_or_a_setting_value()
     {
         Assert.Equal(
-            ["account", "audit_event", "chart_of_accounts", "company", "currency", "document", "document_line", "document_transition", "document_type", "fiscal_period", "fiscal_year", "idempotency_record", "installation", "inventory_adjustment", "inventory_entry", "item", "item_company", "item_cost_state", "item_posting_group", "journal_entry", "journal_line", "lot", "manual_journal", "master_data_domain", "number_series", "outbox_event", "party", "permission", "personal_data_value", "posting_profile_rule", "role", "role_assignment", "role_permission", "setting_definition", "setting_value", "site", "sod_conflict", "stock_balance", "stock_by_lot", "stock_by_warehouse", "stock_status_change", "unit_of_measure", "user_account", "warehouse"],
+            ["account", "audit_event", "chart_of_accounts", "company", "currency", "document", "document_line", "document_transition", "document_type", "fiscal_period", "fiscal_year", "idempotency_record", "installation", "invariant_finding", "invariant_run", "inventory_adjustment", "inventory_entry", "item", "item_company", "item_cost_state", "item_posting_group", "journal_entry", "journal_line", "lot", "manual_journal", "master_data_domain", "number_series", "outbox_event", "party", "permission", "personal_data_value", "posting_profile_rule", "role", "role_assignment", "role_permission", "setting_definition", "setting_value", "site", "sod_conflict", "stock_balance", "stock_by_lot", "stock_by_warehouse", "stock_status_change", "unit_of_measure", "user_account", "warehouse"],
             KernelPrivilegeMatrix.Declared.Select(grant => grant.Table).Order(StringComparer.Ordinal));
         // Step 10 (D-54) and milestone 2 step 12 (D-76): the two reporting views are the entries for themis_reporting, SELECT only; everything else belongs to the kernel role.
         Assert.All(KernelPrivilegeMatrix.Declared.Where(grant => grant.Schema == "kernel"), grant => Assert.Equal("themis_kernel", grant.Role));
@@ -67,14 +67,31 @@ public sealed class PrivilegeMatrixTests
         TableGrant personalData = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "personal_data_value");
         Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update], personalData.Privileges.Order());
         Assert.Equal(["erased_at", "value"], personalData.UpdateColumns!.Order(StringComparer.Ordinal));
+        // P14-5, D-80: the kernel role reads the results of the invariant check and writes none.
+        Assert.All(KernelPrivilegeMatrix.Declared.Where(grant => grant.Table is "invariant_run" or "invariant_finding"), grant => Assert.Equal([TablePrivilege.Select], grant.Privileges.Order()));
     }
 
     [Fact]
-    public async Task D_79_P13a_4_no_Themis_role_bypasses_row_level_security_and_only_the_kernel_and_migrator_roles_have_policies()
+    public void I_14_D_80_RR_88_P14_3_the_invariant_check_role_reads_the_13_tables_and_the_view_of_the_queries_and_inserts_into_its_two_result_tables_only()
+    {
+        Assert.All(KernelPrivilegeMatrix.InvariantCheck, grant => Assert.Equal("themis_invariant", grant.Role));
+        Assert.All(KernelPrivilegeMatrix.InvariantCheck, grant => Assert.Null(grant.UpdateColumns));
+        Assert.Equal(
+            [
+                "kernel.account Select", "kernel.company Select", "kernel.document Select", "kernel.document_line Select", "kernel.document_type Select",
+                "kernel.fiscal_period Select", "kernel.invariant_finding Select,Insert", "kernel.invariant_run Select,Insert", "kernel.inventory_entry Select",
+                "kernel.item Select", "kernel.item_cost_state Select", "kernel.journal_entry Select", "kernel.journal_line Select", "kernel.number_series Select",
+                "kernel.stock_balance Select", "reporting.stock_by_warehouse Select",
+            ],
+            KernelPrivilegeMatrix.InvariantCheck.Select(grant => $"{grant.Schema}.{grant.Table} {string.Join(',', grant.Privileges.Order())}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task D_79_P13a_4_no_Themis_role_bypasses_row_level_security_and_only_the_kernel_the_migrator_and_since_D_80_the_invariant_check_role_have_policies()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, TestContext.Current.CancellationToken);
-        // The four Themis roles and the test-only fixture role: none is a superuser or has BYPASSRLS, so FORCE binds the owner too.
-        await using (NpgsqlCommand roles = new("SELECT rolname || ' super=' || rolsuper || ' bypassrls=' || rolbypassrls FROM pg_roles WHERE rolname IN ('themis_app', 'themis_kernel', 'themis_reporting', 'themis_migrator', 'themis_fixture') ORDER BY 1", connection))
+        // The five Themis roles and the test-only fixture role: none is a superuser or has BYPASSRLS, so FORCE binds the owner too.
+        await using (NpgsqlCommand roles = new("SELECT rolname || ' super=' || rolsuper || ' bypassrls=' || rolbypassrls FROM pg_roles WHERE rolname IN ('themis_app', 'themis_kernel', 'themis_reporting', 'themis_migrator', 'themis_fixture', 'themis_invariant') ORDER BY 1", connection))
         {
             List<string> rows = [];
             await using NpgsqlDataReader reader = await roles.ExecuteReaderAsync(TestContext.Current.CancellationToken);
@@ -83,10 +100,10 @@ public sealed class PrivilegeMatrixTests
                 rows.Add(reader.GetString(0));
             }
 
-            Assert.Equal(["themis_app super=false bypassrls=false", "themis_fixture super=false bypassrls=false", "themis_kernel super=false bypassrls=false", "themis_migrator super=false bypassrls=false", "themis_reporting super=false bypassrls=false"], rows);
+            Assert.Equal(["themis_app super=false bypassrls=false", "themis_fixture super=false bypassrls=false", "themis_invariant super=false bypassrls=false", "themis_kernel super=false bypassrls=false", "themis_migrator super=false bypassrls=false", "themis_reporting super=false bypassrls=false"], rows);
         }
 
-        // Every policy in the database names themis_kernel or themis_migrator, never PUBLIC, themis_app or themis_reporting (P13a-4).
+        // Every policy in the database names themis_kernel, themis_migrator or, for the invariant check (P14-4), themis_invariant, never PUBLIC, themis_app or themis_reporting (P13a-4).
         await using NpgsqlCommand policies = new("SELECT DISTINCT roles::text FROM pg_policies ORDER BY 1", connection);
         List<string> holders = [];
         await using (NpgsqlDataReader reader = await policies.ExecuteReaderAsync(TestContext.Current.CancellationToken))
@@ -97,7 +114,7 @@ public sealed class PrivilegeMatrixTests
             }
         }
 
-        Assert.Equal(["{themis_kernel}", "{themis_migrator}"], holders);
+        Assert.Equal(["{themis_invariant}", "{themis_kernel}", "{themis_migrator}"], holders);
     }
 
     [Fact]
@@ -153,13 +170,13 @@ public sealed class PrivilegeMatrixTests
     [Fact]
     public async Task I_14_RT_15_the_bootstrap_leaves_the_database_and_its_schemas_to_the_roles_it_names_and_nothing_to_PUBLIC()
     {
-        // Every grantee but the owner, from db/bootstrap/01-roles.sql: only the three login roles connect, PUBLIC cannot connect or create
+        // Every grantee but the owner, from db/bootstrap/01-roles.sql: only the four login roles connect, PUBLIC cannot connect or create
         // temporary tables, and nobody but the owner creates in a schema. PUBLIC keeps USAGE on schema public, which holds no Themis object.
         // themis_fixture and schema fixture come from the test-only fixture-bootstrap.sql.
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
 
         Assert.Equal(
-            ["themis_app CONNECT", "themis_migrator CONNECT", "themis_reporting CONNECT"],
+            ["themis_app CONNECT", "themis_invariant CONNECT", "themis_migrator CONNECT", "themis_reporting CONNECT"],
             (await RowsAsync(connection,
                 """
                 SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || a.privilege_type
@@ -167,7 +184,7 @@ public sealed class PrivilegeMatrixTests
                 WHERE d.datname = current_database() AND a.grantee <> d.datdba
                 """)).Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["PUBLIC public USAGE", "themis_fixture fixture USAGE", "themis_fixture kernel USAGE", "themis_kernel kernel USAGE", "themis_reporting reporting USAGE"],
+            ["PUBLIC public USAGE", "themis_fixture fixture USAGE", "themis_fixture kernel USAGE", "themis_invariant kernel USAGE", "themis_invariant reporting USAGE", "themis_kernel kernel USAGE", "themis_reporting reporting USAGE"],
             (await RowsAsync(connection,
                 """
                 SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || n.nspname || ' ' || a.privilege_type

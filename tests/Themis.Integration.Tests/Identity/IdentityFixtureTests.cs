@@ -60,8 +60,8 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         // the preparer and poster roles hold the six stock status change permissions since step 10 (P10-2); the JOURNAL_PREPARER and
         // JOURNAL_POSTER roles hold four and three manual journal permissions since step 11, READ in both (P11-2); the
         // organisation administrator holds the five lot permissions since step 12 (P12-2).
-        // The shipped role holds 18 permissions, five of them since release 13-2, and the five owner roles 59 together (step 13, P13-2, P13-4).
-        Assert.Equal(89L + 18L + 59L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
+        // The shipped role holds 19 permissions, five of them since release 13-2 and one since step 14 (P14-8), and the five owner roles 59 together (step 13, P13-2, P13-4).
+        Assert.Equal(89L + 19L + 59L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal("ACCESS_ADMINISTRATOR", await ScalarAsync(connection, "SELECT string_agg(code, ',') FROM kernel.role WHERE is_system"));
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.master_data_domain d JOIN kernel.role r ON r.id = d.owner_role_id AND r.code IN ('ORGANISATION_OWNER', 'CHART_OWNER', 'PARTY_OWNER', 'ITEM_OWNER', 'POSTING_PROFILE_OWNER')"));
         Assert.Equal(9L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_assignment WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
@@ -168,7 +168,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(migrator, PostgresFixture.MigratorEnvironment));
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(migrator, PostgresFixture.MigratorEnvironment));
 
-        Assert.Equal(18L, await ScalarAsync(connection, held));
+        Assert.Equal(19L, await ScalarAsync(connection, held));
         Assert.Equal(auditsBefore + 1, await ScalarAsync(connection, audits));
         Assert.Equal(versionBefore + 1, await ScalarAsync(connection, "SELECT version FROM kernel.role WHERE code = 'ACCESS_ADMINISTRATOR'"));
     }

@@ -109,6 +109,9 @@ public static partial class SettingKeys
     /// <summary>Four-eyes posting of stock status changes, off by default (R-SEC-03, D-62, D-78); a Company level Boolean.</summary>
     public const string FourEyesStockStatusChange = "security.four_eyes_posting.stock_status_change";
 
+    /// <summary>Hours after which the latest invariant check run no longer lets a period close; 0 switches the limit off (R-DOC-01, D-80; milestone 2 step 14).</summary>
+    public const string InvariantCheckMaxAgeHours = "fiscal_period.invariant_check_max_age_hours";
+
     public const int MaxLength = 100;
 
     [GeneratedRegex("^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+\\z")]

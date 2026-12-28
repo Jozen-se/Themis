@@ -22,7 +22,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     private const string Image = "postgres:19";
 
     /// <summary>
-    /// The test-only placeholder password of the three LOGIN roles. 01-roles.sql sets no password (RR-65), so the
+    /// The test-only placeholder password of the four LOGIN roles. 01-roles.sql sets no password (RR-65), so the
     /// fixture sets this one after every run of it; the psql script db/bootstrap/02-role-passwords.psql, which sets
     /// real values from variables, is proven by CI's compose job instead.
     /// </summary>
@@ -34,7 +34,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     private const string TestRolePasswordsSql =
         "ALTER ROLE themis_migrator PASSWORD '" + TestRolePassword + "'; " +
         "ALTER ROLE themis_app PASSWORD '" + TestRolePassword + "'; " +
-        "ALTER ROLE themis_reporting PASSWORD '" + TestRolePassword + "';";
+        "ALTER ROLE themis_reporting PASSWORD '" + TestRolePassword + "'; " +
+        "ALTER ROLE themis_invariant PASSWORD '" + TestRolePassword + "';";
 
     private PostgreSqlContainer? _container;
 
@@ -107,7 +108,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             // D-66, P8-4 (milestone 2 step 8a): the value rows of the test commands go before their audit events; the rows the seeded
             // (SYSTEM.%) audit events refer to stay. The trigger does not fire under the cleanup seam's replica mode.
             PersonalDataLeakGuard.ValueRowCleanupSql +
-            "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, kernel.item_company, kernel.lot, kernel.item, fixture.counter; " +
+            "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, kernel.item_company, kernel.lot, kernel.item, kernel.invariant_finding, kernel.invariant_run, fixture.counter; " +
             "DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%'; " +
             OrganisationCleanupSql +
             // Since milestone 2 step 5: the item posting groups the group and rule tests create go (items and rules are gone by now), and

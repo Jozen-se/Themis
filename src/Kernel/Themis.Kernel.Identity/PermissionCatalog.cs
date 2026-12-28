@@ -124,6 +124,7 @@ internal static class PermissionCatalog
     public const string MasterDataDomainSetOwner = "MASTER_DATA_DOMAIN.SET_OWNER";
     public const string MasterDataDomainRead = "MASTER_DATA_DOMAIN.READ";
     public const string AuditRead = "AUDIT.READ";
+    public const string InvariantRunRead = "INVARIANT_RUN.READ";
 
     // The specification's v1 conflict pairs name these commands of later steps and phases; they are pairs, not permissions, until their commands exist.
     public const string CustomerSetCreditLimit = "CUSTOMER.SET_CREDIT_LIMIT";
@@ -271,6 +272,8 @@ internal static class PermissionCatalog
             new(MasterDataDomainSetOwner, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(MasterDataDomainRead, PermissionRiskLevel.Normal, InstallationScope: true),
             new(AuditRead, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            // Milestone 2 step 14 (P14-8, D-80): the latest invariant check run, installation-wide or for one company; Normal, as every other read but AUDIT.READ.
+            new(InvariantRunRead, PermissionRiskLevel.Normal, InstallationScope: true),
         ],
         [
             // The specification's example conflict pairs for v1 (R-SEC-02), each stored with its codes in order.

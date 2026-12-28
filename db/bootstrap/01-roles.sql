@@ -8,7 +8,7 @@
 -- Run once per database as a superuser, and again on an existing database when this file changes (docs/development.md). Docker Compose and Podman Compose apply it on the first start through
 -- docker/postgres/initdb/10-themis-bootstrap.sh; the integration tests apply it to a fresh database. The script is
 -- idempotent and plain SQL, so the tests can run it through Npgsql.
--- It sets no password (RR-65): the three LOGIN roles get theirs from 02-role-passwords.psql, which takes them from
+-- It sets no password (RR-65): the four LOGIN roles get theirs from 02-role-passwords.psql, which takes them from
 -- psql variables and fails without them. Real values are supplied outside the repository (Build Brief, Secrets).
 --
 -- Roles
@@ -20,6 +20,9 @@
 --   themis_kernel    NOLOGIN         Kernel statements: posting service, document framework, outbox relay. USAGE on
 --                                    schema kernel; table privileges only as granted by migrations.
 --   themis_reporting LOGIN           BI tools. USAGE on schema reporting; SELECT on its views only; nothing in kernel.
+--   themis_invariant LOGIN NOINHERIT Themis.InvariantCheck only (milestone 2 step 14; D-80, RR-88). USAGE on schemas kernel and
+--                                    reporting, SELECT on what the invariant queries read, INSERT and SELECT on its two result
+--                                    tables, all granted by migration; no BYPASSRLS.
 --   themis_fixture   NOLOGIN         Test-only module role, created by the integration tests, never here.
 --
 -- Grant hygiene
@@ -54,6 +57,10 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'themis_reporting') THEN
         CREATE ROLE themis_reporting LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'themis_invariant') THEN
+        CREATE ROLE themis_invariant LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    END IF;
 END
 $$;
 
@@ -61,11 +68,11 @@ $$;
 -- Requires PostgreSQL 16 or later (brief, Database model).
 GRANT themis_kernel TO themis_app WITH INHERIT FALSE, SET TRUE;
 
--- Nobody but the three login roles may connect to this database; nobody may create objects in public.
+-- Nobody but the four login roles may connect to this database; nobody may create objects in public.
 DO $$
 BEGIN
     EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database());
-    EXECUTE format('GRANT CONNECT ON DATABASE %I TO themis_migrator, themis_app, themis_reporting', current_database());
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO themis_migrator, themis_app, themis_reporting, themis_invariant', current_database());
 END
 $$;
 

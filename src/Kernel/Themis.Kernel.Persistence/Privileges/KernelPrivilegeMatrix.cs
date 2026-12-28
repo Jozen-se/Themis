@@ -8,7 +8,7 @@ namespace Themis.Kernel.Persistence.Privileges;
 /// kernel.idempotency_record (table-level; the expiry condition belongs to the purge code) and, since milestone 2 step 13, on
 /// kernel.role_permission, whose rows ROLE.SET_PERMISSIONS replaces (D-78); UPDATE on
 /// kernel.outbox_event covers published_at and attempts only, and on kernel.personal_data_value value and erased_at only (D-73); themis_reporting holds SELECT on reporting views and
-/// nothing in kernel.
+/// nothing in kernel; themis_invariant holds what <see cref="InvariantCheck"/> lists (D-80).
 /// </summary>
 internal static class KernelPrivilegeMatrix
 {
@@ -16,6 +16,7 @@ internal static class KernelPrivilegeMatrix
     private const string KernelRole = "themis_kernel";
     private const string Reporting = "reporting";
     private const string ReportingRole = "themis_reporting";
+    private const string InvariantRole = "themis_invariant";
 
     public static IReadOnlyList<TableGrant> Declared { get; } =
     [
@@ -93,6 +94,36 @@ internal static class KernelPrivilegeMatrix
         // Personal data values (milestone 2 step 8a; D-66, D-73, P8-4): inserted and read by the kernel; UPDATE of value and
         // erased_at only, for erasure by ANONYMISE (step 8b); no role holds DELETE, and the trigger refuses any other change.
         new(Kernel, "personal_data_value", KernelRole, new HashSet<TablePrivilege> { TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update }, ["value", "erased_at"]),
+
+        // Invariant check results (milestone 2 step 14; D-80, P14-5): the kernel role reads what the program stored, and writes nothing there.
+        TableGrant.ReadOnly(Kernel, "invariant_run", KernelRole),
+        TableGrant.ReadOnly(Kernel, "invariant_finding", KernelRole),
+    ];
+
+    /// <summary>
+    /// What themis_invariant holds, the login role of Themis.InvariantCheck (milestone 2 step 14; D-80, P14-3, RR-88): SELECT on exactly the
+    /// tables and the view the queries of db/invariants read, SELECT and INSERT on its two result tables. A list of its own, because
+    /// <see cref="GrantsFor"/> picks from <see cref="Declared"/> by table name and would change the SQL of merged migrations (RR-39);
+    /// the I-14 test compares the database with both lists.
+    /// </summary>
+    public static IReadOnlyList<TableGrant> InvariantCheck { get; } =
+    [
+        TableGrant.ReadOnly(Kernel, "account", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "company", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "document", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "document_line", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "document_type", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "fiscal_period", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "inventory_entry", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "item", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "item_cost_state", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "journal_entry", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "journal_line", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "number_series", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "stock_balance", InvariantRole),
+        TableGrant.ReadOnly(Reporting, "stock_by_warehouse", InvariantRole),
+        TableGrant.AppendOnly(Kernel, "invariant_run", InvariantRole),
+        TableGrant.AppendOnly(Kernel, "invariant_finding", InvariantRole),
     ];
 
     /// <summary>The tables the settings migration creates, in dependency order.</summary>

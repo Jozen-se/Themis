@@ -160,7 +160,7 @@ The error codes are the command's own; every command also answers 401, 403, 409 
 | Rules | R-DOC-01, R-PER-01, R-API-02, R-LED-08, I-06, I-07 |
 | Audits | FiscalPeriod |
 | Events | `FISCAL_PERIOD_CLOSED` |
-| Errors | `fiscal_period_not_found`, `version_stale`, `transition_not_allowed`, `fiscal_period_earlier_not_closed`, `reconciliation_failed` |
+| Errors | `fiscal_period_not_found`, `version_stale`, `transition_not_allowed`, `fiscal_period_earlier_not_closed`, `reconciliation_failed`, `invariant_check_failed`, `invariant_check_stale` |
 
 ## FISCAL_PERIOD.REOPEN
 
