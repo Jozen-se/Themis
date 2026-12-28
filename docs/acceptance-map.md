@@ -369,7 +369,7 @@ No test: Only the extension column exists, and no planning document names a phas
 
 ### R-INV-04
 
-Phase 0 part only: a stock status change and a reversal must leave Available stock at or above the reserved quantity, which the tests set by hand. Reservations come with Phase 1 (D-55), and nothing computes available-to-promise yet, so no test shows that stock in a Blocked lot is left out of it.
+Phase 0 part only: a stock status change and a reversal must leave Available stock at or above the reserved quantity, which the tests set by hand. An outgoing inventory adjustment goes through the same check, but no test posts one against a reservation. Reservations come with Phase 1 (D-55), and nothing computes available-to-promise yet, so no test shows that stock in a Blocked lot is left out of it.
 
 - `InventoryAdjustmentReversalTests.R_INV_03_R_INV_04_stock_already_used_or_reserved_refuses_the_reversal_naming_the_line_and_nothing_is_written`
 - `StockStatusChangeTests.I_05_R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered`

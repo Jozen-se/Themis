@@ -184,6 +184,8 @@ What to know before you schedule it:
   clock was wrong, and decides on the latest run that counts. When every stored run lies that far ahead it is refused with
   `invariant_check_stale`, also when the age setting is 0. The way out is to correct the clock and run the check again. Until the host's time
   has passed it, `GET /v1/kernel/invariant-runs/latest` still shows the run in the future, not the one CLOSE decides on.
+  **Such a run is disregarded only until its date has come.** From then on it counts as the latest run until a newer one is stored, and hides
+  what a run in between found. So after correcting a clock, run the check again once that date has passed, or CLOSE can pass on the old result.
 - **The results are not tamper-proof.** The application and `themis_invariant` cannot change or delete a stored run; the owner role
   `themis_migrator` can, and no trigger stops it, unlike for the ledgers.
 - **Results are kept.** Nothing removes old runs. A clean run is one small row.
