@@ -330,7 +330,8 @@ done
 Each runs as `dotnet Themis.<name>.dll` in its folder, with the same variables and arguments as above.
 
 **The database.** On a PostgreSQL server without the compose stack, create the roles and set their passwords as a superuser before the migrator
-runs. The commands are in [development.md](development.md#a-database-without-the-compose-stack).
+runs. The commands are in [development.md](development.md#a-database-without-the-compose-stack). The bootstrap script closes PostgreSQL's large
+objects in the Themis database only; other databases on the server are yours to close.
 
 **The application** takes no setting from the development file outside Development. It needs these variables:
 

@@ -3,7 +3,8 @@
 What whoever runs a Themis installation needs to know before an upgrade, a restore or a backup, and to run the invariant check. This is not the
 operations guide: a backup routine, monitoring and upgrades are still to be written. The order of a first installation is in [installation.md](installation.md). It says what the
 software does today and what was tried, not how a production installation should be run. Written for hardening release H-1 (H1-8, D-80);
-the invariant check was added with release 14-1, the backup and restore trial with release 14-2.
+the invariant check was added with release 14-1, the backup and restore trial with release 14-2, large objects with the fixes of the second
+retest.
 
 ## A migration can block a large ledger while it runs
 
@@ -48,6 +49,16 @@ and connects as `themis_app` with the host's connection string, so:
   and nothing checks either of them.
 
 The tool and its exit codes: [development.md](development.md), The operator tool.
+
+## Large objects are closed in the Themis database only
+
+PostgreSQL lets every role store large objects, in a system table that no grant of Themis covers. Themis uses none, so
+`db/bootstrap/01-roles.sql` takes the functions away from everyone but a superuser. This holds for the Themis database only: another database on
+the same server is yours to close.
+
+A database whose bootstrap script ran before this was added (F2-6) keeps the functions open until the script is run again as a superuser
+([development.md](development.md#the-local-stack) has the command). It changes no table, row or password. It does not remove large
+objects that exist already; `SELECT count(*) FROM pg_largeobject_metadata` shows whether there are any.
 
 ## pg_dump fails as themis_migrator
 
@@ -127,7 +138,7 @@ way: [installation.md](installation.md#14-on-a-server-of-your-own) has the setti
 
 | Exit code | Meaning | What to do |
 |---|---|---|
-| 0 | The run is stored and found nothing | Nothing |
+| 0 | The run is stored and found nothing | Nothing; what that says is below |
 | 1 | The run is stored and has findings | See below |
 | 2 | The check could not run or could not store its result, or another run was in progress. Nothing is stored, and standard error says why and lists what it had found until then. One exception: when the connection is lost while the result is being committed, the run may be stored or not, and standard error says that | Remove the cause and run it again |
 
@@ -137,6 +148,10 @@ stored run, with up to 20 rows per finding, is read with `GET /v1/kernel/invaria
 INVARIANT_RUN.READ (shipped with the role ACCESS_ADMINISTRATOR). **That permission is installation-wide wherever it is
 assigned**, as SETTING.SET is (R-SEC-01, RR-52): a holder in any one company can read the findings of every company, with their
 sample rows. Access reviews should treat it so.
+
+**A clean run means that the twelve invariants the program queries hold** in what it read: I-01 to I-04, I-06, I-08, I-09 and I-15 to I-19.
+It is not a proof that every ledger row matches the document it came from. Rows that were changed past the application so that
+these twelve still hold are not found.
 
 **A finding means that stored data contradicts itself.** The commands and the database should make that impossible, so treat it as a defect
 or as a change made past the application, find the cause first and keep the rows. Correct by reversal and a new posting (R-LED-01),
@@ -165,6 +180,10 @@ What to know before you schedule it:
   pooler that switches sessions between transactions (transaction pooling), the lock can stay behind in a session the program no longer uses, so
   that later runs are refused, or two runs can go on at the same time. Connect to PostgreSQL itself.
 - **Two clocks.** The age of a run is the host's clock minus the time the database wrote. If the two differ, the limit is off by as much.
+  FISCAL_PERIOD.CLOSE disregards a run that finished more than five minutes after the host's time, such as one stored while the database's
+  clock was wrong, and decides on the latest run that counts. When every stored run lies that far ahead it is refused with
+  `invariant_check_stale`, also when the age setting is 0. The way out is to correct the clock and run the check again. Until the host's time
+  has passed it, `GET /v1/kernel/invariant-runs/latest` still shows the run in the future, not the one CLOSE decides on.
 - **The results are not tamper-proof.** The application and `themis_invariant` cannot change or delete a stored run; the owner role
   `themis_migrator` can, and no trigger stops it, unlike for the ledgers.
 - **Results are kept.** Nothing removes old runs. A clean run is one small row.

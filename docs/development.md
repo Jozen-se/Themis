@@ -78,11 +78,13 @@ to this bootstrap (it used `/var/lib/postgresql/data` and mounted `db/bootstrap`
 run `docker compose down`, then `docker volume rm themis_postgres-data` (above); the next start re-runs the bootstrap.
 
 When `db/bootstrap/01-roles.sql` changes, an existing development or test database needs the file run again: once per
-database, as a superuser. It is safe to re-run and touches no table, row or password. The last change is release 14-1
-of milestone 2 (D-80): the role `themis_invariant`. It must run **before** the migrator: without the role the migration
+database, as a superuser. It is safe to re-run and touches no table, row or password. The last change is the second
+retest's fix release (F2-6): nobody but a superuser may execute PostgreSQL's large object functions in this database. Without the
+re-run nothing breaks, but every role can still store large objects, and `PrivilegeMatrixTests` describes a database that has it. The
+change before it was release 14-1 of milestone 2 (D-80): the role `themis_invariant`. It must run **before** the migrator: without the role the migration
 `InvariantCheck` stops with exit code 8 and `PostgreSQL error 42704: role "themis_invariant" does not exist`; the migrations
 before it stay applied, and after the re-run the same migrator command applies the rest. The role has no password until one is
-set, for the local stack with `ALTER ROLE themis_invariant PASSWORD 'themis'`. The change before it was release R3 of the
+set, for the local stack with `ALTER ROLE themis_invariant PASSWORD 'themis'`. Before that came release R3 of the
 retest fixes (RT-23, D-77): the default privilege that keeps PUBLIC from executing a function the migrations create names
 no schema now, because the earlier form had no effect. Without the re-run nothing breaks, since every function also
 has a REVOKE of its own, but `PrivilegeMatrixTests` describes a database that has it. For the local stack:
@@ -360,7 +362,7 @@ Every command goes through `Themis.Kernel.Pipeline` (brief, One command, one tra
 | Authentication | the bearer token is validated against the configured provider (issuer, audience, signature, lifetime); a token without a `sub` claim fails validation. A fallback authorization policy requires an authenticated user on every endpoint, so a request without a valid token is 401 before any header, body or validator is looked at, also on a path no endpoint matches; without a configured provider a scheme that authenticates nobody stands in, so the answer is 401, never 500. Every 401 is the same problem body (`authentication_required`, R-SEC-01, the correlation id) with `WWW-Authenticate: Bearer` and no error details. The health endpoints, and OpenAPI and Scalar in Development, are anonymous on purpose. The token's `sub` claim is the only claim read; roles and email in the token are ignored | D-12, R-SEC-01, RR-71 |
 | Validation | validators run before any statement; their outcome is never stored | R-API-03 |
 | Required members | a member marked `[RequiredMember]` in Contracts and left out (or `null`, where its type allows it) is 400 `<member>_required` with the member named in the error's `field`, after the user is resolved; no command fills in a value the caller did not send. The OpenAPI description publishes the same members as required. Where a state machine row of the Specification names a rule and code for an absent member, that row wins: a reversal without `postingDate` is 422 R-LED-04 `posting_date_required` | R-API-05, D-77, RR-51 |
-| Malformed input | a body the contract cannot read is 400 `request_body_invalid`, never 500: an enum value that is not exactly one defined name as the OpenAPI description spells it (so also a number, a numeric string, names joined by commas, another letter case or surrounding spaces), a NUL character, a lone surrogate, a member given twice, a `null` list item, a decimal of more than 28 significant digits or 28 decimals, or in exponent form; a query answers `request_invalid` for the same enum texts and for a NUL. The refusal of an enum value names the field, also in `details.field` (such as `roundingMode` or `lines[0].stockStatus`), and the allowed names (H1-3) | R-API-03, D-77, D-80 |
+| Malformed input | a body the contract cannot read is 400 `request_body_invalid`, never 500: an enum value that is not exactly one defined name as the OpenAPI description spells it (so also a number, a numeric string, names joined by commas, another letter case or surrounding spaces), a NUL character, a lone surrogate, a member given twice, a `null` list item, a decimal of more than 28 significant digits or 28 decimals, or in exponent form; a query answers `request_invalid` for the same enum texts and for a NUL. The refusal of an enum value names the field, also in `details.field` (such as `roundingMode` or `lines[0].stockStatus`), and the allowed names (H1-3). A command sent with a content type that is not JSON is 415 `unsupported_media_type` with the same problem body and no ruleId, after the 401 of a missing token and before every 400 and 403 (F2-4); one sent with a body and no content type is 400 `request_body_invalid` | R-API-03, D-77, D-80 |
 | Dates | every business date a command takes lies from 1900-01-01 to 2999-12-31, else 400 `date_out_of_range`; so does the end of a fiscal year computed from its start. The tables `document`, `inventory_entry` and `journal_entry` also refuse an infinite date with a check, so a development or test database that already holds one is recreated before the migration | D-77 |
 | Authorisation | inside the transaction, before any business statement and again on every retry: the subject's User row becomes the principal (403 `subject_unknown`, `user_disabled`; no user is created on login), the command names its scope from its own data or from the record it loads (403 `scope_undeclared`), and the principal must hold the permission named by `[Command("TYPE.COMMAND")]` through a role assigned in that company (and site, where one applies) and valid on the company's business date, `valid_from` inclusive to `valid_to` exclusive (403 `permission_missing`, `out_of_scope`). A site-limited assignment never satisfies a command without a site. Every 403 carries `ruleId` R-SEC-01 and none is stored | R-SEC-01, R-TIME-01, D-47 |
 | Transaction | one connection as `themis_app`, one transaction; each statement switches with `SET LOCAL ROLE` to the role that owns the table (the kernel stores to `themis_kernel`, a module's own SQL to its role). The role is reset to `themis_app` before each call into module code and when a kernel Contracts service returns (see Module role switching below). A query runs in a read-only transaction (`SET TRANSACTION READ ONLY`): a write or a row lock in a query is refused with 25006 and answers 500 (RR-81) | D-41, R-DB-01, RR-62 |
@@ -398,7 +400,8 @@ curl -i -X POST http://localhost:5080/v1/kernel/inventory-adjustments/<document 
 ```
 
 - **Send a JSON body with every command**, also one that takes no content, such as POST, SOFT_CLOSE and CLOSE: `{}`. A request that says
-  `Content-Type: application/json` and sends no body, as `curl` does without `-d`, is 400 `request_body_invalid`.
+  `Content-Type: application/json` and sends no body, as `curl` does without `-d`, is 400 `request_body_invalid`. Another content type, as
+  `curl` sends with `-d` and no header, is 415 `unsupported_media_type`.
 - **`If-Match` is the record's version**, as the `ETag` header or the `version` member of the last answer gives it. `"1"` with its quotes,
   as in the `ETag`, and the bare `1` are both accepted.
 - **`Idempotency-Key`** is a text of your own, new for each request. Sending the same request again with the same key replays its answer.
@@ -1510,7 +1513,8 @@ period of the company Closed and the inventory ledger to reconcile with the gene
 up to the period's end; a Closed period is final in v1. Since step 14 (D-80) it is also refused while the latest invariant
 check run has a finding of the company or one without a company (`invariant_check_failed`), and otherwise while that run
 finished longer ago than `fiscal_period.invariant_check_max_age_hours` allows (`invariant_check_stale`); both under
-R-DOC-01, at most one of the two. Before the first run nothing is refused.
+R-DOC-01, at most one of the two. A run that finished more than five minutes after the command's time is disregarded, and when every
+run is, `CLOSE` is refused with `invariant_check_stale`, also with the setting at 0 (F2-5). Before the first run nothing is refused.
 
 Locks (P6-1, P6-2, P6-13): the company row is the one lock per company. Every company-scope step 6 change command takes
 it FOR UPDATE (lock class 1b); a posting holds it FOR SHARE until commit and reads its period in its own statement right
