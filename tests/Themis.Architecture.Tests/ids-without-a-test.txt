@@ -1,0 +1,34 @@
+# The rules, invariants and built scenarios of the design snapshots that no test name carries, one a line: ID | reason. The reason stands
+# in docs/acceptance-map.md (milestone 2 step 14, P14-12; D-80, RR-127). The test AcceptanceMapTests fails on an ID that is missing here
+# and on one that has a test by now.
+
+# Phase 1, Purchasing and Sales
+I-05 | Reservations come with Phase 1 (D-55).
+I-10 | Document links between source and follow-on lines come with Phase 1 (D-55).
+R-DOC-03 | Document links between source and follow-on lines come with Phase 1 (D-55).
+R-O2C-01 | Sales orders come with Phase 1 (phase list).
+R-O2C-02 | Sales orders and stock allocation come with Phase 1 (phase list).
+R-O2C-03 | Deliveries come with Phase 1 (phase list).
+R-O2C-04 | Deliveries and goods issue come with Phase 1 (phase list).
+R-O2C-06 | Pricing comes with Phase 1 (D-55).
+R-O2C-09 | Sales orders and reservations come with Phase 1 (phase list, D-55).
+R-UOM-01 | Order units of an item with their factors come with Phase 1 (D-55).
+
+# Phase 1 at the earliest
+I-13 | Applies from the first posting in a foreign currency, Phase 1 at the earliest (Specification, D-55).
+
+# Phase 2, Finance
+I-12 | Open items and settlements come with Phase 2 (D-55).
+R-DOC-04 | Invoices and credit notes come with Phase 2 (phase list).
+R-O2C-05 | Customer invoices come with Phase 2 (phase list).
+R-O2C-07 | Customer payments come with Phase 2 (phase list).
+R-O2C-08 | Credit notes come with Phase 2 (phase list).
+R-OI-01 | Open items and settlements come with Phase 2 (D-55).
+R-OI-02 | Open items and settlements come with Phase 2 (D-55).
+R-TAX-01 | Tax codes and tax rules come with Phase 2 (D-55).
+R-TAX-02 | Tax codes and tax rules come with Phase 2 (D-55).
+R-TAX-03 | Tax codes and tax rules come with Phase 2 (D-55).
+
+# No phase named
+R-EXT-01 | Only the extension column exists, and no planning document names a phase for the extension points.
+R-EXT-02 | Only the extension column exists, and no planning document names a phase for the extension points.
