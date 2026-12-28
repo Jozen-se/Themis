@@ -6,6 +6,7 @@
 | `design/themis-phase-0-specification.md` | Snapshot of the Themis Phase 0 Specification: entity attributes, state machines, posting profile, invariants |
 | `design/themis-build-brief.md` | Snapshot of the Themis Build Brief: stack, repository layout, database roles, the current milestone |
 | `development.md` | Local development: toolchain, the compose stack, migrator, tests, database roles, telemetry |
+| `installation.md` | A first installation step by step, from an empty machine to a posted document, a closed period and a backup, and what a server of your own needs |
 | `operations-notes.md` | For whoever runs an installation: migrations that can block a large ledger while they run, suspending, the recovery path, `pg_dump` under row-level security, a backup and restore as it was tried, the invariant check (D-80). Not the operations guide, which is still to be written |
 | `acceptance-map.md` | Every rule, invariant and built scenario of the snapshots with the tests whose names carry its ID, or the reason why there is none (D-80, RR-127). Generated; it shows that such a test exists, not that it proves the rule |
 | `kpi/stock-value.md` | The stock value KPI, version 1: the definition the view `reporting.stock_by_warehouse` serves (D-54, I-15), its owner and its change log |

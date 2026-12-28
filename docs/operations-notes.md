@@ -1,7 +1,7 @@
 # Operations notes
 
 What whoever runs a Themis installation needs to know before an upgrade, a restore or a backup, and to run the invariant check. This is not the
-operations guide: installation, a backup routine, monitoring and upgrades are still to be written. It says what the
+operations guide: a backup routine, monitoring and upgrades are still to be written. The order of a first installation is in [installation.md](installation.md). It says what the
 software does today and what was tried, not how a production installation should be run. Written for hardening release H-1 (H1-8, D-80);
 the invariant check was added with release 14-1, the backup and restore trial with release 14-2.
 
@@ -66,7 +66,7 @@ settings, users and an anonymised party (1,628 rows in 45 tables), restored into
 Stop the host first; suspending is not enough (see above). Then:
 
 ```bash
-# On the old server, as a superuser. Keep the file only if the exit code is 0.
+# On the old server, as a superuser. Keep the file only if the exit code is 0. pg_dump must be of the server's version or newer.
 pg_dump -Fc -f themis.dump <database>
 
 # On the new server, as a superuser: an empty database, then the roles, then the data.
@@ -75,9 +75,15 @@ psql -d <database> -v ON_ERROR_STOP=1 -f db/bootstrap/01-roles.sql
 pg_restore --clean --if-exists --exit-on-error -d <database> themis.dump
 ```
 
+An older `pg_dump` refuses a newer server with exit code 1 and leaves an empty file. For the compose stack, use the one in the container:
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres -Fc themis > themis.dump
+```
+
 `--clean --if-exists` is needed because the bootstrap script has already made the schemas; here it removes only those empty schemas and the
 extension. **It drops what is there, so use it only on a database you have just created.** Set the passwords of the four login roles as for a
-new installation ([development.md](development.md)): a dump of one database holds neither roles nor passwords. The file holds everything the database
+new installation ([development.md](development.md#a-database-without-the-compose-stack)): a dump of one database holds neither roles nor passwords. The file holds everything the database
 holds, personal data included, so protect it as you protect the database.
 
 What was compared between the two databases, and found equal:
@@ -115,6 +121,9 @@ a scheduler of your own, daily for example, and let the scheduler alert on every
 export ConnectionStrings__InvariantCheck="Host=<server>;Port=5432;Database=<database>;Username=themis_invariant;Password=<from your secret store>"
 dotnet Themis.InvariantCheck.dll
 ```
+
+`dotnet publish src/Themis.InvariantCheck -c Release -o <folder>` makes the program; run it from that folder. The host is made the same
+way: [installation.md](installation.md#14-on-a-server-of-your-own) has the settings and the port it needs on a server.
 
 | Exit code | Meaning | What to do |
 |---|---|---|
