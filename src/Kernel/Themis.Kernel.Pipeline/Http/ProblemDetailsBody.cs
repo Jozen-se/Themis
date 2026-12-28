@@ -56,6 +56,7 @@ internal sealed record ProblemDetailsBody(
         StatusCodes.Status404NotFound => "Not Found",
         StatusCodes.Status409Conflict => "Conflict",
         StatusCodes.Status412PreconditionFailed => "Precondition Failed",
+        StatusCodes.Status415UnsupportedMediaType => "Unsupported Media Type",
         StatusCodes.Status422UnprocessableEntity => "Unprocessable Content",
         StatusCodes.Status428PreconditionRequired => "Precondition Required",
         StatusCodes.Status503ServiceUnavailable => "Service Unavailable",
