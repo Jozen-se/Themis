@@ -151,6 +151,106 @@ public sealed class FiscalPeriodInvariantCheckTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R_DOC_01_D_80_P14_7_a_setting_of_1_hour_is_a_limit_and_not_the_age_rule_switched_off()
+    {
+        await SoftCloseAsync(2);
+        Assert.Equal(200, (await SetAsync("1", 0)).Status);
+        await PlantAsync(Now.AddHours(-2));
+
+        CommandReply refused = await CloseAsync(2);
+        AssertRefused(refused, "invariant_check_stale");
+        Assert.Equal("1", Detail(refused, "maxAgeHours"));
+
+        await PlantAsync(Now);
+        await AssertClosedAsync(2);
+    }
+
+    // ---- F2-5 (second retest): a run dated in the future -----------------------------------------------------------------
+
+    [Fact]
+    public async Task R_DOC_01_D_80_a_clean_run_dated_five_years_ahead_does_not_hide_a_later_run_with_a_finding()
+    {
+        await SoftCloseAsync(2);
+        await PlantAsync(Now.AddYears(5));
+        Guid run = await PlantAsync(Now, ("I-01", Se01));
+
+        CommandReply refused = await CloseAsync(2);
+        AssertRefused(refused, "invariant_check_failed");
+        Assert.Equal((run.ToString(), "I-01"), (Detail(refused, "runId"), Detail(refused, "invariants")));
+
+        // A finding in a disregarded run does not stand in the way of a clean one that counts.
+        await PlantAsync(Now.AddYears(6), ("I-04", Se01));
+        await PlantAsync(Now.AddSeconds(1));
+        await AssertClosedAsync(2);
+    }
+
+    [Fact]
+    public async Task R_DOC_01_D_80_a_run_dated_five_years_ahead_does_not_stand_in_for_one_that_is_too_old()
+    {
+        await SoftCloseAsync(2);
+        Guid run = await PlantAsync(Now.AddHours(-37));
+        await PlantAsync(Now.AddYears(5));
+
+        CommandReply refused = await CloseAsync(2);
+
+        AssertRefused(refused, "invariant_check_stale");
+        Assert.Equal((run.ToString(), "36"), (Detail(refused, "runId"), Detail(refused, "maxAgeHours")));
+    }
+
+    [Fact]
+    public async Task R_DOC_01_D_80_a_run_dated_four_minutes_ahead_counts()
+    {
+        await SoftCloseAsync(2);
+        await PlantAsync(Now);
+        Guid ahead = await PlantAsync(Now.AddMinutes(4), ("I-01", Se01));
+
+        CommandReply refused = await CloseAsync(2);
+        AssertRefused(refused, "invariant_check_failed");
+        Assert.Equal(ahead.ToString(), Detail(refused, "runId"));
+
+        await PlantAsync(Now.AddMinutes(4).AddSeconds(1));
+        await AssertClosedAsync(2);
+    }
+
+    [Fact]
+    public async Task R_DOC_01_D_80_with_only_runs_dated_in_the_future_CLOSE_is_refused_with_invariant_check_stale_also_with_the_setting_at_0_until_the_check_has_run_again()
+    {
+        await SoftCloseAsync(2);
+        await PlantAsync(Now.AddYears(4));
+        Guid latest = await PlantAsync(Now.AddYears(5), ("I-01", Se01));
+
+        await AssertAllDisregardedAsync();
+        Assert.Equal(200, (await SetAsync("0", 0)).Status);
+        await AssertAllDisregardedAsync();
+
+        await PlantAsync(Now);
+        await AssertClosedAsync(2);
+
+        async Task AssertAllDisregardedAsync()
+        {
+            CommandReply refused = await CloseAsync(2);
+            AssertRefused(refused, "invariant_check_stale");
+            Assert.Equal(latest.ToString(), Detail(refused, "runId"));
+            Assert.Equal(["finishedAt", "runId"], refused.Json!["errors"]![0]!["details"]!.AsObject().Select(member => member.Key).Order(StringComparer.Ordinal));
+            Assert.Equal(("SoftClosed", 2L), await StatusAsync(2));
+        }
+    }
+
+    [Fact]
+    public async Task R_DOC_01_D_80_a_run_exactly_five_minutes_ahead_of_the_commands_clock_counts_and_a_millisecond_more_does_not()
+    {
+        DateTimeOffset now = Now;
+        now = new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
+        await using PipelineTestHost host = await PipelineTestHost.StartAsync(_db, configure: services => services.AddSingleton<TimeProvider>(new StoppedClock(now)));
+        await SoftCloseAsync(2);
+
+        await PlantAsync(now.AddMinutes(5).AddMilliseconds(1));
+        AssertRefused(await CloseAsync(2, host), "invariant_check_stale");
+        await PlantAsync(now.AddMinutes(5));
+        await AssertClosedAsync(2, host);
+    }
+
+    [Fact]
     public async Task D_80_RR_88_CLOSE_is_refused_on_what_the_program_found_and_accepted_once_a_later_run_finds_nothing()
     {
         await SoftCloseAsync(2);

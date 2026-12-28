@@ -188,6 +188,24 @@ public sealed class SegregationOfDutiesTests
     }
 
     [Theory]
+    // Santiago skips midnight on 2025-09-07 (the day starts at 03:00Z or 04:00Z); in Havana it comes twice on 2025-11-02 (04:00Z and 05:00Z).
+    [InlineData("2025-09-07", "America/New_York", "2025-09-07", "America/Santiago", true)] // the first ends at 04:00Z, the second starts from 03:00Z
+    [InlineData("2025-11-02", "America/Chicago", "2025-11-02", "America/Havana", true)] // ends at 05:00Z, starts from 04:00Z
+    [InlineData("2025-09-07", "America/Santiago", "2025-09-07", "America/Sao_Paulo", true)] // ends up to 04:00Z, starts at 03:00Z
+    [InlineData("2025-11-02", "America/Havana", "2025-11-02", "America/New_York", true)] // ends up to 05:00Z, starts at 04:00Z
+    [InlineData("2025-11-02", "America/New_York", "2025-11-02", "America/Havana", false)] // ends at 04:00Z, starts from 04:00Z
+    [InlineData("2025-11-02", "America/Havana", "2025-11-02", "America/Chicago", false)] // ends up to 05:00Z, starts at 05:00Z
+    public void R_SEC_02_R_TIME_01_across_time_zones_a_clock_change_at_midnight_counts_as_overlap_on_either_side(string postTo, string postZone, string createFrom, string createZone, bool conflict)
+    {
+        Guid user = Guid.NewGuid();
+        HeldPermissions post = Held(user, Guid.NewGuid(), "MANUAL_JOURNAL.POST", "2025-01-01", postTo) with { TimeZone = postZone };
+        HeldPermissions create = Held(user, Guid.NewGuid(), "ACCOUNT.CREATE", createFrom) with { TimeZone = createZone };
+
+        Assert.Equal(conflict, SegregationOfDuties.CheckAssignments([post, create], Conflicts, InstallationScope).IsFailure);
+        Assert.Equal(conflict, SegregationOfDuties.CheckAssignments([create, post], Conflicts, InstallationScope).IsFailure);
+    }
+
+    [Theory]
     [InlineData("2026-12-25", "Europe/Stockholm", "2026-12-24T23:00:00Z", "2026-12-24T23:00:00Z")]
     [InlineData("2026-07-01", "Europe/Stockholm", "2026-06-30T22:00:00Z", "2026-06-30T22:00:00Z")]
     [InlineData("2025-09-07", "America/Santiago", "2025-09-07T03:00:00Z", "2025-09-07T04:00:00Z")] // midnight is skipped

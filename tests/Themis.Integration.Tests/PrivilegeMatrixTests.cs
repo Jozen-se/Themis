@@ -125,6 +125,56 @@ public sealed class PrivilegeMatrixTests
         Assert.DoesNotContain(actual, privilege => privilege.StartsWith("themis_app ", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task R_DB_01_I_14_no_Themis_role_and_not_PUBLIC_may_execute_a_large_object_function()
+    {
+        // Large objects live in pg_largeobject, which no table grant covers. 'public' is the pseudo-role of has_function_privilege.
+        const string sql =
+            """
+            SELECT p.oid::regprocedure::text AS signature, coalesce(string_agg(r.name, ',' ORDER BY r.name) FILTER (WHERE has_function_privilege(r.name, p.oid, 'EXECUTE')), '') AS holders
+            FROM pg_proc p
+                     CROSS JOIN unnest(ARRAY['public', 'themis_app', 'themis_invariant', 'themis_kernel', 'themis_migrator', 'themis_reporting']) AS r (name)
+            WHERE p.pronamespace = 'pg_catalog'::regnamespace AND p.proname ~ '^(lo_.*|loread|lowrite)$'
+            GROUP BY p.oid
+            """;
+        List<(string Signature, string Holders)> functions = [];
+        await using (NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, TestContext.Current.CancellationToken))
+        await using (NpgsqlCommand command = new(sql, superuser))
+        await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+        {
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            {
+                functions.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        // The catalogue was really read: both spellings are there.
+        Assert.Contains(functions, function => function.Signature.StartsWith("lo_from_bytea(", StringComparison.Ordinal));
+        Assert.Contains(functions, function => function.Signature.StartsWith("lowrite(", StringComparison.Ordinal));
+        Assert.DoesNotContain(functions, function => function.Holders.Length > 0);
+    }
+
+    [Theory]
+    [InlineData("themis_app", null)]
+    [InlineData("themis_app", "themis_kernel")]
+    [InlineData("themis_migrator", null)]
+    [InlineData("themis_reporting", null)]
+    [InlineData("themis_invariant", null)]
+    public async Task R_DB_01_I_14_a_Themis_role_that_tries_to_store_a_large_object_is_refused(string login, string? role)
+    {
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor(login), TestContext.Current.CancellationToken);
+        if (role is not null)
+        {
+            await using NpgsqlCommand assume = new($"SET ROLE {role}", connection);
+            await assume.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using NpgsqlCommand store = new("SELECT lo_from_bytea(0, 'planted'::bytea)", connection);
+        PostgresException refused = await Assert.ThrowsAsync<PostgresException>(() => store.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);
+    }
+
     /// <summary>One line per role, table and privilege; column-level UPDATE as "UPDATE(column)".</summary>
     private static IEnumerable<string> Flatten(TableGrant grant)
     {

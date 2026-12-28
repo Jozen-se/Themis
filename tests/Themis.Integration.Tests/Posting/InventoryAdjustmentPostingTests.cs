@@ -169,7 +169,7 @@ public sealed class InventoryAdjustmentPostingTests : IAsyncLifetime
     // ---- the transaction boundary ---------------------------------------------------------------------------------
 
     [Fact]
-    public async Task R_LED_05_a_failure_injected_after_the_inventory_entries_leaves_nothing_behind_and_I_09_the_journal_entry_number_is_taken_by_the_next_posting()
+    public async Task R_LED_05_R_INV_06_a_failure_injected_after_the_inventory_entries_leaves_nothing_behind_and_I_09_the_journal_entry_number_is_taken_by_the_next_posting()
     {
         Guid item = await CreateItemAsync("P-FAIL");
         long next = await NextJournalNumberAsync();

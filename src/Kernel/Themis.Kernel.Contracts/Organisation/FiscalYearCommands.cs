@@ -73,7 +73,8 @@ public sealed record ReopenFiscalPeriod(Guid Id, string? Reason, long ExpectedVe
 /// reconciliation_failed, naming the invariant and the first failing date); I-07 is a named step that checks nothing until
 /// receivables exist (Phase 2); once an invariant check run exists (D-80), the latest one has no finding for the company and none
 /// without a company (R-DOC-01, invariant_check_failed, naming the invariants) and is not older than
-/// fiscal_period.invariant_check_max_age_hours (R-DOC-01, invariant_check_stale). Locks as SOFT_CLOSE and holds the company row through its I-06 scan. Company scope and Sensitive.
+/// fiscal_period.invariant_check_max_age_hours (R-DOC-01, invariant_check_stale); a run that finished more than five
+/// minutes after the command's time is disregarded, and when every run is, CLOSE is refused with invariant_check_stale whatever the setting says. Locks as SOFT_CLOSE and holds the company row through its I-06 scan. Company scope and Sensitive.
 /// </summary>
 [CommandRules("R-DOC-01", "R-PER-01", "R-API-02", "R-LED-08", "I-06", "I-07")]
 [CommandAudits("FiscalPeriod")]
