@@ -78,6 +78,41 @@ $$;
 
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
+-- PostgreSQL lets every role create and write large objects, whose rows go to pg_largeobject, outside the privilege matrix (RT2-03; R-DB-01,
+-- I-14). Themis uses none, so PUBLIC loses every large object function it may execute; reading and closing go with writing. lo_import and
+-- lo_export are a superuser's only from the start. It holds for this database only. A function another PostgreSQL version lacks is passed
+-- over; one that a later version adds is missing here and fails PrivilegeMatrixTests.
+DO $$
+DECLARE
+    signature text;
+BEGIN
+    FOREACH signature IN ARRAY ARRAY[
+        'pg_catalog.lo_close(integer)',
+        'pg_catalog.lo_creat(integer)',
+        'pg_catalog.lo_create(oid)',
+        'pg_catalog.lo_from_bytea(oid, bytea)',
+        'pg_catalog.lo_get(oid)',
+        'pg_catalog.lo_get(oid, bigint, integer)',
+        'pg_catalog.lo_lseek(integer, integer, integer)',
+        'pg_catalog.lo_lseek64(integer, bigint, integer)',
+        'pg_catalog.lo_open(oid, integer)',
+        'pg_catalog.lo_put(oid, bigint, bytea)',
+        'pg_catalog.lo_tell(integer)',
+        'pg_catalog.lo_tell64(integer)',
+        'pg_catalog.lo_truncate(integer, integer)',
+        'pg_catalog.lo_truncate64(integer, bigint)',
+        'pg_catalog.lo_unlink(oid)',
+        'pg_catalog.loread(integer, integer)',
+        'pg_catalog.lowrite(integer, bytea)'
+    ]
+    LOOP
+        IF to_regprocedure(signature) IS NOT NULL THEN
+            EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', signature);
+        END IF;
+    END LOOP;
+END
+$$;
+
 -- Kernel schema: owned by the migrator, used by the kernel role.
 CREATE SCHEMA IF NOT EXISTS kernel AUTHORIZATION themis_migrator;
 REVOKE ALL ON SCHEMA kernel FROM PUBLIC;
