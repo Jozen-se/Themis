@@ -424,7 +424,7 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
             // state value, since the remainder of the truncated shares goes to one warehouse (a cost state quantity of 4 behind a
             // balance of 2 still reports the full 10.00), and a warehouse with no stock on hand never has a row (HAVING on hand <> 0;
             // ReportingModel, D-54). StockByWarehouseViewTests prove them on real postings; the query keeps the checks so that a
-            // changed view or a relaxed constraint cannot pass unnoticed.
+            // changed view or a relaxed constraint cannot pass unnoticed. The test below shows the negative part on a changed view.
             await AssertRejectedAsync(connection, CheckViolation, "ck_stock_balance_on_hand", $"UPDATE kernel.stock_balance SET on_hand_base = -2 WHERE item_id = '{scaffold.Item}'");
             await ExecuteAsync(connection, $"UPDATE kernel.item_cost_state SET quantity_base = 4 WHERE item_id = '{scaffold.Item}'");
             IReadOnlyList<string> structural = await InvariantQueries.RowsAsync(connection, "I-15", Ct);
@@ -453,6 +453,34 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
                 """);
             string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-15", Ct));
             Assert.Contains("violation=reported rows for an item without a cost state", row, StringComparison.Ordinal);
+            Assert.Contains($"item_id={scaffold.Item}", row, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task I_15_D_54_a_view_that_reports_a_negative_warehouse_value_is_reported_although_the_values_sum_to_the_cost_state()
+    {
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            // Two warehouses with 1 each, a cost state of 10.00 and an INVENTORY balance of 10.00: every sum ties.
+            Guid entry = await JournalEntryAsync(connection, scaffold, "JE2026-000001");
+            await ExecuteAsync(connection, JournalLineSql(entry, 1, Inventory, "INVENTORY", "10.00", "10.00"));
+            await ExecuteAsync(connection, CostStateSql(scaffold, "2", "10.00"));
+            await ExecuteAsync(connection, StockBalanceSql(scaffold, Warehouse, "Available", "1"));
+            await ExecuteAsync(connection, StockBalanceSql(scaffold, scaffold.OtherWarehouse, "Available", "1"));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-15", Ct));
+
+            // In this transaction only, as above: the view reports 15.00 and -5.00, so the sums still tie and only the sign is wrong.
+            await ExecuteAsync(connection, "ALTER VIEW reporting.stock_by_warehouse RENAME TO stock_by_warehouse_as_migrated");
+            await ExecuteAsync(connection,
+                $"""
+                CREATE VIEW reporting.stock_by_warehouse AS
+                SELECT company_id, item_id, warehouse_id, sum(on_hand_base) AS on_hand_total, CASE WHEN warehouse_id = '{Warehouse}' THEN 15.00 ELSE -5.00 END AS stock_value
+                FROM kernel.stock_balance
+                GROUP BY company_id, item_id, warehouse_id
+                """);
+            string row = Assert.Single(await InvariantQueries.RowsAsync(connection, "I-15", Ct));
+            Assert.Contains("violation=negative reported warehouse value", row, StringComparison.Ordinal);
             Assert.Contains($"item_id={scaffold.Item}", row, StringComparison.Ordinal);
         });
     }
