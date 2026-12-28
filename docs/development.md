@@ -1343,6 +1343,21 @@ declared; the list only shrinks. Like the rule ID check it is a naming bar: it d
 Test seams of step 4 (docs/development/test-seams.md): the account status seam sets an account's status without the
 R-PP-05 guard, at once or held in an open transaction, for the lock-order tests.
 
+## The acceptance map
+
+[`docs/acceptance-map.md`](acceptance-map.md) lists every rule and invariant of the Foundation and Specification snapshots, and every
+scenario marked as built, with the tests whose names carry its ID (D-80, RR-127). It shows that such a test exists, not that the test proves
+the rule. The architecture test `AcceptanceMapTests` compares the file with the snapshots and the test sources, so adding, renaming or
+removing a test with an ID in its name means regenerating it:
+
+```bash
+THEMIS_ACCEPTANCE_MAP_RECORD=1 dotnet test --project tests/Themis.Architecture.Tests --filter-class Themis.Architecture.Tests.AcceptanceMapTests
+```
+
+An ID without a test needs a reason in `tests/Themis.Architecture.Tests/ids-without-a-test.txt`; when it gets a test, the line must go. A
+note in `partly-tested-ids.txt` beside it marks one whose tests do not cover all of it, because the rest is not built yet. The test does not check that a note
+or a reason is still true.
+
 ## Posting profiles
 
 Milestone 2 step 5 (D-71, R-PP-07, the amended R-PP-05) builds a company's posting profile through commands: the item
