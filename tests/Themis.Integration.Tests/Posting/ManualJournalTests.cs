@@ -62,7 +62,7 @@ public sealed class ManualJournalTests : IAsyncLifetime
     // ---- end to end ------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task SC_09_R_LED_02_R_LED_05_R_LED_07_R_ACC_01_D_15_D_75_POST_writes_one_journal_entry_with_a_line_per_Open_line_and_takes_both_numbers()
+    public async Task SC_09_R_MON_03_R_LED_02_R_LED_05_R_LED_07_R_ACC_01_D_15_D_75_POST_writes_one_journal_entry_with_a_line_per_Open_line_and_takes_both_numbers()
     {
         Guid freight = await _data.AccountAsync("5710");
         Guid post = await _data.AccountAsync("6250");

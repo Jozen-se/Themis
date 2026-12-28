@@ -388,7 +388,7 @@ public sealed class StockStatusChangeTests : IAsyncLifetime
     // ---- P10-6: the stock ------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered()
+    public async Task I_05_R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered()
     {
         (Guid item, _) = await _data.StockedItemAsync("SC-STOCK");
         Guid tooMuch = await _data.DraftAsync("s-much", Move(1, item, "4"), Move(2, item, "7"));

@@ -89,7 +89,7 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task I_08_the_database_refuses_an_inventory_entry_with_a_cost_and_no_journal_entry()
+    public async Task I_08_R_INV_06_the_database_refuses_an_inventory_entry_with_a_cost_and_no_journal_entry()
     {
         await InTransactionAsync(async (connection, scaffold) =>
             await AssertRejectedAsync(connection, CheckViolation, "ck_inventory_entry_journal_entry", InventoryEntrySql(scaffold, "5", "10.00", June, journalEntry: null)));
@@ -134,7 +134,7 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task I_03_the_database_refuses_a_negative_balance_and_a_planted_balance_that_differs_from_its_entries_or_entries_without_a_balance_row_are_reported()
+    public async Task I_03_R_INV_01_the_database_refuses_a_negative_balance_and_a_planted_balance_that_differs_from_its_entries_or_entries_without_a_balance_row_are_reported()
     {
         await InTransactionAsync(async (connection, scaffold) =>
         {

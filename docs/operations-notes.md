@@ -1,8 +1,9 @@
 # Operations notes
 
 What whoever runs a Themis installation needs to know before an upgrade, a restore or a backup, and to run the invariant check. This is not the
-operations guide: installation, backup and restore, monitoring and upgrades are still to be written. It says what the
-software does today, not how a production installation should be run. Written for hardening release H-1 (H1-8, D-80); the invariant check was added with release 14-1.
+operations guide: installation, a backup routine, monitoring and upgrades are still to be written. It says what the
+software does today and what was tried, not how a production installation should be run. Written for hardening release H-1 (H1-8, D-80);
+the invariant check was added with release 14-1, the backup and restore trial with release 14-2.
 
 ## A migration can block a large ledger while it runs
 
@@ -56,6 +57,53 @@ with an error such as `query would be affected by row-level security policy for 
 differ). Take the dump as a superuser, to whom no policy applies (RR-27), and check the exit code of every backup: a
 dump that stopped leaves an incomplete file behind.
 
+## Backup and restore: what was tried
+
+Row-level security does not stop a full backup or its restore, as long as the superuser takes the dump. This was tried once, by hand, on
+2026-12-28 with PostgreSQL 16.16 and its own `pg_dump` and `pg_restore`: a test database with two companies, stock, journals, reversals,
+settings, users and an anonymised party (1,628 rows in 45 tables), restored into a new, empty PostgreSQL 16 server.
+
+Stop the host first; suspending is not enough (see above). Then:
+
+```bash
+# On the old server, as a superuser. Keep the file only if the exit code is 0.
+pg_dump -Fc -f themis.dump <database>
+
+# On the new server, as a superuser: an empty database, then the roles, then the data.
+createdb <database>
+psql -d <database> -v ON_ERROR_STOP=1 -f db/bootstrap/01-roles.sql
+pg_restore --clean --if-exists --exit-on-error -d <database> themis.dump
+```
+
+`--clean --if-exists` is needed because the bootstrap script has already made the schemas; here it removes only those empty schemas and the
+extension. **It drops what is there, so use it only on a database you have just created.** Set the passwords of the four login roles as for a
+new installation ([development.md](development.md)): a dump of one database holds neither roles nor passwords. The file holds everything the database
+holds, personal data included, so protect it as you protect the database.
+
+What was compared between the two databases, and found equal:
+
+- the number of rows and a hash of the content of every table of the schema `kernel`;
+- the schema as `pg_dump --schema-only` writes it, and from the catalogues the owners, grants, row-level security flags, policies, triggers,
+  functions and constraints. The text of some CHECK constraints and policies differs in how PostgreSQL writes a list of allowed values
+  (the casts), not in the values;
+- as `themis_app` with the kernel's role, the rows visible in journal, stock and document tables without a company, for each company and for the
+  installation; and that the database still refuses a change of a journal entry by the superuser and of an audit event by the owner role.
+
+On the restored database Themis.InvariantCheck ended with exit code 0 and Themis.Migrator found nothing to apply.
+
+What fails, and how it shows:
+
+| Tried | Result |
+|---|---|
+| Dump as `themis_migrator` | Exit code 1, as described above. The file it leaves can be listed, but restoring it stops with `could not read from input file: end of file` |
+| Restore on a server without the roles | Exit code 1, `role "themis_migrator" does not exist` |
+| Restore after the bootstrap script without `--clean --if-exists` | Exit code 1, `schema "kernel" already exists` |
+| Restore into an empty database on a server that has the roles, without the bootstrap script | Exit code 0 and equal content, **but every login role of the server may connect to the database**. The dump does not carry the rights on the database itself; running the bootstrap script afterwards sets them |
+
+What was not tried: a database of realistic size and the time it takes, PostgreSQL 19 (which CI uses) or a restore into another version, a dump while
+the host is running, physical backups and point-in-time recovery, a restore over an existing database, encryption, and starting the host on
+the restored database. No test repeats the trial. Try your own backup by restoring it, and compare, before you rely on it.
+
 ## The invariant check
 
 `Themis.InvariantCheck` reads the whole database and reports rows that break one of the invariants of the
@@ -104,6 +152,9 @@ What to know before you schedule it:
   (1 to 86,400, 1,800 when it is not set); a query that reaches it gives exit code 2.
 - **One run at a time.** A run that starts while another is in progress in the same database ends with exit code 2. If a run was
   cut off from the database, the server can take some time to notice, and new runs are refused until then.
+- **It needs a direct connection to the database.** The lock that keeps two runs apart belongs to the database session. Behind a connection
+  pooler that switches sessions between transactions (transaction pooling), the lock can stay behind in a session the program no longer uses, so
+  that later runs are refused, or two runs can go on at the same time. Connect to PostgreSQL itself.
 - **Two clocks.** The age of a run is the host's clock minus the time the database wrote. If the two differ, the limit is off by as much.
 - **The results are not tamper-proof.** The application and `themis_invariant` cannot change or delete a stored run; the owner role
   `themis_migrator` can, and no trigger stops it, unlike for the ledgers.
