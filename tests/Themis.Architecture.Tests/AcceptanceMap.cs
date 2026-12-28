@@ -58,14 +58,21 @@ internal sealed partial class AcceptanceMap
     [GeneratedRegex(@"\b(?<![A-Z]-)(?:R-[A-Z0-9]+|I)-\d{2}\b")]
     private static partial Regex MentionedId();
 
-    [GeneratedRegex(@"^[ \t]*\[(?:Fact|Theory)\b", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^[ \t]*\[(?:\w+(?:\([^)\n]*\))?,\s*)*(?:Fact|Theory)\b", RegexOptions.Multiline)]
     private static partial Regex TestAttribute();
 
-    [GeneratedRegex(@"^[ \t]*public\s+(?:async\s+)?(?:Task|ValueTask|void)\s+(?<name>\w+)\s*\(", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^[ \t]*public\s+(?:static\s+)?(?:async\s+)?(?:Task|ValueTask|void)\s+(?<name>\w+)\s*\(", RegexOptions.Multiline)]
     private static partial Regex Method();
 
     [GeneratedRegex(@"^(?:public|internal)\s+(?:sealed\s+|abstract\s+|partial\s+)*class\s+(?<name>\w+)", RegexOptions.Multiline)]
     private static partial Regex TopLevelClass();
+
+    /// <summary>String and character literals, so that a comment sign inside one is left alone, and what never runs: comments and the text from #if to #endif.</summary>
+    [GeneratedRegex("""(?<literal>\"{3}[\s\S]*?\"{3}|@\$?"(?:[^"]|"")*"|\$@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+')|/\*[\s\S]*?\*/|//[^\n]*|^[ \t]*\#if\b[\s\S]*?^[ \t]*\#endif""", RegexOptions.Multiline)]
+    private static partial Regex LiteralOrInactive();
+
+    [GeneratedRegex(@"\bSkip\s*=")]
+    private static partial Regex Skipped();
 
     private static IEnumerable<string> DefinedIds(string design) => DefiningRow().Matches(design).Select(match => match.Groups["id"].Value);
 
@@ -90,9 +97,11 @@ internal sealed partial class AcceptanceMap
         return texts;
     }
 
-    /// <summary>The method after each [Fact] or [Theory] that starts a line, whatever its other attributes hold, and the top-level class around it.</summary>
-    internal static IEnumerable<TestName> TestNames(string source)
+    /// <summary>The method after each [Fact] or [Theory] that starts a line, whatever its other attributes hold, and the top-level class around it. Text in
+    /// comments or between #if and #endif, and a test with Skip in its attributes, do not count.</summary>
+    internal static IEnumerable<TestName> TestNames(string text)
     {
+        string source = LiteralOrInactive().Replace(text, match => match.Groups["literal"].Success ? match.Value : string.Empty);
         foreach (Match attribute in TestAttribute().Matches(source))
         {
             Match method = Method().Match(source, attribute.Index);
@@ -100,6 +109,11 @@ internal sealed partial class AcceptanceMap
             if (!method.Success || type is null)
             {
                 throw new InvalidOperationException($"No test method or class found for the attribute at character {attribute.Index} of: {source[..Math.Min(200, source.Length)]}");
+            }
+
+            if (Skipped().IsMatch(source[attribute.Index..method.Index]))
+            {
+                continue;
             }
 
             yield return new TestName(type.Groups["name"].Value, method.Groups["name"].Value);
@@ -114,7 +128,8 @@ internal sealed partial class AcceptanceMap
             .Append("Every rule and invariant that the snapshots of the Foundation Design and the Phase 0 Specification define, and every scenario of the\n")
             .Append("Specification's catalogue marked as built, with the tests whose names carry its ID (D-80, RR-127).\n\n")
             .Append("**What this shows, and what it does not:** a test with the ID in its name exists. The map does not prove that the test proves the rule,\n")
-            .Append("and it does not say that the test passes; CI runs the tests.\n\n")
+            .Append("and it does not say that the test passes; CI runs the tests. A test in a comment, between `#if` and `#endif` or with `Skip` on its\n")
+            .Append("attribute does not count. Not detected: a test that skips itself while it runs (`Assert.Skip`), and one that a filter leaves out of the run.\n\n")
             .Append("Generated; do not edit it by hand. An ID without a test has its reason in\n")
             .Append('`').Append(ReasonFile).Append("`, and an ID whose tests\n")
             .Append("do not cover all of it has a note in `").Append(NoteFile).Append("`. Regenerate with\n")

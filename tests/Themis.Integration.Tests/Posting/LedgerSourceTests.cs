@@ -6,7 +6,8 @@ namespace Themis.Integration.Tests.Posting;
 
 /// <summary>
 /// What a posted document keeps (milestone 2 step 14, release 14-2; D-80, RR-127): every ledger row names the document line and the
-/// command behind it (R-LED-03), and a posted line keeps its cost whatever happens afterwards (R-DOC-05, as far as Phase 0 goes: price,
+/// command behind it (R-LED-03), no
+/// UPDATE changes a posted document (R-DOC-02), and a posted line keeps its cost whatever happens afterwards (R-DOC-05, as far as Phase 0 goes: price,
 /// tax and exchange rate come with later phases).
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
@@ -66,6 +67,44 @@ public sealed class LedgerSourceTests : IAsyncLifetime
         Assert.Equal("INVENTORY_ADJUSTMENT=12,MANUAL_JOURNAL=4,STOCK_STATUS_CHANGE=4", await _host.ScalarAsync($"SELECT string_agg(document_type || '=' || n, ',' ORDER BY document_type) FROM (SELECT d.document_type, count(*) AS n {rows} GROUP BY d.document_type) t", Ct));
         // The entry itself names the same document as its lines.
         Assert.Equal(0L, await _host.ScalarAsync("SELECT count(*) FROM kernel.journal_line l JOIN kernel.journal_entry e ON e.id = l.journal_entry_id JOIN kernel.document_line s ON s.id = l.source_line_id WHERE e.source_document_id IS DISTINCT FROM s.document_id", Ct));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task R_DOC_02_an_UPDATE_of_a_Posted_or_Reversed_document_of_every_type_is_refused_and_changes_nothing(bool reversed)
+    {
+        StatusChangeTestData changes = new(_db, _host, Ct);
+        ManualJournalTestData journals = new(_db, _host, Ct);
+        Guid item = await _adjustments.ItemAsync("R-DOC-02");
+        object stock = ReversalTestData.Line(1, item, "10", "2.00");
+        object move = StatusChangeTestData.Move(1, item, "3");
+        (Guid debit, Guid credit) = await journals.AccountsAsync();
+        Guid adjustment = await _adjustments.PostedAsync("edit", stock);
+        Guid change = await changes.PostedAsync("edit", move);
+        Guid journal = await journals.PostedAsync("edit", ManualJournalTestData.Pair(debit, credit));
+        if (reversed)
+        {
+            await changes.ReversedAsync(change, "edit");
+            await _adjustments.ReversedAsync(adjustment, "edit");
+            Assert.Equal(200, (await journals.ReverseAsync(journal, "edit")).Status);
+        }
+
+        foreach ((string route, Guid id, object body) in new (string, Guid, object)[]
+        {
+            (LifecycleTestData.Adjustments, adjustment, new { documentDate = LifecycleTestData.June, reasonCode = "CountDifference", warehouseId = LifecycleTestData.DefaultWarehouse, postingDate = LifecycleTestData.June, lines = new[] { ReversalTestData.Line(1, item, "9", "2.00") } }),
+            (StatusChangeTestData.Changes, change, new { documentDate = LifecycleTestData.June, reasonCode = "Damaged", postingDate = LifecycleTestData.June, lines = new[] { StatusChangeTestData.Move(1, item, "2") } }),
+            (ManualJournalTestData.Journals, journal, new { documentDate = LifecycleTestData.June, description = "Changed", postingDate = LifecycleTestData.June, lines = ManualJournalTestData.Pair(debit, credit, "70") }),
+        })
+        {
+            const string stored = "SELECT to_jsonb(d)::text || (SELECT string_agg(to_jsonb(l)::text, '|' ORDER BY l.line_number) FROM kernel.document_line l WHERE l.document_id = d.id) FROM kernel.document d WHERE d.id = @id";
+            object? before = await _host.ScalarAsync(stored, Ct, ("id", id));
+
+            CommandReply reply = await _host.PostAsync($"{route}/{id}/update", body, $"edit-{id}", ifMatch: reversed ? "\"3\"" : "\"2\"", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
+
+            Assert.Equal((422, "R-DOC-02", "document_not_draft"), (reply.Status, reply.RuleId, reply.Code));
+            Assert.Equal(before, await _host.ScalarAsync(stored, Ct, ("id", id)));
+        }
     }
 
     [Fact]

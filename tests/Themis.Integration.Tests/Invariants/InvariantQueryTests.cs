@@ -134,7 +134,7 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task I_03_the_database_refuses_a_negative_balance_and_a_planted_balance_that_differs_from_its_entries_or_entries_without_a_balance_row_are_reported()
+    public async Task I_03_R_INV_01_the_database_refuses_a_negative_balance_and_a_planted_balance_that_differs_from_its_entries_or_entries_without_a_balance_row_are_reported()
     {
         await InTransactionAsync(async (connection, scaffold) =>
         {

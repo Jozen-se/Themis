@@ -14,7 +14,9 @@ namespace Themis.Integration.Tests.Scenarios;
 /// <summary>
 /// The built scenarios of the Specification's catalogue that no single test walked before (milestone 2 step 14, release 14-2; D-80,
 /// RR-127): each test chains commands over HTTP from start to end, on a seeded database of the class with the product's defaults, so
-/// one user prepares and another posts (R-SEC-03). The rules on the way have tests of their own; these show that the steps fit together.
+/// one user prepares and another posts (R-SEC-03). One exception: SC-05 posts in a second company, where the shared test data has switched
+/// four-eyes posting off; one user prepares and another posts there too, but nothing in that test requires it. The rules on the way have
+/// tests of their own; these show that the steps fit together.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
@@ -128,15 +130,17 @@ public sealed class ScenarioTests : IClassFixture<SeededDatabase>, IAsyncLifetim
         Guid warehouse = await _masterData.PostingSetupAsync(company);
         Guid item = (await _masterData.ItemAsync("SC05")).Item;
         Assert.Equal(200, (await _masterData.CreateItemCompanyAsync(item, company, "sc05-item")).Status);
+        string preparer = await UserAsync(company, Milestone1IdentityFixture.PreparerRoleId);
+        string poster = await UserAsync(company, Milestone1IdentityFixture.PosterRoleId);
         string permitted = await UserAsync(company, (await _access.CreateRoleAsync("INVENTORY_ADJUSTMENT.POST", "FISCAL_PERIOD.POST_SOFT_CLOSED")).Id);
         Guid period = (Guid)(await _access.ScalarAsync("SELECT id FROM kernel.fiscal_period WHERE company_id = @company AND period_number = 1", ("company", company)))!;
         string path = $"/v1/kernel/fiscal-periods/{period}/";
-        async Task<Guid> DraftAsync() => AccessControlHarness.Id(await _access.PostAsync(Adjustments, AdjustmentBody(company, "2026-01-15", warehouse, ReversalTestData.Line(1, item, "10", "2.00", warehouse)), subject: TestUsers.ClerkSubject));
+        async Task<Guid> DraftAsync() => AccessControlHarness.Id(await _access.PostAsync(Adjustments, AdjustmentBody(company, "2026-01-15", warehouse, ReversalTestData.Line(1, item, "10", "2.00", warehouse)), subject: preparer));
         (Guid open, Guid softClosed, Guid closed) = (await DraftAsync(), await DraftAsync(), await DraftAsync());
 
-        AssertPosted(await PostAsync(Adjustments, open, TestUsers.ClerkSubject));
+        AssertPosted(await PostAsync(Adjustments, open, poster));
         await AcceptedAsync(path + "soft-close", null, 1);
-        AssertRefused(await PostAsync(Adjustments, softClosed, TestUsers.ClerkSubject), "R-LED-04", "fiscal_period_soft_closed");
+        AssertRefused(await PostAsync(Adjustments, softClosed, poster), "R-LED-04", "fiscal_period_soft_closed");
         AssertPosted(await PostAsync(Adjustments, softClosed, permitted));
         await AcceptedAsync(path + "close", null, 2);
         AssertRefused(await PostAsync(Adjustments, closed, permitted), "R-LED-04", "fiscal_period_not_open");

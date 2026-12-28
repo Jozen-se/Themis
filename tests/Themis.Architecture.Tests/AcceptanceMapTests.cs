@@ -110,6 +110,24 @@ public sealed class AcceptanceMapTests
         Assert.Single(new AcceptanceMap([$"| {Rule} | Text |\n"], [source], [], []).Problems);
     }
 
+    [Theory]
+    [InlineData("/*\n    [Fact]\n    public void R_ZZ_01_a()\n    {\n    }\n*/")]
+    [InlineData("#if false\n    [Fact]\n    public void R_ZZ_01_a()\n    {\n    }\n#endif")]
+    [InlineData("    [Fact(Skip = \"later\")]\n    public void R_ZZ_01_a()\n    {\n    }")]
+    public void D_80_P14_12_a_test_that_is_commented_out_compiled_out_or_skipped_does_not_count(string inactive)
+    {
+        string source = $"public sealed class SampleTests\n{{\n{inactive}\n\n    [Fact]\n    public void Another()\n    {{\n    }}\n}}\n";
+
+        Assert.Equal([new AcceptanceMap.TestName("SampleTests", "Another")], AcceptanceMap.TestNames(source));
+    }
+
+    [Theory]
+    [InlineData("    [Trait(\"a\", \"b\"), Fact]\n    public void R_ZZ_01_a()")]
+    [InlineData("    [Fact]\n    public static void R_ZZ_01_a()")]
+    [InlineData("    [Theory]\n    [InlineData(\"/*\")]\n    [InlineData(\"//\")]\n    public void R_ZZ_01_a()")]
+    public void D_80_P14_12_a_test_counts_beside_another_attribute_as_a_static_method_and_with_a_comment_sign_in_its_data(string test) =>
+        Assert.Equal([new AcceptanceMap.TestName("SampleTests", "R_ZZ_01_a")], AcceptanceMap.TestNames($"public sealed class SampleTests\n{{\n{test}\n    {{\n    }}\n}}\n"));
+
     private static IReadOnlyList<string> Problems(string design, params string[] reasons) => new AcceptanceMap([design], [Tests], reasons, []).Problems;
 
     /// <summary>Every C# file under tests/ outside the build output.</summary>

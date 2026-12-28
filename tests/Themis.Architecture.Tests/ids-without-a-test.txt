@@ -3,7 +3,6 @@
 # and on one that has a test by now.
 
 # Phase 1, Purchasing and Sales
-I-05 | Reservations come with Phase 1 (D-55).
 I-10 | Document links between source and follow-on lines come with Phase 1 (D-55).
 R-DOC-03 | Document links between source and follow-on lines come with Phase 1 (D-55).
 R-O2C-01 | Sales orders come with Phase 1 (phase list).

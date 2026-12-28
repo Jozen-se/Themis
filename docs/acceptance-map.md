@@ -4,7 +4,8 @@ Every rule and invariant that the snapshots of the Foundation Design and the Pha
 Specification's catalogue marked as built, with the tests whose names carry its ID (D-80, RR-127).
 
 **What this shows, and what it does not:** a test with the ID in its name exists. The map does not prove that the test proves the rule,
-and it does not say that the test passes; CI runs the tests.
+and it does not say that the test passes; CI runs the tests. A test in a comment, between `#if` and `#endif` or with `Skip` on its
+attribute does not count. Not detected: a test that skips itself while it runs (`Assert.Skip`), and one that a filter leaves out of the run.
 
 Generated; do not edit it by hand. An ID without a test has its reason in
 `tests/Themis.Architecture.Tests/ids-without-a-test.txt`, and an ID whose tests
@@ -14,7 +15,7 @@ do not cover all of it has a note in `tests/Themis.Architecture.Tests/partly-tes
 | | IDs | With a test | Without a test |
 |---|---|---|---|
 | Rules | 72 | 53 | 19 |
-| Invariants | 19 | 15 | 4 |
+| Invariants | 19 | 16 | 3 |
 | Scenarios | 10 | 10 | 0 |
 
 ## Rules
@@ -269,6 +270,7 @@ do not cover all of it has a note in `tests/Themis.Architecture.Tests/partly-tes
 ### R-DOC-02
 
 - `InventoryAdjustmentCommandTests.R_DOC_06_DISCARD_keeps_the_row_and_R_DOC_02_an_UPDATE_and_R_DOC_01_a_second_DISCARD_on_the_Discarded_draft_are_422_and_stored`
+- `LedgerSourceTests.R_DOC_02_an_UPDATE_of_a_Posted_or_Reversed_document_of_every_type_is_refused_and_changes_nothing`
 - `ManualJournalTests.P11_4_D_15_D_75_R_DOC_02_CREATE_and_UPDATE_keep_an_unbalanced_draft_as_a_whole_and_DISCARD_ends_it_with_their_audit_and_events`
 - `StockStatusChangeTests.P10_3_D_75_R_DOC_02_a_draft_is_created_updated_as_a_whole_and_discarded_with_its_audit_and_events`
 
@@ -323,6 +325,7 @@ No test: Only the extension column exists, and no planning document names a phas
 
 ### R-INV-01
 
+- `InvariantQueryTests.I_03_R_INV_01_the_database_refuses_a_negative_balance_and_a_planted_balance_that_differs_from_its_entries_or_entries_without_a_balance_row_are_reported`
 - `InvariantQueryTests.I_19_R_INV_01_D_76_a_planted_entry_of_another_item_warehouse_or_lot_than_its_line_or_of_a_Cancelled_line_is_reported_reversing_or_not`
 
 ### R-INV-02
@@ -346,14 +349,14 @@ No test: Only the extension column exists, and no planning document names a phas
 - `ReversalRaceTests.R_LED_08_R_INV_03_a_REVERSE_and_a_POST_that_want_the_same_stock_run_one_after_the_other_and_the_second_is_refused`
 - `StockStatusChangeRaceTests.R_LED_08_R_INV_03_a_status_change_and_an_adjustment_that_want_the_same_stock_run_one_after_the_other_and_the_second_is_refused`
 - `StockStatusChangeRaceTests.R_LED_08_R_INV_03_a_status_change_and_the_reversal_of_the_adjustment_that_brought_the_stock_run_one_after_the_other_and_the_second_is_refused`
+- `StockStatusChangeTests.I_05_R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered`
 - `StockStatusChangeTests.P10_8_R_INV_03_R_INV_04_a_reversal_is_refused_when_the_stock_has_left_or_is_reserved_on_the_to_key_and_passes_once_it_is_back`
-- `StockStatusChangeTests.R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered`
 
 ### R-INV-04
 
 - `InventoryAdjustmentReversalTests.R_INV_03_R_INV_04_stock_already_used_or_reserved_refuses_the_reversal_naming_the_line_and_nothing_is_written`
+- `StockStatusChangeTests.I_05_R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered`
 - `StockStatusChangeTests.P10_8_R_INV_03_R_INV_04_a_reversal_is_refused_when_the_stock_has_left_or_is_reserved_on_the_to_key_and_passes_once_it_is_back`
-- `StockStatusChangeTests.R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered`
 
 ### R-INV-05
 
@@ -419,6 +422,8 @@ No test: Only the extension column exists, and no planning document names a phas
 - `StockWatchTests.R_LED_01_a_reversal_that_moves_another_quantity_or_another_status_is_reported`
 
 ### R-LED-02
+
+Phase 0 part only: every entry balances. The rounding account is not built; rounding lines come with the first posting in a foreign currency, Phase 1 at the earliest (Specification on I-13, D-55).
 
 - `ManualJournalTests.P11_5_R_LED_02_R_LED_04_R_MON_02_POST_refuses_a_journal_without_a_date_or_two_lines_unbalanced_or_finer_than_the_currency`
 - `ManualJournalTests.SC_09_R_MON_03_R_LED_02_R_LED_05_R_LED_07_R_ACC_01_D_15_D_75_POST_writes_one_journal_entry_with_a_line_per_Open_line_and_takes_both_numbers`
@@ -1060,7 +1065,7 @@ No test: Order units of an item with their factors come with Phase 1 (D-55).
 
 - `DatabaseBackstopTests.RR_47_the_database_refuses_stock_on_hand_below_0_in_every_warehouse_I_03`
 - `InvariantPropertyTests.Random_command_sequences_through_the_pipeline_keep_I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_I_16_I_17_I_18_and_I_19_true_after_every_command`
-- `InvariantQueryTests.I_03_the_database_refuses_a_negative_balance_and_a_planted_balance_that_differs_from_its_entries_or_entries_without_a_balance_row_are_reported`
+- `InvariantQueryTests.I_03_R_INV_01_the_database_refuses_a_negative_balance_and_a_planted_balance_that_differs_from_its_entries_or_entries_without_a_balance_row_are_reported`
 - `KnownFailureReplayTests.I_01_I_02_I_03_I_04_I_06_I_08_I_09_I_15_I_16_I_17_I_18_and_I_19_hold_after_every_command_of_a_stored_known_failure`
 
 ### I-04
@@ -1073,7 +1078,9 @@ No test: Order units of an item with their factors come with Phase 1 (D-55).
 
 ### I-05
 
-No test: Reservations come with Phase 1 (D-55).
+Phase 0 part only: a stock status change out of Available is refused when it would leave less than the reserved quantity, which the test sets by hand. Reservations and their check against the stock come with Phase 1 (D-55).
+
+- `StockStatusChangeTests.I_05_R_INV_03_R_INV_04_P10_6_a_move_needs_its_quantity_on_the_from_key_and_one_out_of_Available_leaves_the_reservations_covered`
 
 ### I-06
 
