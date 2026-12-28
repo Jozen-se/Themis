@@ -114,7 +114,7 @@ public sealed class InventoryAdjustmentPostingTests : IAsyncLifetime
     ];
 
     [Fact]
-    public async Task R_INV_05_the_13_reference_calculations_match_to_the_last_decimal_and_every_posted_step_writes_one_balanced_journal_entry_per_E_01_and_E_02()
+    public async Task SC_01_R_INV_05_the_13_reference_calculations_match_to_the_last_decimal_and_every_posted_step_writes_one_balanced_journal_entry_per_E_01_and_E_02()
     {
         Dictionary<string, Guid> items = new(StringComparer.Ordinal);
         foreach (string number in new[] { "TEST-001", "TEST-002", "TEST-003" })

@@ -205,6 +205,20 @@ public sealed class InvariantCheckProgramTests : IAsyncLifetime
         Assert.Equal((1L, 1L), await StoredAsync());
     }
 
+    [Fact]
+    public async Task P14_6_the_program_releases_its_lock_itself_and_does_not_leave_that_to_the_end_of_the_session()
+    {
+        // The relay keeps the program's session on the server open after the program has gone, so only an explicit unlock removes the lock.
+        await using HeldSessionProxy proxy = new(Connection);
+
+        InvariantCheckResult result = await InvariantCheckData.RunAsync(proxy.ConnectionString, Ct);
+
+        Assert.True(result.ExitCode == Themis.InvariantCheck.Program.Clean, result.Error);
+        await proxy.ClientGone;
+        Assert.Equal(1L, await ScalarAsync($"SELECT count(*) FROM pg_stat_activity WHERE application_name = '{proxy.SessionName}'"));
+        Assert.Equal(0L, await ScalarAsync($"SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE l.locktype = 'advisory' AND a.application_name = '{proxy.SessionName}'"));
+    }
+
     // ---- exit code 2: nothing recorded ----------------------------------------------------------------------------------
 
     [Theory]

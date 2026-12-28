@@ -191,6 +191,61 @@ internal sealed class LostCommitProxy : IAsyncDisposable
     }
 }
 
+/// <summary>
+/// A relay in front of the PostgreSQL server that passes everything on but the client's goodbye, the Terminate message and the end of the
+/// connection: the server session lives until the relay is disposed, so what the client left behind in it can be seen.
+/// </summary>
+internal sealed class HeldSessionProxy : IAsyncDisposable
+{
+    private static readonly byte[] Terminate = [(byte)'X', 0, 0, 0, 4];
+
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpClient _server = new();
+    private readonly string _host;
+    private readonly int _port;
+
+    public HeldSessionProxy(string connectionString)
+    {
+        NpgsqlConnectionStringBuilder target = new(connectionString);
+        (_host, _port) = (target.Host!, target.Port);
+        _listener.Start();
+        ConnectionString = new NpgsqlConnectionStringBuilder(connectionString) { Host = "127.0.0.1", Port = ((IPEndPoint)_listener.LocalEndpoint).Port, ApplicationName = SessionName, SslMode = SslMode.Disable, GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString;
+        ClientGone = RelayAsync();
+    }
+
+    public string ConnectionString { get; }
+
+    /// <summary>The application name of the session on the server.</summary>
+    public string SessionName { get; } = "held-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>Ends when the client has closed its connection.</summary>
+    public Task ClientGone { get; }
+
+    private async Task RelayAsync()
+    {
+        using TcpClient client = await _listener.AcceptTcpClientAsync();
+        await _server.ConnectAsync(_host, _port);
+        NetworkStream fromClient = client.GetStream();
+        NetworkStream fromServer = _server.GetStream();
+        _ = fromServer.CopyToAsync(fromClient).ContinueWith(copy => copy.Exception, TaskScheduler.Default);
+        byte[] request = new byte[65536];
+        int length;
+        while ((length = await fromClient.ReadAsync(request)) > 0)
+        {
+            int passed = request.AsSpan(0, length).EndsWith(Terminate) ? length - Terminate.Length : length;
+            await fromServer.WriteAsync(request.AsMemory(0, passed));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _listener.Stop();
+        await ClientGone.ContinueWith(relay => relay.Exception, TaskScheduler.Default);
+        _server.Dispose();
+        _listener.Dispose();
+    }
+}
+
 /// <summary>A copy of the shipped query files in a folder of its own, for a test that adds or changes one; removed on dispose.</summary>
 internal sealed class QueryFolder : IDisposable
 {

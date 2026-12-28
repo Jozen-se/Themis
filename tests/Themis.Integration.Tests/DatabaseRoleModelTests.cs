@@ -64,7 +64,7 @@ public sealed class DatabaseRoleModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task R_LED_06_append_only_tables_refuse_update_and_delete()
+    public async Task I_11_R_LED_06_append_only_tables_refuse_update_and_delete()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), TestContext.Current.CancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
