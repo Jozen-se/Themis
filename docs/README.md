@@ -4,6 +4,7 @@
 |---|---|
 | `design/themis-foundation-design.md` | Snapshot of the Themis Foundation Design: principles, kernel domain model, the core rules, the decision log |
 | `design/themis-phase-0-specification.md` | Snapshot of the Themis Phase 0 Specification: entity attributes, state machines, posting profile, invariants |
+| `design/themis-phase-1-specification-part-1-purchasing.md` | Snapshot of the Themis Phase 1 Specification, part 1: purchasing (frozen, D-82): purchase order, goods receipt, the posting event E-14 and the changes to the Phase 0 Specification |
 | `design/themis-build-brief.md` | Snapshot of the Themis Build Brief: stack, repository layout, database roles, the current milestone |
 | `development.md` | Local development: toolchain, the compose stack, migrator, tests, database roles, telemetry |
 | `installation.md` | A first installation step by step, from an empty machine to a posted document, a closed period and a backup, and what a server of your own needs |
