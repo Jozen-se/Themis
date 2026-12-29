@@ -861,7 +861,8 @@ refuses any other with 23503. `ck_document_reversal` still ties the reversal col
 document starts from no status (`From` null) and may have any verb. Only the kernel's three types keep the older form, CREATE from Draft to
 Draft (`DocumentTypes.CreatedFromDraft`); the catalogue check refuses it for every other type. There is one target per type, verb and from-status, so a verb allowed from two statuses is two transitions. A module lists its types
 in its Contracts project, `Themis.Host` registers the list as `ModuleDocumentTypes` and `Themis.Migrator` names it in `ModuleTypes`; a test
-compares the two. The migrator writes the combined catalogue, and NUMBER_SERIES.CREATE and the event names read it (`DocumentTypeCatalogue`).
+compares the two. The migrator writes the combined catalogue, and NUMBER_SERIES.CREATE reads it (`DocumentTypeCatalogue`). An
+architecture test holds the event names a command declares to it; nothing checks an event name at run time.
 The posting service, the reversal and the posting profile check still read the kernel's list only. A host that knows a type the registry
 does not hold yet answers NUMBER_SERIES.CREATE for it with 500, so run the migrator before the new host. A module type that reverses
 must call that status `Reversed`. The fixture module's

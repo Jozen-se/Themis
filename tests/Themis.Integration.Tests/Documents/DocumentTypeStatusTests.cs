@@ -145,7 +145,7 @@ public sealed class DocumentTypeStatusTests : IClassFixture<SeededDatabase>, IAs
     }
 
     [Fact]
-    public async Task R_DOC_07_P31_5_NUMBER_SERIES_CREATE_accepts_a_modules_document_type_where_the_host_declares_it_and_refuses_it_where_it_does_not()
+    public async Task C_17_P31_5_NUMBER_SERIES_CREATE_accepts_a_modules_document_type_where_the_host_declares_it_and_refuses_it_where_it_does_not()
     {
         string database = new NpgsqlConnectionStringBuilder(_db.SuperuserConnectionString).Database!;
         object Body(string type) => new { companyId = Company, documentType = type, prefix = "FX-", padding = 6, seriesScope = "Continuous", startNumber = 1 };

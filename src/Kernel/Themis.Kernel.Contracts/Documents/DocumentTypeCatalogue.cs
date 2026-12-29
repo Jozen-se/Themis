@@ -11,7 +11,7 @@ public sealed record ModuleDocumentTypes(IReadOnlyList<DocumentTypeDefinition> T
 /// <summary>
 /// The document types of the installation in code: the kernel's own and those of its modules (D-40, C-17). Themis.Migrator writes the
 /// combined catalogue to the registry on every run; the host reads it where a module's type counts as well as the kernel's:
-/// NUMBER_SERIES.CREATE and the event names. A list that breaks a registry rule, such as a code two modules declare, is
+/// NUMBER_SERIES.CREATE. The architecture test of the command catalogue holds declared event names to it. A list that breaks a registry rule, such as a code two modules declare, is
 /// refused when the catalogue is built.
 /// </summary>
 public sealed class DocumentTypeCatalogue

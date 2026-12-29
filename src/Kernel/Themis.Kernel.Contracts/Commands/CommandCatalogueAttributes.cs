@@ -5,7 +5,7 @@ namespace Themis.Kernel.Contracts.Commands;
 /// the permission, every command declares the rule and decision IDs it implements, the entity types it audits, the
 /// event type names it publishes, the error codes it answers with and, for a document command, its transition. If-Match
 /// comes from <see cref="IVersionedCommand"/>. An architecture test holds every command to a complete declaration, every
-/// event name to <see cref="Messaging.EventNames.Registered"/>, every transition to the document type registry and every
+/// event name to <see cref="Documents.DocumentTypeCatalogue.EventTypeNames"/>, every transition to the document type registry and every
 /// rule ID to a test method whose name cites it (a naming bar, not proof that the test exercises the command); the same
 /// test generates docs/commands.md, which is committed and compared in CI. The error codes are those of the command
 /// itself (its validator, its handler, its scope resolver and the constraints mapped for it), not the answers every
@@ -35,7 +35,7 @@ public sealed class CommandAuditsAttribute : Attribute
     public IReadOnlyList<string> EntityTypes { get; }
 }
 
-/// <summary>The event type names the command publishes (D-44), each one of <see cref="Messaging.EventNames.Registered"/>.</summary>
+/// <summary>The event type names the command publishes (D-44), each one of <see cref="Documents.DocumentTypeCatalogue.EventTypeNames"/>.</summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class CommandEventsAttribute : Attribute
 {
