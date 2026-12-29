@@ -40,22 +40,24 @@ updates:
         patterns:
           - "Microsoft.CodeAnalysis.*"
           - "nuget-license"
-    # Major versions of the .NET platform packages follow the target framework, which stays on the current LTS release
-    # (D-06): they come with the release that moves the framework, all together, never one by one from here. Other major
-    # updates still get a pull request, and a full tier review (D-59). Security updates are not affected.
-    ignore:
-      - dependency-name: "Microsoft.AspNetCore.*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Microsoft.Extensions.*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Microsoft.EntityFrameworkCore*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Microsoft.Bcl.*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "dotnet-ef"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Npgsql*"
-        update-types: ["version-update:semver-major"]
+    # Minor and patch versions of every package, and major versions only of the packages listed without update-types. The
+    # rest are the .NET platform packages (ASP.NET Core, EF Core, Microsoft.Extensions, Microsoft.Bcl, dotnet-ef, Npgsql):
+    # their majors come with the release that moves the target framework, which stays on the current LTS release (D-06).
+    # A new package outside that family is added here, or its majors are never proposed. This is an allow list, not an
+    # ignore list, because an ignored update type also stops NuGet security updates; allow does not affect those.
+    allow:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "Microsoft.CodeAnalysis.*"
+      - dependency-name: "nuget-license"
+      - dependency-name: "OpenTelemetry*"
+      - dependency-name: "Scalar.*"
+      - dependency-name: "xunit*"
+      - dependency-name: "TngTech.ArchUnitNET*"
+      - dependency-name: "Testcontainers*"
+      - dependency-name: "CsCheck"
     commit-message:
       prefix: "deps"
 
