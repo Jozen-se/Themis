@@ -9,8 +9,9 @@ namespace Themis.Modules.Purchasing.Infrastructure;
 /// The module data context's command interceptor (RR-62, R-DB-01): before each statement the context sends, switch to
 /// themis_purchasing through <see cref="IUnitOfWork.EnsureRoleAsync"/> whenever the current role differs, so a statement
 /// after a call into the kernel, which hands the connection back as themis_app, still runs as the module. Only the
-/// asynchronous paths switch: the module uses no synchronous Entity Framework call, and a synchronous one
-/// would run as themis_app and be refused (fail closed).
+/// asynchronous paths switch: the module uses no synchronous Entity Framework call. A synchronous one would run as whatever
+/// role is current: themis_app after a reset, which is refused, but themis_kernel after one of the two lock methods of
+/// <see cref="IUnitOfWork"/>, which do not hand the connection back.
 /// </summary>
 internal sealed class PurchasingRoleInterceptor : DbCommandInterceptor
 {

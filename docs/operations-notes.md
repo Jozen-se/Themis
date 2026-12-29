@@ -44,13 +44,15 @@ purchasing will need them.
 Each command and query may switch only to the database roles its part of the software declares (RR-33; the lists for commands are in
 [commands.md](commands.md#database-roles)). One that asks for another is a defect in the software: it answers 500, stores nothing, and the
 log has an error line with `asked for the database role`, the command or query and the role. Report it; nothing in the database needs repair.
+If the code hides the refusal and then fails with another error, the log shows only that other error.
 
 This covers everything that goes through the command and query pipeline: the HTTP routes and the commands of `Themis.Operator`. It does
 not cover what works on the database without a command or query:
 
 - the outbox relay and the purge of expired idempotency records, two background services of the host that use the kernel's role;
 - `Themis.Migrator`, with its seeders, which connects as `themis_migrator`;
-- `Themis.InvariantCheck`, which connects as `themis_invariant`.
+- `Themis.InvariantCheck`, which connects as `themis_invariant`;
+- the readiness check of the host, which sends `SELECT 1` as `themis_app`.
 
 ## Suspending an installation does not wait for commands in flight
 

@@ -437,8 +437,11 @@ unit of work (`RestrictRoles`) right after the transaction begins. A call that n
 names the request and the role, the answer neither. Code that catches the exception does not get past it, because the
 dispatcher checks again after the scope resolver and the handler. A module names `themis_kernel` in that attribute and
 nowhere else; `DatabaseRoleDeclarationTests` reads the compiled assemblies for it. It is a guard against mistakes, not
-against hostile code: a role name put together at run time passes the scan, and a `SET ROLE` sent as text on the shared
-connection passes the unit of work.
+against hostile code. The scan does not see a role name put together at run time, a UTF-8 literal (`"..."u8`), or the role read
+from `IUnitOfWork.CurrentRole` after `LockPartyDuplicateCheckAsync` or `LockAccessControlAsync`, which leave the connection as
+`themis_kernel`. A `SET ROLE` sent as text on the shared connection passes the unit of work. So does a connection of the
+module's own: `NpgsqlDataSource` is in the container, and no test pins who takes it. When code hides the refusal and then
+fails with another error, only that error is logged, without the refused role, and a 40001 or 40P01 is retried as usual (D-41).
 
 ## Row-level security on company scope
 

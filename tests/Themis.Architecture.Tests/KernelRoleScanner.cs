@@ -9,7 +9,9 @@ namespace Themis.Architecture.Tests;
 /// RR-33, R-DB-01, I-14: where a compiled assembly names the kernel's database role. It reads the metadata, so a comment does not
 /// count and the spelling in the source does not matter: every string literal in code, every constant, every custom attribute
 /// argument that holds the name, and every reference to DatabaseRole.Kernel. One place is exempt: an argument of the
-/// DatabaseRoles attribute, which is the declaration itself. Known limit: a name put together at run time.
+/// DatabaseRoles attribute, which is the declaration itself. Known limits, which the scan does not see: a name put together at run
+/// time; a UTF-8 literal ("..."u8), whose bytes are field data and no string in the metadata; and the role read from
+/// IUnitOfWork.CurrentRole after one of the two lock methods, which leave the connection as the kernel role.
 /// </summary>
 internal static class KernelRoleScanner
 {
