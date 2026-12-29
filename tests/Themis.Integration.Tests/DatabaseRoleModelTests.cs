@@ -156,6 +156,7 @@ public sealed class DatabaseRoleModelTests : IAsyncLifetime
         Assert.Equal(false, await ScalarAsync(connection, "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'themis_kernel'"));
         Assert.Equal(true, await ScalarAsync(connection, "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'themis_reporting'"));
         Assert.Equal(false, await ScalarAsync(connection, "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'themis_fixture'"));
+        Assert.Equal(true, await ScalarAsync(connection, "SELECT NOT rolcanlogin AND NOT rolinherit AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'themis_purchasing'"));
 
         // Membership WITH INHERIT FALSE, SET TRUE (PostgreSQL 16 or later).
         Assert.Equal(true, await ScalarAsync(connection,
@@ -165,7 +166,8 @@ public sealed class DatabaseRoleModelTests : IAsyncLifetime
             JOIN pg_roles member ON member.oid = m.member
             WHERE member.rolname = 'themis_app'
             """));
-        Assert.Equal(2L, await ScalarAsync(connection,
+        // themis_kernel, themis_purchasing (milestone 3 step 1, P31-2) and the test-only themis_fixture.
+        Assert.Equal(3L, await ScalarAsync(connection,
             "SELECT count(*) FROM pg_auth_members m JOIN pg_roles member ON member.oid = m.member WHERE member.rolname = 'themis_app'"));
 
         // The migrator owns what it creates (brief, Database model).

@@ -30,6 +30,7 @@
     <ProjectReference Include="../../src/Kernel/Themis.Kernel.Identity/Themis.Kernel.Identity.csproj" />
     <ProjectReference Include="../../src/Kernel/Themis.Kernel.Settings/Themis.Kernel.Settings.csproj" />
     <ProjectReference Include="../../src/Kernel/Themis.Kernel.Messaging/Themis.Kernel.Messaging.csproj" />
+    <ProjectReference Include="../../src/Modules/Purchasing/Themis.Modules.Purchasing.Infrastructure/Themis.Modules.Purchasing.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Themis.Migrator/Themis.Migrator.csproj" />
     <ProjectReference Include="../../src/Themis.Operator/Themis.Operator.csproj" />
     <ProjectReference Include="../../src/Themis.InvariantCheck/Themis.InvariantCheck.csproj" />

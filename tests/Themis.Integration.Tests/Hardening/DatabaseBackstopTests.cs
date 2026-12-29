@@ -147,9 +147,10 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
                 // D-79, P13a-2 (planner ruling on the stop point, 2026-12-26): the one exception. Not SECURITY DEFINER and no SET
                 // clause, so PostgreSQL inlines them into the policies; instead the body is SQL-standard (RETURN), bound when the function
                 // was created, so that nothing in it is looked up on the caller's search_path (planner ruling after review, PR 127);
-                // EXECUTE for themis_kernel and themis_migrator only.
+                // EXECUTE for themis_kernel and themis_migrator only; themis_fixture has it from the fixture's test SQL (P31-3), and
+                // themis_purchasing gets it with its first table.
                 Assert.Equal((name, "themis_migrator", false, (string?)null), (name, owner, securityDefiner, config));
-                foreach ((string role, bool expected) in new[] { ("public", false), ("themis_app", false), ("themis_kernel", true), ("themis_reporting", false), ("themis_fixture", false), ("themis_migrator", true) })
+                foreach ((string role, bool expected) in new[] { ("public", false), ("themis_app", false), ("themis_kernel", true), ("themis_reporting", false), ("themis_purchasing", false), ("themis_fixture", true), ("themis_migrator", true) })
                 {
                     await using NpgsqlCommand privilege = new("SELECT has_function_privilege(@role, @function, 'EXECUTE')", connection);
                     privilege.Parameters.AddWithValue("role", role);

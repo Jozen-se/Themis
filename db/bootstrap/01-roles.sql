@@ -19,6 +19,8 @@
 --                                    privilege of its own, so a statement that forgot to switch role is refused.
 --   themis_kernel    NOLOGIN         Kernel statements: posting service, document framework, outbox relay. USAGE on
 --                                    schema kernel; table privileges only as granted by migrations.
+--   themis_purchasing NOLOGIN        The Purchasing module (milestone 3 step 1; D-26). USAGE on schemas purchasing and kernel; no
+--                                    table privilege in either until a migration grants one, and never a write in kernel (I-14).
 --   themis_reporting LOGIN           BI tools. USAGE on schema reporting; SELECT on its views only; nothing in kernel.
 --   themis_invariant LOGIN NOINHERIT Themis.InvariantCheck only (milestone 2 step 14; D-80, RR-88). USAGE on schemas kernel and
 --                                    reporting, SELECT on what the invariant queries read, INSERT and SELECT on its two result
@@ -54,6 +56,10 @@ BEGIN
         CREATE ROLE themis_kernel NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
 
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'themis_purchasing') THEN
+        CREATE ROLE themis_purchasing NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE;
+    END IF;
+
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'themis_reporting') THEN
         CREATE ROLE themis_reporting LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
@@ -67,6 +73,7 @@ $$;
 -- The application may assume the module roles inside a transaction (SET LOCAL ROLE) and inherits nothing from them.
 -- Requires PostgreSQL 16 or later (brief, Database model).
 GRANT themis_kernel TO themis_app WITH INHERIT FALSE, SET TRUE;
+GRANT themis_purchasing TO themis_app WITH INHERIT FALSE, SET TRUE;
 
 -- Nobody but the four login roles may connect to this database; nobody may create objects in public.
 DO $$
@@ -117,6 +124,12 @@ $$;
 CREATE SCHEMA IF NOT EXISTS kernel AUTHORIZATION themis_migrator;
 REVOKE ALL ON SCHEMA kernel FROM PUBLIC;
 GRANT USAGE ON SCHEMA kernel TO themis_kernel;
+
+-- Purchasing schema (D-26): owned by the migrator, used by the module's role. USAGE on kernel opens no table there.
+CREATE SCHEMA IF NOT EXISTS purchasing AUTHORIZATION themis_migrator;
+REVOKE ALL ON SCHEMA purchasing FROM PUBLIC;
+GRANT USAGE ON SCHEMA purchasing TO themis_purchasing;
+GRANT USAGE ON SCHEMA kernel TO themis_purchasing;
 
 -- Reporting schema: views populated by the kernel, read by BI tools (P-08). Views run with their owner's rights in
 -- milestone 1 (brief, Grant hygiene).

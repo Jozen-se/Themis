@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Themis.Modules.Purchasing.Infrastructure: the module's data context on schema "purchasing", which runs every statement as
+    themis_purchasing (R-DB-01, D-41). It maps no table yet; the mechanism for the module's own migrations comes with the
+    first table in step 5.
+    References inside Themis: Primitives, Themis.Kernel.Contracts and the layers below only (D-26, ARCH-04, ARCH-05).
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <!-- Direct, as in Themis.Kernel.Persistence, so that the central version applies (RR-149). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../Kernel/Themis.Kernel.Primitives/Themis.Kernel.Primitives.csproj" />
+    <ProjectReference Include="../../../Kernel/Themis.Kernel.Contracts/Themis.Kernel.Contracts.csproj" />
+    <ProjectReference Include="../Themis.Modules.Purchasing.Contracts/Themis.Modules.Purchasing.Contracts.csproj" />
+    <ProjectReference Include="../Themis.Modules.Purchasing.Domain/Themis.Modules.Purchasing.Domain.csproj" />
+    <ProjectReference Include="../Themis.Modules.Purchasing.Application/Themis.Modules.Purchasing.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Themis.Integration.Tests" />
+  </ItemGroup>
+
+</Project>

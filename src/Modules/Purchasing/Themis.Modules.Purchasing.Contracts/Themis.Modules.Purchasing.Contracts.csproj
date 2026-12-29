@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Themis.Modules.Purchasing.Contracts: the module's public surface: schema and role names now, commands, queries, DTOs and
+    integration events from step 5. The only project of the module another module may reference and the only one with
+    public types (ARCH-07). No framework references (ARCH-06).
+    References inside Themis: Primitives, Themis.Kernel.Contracts and the layers below only (D-26, ARCH-04, ARCH-05).
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="../../../Kernel/Themis.Kernel.Primitives/Themis.Kernel.Primitives.csproj" />
+    <ProjectReference Include="../../../Kernel/Themis.Kernel.Contracts/Themis.Kernel.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

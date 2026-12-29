@@ -69,6 +69,7 @@ handing over those values happens outside the coder's work (Build Brief, Secrets
 | `themis_migrator` | yes, password from `themis_migrator_password` (`themis` in development) | Owns schemas, tables and views; used only by `Themis.Migrator` |
 | `themis_app` | yes, password from `themis_app_password` (`themis` in development) | The application's connection; no table privileges; `SET LOCAL ROLE` to a module role inside each transaction (R-DB-01, D-41) |
 | `themis_kernel` | no | The kernel's role; privileges only as granted explicitly by migrations |
+| `themis_purchasing` | no | The Purchasing module's role (D-26); USAGE on `purchasing` and `kernel`, and no table privilege until a migration grants one |
 | `themis_reporting` | yes, password from `themis_reporting_password` (`themis` in development) | BI tools; SELECT on `reporting` views only |
 | `themis_invariant` | yes, password from `themis_invariant_password` (`themis` in development) | `Themis.InvariantCheck` only (D-80); SELECT on what the invariant queries read, SELECT and INSERT on its two result tables; no BYPASSRLS |
 | `themis_fixture` | no | Test-only module role, created by the integration tests |
@@ -78,10 +79,11 @@ to this bootstrap (it used `/var/lib/postgresql/data` and mounted `db/bootstrap`
 run `docker compose down`, then `docker volume rm themis_postgres-data` (above); the next start re-runs the bootstrap.
 
 When `db/bootstrap/01-roles.sql` changes, an existing development or test database needs the file run again: once per
-database, as a superuser. It is safe to re-run and touches no table, row or password. The last change is the second
+database, as a superuser. It is safe to re-run and touches no table, row or password. The last change is release 1-1 of
+milestone 3: the role `themis_purchasing` and the schema `purchasing`. Run it before the migrator. The change before it was the second
 retest's fix release (F2-6): nobody but a superuser may execute PostgreSQL's large object functions in this database. Without the
 re-run nothing breaks, but every role can still store large objects, and `PrivilegeMatrixTests` describes a database that has it. The
-change before it was release 14-1 of milestone 2 (D-80): the role `themis_invariant`. It must run **before** the migrator: without the role the migration
+change before that was release 14-1 of milestone 2 (D-80): the role `themis_invariant`. It must run **before** the migrator: without the role the migration
 `InvariantCheck` stops with exit code 8 and `PostgreSQL error 42704: role "themis_invariant" does not exist`; the migrations
 before it stay applied, and after the re-run the same migrator command applies the rest. The role has no password until one is
 set, for the local stack with `ALTER ROLE themis_invariant PASSWORD 'themis'`. Before that came release R3 of the
@@ -426,6 +428,21 @@ ADO.NET statement after a kernel call, or a context built without the intercepto
 is refused with 42501. The posting service alone turns a numeric overflow (22003) of its own writes into the 422
 `amount_out_of_range` under R-DOC-01; an overflow anywhere else is a 500 (RR-83).
 
+**A request may switch only to the roles its assembly declares** (RR-33, milestone 3 step 1). An assembly with commands or
+queries carries `[assembly: DatabaseRoles(...)]` once: the kernel's Contracts assembly names `themis_kernel`, a module's its
+own role and `themis_kernel`, which the pipeline and the kernel services need. The same attribute on a command or query
+narrows the list for that request; it cannot add a role or leave out `themis_kernel`. The dispatchers hand the list to the
+unit of work (`RestrictRoles`) right after the transaction begins. A call that names another role throws
+`DatabaseRoleRefusedException` before anything is sent: the request answers 500, nothing is stored or retried, and the log
+names the request and the role, the answer neither. Code that catches the exception does not get past it, because the
+dispatcher checks again after the scope resolver and the handler. A module names `themis_kernel` in that attribute and
+nowhere else; `DatabaseRoleDeclarationTests` reads the compiled assemblies for it. It is a guard against mistakes, not
+against hostile code. The scan does not see a role name put together at run time, a UTF-8 literal (`"..."u8`), or the role read
+from `IUnitOfWork.CurrentRole` after `LockPartyDuplicateCheckAsync` or `LockAccessControlAsync`, which leave the connection as
+`themis_kernel`. A `SET ROLE` sent as text on the shared connection passes the unit of work. So does a connection of the
+module's own: `NpgsqlDataSource` is in the container, and no test pins who takes it. When code hides the refusal and then
+fails with another error, only that error is logged, without the refused role, and a 40001 or 40P01 is retried as usual (D-41).
+
 ## Row-level security on company scope
 
 Since milestone 2 step 13a (D-79) the database itself refuses to show or change a row of another company than the one
@@ -447,7 +464,8 @@ sees the null-company rows and the read-open tables, as any company context does
 read it, `kernel.company_visible(company_id)` and `kernel.company_writable(company_id)`: STABLE, not SECURITY DEFINER,
 no SET clause (so PostgreSQL inlines them into the policies), with a SQL-standard body (`RETURN CASE ... END`) that
 PostgreSQL binds when the function is created, so no operator, type or function in it is looked up on the caller's
-search path; EXECUTE for `themis_kernel` and `themis_migrator` only.
+search path; EXECUTE for `themis_kernel` and `themis_migrator` only. A module's role gets it with its first table that has
+a company; `themis_purchasing` has none yet.
 
 **The policies.** Per table, one policy per statement kind for `themis_kernel`: SELECT uses visible (the context is
 installation, the row's company equals the context, or the row has no company); INSERT, UPDATE and DELETE use writable
@@ -460,7 +478,12 @@ inserted in any context that is set (COMPANY.UPDATE publishes a party event). `t
 policy per table, so migrations, the seeders and the invariant queries of `db/invariants` work unchanged. The `company`
 table, `audit_event`, `idempotency_record` and `document_transition` have no policy. `PolicyCatalogueTests` generates
 the expected outcome of every statement kind per table from the catalogue, and fails when a table with a company column
-in any schema but PostgreSQL's own has no policy; the one schema it skips is `fixture`, the test-only module.
+in any schema but PostgreSQL's own has no policy; the one table it exempts by name is `fixture.counter`, of the test-only module.
+
+**A module's table.** `RowLevelSecuritySql`, beside `GrantSql`, renders the same form for a module's table and role (milestone 3
+step 1): enabled, forced, the allow-all policy for `themis_migrator`, and `rls_<module>_select`, `_insert`, `_update` and `_delete`.
+Today only the test table `fixture.guarded_counter` is created with it; `ModuleTablePolicyTests` proves on it that a module
+reads and writes no row of another company, and none without a context.
 
 **Its life in a request.** The command and query dispatchers open the transaction in the installation context
 (`IUnitOfWorkFactory.BeginAsync(UnitOfWorkContext.Installation, ...)`), because the installation status, the principal,

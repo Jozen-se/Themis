@@ -51,7 +51,7 @@ public sealed class ModuleBoundaryTests : IClassFixture<ArchitectureFixture>
     }
 
     [Fact]
-    public void The_production_architecture_holds_the_kernel_the_host_the_migrator_and_the_fixture_module()
+    public void The_production_architecture_holds_the_kernel_the_host_the_migrator_the_fixture_module_and_Purchasing()
     {
         string[] expected =
         [
@@ -59,6 +59,8 @@ public sealed class ModuleBoundaryTests : IClassFixture<ArchitectureFixture>
             "Themis.Kernel.Primitives", "Themis.Kernel.Contracts", "Themis.Kernel.Pipeline", "Themis.Kernel.Persistence",
             "Themis.Kernel.Organisation", "Themis.Kernel.MasterData", "Themis.Kernel.Documents", "Themis.Kernel.Posting",
             "Themis.Kernel.Messaging", "Themis.Kernel.Identity", "Themis.Kernel.Settings",
+            "Themis.Modules.Purchasing.Contracts", "Themis.Modules.Purchasing.Domain", "Themis.Modules.Purchasing.Application",
+            "Themis.Modules.Purchasing.Infrastructure", "Themis.Modules.Purchasing.Api",
         ];
         foreach (string name in expected)
         {
@@ -66,7 +68,7 @@ public sealed class ModuleBoundaryTests : IClassFixture<ArchitectureFixture>
         }
 
         Assert.DoesNotContain(_architecture.ProductionAssemblyNames, name => name.EndsWith("Tests", StringComparison.Ordinal));
-        Assert.Equal(["Themis.FixtureModule"], ThemisArchitectureRules.ModuleRoots(_architecture.Production));
+        Assert.Equal(["Themis.FixtureModule", "Themis.Modules.Purchasing"], ThemisArchitectureRules.ModuleRoots(_architecture.Production));
         Assert.Equal(["Documents", "Identity", "MasterData", "Messaging", "Organisation", "Persistence", "Pipeline", "Posting", "Settings"], ThemisArchitectureRules.KernelCapabilities(_architecture.Production));
     }
 

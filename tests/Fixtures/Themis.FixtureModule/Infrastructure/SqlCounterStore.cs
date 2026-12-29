@@ -53,6 +53,9 @@ internal sealed class SqlCounterStore : ICounterStore
             null,
             cancellationToken);
 
+    public Task UseUndeclaredRoleAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+        unitOfWork.ScalarAsync(DatabaseRole.From("themis_purchasing"), "SELECT 1", null, cancellationToken);
+
     public Task OverflowSampleAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(Role,
             $"UPDATE {Table} SET sample = sample * 1e20 + 1e17 WHERE id = @id",
