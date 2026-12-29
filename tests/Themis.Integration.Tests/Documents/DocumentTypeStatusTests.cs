@@ -26,6 +26,7 @@ namespace Themis.Integration.Tests.Documents;
 public sealed class DocumentTypeStatusTests : IClassFixture<SeededDatabase>, IAsyncLifetime
 {
     private const string ForeignKeyViolation = "23503";
+    private const string RestrictViolation = "23001";
     private const string UniqueViolation = "23505";
     private const string Series = "/v1/kernel/number-series";
 
@@ -92,8 +93,8 @@ public sealed class DocumentTypeStatusTests : IClassFixture<SeededDatabase>, IAs
         await ExecuteAsync(connection, InsertDocument(order, FixtureDocumentTypes.Order, "Draft"));
         Assert.Null(await RefusedByAsync(connection, ForeignKeyViolation, $"UPDATE kernel.document SET status = 'Released' WHERE id = '{order}'"));
         Assert.Equal("fk_document_type_status", await RefusedByAsync(connection, ForeignKeyViolation, $"UPDATE kernel.document SET status = 'Posted' WHERE id = '{order}'"));
-        // A status in use cannot leave the registry.
-        Assert.Equal("fk_document_type_status", await RefusedByAsync(connection, ForeignKeyViolation, $"DELETE FROM kernel.document_transition WHERE document_type = '{FixtureDocumentTypes.Order}'; UPDATE kernel.document SET status = 'Received' WHERE id = '{order}'; DELETE FROM kernel.document_type_status WHERE document_type = '{FixtureDocumentTypes.Order}' AND status = 'Received'"));
+        // A status in use cannot leave the registry; PostgreSQL 18 and later name an ON DELETE RESTRICT refusal 23001, earlier versions 23503.
+        Assert.Equal("fk_document_type_status", await RefusedByAsync(connection, ForeignKeyViolation, $"DELETE FROM kernel.document_transition WHERE document_type = '{FixtureDocumentTypes.Order}'; UPDATE kernel.document SET status = 'Received' WHERE id = '{order}'; DELETE FROM kernel.document_type_status WHERE document_type = '{FixtureDocumentTypes.Order}' AND status = 'Received'", RestrictViolation));
         await transaction.RollbackAsync(Ct);
     }
 
@@ -253,7 +254,7 @@ public sealed class DocumentTypeStatusTests : IClassFixture<SeededDatabase>, IAs
         $"INSERT INTO kernel.document_transition (id, document_type, command, from_status, to_status, event_name, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), '{type}', '{verb}', {from}, '{to}', '{eventName}', {Audit})";
 
     /// <summary>The constraint that refused the statement with this SQLSTATE, or null when it was accepted; the statement is undone either way.</summary>
-    private static async Task<string?> RefusedByAsync(NpgsqlConnection connection, string sqlState, string sql)
+    private static async Task<string?> RefusedByAsync(NpgsqlConnection connection, string sqlState, string sql, string? orSqlState = null)
     {
         await ExecuteAsync(connection, "SAVEPOINT probe");
         string? constraint = null;
@@ -263,7 +264,7 @@ public sealed class DocumentTypeStatusTests : IClassFixture<SeededDatabase>, IAs
         }
         catch (PostgresException refused)
         {
-            Assert.Equal(sqlState, refused.SqlState);
+            Assert.Contains(refused.SqlState, new[] { sqlState, orSqlState ?? sqlState });
             constraint = refused.ConstraintName;
         }
 
