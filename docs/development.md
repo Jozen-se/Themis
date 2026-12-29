@@ -442,6 +442,8 @@ from `IUnitOfWork.CurrentRole` after `LockPartyDuplicateCheckAsync` or `LockAcce
 `themis_kernel`. A `SET ROLE` sent as text on the shared connection passes the unit of work. So does a connection of the
 module's own: `NpgsqlDataSource` is in the container, and no test pins who takes it. When code hides the refusal and then
 fails with another error, only that error is logged, without the refused role, and a 40001 or 40P01 is retried as usual (D-41).
+The exception is a unique violation that a `UniqueConstraintRule` maps to a rejection: the dispatcher then raises the refusal, and
+the log names the role.
 
 ## Row-level security on company scope
 
@@ -837,11 +839,11 @@ the rule id for the journal line's explainability. Step 8 calls it; nothing post
 
 ## Documents
 
-Step 7 brings the document framework into the kernel (D-39, D-40): the registry tables `document_type` and
-`document_transition`, the shared tables `document` and `document_line`, the INVENTORY_ADJUSTMENT extension
+Step 7 brings the document framework into the kernel (D-39, D-40): the registry tables `document_type`,
+`document_type_status` (since milestone 3 step 1) and `document_transition`, the shared tables `document` and `document_line`, the INVENTORY_ADJUSTMENT extension
 `inventory_adjustment` (one row per document, keyed by the document id, holding `reason_code`) and `number_series`.
 `document_link` and `attachment` wait for Phase 1. The registry is a catalogue in code (`DocumentTypes` in
-`Themis.Kernel.Contracts`) that `Themis.Migrator` writes to the two tables on every run under `SYSTEM.SEED_CATALOGUE`,
+`Themis.Kernel.Contracts`) that `Themis.Migrator` writes to these tables on every run under `SYSTEM.SEED_CATALOGUE`,
 inserting what is missing and aligning what differs, never removing: INVENTORY_ADJUSTMENT (number on post, not
 gapless, posts inventory and the general ledger), and since milestone 2 step 10 STOCK_STATUS_CHANGE (see Stock status change below) and since step 11 MANUAL_JOURNAL (see Manual journals below), with the transitions CREATE, UPDATE, DISCARD and POST and their event
 names (`INVENTORY_ADJUSTMENT_CREATED`, `_UPDATED`, `_DISCARDED`, and the business name `INVENTORY_ADJUSTED` for POST,
@@ -850,6 +852,20 @@ nothing, names no party role and has no transitions; the catalogue check and the
 `ck_document_type_numbering_only` both refuse otherwise, and the migrator exits with 7 if the catalogue breaks a
 registry rule. The kernel role only reads the registry; it holds SELECT, INSERT and UPDATE on the other tables and
 never DELETE (R-DOC-06, R-MD-03).
+
+**A type declares its own statuses, and a module its own types** (C-17, milestone 3 step 1). Each `DocumentTypeDefinition` lists the
+statuses a document of the type may have (`DocumentStatusCode`: a capital and up to 19 more letters); the kernel's three types have the
+four of the `DocumentStatus` enum, which their views keep. A document and both ends of a transition reference a status of their own type by
+foreign key (`fk_document_type_status`, `fk_document_transition_from_status`, `fk_document_transition_to_status`), so the database
+refuses any other with 23503. `ck_document_reversal` still ties the reversal columns to the status `Reversed`. A command that creates a
+document starts from no status (`From` null) and may have any verb. Only the kernel's three types keep the older form, CREATE from Draft to
+Draft (`DocumentTypes.CreatedFromDraft`); the catalogue check refuses it for every other type. There is one target per type, verb and from-status, so a verb allowed from two statuses is two transitions. A module lists its types
+in its Contracts project, `Themis.Host` registers the list as `ModuleDocumentTypes` and `Themis.Migrator` names it in `ModuleTypes`; a test
+compares the two. The migrator writes the combined catalogue, and NUMBER_SERIES.CREATE and the event names read it (`DocumentTypeCatalogue`).
+The posting service, the reversal and the posting profile check still read the kernel's list only. A host that knows a type the registry
+does not hold yet answers NUMBER_SERIES.CREATE for it with 500, so run the migrator before the new host. A module type that reverses
+must call that status `Reversed`. The fixture module's
+`FixtureDocumentTypes` is the pattern; the migrator does not know it, and `DocumentTypeStatusTests` writes it to a database of its own.
 
 The state machine engine (`DocumentStateMachine`, `Themis.Kernel.Documents`) allows a command only if
 `document_transition` lists it for the document's type and current status, else 422 with ruleId `R-DOC-01` and code

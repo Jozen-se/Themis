@@ -25,6 +25,7 @@ one, can do the same.
 | `20261224122347_FiniteDatesAndStockValueShares` | `kernel.journal_entry`, `kernel.inventory_entry`, `kernel.document` |
 | `20261225223927_ConflictPairsDomainsAndAuditQuery` | `kernel.audit_event` |
 | `20261226222035_AccountLineItemFields` | `kernel.document_line` |
+| `20261229220427_DocumentTypeStatuses` | `kernel.document` |
 
 The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
 `log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
@@ -44,7 +45,8 @@ purchasing will need them.
 Each command and query may switch only to the database roles its part of the software declares (RR-33; the lists for commands are in
 [commands.md](commands.md#database-roles)). One that asks for another is a defect in the software: it answers 500, stores nothing, and the
 log has an error line with `asked for the database role`, the command or query and the role. Report it; nothing in the database needs repair.
-If the code hides the refusal and then fails with another error, the log shows only that other error.
+If the code hides the refusal and then fails with another error, the log usually shows only that other error. One kind is different: a
+violation of a unique constraint that the pipeline answers with a rejection. The refusal is then raised again, and the log names the role.
 
 This covers everything that goes through the command and query pipeline: the HTTP routes and the commands of `Themis.Operator`. It does
 not cover what works on the database without a command or query:

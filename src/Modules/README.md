@@ -20,6 +20,11 @@ modules' assemblies and the database roles each declares), and, for its role and
 `DatabaseRoleModelTests` and the other database tests that list every role. A table with a `company_id` column also goes on the
 list in `PolicyCatalogueTests`.
 
+The module's `Contracts` project lists the module's document types, with their statuses and transitions, in one static list
+(`PurchasingDocumentTypes.All`, empty until its first document; `docs/development.md`, Documents). Register it in two places:
+`ModuleDocumentTypes` in `Themis.Host` and `ModuleTypes` in `Themis.Migrator`, which writes the registry rows on every run. A module
+needs no migration for its document types.
+
 The module's `Contracts` assembly declares its database roles once, with `[assembly: DatabaseRoles("themis_kernel", ...)]`
 (R-DB-01, RR-33; `docs/development.md`, Module role switching). The database side of a module (role, schema, grants) is
 described in `db/bootstrap/01-roles.sql`.

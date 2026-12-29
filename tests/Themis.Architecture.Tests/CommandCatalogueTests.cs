@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Identity;
-using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Identity;
 
@@ -132,6 +131,9 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
         Assert.Equal(["a_code"], Gaps(["# why", "", "a_code"]));
     }
 
+    /// <summary>The document types and event names of the kernel and of every module the migrator names (C-17, P31-5).</summary>
+    private static readonly DocumentTypeCatalogue DocumentTypeRegistry = new(Themis.Migrator.Program.ModuleTypes);
+
     /// <summary>The codes no test names, one a line; a line that starts with # is a comment. The list may only shrink (MC-6).</summary>
     private const string GapList = "tests/Themis.Architecture.Tests/error-codes-without-a-test.txt";
 
@@ -223,7 +225,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
             }
             else
             {
-                problems.AddRange(events.EventNames.Where(eventName => !EventNames.Registered.Contains(eventName)).Select(eventName => $"{name}: {eventName} is not in EventNames.Registered."));
+                problems.AddRange(events.EventNames.Where(eventName => !DocumentTypeRegistry.EventTypeNames.Contains(eventName)).Select(eventName => $"{name}: {eventName} is not in EventNames.Registered."));
             }
 
             CommandErrorsAttribute? errors = type.GetCustomAttribute<CommandErrorsAttribute>(inherit: false);
@@ -239,7 +241,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
 
             // R-DOC-01: a command on a document type with transitions declares its own, as the registry holds it.
             CommandTransitionAttribute? transition = type.GetCustomAttribute<CommandTransitionAttribute>(inherit: false);
-            DocumentTypeDefinition? documentType = DocumentTypes.Find(command.TypeCode);
+            DocumentTypeDefinition? documentType = DocumentTypeRegistry.Find(command.TypeCode);
             if (documentType is { Transitions.Count: > 0 })
             {
                 DocumentTransition? registered = documentType.Transitions.FirstOrDefault(t => string.Equals(t.Command, command.Verb, StringComparison.Ordinal));

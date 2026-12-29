@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Themis.Host;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Messaging;
 
@@ -35,6 +36,13 @@ public sealed class HostSmokeTests : IDisposable
     public void R_SEC_01_D_78_the_host_registers_no_operator_principal_so_it_refuses_every_operator_command()
     {
         Assert.Null(_factory.Services.GetService(typeof(IOperatorPrincipal)));
+    }
+
+    [Fact]
+    public void C_17_P31_5_the_host_registers_the_document_types_of_the_same_modules_as_the_migrator_writes()
+    {
+        Assert.Equal(Themis.Migrator.Program.ModuleTypes.Select(module => module.Types), _factory.Services.GetServices<ModuleDocumentTypes>().Select(module => module.Types));
+        Assert.Equal(DocumentTypes.All.Select(type => type.Code), _factory.Services.GetRequiredService<DocumentTypeCatalogue>().All.Take(DocumentTypes.All.Count).Select(type => type.Code));
     }
 
     [Fact]

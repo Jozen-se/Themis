@@ -25,6 +25,9 @@ internal static class DocumentModel
     /// <summary>Numbering is the one place a document type's gapless flag is read in the database, so the registry keeps the pair as an alternate key.</summary>
     public const string DocumentTypeGaplessKey = "ak_document_type_code_gapless";
 
+    /// <summary>The statuses of a type (C-17): the target of the foreign keys of a document and of both ends of a transition.</summary>
+    public const string DocumentTypeStatusKey = "ak_document_type_status_type_status";
+
     public static void Configure(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<DocumentType>(entity =>
@@ -46,6 +49,16 @@ internal static class DocumentModel
             });
         });
 
+        modelBuilder.Entity<DocumentTypeStatus>(entity =>
+        {
+            Common(entity, "document_type_status");
+            entity.Property(e => e.DocumentType).HasColumnName("document_type").HasMaxLength(CodeLength);
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
+            // R-DOC-01, C-17: the pair is what a document and both ends of a transition reference, so the database refuses a status the type does not have.
+            entity.HasAlternateKey(e => new { e.DocumentType, e.Status }).HasName(DocumentTypeStatusKey);
+            entity.HasOne<DocumentType>().WithMany().HasForeignKey(e => e.DocumentType).HasPrincipalKey(t => t.Code).HasConstraintName("fk_document_type_status_type").OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<DocumentTransition>(entity =>
         {
             Common(entity, "document_transition");
@@ -54,14 +67,11 @@ internal static class DocumentModel
             entity.Property(e => e.FromStatus).HasColumnName("from_status").HasMaxLength(20);
             entity.Property(e => e.ToStatus).HasColumnName("to_status").HasMaxLength(20);
             entity.Property(e => e.EventName).HasColumnName("event_name").HasMaxLength(81);
-            // R-DOC-01: one row per type, command and from-status; the engine allows only what is listed.
-            entity.HasIndex(e => new { e.DocumentType, e.Command, e.FromStatus }).IsUnique().HasDatabaseName("ux_document_transition_type_command_from");
+            // R-DOC-01: one row per type, command and from-status; the engine allows only what is listed. A command that creates a document has no from-status (C-17), which counts as one value here.
+            entity.HasIndex(e => new { e.DocumentType, e.Command, e.FromStatus }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_document_transition_type_command_from");
             entity.HasOne<DocumentType>().WithMany().HasForeignKey(e => e.DocumentType).HasPrincipalKey(t => t.Code).HasConstraintName("fk_document_transition_type").OnDelete(DeleteBehavior.Restrict);
-            entity.ToTable(table =>
-            {
-                table.HasCheckConstraint("ck_document_transition_from_status", "from_status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
-                table.HasCheckConstraint("ck_document_transition_to_status", "to_status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
-            });
+            entity.HasOne<DocumentTypeStatus>().WithMany().HasForeignKey(e => new { e.DocumentType, e.FromStatus }).HasPrincipalKey(s => new { s.DocumentType, s.Status }).HasConstraintName("fk_document_transition_from_status").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<DocumentTypeStatus>().WithMany().HasForeignKey(e => new { e.DocumentType, e.ToStatus }).HasPrincipalKey(s => new { s.DocumentType, s.Status }).HasConstraintName("fk_document_transition_to_status").OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Document>(entity =>
@@ -90,13 +100,14 @@ internal static class DocumentModel
             entity.HasIndex(e => new { e.CompanyId, e.DocumentType, e.Status }).HasDatabaseName("ix_document_company_type_status");
             entity.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).HasConstraintName("fk_document_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<DocumentType>().WithMany().HasForeignKey(e => e.DocumentType).HasPrincipalKey(t => t.Code).HasConstraintName("fk_document_type").OnDelete(DeleteBehavior.Restrict);
+            // R-DOC-01, C-17: the status is one the document's own type declares.
+            entity.HasOne<DocumentTypeStatus>().WithMany().HasForeignKey(e => new { e.DocumentType, e.Status }).HasPrincipalKey(s => new { s.DocumentType, s.Status }).HasConstraintName("fk_document_type_status").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Currency>().WithMany().HasForeignKey(e => e.Currency).HasPrincipalKey(c => c.Code).HasConstraintName("fk_document_currency").OnDelete(DeleteBehavior.Restrict);
             // Company scope: the header's default warehouse belongs to the document's company.
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(e => new { e.WarehouseId, e.CompanyId }).HasPrincipalKey(w => new { w.Id, w.CompanyId })
                 .HasConstraintName("fk_document_warehouse_company").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
-                table.HasCheckConstraint("ck_document_status", "status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
                 // D-77: no date is one of PostgreSQL's infinities, which the first and last calendar day would be stored as (RT-01).
                 table.HasCheckConstraint("ck_document_dates_finite", "isfinite(document_date) AND (posting_date IS NULL OR isfinite(posting_date)) AND (reversal_posting_date IS NULL OR isfinite(reversal_posting_date))");
                 // D-74 (P9-1): the three reversal fields are set together, exactly in status Reversed; reason is not part of it, since other commands will set it.

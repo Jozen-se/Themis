@@ -6,13 +6,14 @@ using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Persistence.Entities;
 using Themis.Kernel.Primitives;
 using DocumentType = Themis.Kernel.Persistence.Entities.Documents.DocumentType;
+using StatusRow = Themis.Kernel.Persistence.Entities.Documents.DocumentTypeStatus;
 using TransitionRow = Themis.Kernel.Persistence.Entities.Documents.DocumentTransition;
 
 namespace Themis.Kernel.Persistence.Seeding;
 
 /// <summary>
-/// Writes the document type registry from the catalogue in code as themis_migrator, on every run of
-/// Themis.Migrator, in one transaction (D-40, step 7 brief): a missing type or transition is inserted, a row whose
+/// Writes the document type registry from the catalogue in code (the kernel's types and the modules', C-17) as themis_migrator, on every run of
+/// Themis.Migrator, in one transaction (D-40, step 7 brief): a missing type, status or transition is inserted, a row whose
 /// values differ is brought in line, nothing is ever removed. The catalogue is checked against the registry rules
 /// first (Specification, DocumentType), so a numbering-only row with a posting flag never reaches the database,
 /// whose check constraint is the second line of defence. Every row written gets one audit event under the system
@@ -90,11 +91,29 @@ internal static class DocumentTypeSeeder
                 changed++;
             }
 
-            // Numbering-only rows have no transitions (Specification, DocumentType); the catalogue check above guarantees it.
+            // Numbering-only rows have no statuses and no transitions (Specification, DocumentType); the catalogue check above guarantees it.
+            HashSet<string> present = [.. await context.DocumentTypeStatuses.Where(row => row.DocumentType == code).Select(row => row.Status).ToListAsync(cancellationToken)];
+            foreach (DocumentStatusCode status in definition.Statuses.Where(status => !present.Contains(status.Value)))
+            {
+                StatusRow row = new()
+                {
+                    Id = EntityId.New(),
+                    DocumentType = code,
+                    Status = status.Value,
+                    CreatedAt = now,
+                    CreatedBy = by,
+                    UpdatedAt = now,
+                    UpdatedBy = by,
+                };
+                context.DocumentTypeStatuses.Add(row);
+                Audit(context, commandId, "DocumentTypeStatus", row.Id, now, by, new Dictionary<string, FieldChange>(StringComparer.Ordinal) { ["documentType"] = new(null, code), ["status"] = new(null, row.Status) });
+                changed++;
+            }
+
             foreach (DocumentTransition transition in definition.Transitions)
             {
                 string command = transition.Command;
-                string from = transition.From.ToString();
+                string? from = transition.From?.Value;
                 TransitionRow? row = await context.DocumentTransitions.SingleOrDefaultAsync(t => t.DocumentType == code && t.Command == command && t.FromStatus == from, cancellationToken);
                 Dictionary<string, FieldChange> transitionChanges = new(StringComparer.Ordinal);
                 if (row is null)
@@ -105,7 +124,7 @@ internal static class DocumentTypeSeeder
                         DocumentType = code,
                         Command = command,
                         FromStatus = from,
-                        ToStatus = transition.To.ToString(),
+                        ToStatus = transition.To.Value,
                         EventName = transition.EventName,
                         CreatedAt = now,
                         CreatedBy = by,
@@ -121,7 +140,7 @@ internal static class DocumentTypeSeeder
                 }
                 else
                 {
-                    Align(transitionChanges, "toStatus", row.ToStatus, transition.To.ToString(), value => row.ToStatus = value!);
+                    Align(transitionChanges, "toStatus", row.ToStatus, transition.To.Value, value => row.ToStatus = value!);
                     Align(transitionChanges, "eventName", row.EventName, transition.EventName, value => row.EventName = value!);
                     if (transitionChanges.Count > 0)
                     {

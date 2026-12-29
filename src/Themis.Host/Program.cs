@@ -20,6 +20,7 @@ using Themis.Kernel.Pipeline;
 using Themis.Kernel.Pipeline.Http;
 using Themis.Kernel.Posting;
 using Themis.Kernel.Settings;
+using Themis.Modules.Purchasing.Contracts;
 
 namespace Themis.Host;
 
@@ -57,6 +58,8 @@ public sealed class Program
         builder.Services.AddKernelMasterData();
         builder.Services.AddKernelPosting();
         builder.Services.AddKernelDocuments();
+        // C-17 (P31-5): the document types of each module; Themis.Migrator writes the same lists to the registry.
+        builder.Services.AddSingleton(new ModuleDocumentTypes(PurchasingDocumentTypes.All));
         // Step 9 (D-53): the relay's options are validated at every start; the loop itself needs the database.
         builder.Services.AddKernelMessaging(builder.Configuration);
         if (databaseConfigured)
