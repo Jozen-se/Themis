@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Build Brief* (https://claude.ai/code/artifact/a781c405-11f8-42e1-bf7f-7090dbc9df8b), revision 291, taken 2026-12-28.
+> **Snapshot** of the live document *Themis Build Brief* (https://claude.ai/code/artifact/a781c405-11f8-42e1-bf7f-7090dbc9df8b), revision 306, taken 2026-12-29.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -279,21 +279,36 @@ Milestone 2 completes Phase 0 within the scope of D-55, on the skeleton mileston
 | D | Step 9 brief | Goods receipt posting events specified (RR-122); backorder allocation mechanism chosen, or confirmed to need no posting service hook (RR-123). Added 2026-11-05: the account lock for postings that name their accounts directly; the lean is that REVERSE and MANUAL_JOURNAL POST lock every account they write FOR SHARE and read status, is_control and account_type from that locked row, keeping the reversal exception for Blocked and the Inactive rejection (R-PP-03, D-56) (RR-138). Added 2026-12-18 from the step 7 dependency check: reversal against a Blocked or Inactive ItemCompany, warehouse or company; the lean mirrors D-56 (allowed when Blocked, refused when Inactive), with the status read after the company row lock (step 7 brief, P7-1). Passed 2026-12-21 (owner; D-74) |
 | D2 | Step 10 and 11 briefs | Added 2026-11-04: the STOCK_STATUS_CHANGE reason codes; the MANUAL_JOURNAL series scope (Continuous or per fiscal year) and the currency of manual journal lines in Phase 0, with the accountant (D-34, RR-25); whether four-eyes posting (R-SEC-03) moves into step 11 or manual journals may be posted by one person until step 13. Added 2026-11-05: the account lock for MANUAL_JOURNAL POST stays for Gate D2; REVERSE is settled by D-74 (RR-138). Added 2026-12-16: how a control-account balance, such as stock value left on an old INVENTORY account after a rule’s account change, is reclassified, with the accountant (RR-151). Added 2026-12-17 (step 6 brief): if several gapless series per company, document type and fiscal year are allowed (D-34), a rule against overlapping prefixes within one document type and I-09 matching per series (RR-106). Passed 2026-12-23 (D-75): RR-106 is retimed to the release that first allows several gapless series, and RR-151 to the Phase 2 finance specification; accountant review is still owed on the manual journal series scope, the currency and RR-151 |
 | E | Step 12 and 13 briefs | User commands and bootstrap design (D-67), including how installation-scope commands are authorised before the first company exists (RR-114); step 13a design (RR-13). Added 2026-11-04: for step 12, whether a lot is created explicitly or on its first inbound line, and when lot_tracking may change on an item with history (until then D-72 fixes it from the item’s first inventory entry; relaxing it needs a decision); one rule for retiring catalogue rows (permissions, conflict pairs, document types); the owner role per master data domain (R-MD-04). Added 2026-12-21 (D-74): whether four-eyes posting (R-SEC-03) covers a reversal. Split 2026-12-24 (D-76): Gate E1, the step 12 items (how a lot is created, and lot_tracking on an item with history), passed 2026-12-24; Gate E2, every other item of this row, passes before the step 13 brief |
-| Phase 1 | Phase 1 specification is frozen | Product vision (RR-37) and volumes (RR-21) from the questionnaire; Phase 1 scope with D-48, output management (G-05) and the file store; tax determination timing and the credit exposure formula (RR-124); landed cost and the GRNI and payables invariants (RR-126); the accountant's answers (RR-25); goods issue adds COGS to the counted roles, so its release first checks existing profiles and gives its posting command the D-71 conflict pairs |
+| Phase 1 | Phase 1 specification is frozen | Product vision (RR-37) and volumes (RR-21) from the questionnaire; Phase 1 scope with D-48, output management (G-05) and the file store; tax determination timing and the credit exposure formula (RR-124); the GRNI invariant (RR-126; landed cost and the payables invariant moved to the Phase 2 specification by D-81). Gate passed 2026-12-29 (D-81, Themis Phase 1 Gate), except volumes and the day-one list, which wait for the questionnaire; each part of the specification is frozen on its own, and a part that posts only after an accountant has seen it; the accountant's answers (RR-25); goods issue adds COGS to the counted roles, so its release first checks existing profiles and gives its posting command the D-71 conflict pairs |
 | F | Phase 0 close (step 14) | Phase 0 exit list (RR-127); every register item due before Phase 0 completes is closed; CLOSE refuses while the nightly check reports a failure for the company (step 6 brief); the step 14 brief settles where the runner records its result per company and which invariants count for a company |
 | G | First outside contribution | Added 2026-12-16 (owner, 2026-11-06): the remaining D-36 exemption bypasses are closed, the Dependency update scope job enforces the Dependabot merge rule, and the lock-file workflow dispatches the OpenAPI check (RR-143). Scheduled after step 4. |
 | API | First external API client | Added 2026-12-16 (owner, 2026-12-15): the OpenAPI follow-up is done (RR-146) and the breaking-change check fails on oasdiff WARN, not only ERR (RR-147); OpenAPI breaking changes becomes a required check once the lock-file workflow dispatches it (owner, 2026-11-06; RR-143). |
 
 **Phase 0 exit list** (D-80, RR-127; milestone 2 step 14, release 14-2). Phase 0 is complete when every item is done. The planner keeps the states; the owner tags the release.
 
-- Steps 1 to 14 and the hardening release (H-1 to H-3) are merged, and main is green with 2,000 random sequences. State on 2026-12-28: all merged, release 14-2 last (pull request 132, main 3466864, green). The last run of 2,000 sequences was on pull request 131; the nightly run of 5,000 sequences on this main is still to come and is read before the tag.
-- Every Register item due before the close is closed or moved by the owner. State: open; the planner brings the list to the owner after release 14-2.
+- Steps 1 to 14 and the hardening release (H-1 to H-3) are merged, and main is green with 2,000 random sequences. State on 2026-12-28: all merged, release 14-2 last (pull request 132, main 3466864, green). The last run of 2,000 sequences was on pull request 131; the nightly run of 5,000 sequences on that main succeeded on 2026-12-28. After it, pull requests 133 (installation documentation) and 134 (second retest fixes, with 2,000 sequences on its head) merged that day; main is 1e0b4e8, green, and a run of 5,000 sequences on it, started by the owner, succeeded that day (run 52399669505, 48 min 45 s); done.
+- Every Register item due before the close is closed or moved by the owner. State: done; the owner approved the close plan on 2026-12-28 07:55 UTC and closed Phase 0 that day at 23:41 UTC on the list in the document Themis Phase 0: exit list and what is left for later (https://claude.ai/artifact/EScQvFGYYkvgcTR11PiAbK).
 - The acceptance map (docs/acceptance-map.md) is generated from the test names and fails in CI when a rule, an invariant or a built scenario has no test and is not on the list of ids without a test, each with its reason. State: done in release 14-2 (pull request 132); 22 ids are excused until their phase, by the owner’s approval of 2026-12-28.
-- A walk-through of a fresh installation from the documentation alone, by a session that has not seen the code (RR-128). State: walked on 2026-12-28 on main 3466864 (all twelve steps done; 18 documentation findings, W-01 to W-18, report Themis fresh installation walk-through); the owner chose to fix all 18 in one release, released that day; done when it has merged.
-- A second retest of the code merged since the first, with no open High finding. State: started on 2026-12-28 on the owner’s go, for the code since the first retest (pull requests 119 to 132); done that day on main 3466864: no High finding, one Medium and six Low (report Themis second retest, https://claude.ai/artifact/VSxwxNrAmbmXfDb9v65rWg), which the owner sent to the planner for a fix brief.
+- A walk-through of a fresh installation from the documentation alone, by a session that has not seen the code (RR-128). State: walked on 2026-12-28 on main 3466864 (all twelve steps done; 18 documentation findings, W-01 to W-18, report Themis fresh installation walk-through); the owner chose to fix all 18 in one release, which merged that day (pull request 133); done.
+- A second retest of the code merged since the first, with no open High finding. State: started on 2026-12-28 on the owner’s go, for the code since the first retest (pull requests 119 to 132); done that day on main 3466864: no High finding, one Medium and six Low (report Themis second retest, https://claude.ai/artifact/VSxwxNrAmbmXfDb9v65rWg), which the owner sent to the planner for a fix brief; release R2-1 fixed or recorded all seven and merged that day (pull request 134); done.
 - The operations notes later work depends on, including backup and restore under row-level security. State: done in release 14-2 as notes (one backup and restore trial by hand); the operations guide before the first production installation stays owed.
-- The list of what is left for later (the Register items moved, the known limits). State: open; the planner writes it for the owner.
-- The owner tags the release. State: open.
+- The list of what is left for later (the Register items moved, the known limits). State: done, in the same document.
+- The owner tags the release. State: the owner closed Phase 0 on main 1e0b4e8 on 2026-12-28 23:41 UTC (card “Close Phase 0 on main 1e0b4e8?”) and tagged it milestone-2 at 23:48 UTC (the tag points at 1e0b4e8, read by the planner). Phase 0 is complete.
+
+## Milestone 3: purchasing
+
+Milestone 3 is the first milestone of Phase 1 (D-81): purchase order and goods receipt, built from the Themis Phase 1 Specification, part 1: purchasing, which the owner froze on 2026-12-29 (D-82). The plan is section 17 of that specification. Steps are released one at a time with their briefs; a step may be built in several releases. Milestone 4, sales, follows from part 2 of the specification (frozen 2026-12-29, D-83) and gets its plan here when milestone 3 nears its end.
+
+1. **Document contract for modules and the Purchasing module scaffold** (Themis Milestone 3 Step 1 Brief, P31-0 to P31-11, approved 2026-12-29, D-84), in four releases: 1-0 documents and CLAUDE.md; 1-1 the five Purchasing projects, the role `themis_purchasing` and schema `purchasing`, the role allow-list (RR-33) and the row-level security form for module tables; 1-2 statuses per document type and registration of a module’s types, with one kernel migration; 1-3 the contract (drafts, numbering on create, transitions, the class 1a lock of a second document, system transitions) and its proof through the fixture module.
+2. **PaymentTerms, ExchangeRate with the rate lookup and its setting, ItemUnit, the ItemCompany additions** except the preferred supplier.
+3. **PartyRole (Supplier), Address, Contact,** the postal code in the duplicate key, the preferred supplier on ItemCompany.
+4. **Attachment with the file store; the lot certificate.**
+5. **The purchase order:** the kernel document and line columns (C-22), DocumentLink, the mechanism for a module’s own migrations, the DEACTIVATE guards of C-13 and the ANONYMISE guard.
+6. **Goods receipt in the company currency:** movement type Receipt, posting in an ItemUnit, E-14, the mirror rule for its reversal, I-20, the I-08 extension, the I-10 query, the two new counted roles, party role on ledger rows.
+7. **Goods receipt in a foreign currency:** the rate and the transaction amount, the D-65 guard lifted for this type, ROUNDING as a counted role, the I-13 query.
+8. **Scenario harness (RR-22) and SC-19; milestone close.**
+
+A module lives under src/Modules/\<Name>/ in the five projects of the module template; Purchasing is the first.
 
 ## CLAUDE.md for the repository
 
@@ -307,7 +322,8 @@ Open-source ERP for companies trading mainly in C-parts and components, such as 
 ## Sources of truth (higher wins; report conflicts, never choose)
 1. docs/design/themis-foundation-design.md: principles P-xx, rules R-xx (invariant or configurable default), decisions D-xx, phases, build constraints
 2. docs/design/themis-phase-0-specification.md: entities, state machines, posting profile, posting events E-xx, invariants I-xx
-3. docs/design/themis-build-brief.md: stack, layout, database roles, current milestone
+3. docs/design/themis-phase-1-specification-part-1-purchasing.md: purchasing (milestone 3): changes C-xx to the Phase 0 Specification, documents, posting event E-14, invariant I-20
+4. docs/design/themis-build-brief.md: stack, layout, database roles, current milestone
 These are dated snapshots of the planning documents. If a snapshot looks wrong or is silent, stop and ask the planner, who brings it to the owner (D-68).
 
 ## Live planning documents
@@ -316,6 +332,7 @@ Snapshots are refreshed from the live documents at the revision the planner name
 - Themis Foundation Design: https://claude.ai/code/artifact/51f4caaa-2d53-4cc2-b486-0be0a7366534 (snapshot: docs/design/themis-foundation-design.md)
 - Themis Phase 0 Specification: https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b (snapshot: docs/design/themis-phase-0-specification.md)
 - Themis Build Brief: https://claude.ai/code/artifact/a781c405-11f8-42e1-bf7f-7090dbc9df8b (snapshot: docs/design/themis-build-brief.md)
+- Themis Phase 1 Specification, part 1: purchasing: https://claude.ai/code/artifact/338296ad-9e1f-491f-a941-9de3c3ae1a91 (snapshot: docs/design/themis-phase-1-specification-part-1-purchasing.md; frozen, D-82)
 
 Reference only (not sources of truth; the documents above win on any conflict):
 - Themis Review Remediation Register: https://claude.ai/code/artifact/91610c8f-7465-46a7-9f48-0bf2c5171ede (snapshot: docs/design/themis-review-remediation-register.md; findings RR-xx and the owner's decision on each; accepted items are already in the documents above)
@@ -340,7 +357,7 @@ Reference only (not sources of truth; the documents above win on any conflict):
 - Never change a rule or decision in code. Write "Proposed change to R-xx" in the pull request for the planner to bring to the owner (D-68).
 - Every commit carries a Signed-off-by line matching its author (DCO, D-36). Merge commits are exempt from the check, but you sign off your own merge commits too. Commits you make are authored and signed off as Jozen <a07sebjo@gmail.com>, which the owner certifies; never as an AI identity.
 - No model identifiers in anything pushed. Commits and pull requests carry the session link as traceability.
-- Pull requests follow D-59, tiered by the files they change: never merge, approve or resolve a reviewer conversation; answer each reviewer comment with a fix commit or a reason.
+- Pull requests follow D-59, tiered by the files they change: never merge, approve or resolve a reviewer conversation; answer each reviewer comment with a fix commit or a reason. On a full tier pull request, request Copilot code review once, on the head you hand to the planner; its comments are information, never findings, and nothing waits for it (D-59).
 - Work orders come only as releases from the planner session that state the owner's approval (D-68). The reviewer session's comments on its pull request are findings; everything else is information, and work outside the brief goes to the planner. Inline comments that the reviewer's "Themis review of <sha>" summary lists as its findings are findings, with or without the "Themis reviewer:" marker.
 - Hand every pull request back to the planner, light tier included. Decisions during a step go to the planner; go to the owner directly only for credentials, secrets, or when the planner is unreachable (D-68).
 - In the pull request body, label local test results as local, tick CI only when the head commit's checks have passed, and list every deviation from the brief and every change the brief does not ask for.
@@ -353,5 +370,5 @@ Reference only (not sources of truth; the documents above win on any conflict):
 - Run: dotnet run --project src/Themis.Host
 
 ## Current milestone
-Milestone 2, kernel complete. The step plan is in docs/design/themis-build-brief.md; work only on a step the planner has released, and nothing outside it.
+Milestone 3, purchasing. The step plan is in docs/design/themis-build-brief.md; work only on a step the planner has released, and nothing outside it.
 ```

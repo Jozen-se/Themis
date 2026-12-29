@@ -32,7 +32,7 @@ public sealed partial class ReviewAndCiHygieneTests
     [GeneratedRegex(@"PackageVersion Include=""([^""]+)""")]
     private static partial Regex PackageVersion();
 
-    [GeneratedRegex(@"^- (?<title>Themis [^:]+): (?<url>https://claude\.ai/\S+) \(snapshot: (?<snapshot>docs/design/[a-z0-9-]+\.md)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^- (?<title>Themis .+?): (?<url>https://claude\.ai/\S+) \(snapshot: (?<snapshot>docs/design/[a-z0-9-]+\.md)", RegexOptions.Multiline)]
     private static partial Regex ClaudeMdSnapshotLine();
 
     [GeneratedRegex(@"^> \*\*Snapshot\*\* of the live document \*[^*]+\* \((?<url>[^)]+)\), revision \d+", RegexOptions.Multiline)]
@@ -236,7 +236,7 @@ public sealed partial class ReviewAndCiHygieneTests
     {
         string root = RepositoryRoot();
         MatchCollection lines = ClaudeMdSnapshotLine().Matches(File.ReadAllText(Path.Combine(root, "CLAUDE.md")));
-        Assert.Equal(4, lines.Count);
+        Assert.Equal(5, lines.Count);
         foreach (Match line in lines)
         {
             string snapshot = File.ReadAllText(Path.Combine(root, line.Groups["snapshot"].Value.Replace('/', Path.DirectorySeparatorChar)));

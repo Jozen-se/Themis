@@ -66,8 +66,8 @@ public sealed partial class DesignReferenceTests
         string root = RepositoryRoot();
         string[] snapshots = Directory.GetFiles(Path.Combine(root, "docs", "design"), "*.md");
 
-        // The three sources of truth and the reference-only remediation register (CLAUDE.md, Live planning documents).
-        Assert.Equal(4, snapshots.Length);
+        // The four sources of truth and the reference-only remediation register (CLAUDE.md, Live planning documents).
+        Assert.Equal(5, snapshots.Length);
         foreach (string snapshot in snapshots)
         {
             Assert.True(SnapshotHeader().IsMatch(File.ReadAllText(snapshot)), $"{Path.GetFileName(snapshot)} has no revision-stamped snapshot header.");

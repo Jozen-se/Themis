@@ -9,11 +9,11 @@ Status: milestone 2 (kernel complete): steps 1, 2, 2a, 2b and 3 to 7 are merged,
 
 ## Documents
 
-The design lives in three documents; the code is built from them and never invents a rule. Snapshots in
+The design lives in four documents; the code is built from them and never invents a rule. Snapshots in
 [`docs/design/`](docs/design/): the Foundation Design (principles, rules, decision log), the Phase 0 Specification
-(entities, state machines, posting profile, invariants) and the Build Brief (stack, layout, database roles, current
-milestone). [`CLAUDE.md`](CLAUDE.md) carries the ground rules; [`docs/development.md`](docs/development.md) explains
-how to run the stack and the tests.
+(entities, state machines, posting profile, invariants), the Phase 1 Specification, part 1: purchasing, and the Build
+Brief (stack, layout, database roles, current milestone). [`CLAUDE.md`](CLAUDE.md) carries the ground rules;
+[`docs/development.md`](docs/development.md) explains how to run the stack and the tests.
 
 ## Pinned components
 
