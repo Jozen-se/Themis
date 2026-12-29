@@ -40,6 +40,22 @@ updates:
         patterns:
           - "Microsoft.CodeAnalysis.*"
           - "nuget-license"
+    # Major versions of the .NET platform packages follow the target framework, which stays on the current LTS release
+    # (D-06): they come with the release that moves the framework, all together, never one by one from here. Other major
+    # updates still get a pull request, and a full tier review (D-59). Security updates are not affected.
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "deps"
 
