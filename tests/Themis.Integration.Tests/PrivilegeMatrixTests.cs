@@ -90,8 +90,8 @@ public sealed class PrivilegeMatrixTests
     public async Task D_79_P13a_4_no_Themis_role_bypasses_row_level_security_and_only_the_kernel_the_migrator_and_since_D_80_the_invariant_check_role_have_policies()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, TestContext.Current.CancellationToken);
-        // The five Themis roles and the test-only fixture role: none is a superuser or has BYPASSRLS, so FORCE binds the owner too.
-        await using (NpgsqlCommand roles = new("SELECT rolname || ' super=' || rolsuper || ' bypassrls=' || rolbypassrls FROM pg_roles WHERE rolname IN ('themis_app', 'themis_kernel', 'themis_reporting', 'themis_migrator', 'themis_fixture', 'themis_invariant') ORDER BY 1", connection))
+        // The six Themis roles and the test-only fixture role: none is a superuser or has BYPASSRLS, so FORCE binds the owner too.
+        await using (NpgsqlCommand roles = new("SELECT rolname || ' super=' || rolsuper || ' bypassrls=' || rolbypassrls FROM pg_roles WHERE rolname IN ('themis_app', 'themis_kernel', 'themis_reporting', 'themis_migrator', 'themis_fixture', 'themis_invariant', 'themis_purchasing') ORDER BY 1", connection))
         {
             List<string> rows = [];
             await using NpgsqlDataReader reader = await roles.ExecuteReaderAsync(TestContext.Current.CancellationToken);
@@ -100,10 +100,10 @@ public sealed class PrivilegeMatrixTests
                 rows.Add(reader.GetString(0));
             }
 
-            Assert.Equal(["themis_app super=false bypassrls=false", "themis_fixture super=false bypassrls=false", "themis_invariant super=false bypassrls=false", "themis_kernel super=false bypassrls=false", "themis_migrator super=false bypassrls=false", "themis_reporting super=false bypassrls=false"], rows);
+            Assert.Equal(["themis_app super=false bypassrls=false", "themis_fixture super=false bypassrls=false", "themis_invariant super=false bypassrls=false", "themis_kernel super=false bypassrls=false", "themis_migrator super=false bypassrls=false", "themis_purchasing super=false bypassrls=false", "themis_reporting super=false bypassrls=false"], rows);
         }
 
-        // Every policy in the database names themis_kernel, themis_migrator or, for the invariant check (P14-4), themis_invariant, never PUBLIC, themis_app or themis_reporting (P13a-4).
+        // Every policy in the database names themis_kernel, themis_migrator, for the invariant check (P14-4) themis_invariant or, on the fixture's guarded table (P31-3), themis_fixture, never PUBLIC, themis_app or themis_reporting (P13a-4).
         await using NpgsqlCommand policies = new("SELECT DISTINCT roles::text FROM pg_policies ORDER BY 1", connection);
         List<string> holders = [];
         await using (NpgsqlDataReader reader = await policies.ExecuteReaderAsync(TestContext.Current.CancellationToken))
@@ -114,7 +114,7 @@ public sealed class PrivilegeMatrixTests
             }
         }
 
-        Assert.Equal(["{themis_invariant}", "{themis_kernel}", "{themis_migrator}"], holders);
+        Assert.Equal(["{themis_fixture}", "{themis_invariant}", "{themis_kernel}", "{themis_migrator}"], holders);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class PrivilegeMatrixTests
             """
             SELECT p.oid::regprocedure::text AS signature, coalesce(string_agg(r.name, ',' ORDER BY r.name) FILTER (WHERE has_function_privilege(r.name, p.oid, 'EXECUTE')), '') AS holders
             FROM pg_proc p
-                     CROSS JOIN unnest(ARRAY['public', 'themis_app', 'themis_invariant', 'themis_kernel', 'themis_migrator', 'themis_reporting']) AS r (name)
+                     CROSS JOIN unnest(ARRAY['public', 'themis_app', 'themis_invariant', 'themis_kernel', 'themis_migrator', 'themis_purchasing', 'themis_reporting']) AS r (name)
             WHERE p.pronamespace = 'pg_catalog'::regnamespace AND p.proname ~ '^(lo_.*|loread|lowrite)$'
             GROUP BY p.oid
             """;
@@ -157,6 +157,7 @@ public sealed class PrivilegeMatrixTests
     [Theory]
     [InlineData("themis_app", null)]
     [InlineData("themis_app", "themis_kernel")]
+    [InlineData("themis_app", "themis_purchasing")]
     [InlineData("themis_migrator", null)]
     [InlineData("themis_reporting", null)]
     [InlineData("themis_invariant", null)]
@@ -234,7 +235,7 @@ public sealed class PrivilegeMatrixTests
                 WHERE d.datname = current_database() AND a.grantee <> d.datdba
                 """)).Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["PUBLIC public USAGE", "themis_fixture fixture USAGE", "themis_fixture kernel USAGE", "themis_invariant kernel USAGE", "themis_invariant reporting USAGE", "themis_kernel kernel USAGE", "themis_reporting reporting USAGE"],
+            ["PUBLIC public USAGE", "themis_fixture fixture USAGE", "themis_fixture kernel USAGE", "themis_invariant kernel USAGE", "themis_invariant reporting USAGE", "themis_kernel kernel USAGE", "themis_purchasing kernel USAGE", "themis_purchasing purchasing USAGE", "themis_reporting reporting USAGE"],
             (await RowsAsync(connection,
                 """
                 SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || n.nspname || ' ' || a.privilege_type
@@ -244,14 +245,14 @@ public sealed class PrivilegeMatrixTests
         // The owner is the exception above, so who owns is asserted: themis_migrator owns the schemas and everything in them.
         Assert.Equal(["themis_migrator"], await RowsAsync(connection,
             """
-            SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname IN ('kernel', 'reporting', 'fixture')
-            UNION SELECT pg_get_userbyid(c.relowner) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting', 'fixture')
-            UNION SELECT pg_get_userbyid(p.proowner) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('kernel', 'reporting', 'fixture')
+            SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname IN ('kernel', 'purchasing', 'reporting', 'fixture')
+            UNION SELECT pg_get_userbyid(c.relowner) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'purchasing', 'reporting', 'fixture')
+            UNION SELECT pg_get_userbyid(p.proowner) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('kernel', 'purchasing', 'reporting', 'fixture')
             """));
     }
 
-    /// <summary>The EXECUTE grants of the two row-level security functions of step 13a (D-79), the only ones besides the owner's.</summary>
-    private static readonly string[] RowLevelSecurityExecute = ["themis_kernel kernel.company_visible", "themis_kernel kernel.company_writable"];
+    /// <summary>The EXECUTE grants of the two row-level security functions of step 13a (D-79), the only ones besides the owner's; themis_fixture's comes from the fixture's test SQL (P31-3).</summary>
+    private static readonly string[] RowLevelSecurityExecute = ["themis_fixture kernel.company_visible", "themis_fixture kernel.company_writable", "themis_kernel kernel.company_visible", "themis_kernel kernel.company_writable"];
 
     [Fact]
     public async Task I_14_RT_15_nobody_but_the_owner_executes_a_function_of_the_migrations_and_RT_23_neither_would_PUBLIC_a_function_without_its_own_REVOKE()
@@ -260,12 +261,12 @@ public sealed class PrivilegeMatrixTests
             """
             SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || n.nspname || '.' || p.proname
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-            WHERE n.nspname IN ('kernel', 'reporting') AND a.grantee <> p.proowner
+            WHERE n.nspname IN ('kernel', 'purchasing', 'reporting') AND a.grantee <> p.proowner
             """;
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
         Assert.NotEmpty(await RowsAsync(connection, "SELECT p.proname::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'kernel'"));
         // D-79, P13a-2 (planner ruling on the stop point, 2026-12-26): the two row-level security functions are the one exception,
-        // executable by themis_kernel (and their owner); every other function of the migrations stays executable by nobody else.
+        // executable by themis_kernel (and their owner), and in the test database by the fixture module (P31-3); every other function of the migrations stays executable by nobody else.
         Assert.Equal(RowLevelSecurityExecute, (await RowsAsync(connection, executable)).Order(StringComparer.Ordinal));
 
         // RT-23, D-77: the bootstrap's one default privilege names no schema (defaclnamespace 0) and leaves PUBLIC out, so a function that a

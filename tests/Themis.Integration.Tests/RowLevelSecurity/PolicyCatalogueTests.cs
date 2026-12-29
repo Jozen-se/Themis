@@ -31,6 +31,15 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     /// <summary>P13a-2: readable in every context that is set.</summary>
     private static readonly string[] ReadOpenTables = ["role_assignment", "site", "warehouse"];
 
+    /// <summary>P31-3: every module table with a company_id column that has the row-level security form, with its module's role, in name order.</summary>
+    private static readonly (string Table, string Role)[] ModuleTables = [("fixture.guarded_counter", "themis_fixture")];
+
+    /// <summary>
+    /// P31-3: the one module table with a company_id column and no policy. fixture.counter stands in for a module table in the
+    /// tests of the pipeline and the module boundary since milestone 1, and no product database holds it.
+    /// </summary>
+    private const string ExemptTable = "fixture.counter";
+
     /// <summary>P14-4 (D-80): the tables the invariant queries read, each with a read policy of its own for themis_invariant.</summary>
     private static readonly string[] InvariantReadTables =
     [
@@ -63,13 +72,12 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Every schema that is not PostgreSQL's own (D-79: every table with a company_id column), so that a module table of Phase 1
-    /// with a company and no policy fails these tests. The one named exclusion is fixture: the test-only module that the test
-    /// database bootstrap installs (fixture.counter stands in for a module table to prove the module boundary) and that no product
-    /// database holds.
+    /// Every schema that is not PostgreSQL's own (D-79: every table with a company_id column), the schemas of the modules and the
+    /// test-only one of the fixture module included, so that a module table with a company and no policy fails these tests. The one
+    /// exemption is a table, <see cref="ExemptTable"/>, and the test names it where it expects it.
     /// </summary>
     private static string ProductSchemas(string column) =>
-        $"{column} NOT IN ('pg_catalog', 'information_schema', 'fixture') AND {column} NOT LIKE 'pg\\_toast%' AND {column} NOT LIKE 'pg\\_temp\\_%'";
+        $"{column} NOT IN ('pg_catalog', 'information_schema') AND {column} NOT LIKE 'pg\\_toast%' AND {column} NOT LIKE 'pg\\_temp\\_%'";
 
     [Fact]
     public async Task P13a_2_D_79_every_table_with_a_company_has_forced_row_level_security_and_exactly_the_five_policies_on_the_two_functions()
@@ -81,15 +89,16 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
             WHERE {ProductSchemas("c.table_schema")} AND c.column_name = 'company_id' ORDER BY 1
             """);
-        Assert.Equal(GuardedTables.Select(table => $"kernel.{table}"), companyTables);
+        string[] guarded = [.. ModuleTables.Select(module => module.Table), .. GuardedTables.Select(table => $"kernel.{table}")];
+        Assert.Equal(guarded.Prepend(ExemptTable), companyTables);
 
         // Every relation of any kind (table, partition, view, materialized view, foreign table) in any of these schemas with a column
-        // named like a company is one of the 21 tables with exactly company_id, or one of the two reporting views, which run with
+        // named like a company is one of the kernel's 21 tables, a listed module table or the exempt one, each with exactly company_id, or one of the two reporting views, which run with
         // their owner's rights and so read through the allow-all policy (the BI role sees every company, a known limit): a company
         // kept under another column name, a module table, or a third view that shows a company fails here (P13a-12).
         string[] reportingViews = ["reporting.stock_by_lot", "reporting.stock_by_warehouse"];
         Assert.Equal(
-            GuardedTables.Select(table => $"kernel.{table}.company_id r")
+            guarded.Prepend(ExemptTable).Select(table => $"{table}.company_id r")
                 .Concat(reportingViews.SelectMany(view => new[] { $"{view}.company_code v", $"{view}.company_id v" })),
             await ListAsync(connection,
             $"""
@@ -100,7 +109,7 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             """));
 
         // Row-level security on exactly these tables, forced so the owner is bound too; no other table in these schemas has it or a policy.
-        Assert.Equal(GuardedTables.Select(table => $"kernel.{table} enabled forced"), await ListAsync(connection,
+        Assert.Equal(guarded.Select(table => $"{table} enabled forced"), await ListAsync(connection,
             $"""
             SELECT n.nspname || '.' || c.relname || CASE WHEN c.relrowsecurity THEN ' enabled' ELSE ' disabled' END || CASE WHEN c.relforcerowsecurity THEN ' forced' ELSE ' not forced' END
             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -108,6 +117,17 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             """));
 
         List<string> expected = [];
+        foreach ((string table, string role) in ModuleTables)
+        {
+            // P31-3: the form of RowLevelSecuritySql, on the module's own role and no other.
+            string policy = $"{table} rls_{role["themis_".Length..]}";
+            expected.Add($"{policy}_delete PERMISSIVE {{{role}}} DELETE using kernel.company_writable(company_id) check -");
+            expected.Add($"{policy}_insert PERMISSIVE {{{role}}} INSERT using - check kernel.company_writable(company_id)");
+            expected.Add($"{policy}_select PERMISSIVE {{{role}}} SELECT using kernel.company_visible(company_id) check -");
+            expected.Add($"{policy}_update PERMISSIVE {{{role}}} UPDATE using kernel.company_writable(company_id) check kernel.company_writable(company_id)");
+            expected.Add($"{table} rls_migrator_all PERMISSIVE {{themis_migrator}} ALL using true check true");
+        }
+
         foreach (string table in GuardedTables)
         {
             // In the order of the policy names: the invariant check's own come first.

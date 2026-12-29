@@ -64,6 +64,12 @@ public enum FixtureFailure
 
     /// <summary>The handler writes a sample past its numeric(20,4) column: PostgreSQL raises 22003, which outside the posting service is a 500 (RR-83).</summary>
     NumericOverflowAfterWrite,
+
+    /// <summary>The handler writes, then asks for a database role its assembly does not declare: 500, rolled back, not retried (RR-33).</summary>
+    UndeclaredRoleAfterWrite,
+
+    /// <summary>The same, and the handler catches the refusal and goes on as if nothing happened: still 500 and nothing stored (RR-33).</summary>
+    UndeclaredRoleCaughtAfterWrite,
 }
 
 /// <summary>Creates a counter row in schema fixture for a company, optionally at a site; the scope is in the body (Build Brief, Authorisation).</summary>

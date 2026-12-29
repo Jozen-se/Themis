@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.ExceptionServices;
 using Npgsql;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
@@ -20,6 +21,9 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
     private readonly NpgsqlTransaction _transaction;
     private DatabaseRole? _currentRole;
     private CompanyContext? _context;
+    private string? _restrictedRequest;
+    private HashSet<DatabaseRole>? _allowedRoles;
+    private DatabaseRoleRefusedException? _roleRefusal;
     private bool _completed;
     private bool _disposed;
 
@@ -74,6 +78,7 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
 
     public async Task EnsureRoleAsync(DatabaseRole role, CancellationToken cancellationToken)
     {
+        RefuseUndeclaredRole(role);
         if (_currentRole == role)
         {
             return;
@@ -101,6 +106,7 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
     /// <summary>Synchronous twin for the data context interceptor's synchronous paths.</summary>
     public void EnsureRole(DatabaseRole role)
     {
+        RefuseUndeclaredRole(role);
         if (_currentRole == role)
         {
             return;
@@ -109,6 +115,40 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
         using NpgsqlCommand command = CreateCommand($"SET LOCAL ROLE \"{role.Name}\"", null);
         command.ExecuteNonQuery();
         _currentRole = role;
+    }
+
+    /// <summary>R-DB-01, I-14, RR-33: set once by the dispatcher; the check itself is <see cref="RefuseUndeclaredRole"/>.</summary>
+    public void RestrictRoles(string requestName, IReadOnlyCollection<DatabaseRole> roles)
+    {
+        if (_allowedRoles is not null)
+        {
+            throw new InvalidOperationException("The roles of this unit of work are restricted already and are never set again (R-DB-01).");
+        }
+
+        _restrictedRequest = requestName;
+        _allowedRoles = [.. roles];
+    }
+
+    public void ThrowIfRoleRefused()
+    {
+        if (_roleRefusal is not null)
+        {
+            ExceptionDispatchInfo.Throw(_roleRefusal);
+        }
+    }
+
+    /// <summary>
+    /// The one check of a role against the declared list (RR-33), before any SQL, in the two methods that switch the role; every
+    /// other call of this class that names a role goes through them. The first refusal is kept for <see cref="ThrowIfRoleRefused"/>.
+    /// </summary>
+    private void RefuseUndeclaredRole(DatabaseRole role)
+    {
+        if (_allowedRoles is not null && !_allowedRoles.Contains(role))
+        {
+            DatabaseRoleRefusedException refusal = new(_restrictedRequest!, role);
+            _roleRefusal ??= refusal;
+            throw refusal;
+        }
     }
 
     public async Task<int> ExecuteAsync(DatabaseRole role, string sql, IReadOnlyDictionary<string, object?>? parameters, CancellationToken cancellationToken)
@@ -204,6 +244,8 @@ internal sealed class NpgsqlUnitOfWork : IKernelUnitOfWork
 
     public async Task CommitAsync(CancellationToken cancellationToken)
     {
+        ThrowIfRoleRefused();
+
         // RR-47: a commit that fails (a deferred constraint trigger, a lost connection) ends the transaction on the server
         // side too, so the unit of work counts as completed either way and disposal never tries to roll back a finished
         // transaction and hide the commit's error.

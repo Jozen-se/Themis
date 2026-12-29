@@ -23,6 +23,11 @@
     <ProjectReference Include="../Kernel/Themis.Kernel.Messaging/Themis.Kernel.Messaging.csproj" />
     <ProjectReference Include="../Kernel/Themis.Kernel.Identity/Themis.Kernel.Identity.csproj" />
     <ProjectReference Include="../Kernel/Themis.Kernel.Settings/Themis.Kernel.Settings.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Themis.Modules.Purchasing.Contracts/Themis.Modules.Purchasing.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Themis.Modules.Purchasing.Domain/Themis.Modules.Purchasing.Domain.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Themis.Modules.Purchasing.Application/Themis.Modules.Purchasing.Application.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Themis.Modules.Purchasing.Infrastructure/Themis.Modules.Purchasing.Infrastructure.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Themis.Modules.Purchasing.Api/Themis.Modules.Purchasing.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>

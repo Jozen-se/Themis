@@ -5,6 +5,7 @@ using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Messaging;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Identity;
 
 namespace Themis.Architecture.Tests;
@@ -298,6 +299,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
             .Append("`THEMIS_COMMANDS_RECORD=1 dotnet test --project tests/Themis.Architecture.Tests --filter-class Themis.Architecture.Tests.CommandCatalogueTests`.\n")
             .Append("The error codes are the command's own; every command also answers 401, 403, 409 for a concurrent duplicate,\n")
             .Append("422 `idempotency_key_reused` and, with If-Match, 428 from the pipeline (Build Brief, API conventions).\n\n");
+        RenderDatabaseRoles(text, commands);
         RenderOtherPermissions(text);
         foreach (Type type in commands)
         {
@@ -316,10 +318,30 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
                 text.Append("| Transition | ").Append(transition.DocumentType).Append(": ").Append(transition.From).Append(" to ").Append(transition.To).Append(" |\n");
             }
 
+            if (type.GetCustomAttribute<DatabaseRolesAttribute>(inherit: false) is { } narrowed)
+            {
+                text.Append("| Database roles | only ").Append(Join(narrowed.Roles, code: true)).Append(" |\n");
+            }
+
             text.Append('\n');
         }
 
         return text.ToString().TrimEnd('\n') + "\n";
+    }
+
+    /// <summary>RR-33 (milestone 3 step 1, P31-4): the declared database roles, once per assembly; a command that narrows them says so in its own table.</summary>
+    private static void RenderDatabaseRoles(StringBuilder text, IEnumerable<Type> commands)
+    {
+        text.Append("## Database roles\n\n")
+            .Append("The database roles the commands and queries of an assembly may switch to (R-DB-01, RR-33). A request that asks for another\n")
+            .Append("ends in 500 and is rolled back. A command that may use fewer has a row `Database roles` of its own.\n\n")
+            .Append("| Assembly | Roles |\n|---|---|\n");
+        foreach (Assembly assembly in commands.Select(type => type.Assembly).Distinct().OrderBy(assembly => assembly.GetName().Name, StringComparer.Ordinal))
+        {
+            text.Append("| `").Append(assembly.GetName().Name).Append("` | ").Append(Join(assembly.GetCustomAttribute<DatabaseRolesAttribute>()?.Roles, code: true)).Append(" |\n");
+        }
+
+        text.Append('\n');
     }
 
     /// <summary>The permissions a role can hold that are no command of their own, so that the file names every permission code.</summary>

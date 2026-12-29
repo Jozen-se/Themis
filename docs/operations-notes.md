@@ -31,6 +31,27 @@ The examples come from the server log of one Themis.Migrator run on an empty Pos
 not been measured. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
 new installation they all run on empty tables.
 
+## Run the bootstrap script again before the migrator
+
+An upgrade that adds a database role or a schema needs `db/bootstrap/01-roles.sql` run again on the existing database, as a superuser, **before**
+Themis.Migrator ([development.md](development.md#the-local-stack) has the command). It is safe to repeat and changes no table, row or
+password. Milestone 3, release 1-1 adds the role `themis_purchasing`, which cannot log in and so has no password, and the empty schema
+`purchasing`. The migrations of that release do not need them, so nothing reports a script that was not run; later ones for
+purchasing will need them.
+
+## Which database roles a request may use
+
+Each command and query may switch only to the database roles its part of the software declares (RR-33; the lists for commands are in
+[commands.md](commands.md#database-roles)). One that asks for another is a defect in the software: it answers 500, stores nothing, and the
+log has an error line with `asked for the database role`, the command or query and the role. Report it; nothing in the database needs repair.
+
+This covers everything that goes through the command and query pipeline: the HTTP routes and the commands of `Themis.Operator`. It does
+not cover what works on the database without a command or query:
+
+- the outbox relay and the purge of expired idempotency records, two background services of the host that use the kernel's role;
+- `Themis.Migrator`, with its seeders, which connects as `themis_migrator`;
+- `Themis.InvariantCheck`, which connects as `themis_invariant`.
+
 ## Suspending an installation does not wait for commands in flight
 
 `Themis.Operator suspend` (INSTALLATION.SUSPEND) refuses every command that starts after it with 503

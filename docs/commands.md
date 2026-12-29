@@ -6,6 +6,15 @@ attributes beside `[Command]` and regenerate with
 The error codes are the command's own; every command also answers 401, 403, 409 for a concurrent duplicate,
 422 `idempotency_key_reused` and, with If-Match, 428 from the pipeline (Build Brief, API conventions).
 
+## Database roles
+
+The database roles the commands and queries of an assembly may switch to (R-DB-01, RR-33). A request that asks for another
+ends in 500 and is rolled back. A command that may use fewer has a row `Database roles` of its own.
+
+| Assembly | Roles |
+|---|---|
+| `Themis.Kernel.Contracts` | `themis_kernel` |
+
 ## Permissions that are not commands
 
 A role is a list of permission codes: those of the commands below, except the operator commands, and these. A `TYPE.READ`

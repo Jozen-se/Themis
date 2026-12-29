@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
+using Themis.Kernel.Contracts.Persistence;
 
 namespace Themis.FixtureModule.Application;
 
@@ -37,6 +38,20 @@ internal sealed class FixtureFailureInjector
             case Contracts.FixtureFailure.NumericOverflowAfterWrite when context.OverflowAsync is { } overflow:
                 await overflow(cancellationToken);
                 break;
+            case Contracts.FixtureFailure.UndeclaredRoleAfterWrite when context.UndeclaredRoleAsync is { } undeclared:
+                await undeclared(cancellationToken);
+                break;
+            case Contracts.FixtureFailure.UndeclaredRoleCaughtAfterWrite when context.UndeclaredRoleAsync is { } undeclared:
+                try
+                {
+                    await undeclared(cancellationToken);
+                }
+                catch (DatabaseRoleRefusedException)
+                {
+                    // The point of the injection: the handler hides the refusal.
+                }
+
+                break;
             default:
                 break;
         }
@@ -54,4 +69,4 @@ internal sealed class FixtureFailureInjector
     }
 }
 
-internal sealed record FixtureFailureContext(Contracts.FixtureFailure Failure, string IdempotencyKey, Func<CancellationToken, Task> WriteKernelTableAsync, Func<CancellationToken, Task>? OverflowAsync = null);
+internal sealed record FixtureFailureContext(Contracts.FixtureFailure Failure, string IdempotencyKey, Func<CancellationToken, Task> WriteKernelTableAsync, Func<CancellationToken, Task>? OverflowAsync = null, Func<CancellationToken, Task>? UndeclaredRoleAsync = null);

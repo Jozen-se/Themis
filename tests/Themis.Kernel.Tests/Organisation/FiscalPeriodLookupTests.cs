@@ -90,6 +90,10 @@ public sealed class FiscalPeriodLookupTests
 
         public Task NarrowAsync(RequestScope scope, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public void RestrictRoles(string requestName, IReadOnlyCollection<DatabaseRole> roles) => throw new NotSupportedException();
+
+        public void ThrowIfRoleRefused() => throw new NotSupportedException();
+
         public Task CommitAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task RollbackAsync(CancellationToken cancellationToken) => throw new NotSupportedException();

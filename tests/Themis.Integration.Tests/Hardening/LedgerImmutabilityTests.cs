@@ -127,7 +127,7 @@ public sealed class LedgerImmutabilityTests : IAsyncLifetime
         }
 
         // The roles of db/bootstrap/01-roles.sql and the fixture bootstrap; the pg_parameter_acl count above covers every other role.
-        string[] themis = ["themis_app", "themis_fixture", "themis_kernel", "themis_migrator", "themis_reporting"];
+        string[] themis = ["themis_app", "themis_fixture", "themis_kernel", "themis_migrator", "themis_purchasing", "themis_reporting"];
         await using (NpgsqlCommand roles = new("SELECT count(*) FROM pg_roles WHERE rolname = ANY(@roles) AND NOT rolsuper", connection))
         {
             roles.Parameters.AddWithValue("roles", themis);

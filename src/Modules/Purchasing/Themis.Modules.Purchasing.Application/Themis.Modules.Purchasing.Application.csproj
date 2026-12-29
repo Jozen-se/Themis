@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Themis.Modules.Purchasing.Application: command and query handlers. Empty until step 5, the purchase order.
+    References inside Themis: Primitives, Themis.Kernel.Contracts and the layers below only (D-26, ARCH-04, ARCH-05).
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="../../../Kernel/Themis.Kernel.Primitives/Themis.Kernel.Primitives.csproj" />
+    <ProjectReference Include="../../../Kernel/Themis.Kernel.Contracts/Themis.Kernel.Contracts.csproj" />
+    <ProjectReference Include="../Themis.Modules.Purchasing.Contracts/Themis.Modules.Purchasing.Contracts.csproj" />
+    <ProjectReference Include="../Themis.Modules.Purchasing.Domain/Themis.Modules.Purchasing.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

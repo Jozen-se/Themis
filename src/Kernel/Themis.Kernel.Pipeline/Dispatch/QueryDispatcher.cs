@@ -21,7 +21,7 @@ namespace Themis.Kernel.Pipeline.Dispatch;
 /// data or the record it names (403 scope_undeclared), and the permission TYPE.READ in that scope (403
 /// permission_missing, out_of_scope), all under R-SEC-01 and D-47; then the handler's result as JSON or problem
 /// details (R-API-03). The role is reset to themis_app immediately before the scope resolver and the handler, as in
-/// the command dispatcher (RR-62). No idempotency, audit or outbox: a query changes nothing.
+/// the command dispatcher (RR-62), and the unit of work takes only the roles the query's assembly declares (RR-33). No idempotency, audit or outbox: a query changes nothing.
 /// </summary>
 internal sealed partial class QueryDispatcher : IQueryDispatcher
 {
@@ -94,6 +94,8 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
             : await _unitOfWorkFactory.BeginReadOnlyAsync(UnitOfWorkContext.Installation, cancellationToken);
         try
         {
+            // R-DB-01, I-14 (RR-33): from here on the unit of work switches only to the roles the query's assembly declares.
+            unitOfWork.RestrictRoles($"Query {permission}", RequestRoles.For(typeof(TQuery)));
             Result<Principal> resolved = await _accessControl.ResolvePrincipalAsync(unitOfWork, subject, cancellationToken);
             if (resolved.IsFailure)
             {
@@ -107,6 +109,7 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
             // RR-62: the scope resolver and the handler are module code, so each starts as themis_app.
             await unitOfWork.ResetRoleAsync(cancellationToken);
             Result<RequestScope> scope = await ScopeSources.ResolveAsync(query, unitOfWork, _services, cancellationToken);
+            unitOfWork.ThrowIfRoleRefused();
             if (scope.IsFailure)
             {
                 LogRejected(_logger, permission, scope.Primary!.Code, scope.Primary.RuleId);
@@ -128,6 +131,7 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
                 IQueryHandler<TQuery, TResult> handler = _services.GetRequiredService<IQueryHandler<TQuery, TResult>>();
                 await unitOfWork.ResetRoleAsync(cancellationToken);
                 Result<TResult> result = await handler.HandleAsync(query, new QueryContext(principal, unitOfWork), cancellationToken);
+                unitOfWork.ThrowIfRoleRefused();
                 if (!result.IsSuccess)
                 {
                     LogRejected(_logger, permission, result.Primary!.Code, result.Primary.RuleId);

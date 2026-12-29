@@ -1,4 +1,5 @@
 using Themis.FixtureModule.Contracts;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Identity;
 using Themis.Kernel.Organisation;
@@ -24,9 +25,17 @@ internal static class FixtureSchema
     public static Guid ReadPermissionId { get; } = Guid.Parse("00000000-0000-7000-8000-0000000f0005");
     public static Guid ReadRolePermissionId { get; } = Guid.Parse("00000000-0000-7000-8000-0000000f0006");
 
+    /// <summary>A company-scoped table as a module will create it, with row-level security (D-79; milestone 3 step 1, P31-3).</summary>
+    public const string GuardedTable = "guarded_counter";
+
     public static IReadOnlyList<TableGrant> Declared { get; } =
     [
         TableGrant.Mutable(FixtureContracts.SchemaName, "counter", FixtureContracts.RoleName),
+        // P31-3: with DELETE, so that the test of its policies reaches all four statement kinds.
+        TableGrant.Mutable(FixtureContracts.SchemaName, GuardedTable, FixtureContracts.RoleName) with
+        {
+            Privileges = new HashSet<TablePrivilege> { TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update, TablePrivilege.Delete },
+        },
     ];
 
     public static string CreateSql =>
@@ -40,7 +49,14 @@ internal static class FixtureSchema
             sample numeric(20, 4) NOT NULL,
             posted boolean NOT NULL DEFAULT false
         );
+        CREATE TABLE {FixtureContracts.SchemaName}.{GuardedTable} (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            value bigint NOT NULL
+        );
         {string.Join("\n", Declared.SelectMany(GrantSql.Statements))}
+        {string.Join("\n", RowLevelSecuritySql.Statements(FixtureContracts.SchemaName, GuardedTable, DatabaseRole.From(FixtureContracts.RoleName)))}
+        GRANT EXECUTE ON FUNCTION kernel.company_visible(uuid), kernel.company_writable(uuid) TO {FixtureContracts.RoleName};
         {TouchPermissionSql}
         """;
 

@@ -23,7 +23,8 @@ namespace Themis.Kernel.Pipeline.Dispatch;
 /// <item>One connection as themis_app, one transaction; every statement switches to its owning role (D-41, R-DB-01).
 /// Immediately before each call into module code (the scope resolver and the handler) the role is reset to
 /// themis_app, and the kernel Contracts services reset it on return, so a module statement that does not switch
-/// is refused (RR-62).</item>
+/// is refused (RR-62). Right after the transaction begins the unit of work gets the roles the command's assembly
+/// declares; a statement that asks for another is refused before it is sent: 500, rolled back, not retried (RR-33).</item>
 /// <item>The installation is bootstrapped and not suspended, else 503 installation_not_bootstrapped or
 /// installation_suspended, without a rule ID and never stored (D-78): before the user is resolved and before the
 /// idempotency record is read. An operator command says itself which of the two states it may run in.</item>
@@ -186,6 +187,9 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         // resolver and the access check read rows of every company before the request's company is known.
         await using IKernelUnitOfWork unitOfWork = await _unitOfWorkFactory.BeginAsync(UnitOfWorkContext.Installation, cancellationToken);
 
+        // R-DB-01, I-14 (RR-33): from here on the unit of work switches only to the roles the command's assembly declares.
+        unitOfWork.RestrictRoles($"Command {metadata.Name}", RequestRoles.For(typeof(TCommand)));
+
         // D-78: the installation's status comes first, so a 503 tells nothing about users or stored results and is never stored.
         InstallationStatus? installation = await _installation.FindAsync(unitOfWork, cancellationToken);
         if (Unavailable(installation, metadata.Operator) is { } unavailable)
@@ -224,6 +228,7 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
         // RR-62: the scope resolver is module code, so it starts as themis_app.
         await unitOfWork.ResetRoleAsync(cancellationToken);
         Result<RequestScope> scope = await ScopeSources.ResolveAsync(command, unitOfWork, _services, cancellationToken);
+        unitOfWork.ThrowIfRoleRefused();
         if (scope.IsFailure)
         {
             await unitOfWork.RollbackAsync(cancellationToken);
@@ -333,6 +338,8 @@ internal sealed partial class CommandDispatcher : ICommandDispatcher
             LogMappedDatabaseRejection(_logger, metadata.Name, mapped.Exception.SqlState, mapped.Exception.ConstraintName, mapped.Error.Code, mapped.Error.RuleId);
             result = Result<TResult>.Failure([mapped.Error]);
         }
+
+        unitOfWork.ThrowIfRoleRefused();
 
         CommandResponse response;
         if (result.IsSuccess)

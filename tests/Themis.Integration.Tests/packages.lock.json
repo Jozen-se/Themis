@@ -437,6 +437,43 @@
           "Themis.Kernel.Settings": "[1.0.0, )"
         }
       },
+      "themis.modules.purchasing.application": {
+        "type": "Project",
+        "dependencies": {
+          "Themis.Kernel.Contracts": "[1.0.0, )",
+          "Themis.Kernel.Primitives": "[1.0.0, )",
+          "Themis.Modules.Purchasing.Contracts": "[1.0.0, )",
+          "Themis.Modules.Purchasing.Domain": "[1.0.0, )"
+        }
+      },
+      "themis.modules.purchasing.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Themis.Kernel.Contracts": "[1.0.0, )",
+          "Themis.Kernel.Primitives": "[1.0.0, )"
+        }
+      },
+      "themis.modules.purchasing.domain": {
+        "type": "Project",
+        "dependencies": {
+          "Themis.Kernel.Contracts": "[1.0.0, )",
+          "Themis.Kernel.Primitives": "[1.0.0, )",
+          "Themis.Modules.Purchasing.Contracts": "[1.0.0, )"
+        }
+      },
+      "themis.modules.purchasing.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
+          "Themis.Kernel.Contracts": "[1.0.0, )",
+          "Themis.Kernel.Primitives": "[1.0.0, )",
+          "Themis.Modules.Purchasing.Application": "[1.0.0, )",
+          "Themis.Modules.Purchasing.Contracts": "[1.0.0, )",
+          "Themis.Modules.Purchasing.Domain": "[1.0.0, )"
+        }
+      },
       "themis.operator": {
         "type": "Project",
         "dependencies": {

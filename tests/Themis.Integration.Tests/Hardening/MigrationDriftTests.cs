@@ -50,6 +50,11 @@ public sealed partial class MigrationDriftTests
             {
                 await using NpgsqlCommand restore = new(dump, connection) { CommandTimeout = 120 };
                 await restore.ExecuteNonQueryAsync(Ct);
+                // Milestone 3 step 1 (P31-2): stands for the repeated bootstrap an existing installation must run (docs/operations-notes.md, "Run
+                // the bootstrap script again before the migrator"): what 01-roles.sql grants on a compared schema since the tag. Not the whole
+                // script, because its default privilege would hide a function whose migration forgot its own REVOKE.
+                await using NpgsqlCommand bootstrapSinceTheTag = new("GRANT USAGE ON SCHEMA kernel TO themis_purchasing", connection);
+                await bootstrapSinceTheTag.ExecuteNonQueryAsync(Ct);
             }
 
             Assert.Equal(8L, await ScalarAsync(restored, "SELECT count(*) FROM kernel.__ef_migrations_history"));

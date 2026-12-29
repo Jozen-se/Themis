@@ -87,6 +87,22 @@ public interface IKernelUnitOfWork : IUnitOfWork, IAsyncDisposable
     /// check and before the idempotency lookup, the business savepoint and any handler code.
     /// </summary>
     Task NarrowAsync(RequestScope scope, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Limits the roles this unit of work may switch to, once, to those <paramref name="requestName"/> declares (R-DB-01, I-14;
+    /// RR-33, <see cref="DatabaseRolesAttribute"/>). From then on every call that names another role throws
+    /// <see cref="DatabaseRoleRefusedException"/> before a statement is sent, and the unit of work no longer commits. The
+    /// dispatchers call it right after the transaction begins, before any module code. A unit of work nobody restricted (the
+    /// outbox relay, the idempotency purge) may switch to every role its login is a member of. A SET ROLE that module code
+    /// sends itself, as text on the shared connection, is out of its reach.
+    /// </summary>
+    void RestrictRoles(string requestName, IReadOnlyCollection<DatabaseRole> roles);
+
+    /// <summary>
+    /// Throws the refusal of <see cref="RestrictRoles"/> again when there was one, so module code that caught it does not hide
+    /// it. The dispatchers call it after the scope resolver and after the handler.
+    /// </summary>
+    void ThrowIfRoleRefused();
 }
 
 /// <summary>Where the company context of a unit of work stands (D-79, P13a-1).</summary>

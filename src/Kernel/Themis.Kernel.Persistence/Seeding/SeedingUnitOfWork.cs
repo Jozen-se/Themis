@@ -63,6 +63,10 @@ internal sealed class SeedingUnitOfWork : IKernelUnitOfWork
 
     public Task NarrowAsync(RequestScope scope, CancellationToken cancellationToken) => throw NotSeeding();
 
+    public void RestrictRoles(string requestName, IReadOnlyCollection<DatabaseRole> roles) => throw NotSeeding();
+
+    public void ThrowIfRoleRefused() => throw NotSeeding();
+
     public Task SavepointAsync(string name, CancellationToken cancellationToken) => throw NotSeeding();
 
     public Task RollbackToSavepointAsync(string name, CancellationToken cancellationToken) => throw NotSeeding();
