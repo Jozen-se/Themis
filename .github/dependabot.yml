@@ -44,7 +44,8 @@ updates:
     # rest are the .NET platform packages (ASP.NET Core, EF Core, Microsoft.Extensions, Microsoft.Bcl, dotnet-ef, Npgsql):
     # their majors come with the release that moves the target framework, which stays on the current LTS release (D-06).
     # A new package outside that family is added here, or its majors are never proposed. This is an allow list, not an
-    # ignore list, because an ignored update type also stops NuGet security updates; allow does not affect those.
+    # ignore list, because Dependabot's NuGet updater code rejects ignored update types in security updates too, while
+    # GitHub documents that update-types under allow affects version updates only.
     allow:
       - dependency-name: "*"
         update-types:
