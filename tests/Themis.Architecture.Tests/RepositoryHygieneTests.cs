@@ -29,13 +29,16 @@ public sealed partial class RepositoryHygieneTests
     [GeneratedRegex(@"--filter-trait ""Category=(\w+)""")]
     private static partial Regex SelectedCategory();
 
-    /// <summary>An attribute that makes a method a test, at the start of a line: Fact, Theory or an attribute whose name ends so.</summary>
-    [GeneratedRegex(@"^(?<indent>[ \t]+)\[(?:\w+(?:\([^)\n]*\))?,\s*)*\w*(?:Fact|Theory)\b", RegexOptions.Multiline)]
+    /// <summary>An attribute that makes a method a test, anywhere in an attribute list: a name that ends in Fact or Theory, qualified or not.</summary>
+    [GeneratedRegex(@"(?<=[\[,.:]\s*)\w*(?:Fact|Theory)(?:Attribute)?(?=\s*[\](,])")]
     private static partial Regex TestAttribute();
 
-    /// <summary>A class declaration, nested ones too, with the attributes that stand on whole lines directly before it.</summary>
-    [GeneratedRegex(@"^(?<indent>[ \t]*)(?<attributes>(?:\[[^\n]*\]\s*)*)(?:(?:public|internal|private|protected|file|sealed|abstract|static|partial|unsafe)\s+)*class\s+(?<name>\w+)", RegexOptions.Multiline)]
-    private static partial Regex ClassDeclaration();
+    /// <summary>A type declaration, nested ones too, with the attribute lists before it.</summary>
+    [GeneratedRegex(@"(?<attributes>(?:\[(?:[^\[\]]|(?<open>\[)|(?<-open>\]))*(?(open)(?!))\]\s*)*)(?:\b(?:public|internal|private|protected|file|sealed|abstract|static|partial|unsafe|new|readonly|ref)\s+)*\b(?:class|struct|interface|record(?:\s+(?:class|struct))?)\s+(?!where\b)(?<name>\w+)")]
+    private static partial Regex TypeDeclaration();
+
+    [GeneratedRegex(@"^[ \t]*\#[ \t]*if\b", RegexOptions.Multiline)]
+    private static partial Regex ConditionalCompilation();
 
     [GeneratedRegex(@"""tests\\(?:[^""\\]+\\)*([^""\\]+\.Tests)\.csproj""")]
     private static partial Regex SolutionTestProject();
@@ -114,7 +117,7 @@ public sealed partial class RepositoryHygieneTests
     {
         // CI selects tests by category, so a class without one is left out of every run and nothing else reports it. The categories are read
         // from ci.yml itself, not from a list here: a category that ci.yml stops selecting fails this test too. The nightly long run does
-        // not count, because it does not run on a pull request.
+        // not count, because it does not run on a pull request. Not seen: a test project outside tests/, and a step of ci.yml that a condition switches off.
         string root = RepositoryRoot();
         string[] selected = SelectedCategories(File.ReadAllText(Path.Combine(root, ".github", "workflows", "ci.yml")));
         Dictionary<string, string[]> map = GuardMap(root);
@@ -127,12 +130,12 @@ public sealed partial class RepositoryHygieneTests
             string folder = Path.GetDirectoryName(path)!;
             TestClass[] classes = [.. Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
                 .Where(file => !Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
-                .SelectMany(file => TestClasses(File.ReadAllText(file)))];
+                .SelectMany(file => TestClasses(File.ReadAllText(file)).Select(type => type with { Name = $"{type.Name} ({Path.GetFileName(file)})" }))];
             Assert.True(classes.Length > 0 || !project.EndsWith(".Tests", StringComparison.Ordinal), $"No test class found in {project}; the scan reads nothing (RR-84).");
             problems.AddRange(NotRun(classes, run).Select(name => $"{project}: {name}"));
         }
 
-        Assert.True(problems.Count == 0, $"Test classes that no job of ci.yml runs; give each [Trait(\"Category\", ...)] on a line of its own, with a category that ci.yml selects for its project (D-59, RR-84): {string.Join(", ", problems)}");
+        Assert.True(problems.Count == 0, $"Test classes that no job of ci.yml runs; give each [Trait(\"Category\", ...)] with a category that ci.yml selects for its project (D-59, RR-84): {string.Join(", ", problems)}");
     }
 
     [Theory]
@@ -145,13 +148,23 @@ public sealed partial class RepositoryHygieneTests
     [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n    public sealed class Nested\n    {\n        [Fact]\n        public void X() { }\n    }\n}\n", "Nested")]
     [InlineData("[Trait(\"Category\", \"Unit\")]\n[Collection(\"c\")]\npublic sealed partial class A\n{\n    private sealed class Helper\n    {\n    }\n\n    [Fact]\n    public void X() { }\n}\n", "")]
     [InlineData("internal sealed class Helper\n{\n    // [Fact]\n    public void X() { }\n}\n", "")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n}\n\npublic sealed class B\n{\n    [Xunit.Fact]\n    public void X() { }\n}\n", "B")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n}\n\npublic sealed class B\n{\n    [method: Fact]\n    public void X() { }\n}\n", "B")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n}\n\npublic sealed class B\n{\n    [FactAttribute]\n    public void X() { }\n}\n", "B")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n}\n\npublic sealed class B\n{\n    [InlineData(typeof(List<int>)), Theory]\n    public void X() { }\n}\n", "B")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n}\n\npublic sealed class B { [Fact] public void X() { } }\n", "B")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n}\n\npublic sealed record B(int Value)\n{\n    [Fact]\n    public void X() { }\n}\n", "B")]
+    [InlineData("public sealed class B\n{\n    private const string Text = \"\"\"\n[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n\"\"\";\n\n    [Fact]\n    public void X() { }\n}\n", "B")]
+    [InlineData("[Trait(\"Note\", \"\"\"Trait(\"Category\", \"Unit\")\"\"\")]\npublic sealed class B\n{\n    [Fact]\n    public void X() { }\n}\n", "B")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n#if !DEBUG\n    [Fact]\n    public void X() { }\n#endif\n}\n", "a file with #if, which this check cannot judge")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\n[Collection(nameof(A)), Trait(\"Note\", \"]{\")]\npublic sealed class A(int value) : Base<int[]>\n{\n    [Theory, InlineData(new[] { 1 })]\n    public void X() { }\n}\n", "")]
     public void D_59_RR_84_the_category_check_names_a_planted_class_without_a_selected_category_and_no_other(string source, string expected) =>
         Assert.Equal(expected, string.Join(", ", NotRun(TestClasses(source), ["Unit"])));
 
     [Fact]
-    public void D_59_RR_84_the_category_check_reads_a_category_only_from_a_live_filter_of_the_workflow()
+    public void D_59_RR_84_the_category_check_reads_a_category_only_from_a_line_that_starts_dotnet_test_with_that_filter_alone()
     {
-        const string workflow = "        run: |\n          dotnet test --filter-trait \"Category=Unit\" || status=1\n          # dotnet test --filter-trait \"Category=Replay\"\n";
+        const string workflow = "        run: |\n          dotnet test --filter-trait \"Category=Unit\" || status=1\n          # dotnet test --filter-trait \"Category=Replay\"\n          echo dotnet test --filter-trait \"Category=Replay\"\n          dotnet test --filter-trait \"Category=Replay\" --filter-not-class \"*A\"\n";
 
         Assert.Equal(["Unit"], SelectedCategories(workflow));
         Assert.Equal(["A"], NotRun(TestClasses("[Trait(\"Category\", \"Replay\")]\npublic sealed class A\n{\n    [Fact]\n    public void X() { }\n}\n"), SelectedCategories(workflow)));
@@ -184,24 +197,53 @@ public sealed partial class RepositoryHygieneTests
         }
     }
 
-    /// <summary>The categories the test steps of a workflow select; a comment line does not count.</summary>
+    /// <summary>The categories a workflow selects: from lines that start with dotnet test and hold one filter option, because a second one can leave a class out.</summary>
     private static string[] SelectedCategories(string workflow) =>
-        [.. workflow.Split('\n').Where(line => !line.TrimStart().StartsWith('#')).SelectMany(line => SelectedCategory().Matches(line)).Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal)];
+        [.. workflow.Split('\n').Where(line => line.TrimStart().StartsWith("dotnet test ", StringComparison.Ordinal) && line.Split("--filter").Length == 2)
+            .SelectMany(line => SelectedCategory().Matches(line)).Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
-    /// The classes of a C# source that hold a test, each with the categories of its own attributes. A test belongs to the nearest class
-    /// declaration before it with a smaller indent, which the format check of CI keeps true. A category on a method does not count.
+    /// The types of a C# source that hold a test, each with the categories of its own attributes. A test belongs to the innermost type whose
+    /// braces hold it; the text of strings and comments counts for nothing. A file with #if is reported as it stands, because its tests depend
+    /// on the build. Not seen: a test attribute whose name does not end in Fact or Theory (or FactAttribute, TheoryAttribute), an alias included.
     /// </summary>
     private static TestClass[] TestClasses(string text)
     {
+        if (ConditionalCompilation().IsMatch(text))
+        {
+            return [new TestClass("a file with #if, which this check cannot judge", [])];
+        }
+
         string source = AcceptanceMap.ActiveSource(text);
-        Match[] declarations = ClassDeclaration().Matches(source).ToArray();
-        return [.. TestAttribute().Matches(source)
-            .Select(test => declarations.LastOrDefault(type => type.Index < test.Index && type.Groups["indent"].Length < test.Groups["indent"].Length)
-                ?? throw new InvalidOperationException($"No class found for the test attribute at character {test.Index} of: {source[..Math.Min(200, source.Length)]}"))
+        string code = AcceptanceMap.WithoutLiterals(source);
+        (Match Type, int End)[] types = [.. TypeDeclaration().Matches(code).Select(type => (type, BodyEnd(code, type.Index + type.Length)))];
+        return [.. TestAttribute().Matches(code)
+            .Select(test => types.LastOrDefault(type => type.Type.Index < test.Index && test.Index < type.End).Type
+                ?? throw new InvalidOperationException($"No type found around the test attribute at character {test.Index} of: {source[..Math.Min(200, source.Length)]}"))
             .DistinctBy(type => type.Index)
-            .Select(type => new TestClass(type.Groups["name"].Value, [.. CategoryTrait().Matches(type.Groups["attributes"].Value).Select(match => match.Groups[1].Value)]))];
+            .Select(type => new TestClass(type.Groups["name"].Value, Categories(source, code, type.Groups["attributes"])))];
     }
+
+    /// <summary>Where the braces that open after a type's name close; the start itself for a type without a body.</summary>
+    private static int BodyEnd(string code, int start)
+    {
+        int depth = 0;
+        for (int i = start; i < code.Length; i++)
+        {
+            depth += code[i] switch { '{' => 1, '}' => -1, _ => 0 };
+            if (depth == 0 && (code[i] is '}' or ';'))
+            {
+                return code[i] == '}' ? i : start;
+            }
+        }
+
+        return code.Length;
+    }
+
+    /// <summary>The Category values of an attribute block; one that stands inside a string is not in the code without literals.</summary>
+    private static string[] Categories(string source, string code, Group attributes) =>
+        [.. CategoryTrait().Matches(source[attributes.Index..(attributes.Index + attributes.Length)])
+            .Where(trait => string.CompareOrdinal(code, attributes.Index + trait.Index, "Trait(", 0, 6) == 0).Select(trait => trait.Groups[1].Value)];
 
     /// <summary>The names of the classes that carry none of the categories.</summary>
     private static IEnumerable<string> NotRun(IEnumerable<TestClass> classes, string[] categories) =>
