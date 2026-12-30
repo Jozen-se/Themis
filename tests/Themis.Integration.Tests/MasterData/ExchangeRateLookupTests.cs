@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.MasterData;
+using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Persistence.UnitOfWork;
 using Themis.Kernel.Primitives;
@@ -61,6 +62,8 @@ public sealed class ExchangeRateLookupTests : IAsyncLifetime
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
         await using NpgsqlDataSource dataSource = NpgsqlDataSource.Create(_db.ConnectionStringFor("themis_app"));
         await using NpgsqlUnitOfWork unitOfWork = await NpgsqlUnitOfWork.BeginAsync(dataSource, Ct, installationContext: true);
+        // In the context of the one company (D-79), as the first caller will run: the posting of the goods receipt.
+        await unitOfWork.NarrowAsync(RequestScope.ForCompany(Company), Ct);
         Result<ExchangeRateUse> result = await scope.ServiceProvider.GetRequiredService<IExchangeRateLookup>().FindAsync(unitOfWork, Company, from ?? Eur, BusinessDate.Parse(date), Ct);
         // RR-62: found or refused, the connection comes back as themis_app.
         Assert.Equal("themis_app", await RoleProbeRoutes.CurrentUserAsync(unitOfWork, Ct));

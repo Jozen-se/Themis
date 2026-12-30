@@ -192,7 +192,8 @@ public sealed class ExchangeRateCommandTests : IAsyncLifetime
         Assert.Null(third.Json!["next"]);
 
         async Task<Guid[]> FilteredAsync(string filter) => Ids(await _host.GetAsync($"{Rates}?{filter}", cancellationToken: Ct));
-        Assert.Equal([inverse], await FilteredAsync("fromCurrency=SEK&toCurrency=EUR"));
+        Assert.Equal([inverse], await FilteredAsync("fromCurrency=SEK"));
+        Assert.Equal([inverse], await FilteredAsync("toCurrency=EUR"));
         Assert.Equal([manual], await FilteredAsync("rateType=Manual"));
         Assert.Equal([daily[1], daily[2], daily[4]], await FilteredAsync("fromCurrency=EUR&rateType=Daily&dateFrom=2026-06-02&dateTo=2026-06-04"));
         Assert.Equal(all, await FilteredAsync("limit=200"));
