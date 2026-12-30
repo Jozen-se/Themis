@@ -14,6 +14,7 @@ using Themis.Kernel.Persistence.Seeding;
 using Themis.Kernel.Posting;
 using Themis.Kernel.Primitives;
 using Themis.Kernel.Settings;
+using Themis.Modules.Purchasing.Contracts;
 
 namespace Themis.Migrator;
 
@@ -45,6 +46,9 @@ public static class Program
 
     /// <summary>The environments a fixture may load in (RR-70); compared without regard to letter case.</summary>
     private static readonly string[] FixtureEnvironments = ["Development", "Test", "Testing"];
+
+    /// <summary>The document types each process module declares in its Contracts project (C-17, P31-5); the host registers the same lists.</summary>
+    public static IReadOnlyList<ModuleDocumentTypes> ModuleTypes { get; } = [new(PurchasingDocumentTypes.All)];
 
     public static Task<int> Main(string[] args) => RunAsync(args, Environment.GetEnvironmentVariable(EnvironmentVariable));
 
@@ -129,8 +133,9 @@ public static class Program
             int catalogued = await IdentitySeeder.ApplyCatalogueAsync(connectionString, PermissionCatalog.Definition, now, WellKnownUsers.System, CancellationToken.None);
             Console.WriteLine($"Permission catalogue: {catalogued} row(s) inserted or updated, the rest already present.");
 
-            // D-40: the document type registry is system data too, written from the catalogue in code on every run.
-            Result<int> registry = await DocumentTypeSeeder.ApplyCatalogueAsync(connectionString, DocumentTypes.All, now, WellKnownUsers.System, CancellationToken.None);
+            // D-40, C-17: the document type registry is system data too, written on every run from the catalogues in code, the kernel's and the modules'.
+            IReadOnlyList<DocumentTypeDefinition> documentTypes = [.. DocumentTypes.All, .. ModuleTypes.SelectMany(module => module.Types)];
+            Result<int> registry = await DocumentTypeSeeder.ApplyCatalogueAsync(connectionString, documentTypes, now, WellKnownUsers.System, CancellationToken.None);
             if (registry.IsFailure)
             {
                 Console.Error.WriteLine($"Document type registry refused: {string.Join(" ", registry.Errors.Select(error => error.Message))}");

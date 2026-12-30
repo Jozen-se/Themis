@@ -66,6 +66,8 @@ internal static class KernelPrivilegeMatrix
         // the kernel role reads it (D-40); documents, lines, extensions and series are never deleted (R-DOC-06, R-MD-03).
         TableGrant.ReadOnly(Kernel, "document_type", KernelRole),
         TableGrant.ReadOnly(Kernel, "document_transition", KernelRole),
+        // Milestone 3 step 1 (C-17, P31-9): the statuses of each document type, part of the registry.
+        TableGrant.ReadOnly(Kernel, "document_type_status", KernelRole),
         TableGrant.Mutable(Kernel, "document", KernelRole),
         TableGrant.Mutable(Kernel, "document_line", KernelRole),
         TableGrant.Mutable(Kernel, "inventory_adjustment", KernelRole),

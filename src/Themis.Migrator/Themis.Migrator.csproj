@@ -3,7 +3,8 @@
   <!--
     Themis.Migrator: the only process that applies migrations, connected as themis_migrator (brief, Database model).
     Wiring only (ARCH-03): it verifies the connection and the role, then applies the pending migrations of the kernel
-    data context in Themis.Kernel.Persistence, seeds the system-defined permission catalog and, on request, a named
+    data context in Themis.Kernel.Persistence, seeds the system-defined permission catalog and the document types of the
+    kernel and of the modules' Contracts projects (C-17) and, on request, a named
     fixture. The application never calls Migrate().
   -->
 
@@ -19,6 +20,7 @@
     <ProjectReference Include="../Kernel/Themis.Kernel.Posting/Themis.Kernel.Posting.csproj" />
     <ProjectReference Include="../Kernel/Themis.Kernel.Documents/Themis.Kernel.Documents.csproj" />
     <ProjectReference Include="../Kernel/Themis.Kernel.Settings/Themis.Kernel.Settings.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Themis.Modules.Purchasing.Contracts/Themis.Modules.Purchasing.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

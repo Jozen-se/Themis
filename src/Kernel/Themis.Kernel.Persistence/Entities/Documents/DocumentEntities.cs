@@ -18,6 +18,14 @@ internal sealed class DocumentType : MasterDataRow
     public string? PartyRole { get; set; }
 }
 
+/// <summary>One status a document of the type may have (C-17); system-owned like the type. A document and both ends of a transition reference it.</summary>
+internal sealed class DocumentTypeStatus : MasterDataRow
+{
+    public required string DocumentType { get; set; }
+
+    public required string Status { get; set; }
+}
+
 /// <summary>One transition of a document type's state machine (R-DOC-01) with the name of the event it writes (D-44); system-owned like the type.</summary>
 internal sealed class DocumentTransition : MasterDataRow
 {
@@ -25,7 +33,8 @@ internal sealed class DocumentTransition : MasterDataRow
 
     public required string Command { get; set; }
 
-    public required string FromStatus { get; set; }
+    /// <summary>Null when the command creates the document (C-17); the kernel's own types keep the Draft their CREATE rows have.</summary>
+    public string? FromStatus { get; set; }
 
     public required string ToStatus { get; set; }
 

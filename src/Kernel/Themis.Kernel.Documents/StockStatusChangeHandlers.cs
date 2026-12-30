@@ -32,7 +32,7 @@ internal static class StockStatusChangeDrafts
         document.Id,
         document.CompanyId,
         document.DocumentType,
-        document.Status,
+        document.Status.ToDocumentStatus(),
         document.DocumentNumber,
         document.DraftReference,
         new BusinessDate(document.DocumentDate),

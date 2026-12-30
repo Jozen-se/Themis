@@ -12,6 +12,8 @@ internal static class KernelDocumentServices
 {
     public static IServiceCollection AddKernelDocuments(this IServiceCollection services)
     {
+        // C-17 (P31-5): the kernel's document types with those of every module the composition root registers as ModuleDocumentTypes.
+        services.AddSingleton(provider => new DocumentTypeCatalogue(provider.GetServices<ModuleDocumentTypes>()));
         services.AddSingleton<IDocumentStateMachine, DocumentStateMachine>();
         services.AddSingleton<INumberSeriesService, NumberSeriesService>();
         // R-DOC-01 (D-77, RR-45): after a change of format a series can form a number it already gave; the unique index refuses it and the counter keeps its place.

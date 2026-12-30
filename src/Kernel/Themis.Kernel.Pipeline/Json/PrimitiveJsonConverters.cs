@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Pipeline.Json;
 
 /// <summary>
-/// The string-valued primitives travel as plain JSON strings: codes, currency, country and unit codes, business
+/// The string-valued primitives travel as plain JSON strings: codes, currency, country and unit codes, document statuses, business
 /// dates (yyyy-MM-dd), correlation ids and idempotency keys. Each one parses through the primitive's own factory, so
 /// an invalid value is rejected at binding with the factory's message.
 /// </summary>
@@ -54,10 +55,11 @@ internal static class PrimitiveJsonConverters
         new StringPrimitiveConverter<CurrencyCode>(CurrencyCode.From, code => code.Value),
         new StringPrimitiveConverter<CountryCode>(CountryCode.From, code => code.Value),
         new StringPrimitiveConverter<UnitCode>(UnitCode.From, code => code.Value),
+        new StringPrimitiveConverter<DocumentStatusCode>(DocumentStatusCode.From, status => status.Value),
         new StringPrimitiveConverter<BusinessDate>(BusinessDate.Parse, date => date.ToString()),
         new StringPrimitiveConverter<CorrelationId>(CorrelationId.From, id => id.Value),
         new StringPrimitiveConverter<IdempotencyKey>(IdempotencyKey.From, key => key.Value),
     ];
 
-    public static IReadOnlyList<Type> Types { get; } = [typeof(Code), typeof(CurrencyCode), typeof(CountryCode), typeof(UnitCode), typeof(BusinessDate), typeof(CorrelationId), typeof(IdempotencyKey)];
+    public static IReadOnlyList<Type> Types { get; } = [typeof(Code), typeof(CurrencyCode), typeof(CountryCode), typeof(UnitCode), typeof(DocumentStatusCode), typeof(BusinessDate), typeof(CorrelationId), typeof(IdempotencyKey)];
 }

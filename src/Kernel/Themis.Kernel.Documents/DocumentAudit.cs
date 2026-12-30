@@ -23,7 +23,7 @@ internal sealed record DocumentLineEvent(Guid Id, int LineNumber, LineChange Cha
 /// The payload of a document's outbox event (D-44, Specification Event names: the id and the changed fields): the
 /// header's changed fields, the extension's, and the lines the command inserted, changed, cancelled or reopened.
 /// </summary>
-internal sealed record DocumentEvent(Guid Id, string DocumentType, DocumentStatus Status, long Version, IReadOnlyDictionary<string, FieldChange> Changes, IReadOnlyList<DocumentLineEvent> Lines);
+internal sealed record DocumentEvent(Guid Id, string DocumentType, DocumentStatusCode Status, long Version, IReadOnlyDictionary<string, FieldChange> Changes, IReadOnlyList<DocumentLineEvent> Lines);
 
 /// <summary>The changed fields of the audit events (R-AUD-01): before and after as text, only the fields that differ.</summary>
 internal static class DocumentAudit
