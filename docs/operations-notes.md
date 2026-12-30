@@ -121,6 +121,8 @@ What to know about the duplicate check and about erasures:
 - `ADDRESS.ANONYMISE` needs an address with an end. An Inactive party takes no `ADDRESS.UPDATE`, so to end an open address of one, reactivate the
   party, set the end, erase the address, and deactivate the party again.
 - The address of a site is not erased while the site names it. Change the site first.
+- `PARTY.ANONYMISE` erases every address and contact of the party too, without asking for an end or an earlier deactivation. A contact that was still
+  Active becomes Inactive, and its audit event says so.
 - As with a party, the stored answer of an earlier request can hold the erased text until it expires, and a backup made before
   the erasure still holds it.
 
