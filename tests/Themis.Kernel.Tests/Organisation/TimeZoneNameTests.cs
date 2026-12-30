@@ -9,6 +9,7 @@ namespace Themis.Kernel.Tests.Organisation;
 /// another test: "known" looks the official spelling up first, the state in which the check accepted another case before D-87, and
 /// "new process" clears what .NET keeps. Another test running at the same time can only change one state into the other.
 /// </summary>
+[Trait("Category", "Unit")]
 public sealed class TimeZoneNameTests
 {
     [Theory]

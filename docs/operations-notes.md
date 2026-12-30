@@ -92,8 +92,8 @@ unit, reorder point, reorder quantity, safety stock and lead time each time it i
 
 Since fix release TZ-1 (D-87) a time zone name is accepted only in its official IANA spelling, such as `Europe/Stockholm`. Before it, a name in
 another letter case, such as `europe/stockholm`, could be stored when the server had already seen the official spelling. After a restart the
-server cannot read such a name, and commands for that company answer 500 until it happens to look the official spelling up. The release changes
-no stored row. As a superuser, look for such names after the upgrade:
+server cannot read such a name, and commands and reads for that company answer 500 until it happens to look the official spelling
+up. The release changes no stored row. As a superuser, look for such names after the upgrade:
 
 ```sql
 SELECT 'company' AS kind, code, time_zone FROM kernel.company WHERE time_zone NOT IN (SELECT name FROM pg_timezone_names)
@@ -105,9 +105,12 @@ The query compares with the names PostgreSQL knows, and those can differ from th
 such as `Asia/Calcutta`. A row in the result is therefore one to look at, not always one to repair.
 
 - **Company:** send COMPANY.UPDATE with the company's present values and the official spelling. This works after the first posting too, because the
-  same zone in another letter case is not a change of zone (R-MD-06), and it leaves an audit event. When
-  several companies are stored this way, the update of one can answer 500 because the server reads another of them first. Send the update for
-  each company, then repeat those that answered 500: in a trial with three companies the second round succeeded.
+  same zone in another letter case is not a change of zone (R-MD-06), and it leaves an audit event. When several
+  companies are stored this way, the update of one can answer 500 because the server reads another of them first. Send the update for
+  each company, then repeat those that answered 500: in a trial with three companies the second round succeeded. Do not restart the
+  server between the rounds, because each update, also one that answers 500, makes the running server look one official spelling up.
+  Read the present values with SQL first, since reading the company through the API can answer 500 as well. The operator tool's
+  `grant-access-administrator` is a new process each time and fails for such a company until its name is corrected.
 - **Site:** send SITE.UPDATE with the official spelling. No command reads the time zone of a site today, so nothing fails until then.
 
 ## Which database roles a request may use
