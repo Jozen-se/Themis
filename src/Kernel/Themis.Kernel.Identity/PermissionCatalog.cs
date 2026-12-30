@@ -113,6 +113,16 @@ internal static class PermissionCatalog
     public const string PartyAnonymise = "PARTY.ANONYMISE";
     public const string PartyRead = "PARTY.READ";
     public const string PartyOverrideDuplicate = PartyPermissions.OverrideDuplicate;
+    public const string AddressCreate = "ADDRESS.CREATE";
+    public const string AddressUpdate = "ADDRESS.UPDATE";
+    public const string AddressAnonymise = "ADDRESS.ANONYMISE";
+    public const string AddressRead = "ADDRESS.READ";
+    public const string ContactCreate = "CONTACT.CREATE";
+    public const string ContactUpdate = "CONTACT.UPDATE";
+    public const string ContactDeactivate = "CONTACT.DEACTIVATE";
+    public const string ContactReactivate = "CONTACT.REACTIVATE";
+    public const string ContactAnonymise = "CONTACT.ANONYMISE";
+    public const string ContactRead = "CONTACT.READ";
 
     // Milestone 2 step 13 (D-78, P13-5 to P13-12): the user, role, role assignment, conflict pair and master data domain commands with their reads, and the audit trail query.
     public const string UserCreate = "USER.CREATE";
@@ -271,6 +281,18 @@ internal static class PermissionCatalog
             new(ItemUnitCreate, PermissionRiskLevel.Normal, InstallationScope: true),
             new(ItemUnitUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
             new(ItemUnitRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // Milestone 3 step 3 (D-88): addresses and contacts belong to the installation, as the party. The two ANONYMISE are Sensitive and
+            // in no owner role; no conflict pair, as PARTY.ANONYMISE and USER.ANONYMISE have none.
+            new(AddressCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(AddressUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(AddressAnonymise, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(AddressRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ContactCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ContactUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ContactDeactivate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ContactReactivate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ContactAnonymise, PermissionRiskLevel.Sensitive, InstallationScope: true),
+            new(ContactRead, PermissionRiskLevel.Normal, InstallationScope: true),
             // Step 13 brief (milestone 2; D-78, P13-5 to P13-7): every command on users, roles and role assignments is Sensitive and
             // every read Normal, all installation-scope; ROLE.SET_PERMISSIONS and ROLE_ASSIGNMENT.ASSIGN are each in one conflict pair below (release 13-3).
             new(UserCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),
@@ -334,14 +356,14 @@ internal static class PermissionCatalog
     /// milestone 2 step 6; P6-8), each with the commands whose handlers check it. The catalogue test accepts them without a command.
     /// FISCAL_PERIOD.POST_SOFT_CLOSED lets a posting dated in a SoftClosed period post (R-LED-04), the reversal of milestone 2 step 9 included (P9-9). Since milestone 2 step 8b a
     /// permission may be checked by several commands (P8-14): PARTY.OVERRIDE_DUPLICATE lets PARTY.CREATE and PARTY.UPDATE and, since
-    /// step 8c, COMPANY.CREATE and COMPANY.UPDATE pass the R-MD-01 duplicate check on a match. A handler-checked permission may be
+    /// step 8c, COMPANY.CREATE and COMPANY.UPDATE and, since milestone 3 step 3, ADDRESS.CREATE and ADDRESS.UPDATE pass the R-MD-01 duplicate check on a match. A handler-checked permission may be
     /// installation scope while a command that checks it is company scope (COMPANY.UPDATE); it is then checked at installation scope
     /// (P8-14, amending P6-8). AUDIT.READ_PERSONAL_DATA is checked by the resolver the audit trail query calls (D-73, P13-12).
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> HandlerChecked { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [FiscalPeriodPostSoftClosed] = [InventoryAdjustmentPost, InventoryAdjustmentReverse, StockStatusChangePost, StockStatusChangeReverse, ManualJournalPost, ManualJournalReverse],
-        [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate, CompanyCreate, CompanyUpdate],
+        [PartyOverrideDuplicate] = [PartyCreate, PartyUpdate, CompanyCreate, CompanyUpdate, AddressCreate, AddressUpdate],
         [AuditReadPersonalData] = [AuditRead],
     };
 

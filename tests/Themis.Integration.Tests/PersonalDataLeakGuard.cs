@@ -40,7 +40,7 @@ internal static class TestPersonalData
 /// before it wipes and by the fixture's disposal: no audit event's changes and no outbox event's payload, as text, may hold
 /// the sentinel or the milestone 1 fixture's legal name, organisation number or VAT number, raw or normalised (also in a normalised copy of the text, so other spaces or hyphens do not hide it), and every
 /// party and company row that is not the fixture's (or the fixture's under its own legal name), and since step 8b not an anonymised
-/// party under the fixed name, must carry the sentinel in its name, so a test that forgets it fails; and every registered field of a Party, Company or, since step 13, User audit entry is a reference or null.
+/// party under the fixed name, must carry the sentinel in its name, and since milestone 3 step 3 every address in its first line and every contact in its name, so a test that forgets it fails; and every registered field of a Party, Company or, since step 13, User audit entry is a reference or null.
 /// It does not cover stored command responses (P8-16) or log output.
 /// </summary>
 internal static class PersonalDataLeakGuard
@@ -116,7 +116,10 @@ internal static class PersonalDataLeakGuard
 
         await using (NpgsqlCommand coverage = new(
             "SELECT 'kernel.party', id::text, name FROM kernel.party WHERE strpos(name, @sentinel) = 0 AND NOT (id = @party AND name = @legalName) AND NOT (anonymised_at IS NOT NULL AND name = @anonymised) " +
-            "UNION ALL SELECT 'kernel.company', id::text, legal_name FROM kernel.company WHERE strpos(legal_name, @sentinel) = 0 AND NOT (id = @company AND legal_name = @legalName)",
+            "UNION ALL SELECT 'kernel.company', id::text, legal_name FROM kernel.company WHERE strpos(legal_name, @sentinel) = 0 AND NOT (id = @company AND legal_name = @legalName) " +
+            // Since milestone 3 step 3 (D-88): every address by its first line and every contact by its name; an erased one holds the fixed text.
+            "UNION ALL SELECT 'kernel.address', id::text, line1 FROM kernel.address WHERE strpos(line1, @sentinel) = 0 AND NOT (is_anonymised AND line1 = @anonymisedAddress) " +
+            "UNION ALL SELECT 'kernel.contact', id::text, name FROM kernel.contact WHERE strpos(name, @sentinel) = 0 AND NOT (is_anonymised AND name = @anonymisedContact)",
             connection))
         {
             coverage.Parameters.AddWithValue("party", Milestone1OrganisationFixture.CompanyPartyId);
@@ -125,6 +128,8 @@ internal static class PersonalDataLeakGuard
             coverage.Parameters.AddWithValue("legalName", Milestone1OrganisationFixture.LegalName);
             // Since step 8b: ANONYMISE leaves the fixed name, which holds no personal data (P8-13).
             coverage.Parameters.AddWithValue("anonymised", PartyStore.AnonymisedName);
+            coverage.Parameters.AddWithValue("anonymisedAddress", Addresses.AnonymisedText);
+            coverage.Parameters.AddWithValue("anonymisedContact", Contacts.AnonymisedName);
             await using NpgsqlDataReader reader = await coverage.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {

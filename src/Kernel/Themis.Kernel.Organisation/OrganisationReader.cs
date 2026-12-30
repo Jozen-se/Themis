@@ -41,7 +41,7 @@ internal sealed class OrganisationReader : IOrganisationReader
         IReadOnlyList<WarehouseInfo> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             $"""
             SELECT w.id, w.code, w.name, w.is_default, w.status,
-                   s.id, s.company_id, s.code, s.name, s.time_zone, s.version,
+                   s.id, s.company_id, s.code, s.name, s.time_zone, s.address_id, s.version,
                    {string.Join(", ", CompanyColumns.Split(", ").Select(column => "c." + column))}
             FROM kernel.warehouse w
             JOIN kernel.site s ON s.id = w.site_id AND s.company_id = w.company_id
@@ -55,8 +55,8 @@ internal sealed class OrganisationReader : IOrganisationReader
                 reader.GetString(2),
                 reader.GetBoolean(3),
                 Enum.Parse<MasterDataStatus>(reader.GetString(4)),
-                new SiteInfo(reader.GetGuid(5), reader.GetGuid(6), Code.From(reader.GetString(7)), reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9), reader.GetInt64(10)),
-                ReadCompany(reader, offset: 11)),
+                new SiteInfo(reader.GetGuid(5), reader.GetGuid(6), Code.From(reader.GetString(7)), reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9), reader.IsDBNull(10) ? null : reader.GetGuid(10), reader.GetInt64(11)),
+                ReadCompany(reader, offset: 12)),
             cancellationToken);
         return rows.Count == 0 ? null : rows[0];
     }

@@ -27,6 +27,7 @@ one, can do the same.
 | `20261226222035_AccountLineItemFields` | `kernel.document_line` |
 | `20261229220427_DocumentTypeStatuses` | `kernel.document` |
 | `20261230075105_ItemUnitAndReplenishment` | `kernel.item_company` |
+| `20261230221747_AddressAndContact` | `kernel.site` |
 
 The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
 `log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
@@ -87,6 +88,41 @@ which takes the **whole** list of the role's permissions:
 
 A client that sends `ITEM_COMPANY.UPDATE` restates the whole row, so one that was written before this release clears the row's default purchase
 unit, reorder point, reorder quantity, safety stock and lead time each time it is used. Update such a client before the values are entered.
+
+## Addresses and contacts: permissions and what an erasure leaves
+
+Milestone 3, release 3-1 adds addresses and contacts of a party with ten permissions, an empty column on `kernel.party` and the foreign key of
+the address of a site. No bootstrap script is needed before the migrator. The migration blocks reads and writes of `kernel.party`, and changes
+to `kernel.site`, until it commits; it reads `kernel.site` and changes no row. It stops, and changes nothing, when a site holds an
+`address_id`. No command could store one before this release, so such a value was written directly in the database; find it with
+`SELECT id, code, address_id FROM kernel.site WHERE address_id IS NOT NULL`.
+
+As with the payment terms above, an installation that was set up **before** the release must add the permissions to its role with ROLE.SET_PERMISSIONS,
+which takes the **whole** list of the role's permissions:
+
+| Role | Permissions to add |
+|---|---|
+| `PARTY_OWNER` | `ADDRESS.CREATE`, `ADDRESS.UPDATE`, `ADDRESS.READ`, `CONTACT.CREATE`, `CONTACT.UPDATE`, `CONTACT.DEACTIVATE`, `CONTACT.REACTIVATE`, `CONTACT.READ` |
+
+`ADDRESS.ANONYMISE` and `CONTACT.ANONYMISE` are in no owner role, in a new installation as well: both erase for good. Give them on purpose, in a role
+of the installation's own, to whoever handles requests for erasure, together with `PARTY.ANONYMISE`.
+
+A client that sends `SITE.UPDATE` restates the whole site, so one that was written before this release clears the site's address each time it is used.
+
+What to know about the duplicate check and about erasures:
+
+- **Two parties of one name in two places.** The check on the name now also compares the postal code of the Legal address. Two parties of the same
+  name match when the codes are equal, or when either has no Legal address. A new party has none, so the second one of a name still needs
+  `PARTY.OVERRIDE_DUPLICATE`, or is created under another name, given its address, and renamed.
+- A postal code without a letter or a digit, such as `-`, counts as none, so the name alone decides.
+- `ADDRESS.ANONYMISE` of a Legal address can leave the party with another postal code, or none. No check runs then, because a match must not
+  stop an erasure; so two parties that match can remain until one of them is changed.
+- An erased Legal address keeps its dates, so its period stays taken: another Legal address cannot start in it.
+- `ADDRESS.ANONYMISE` needs an address with an end. An Inactive party takes no `ADDRESS.UPDATE`, so to end an open address of one, reactivate the
+  party, set the end, erase the address, and deactivate the party again.
+- The address of a site is not erased while the site names it. Change the site first.
+- As with a party, the stored answer of an earlier request can hold the erased text until it expires, and a backup made before
+  the erasure still holds it.
 
 ## A time zone stored in another letter case
 

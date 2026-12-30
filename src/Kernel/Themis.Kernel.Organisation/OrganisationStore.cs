@@ -33,7 +33,7 @@ internal sealed record PartyRow(
 /// </summary>
 internal static class OrganisationStore
 {
-    private const string SiteColumns = "id, company_id, code, name, time_zone, version";
+    private const string SiteColumns = "id, company_id, code, name, time_zone, address_id, version";
     private const string WarehouseColumns = "id, site_id, company_id, code, name, is_default, status, version";
     private const string ChartColumns = "id, code, name, template, version";
     internal const string PartyColumns = "id, party_number, party_type, name, organisation_number, vat_number, country_code, language, status, duplicate_key_organisation, duplicate_key_vat, duplicate_key_name, is_sole_trader, version, anonymised_at";
@@ -316,7 +316,7 @@ internal static class OrganisationStore
 
     public static Task InsertSiteAsync(IUnitOfWork unitOfWork, SiteInfo site, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
-            "INSERT INTO kernel.site (id, company_id, code, name, time_zone, created_at, created_by, updated_at, updated_by, version) VALUES (@id, @company, @code, @name, @timeZone, @now, @by, @now, @by, @version)",
+            "INSERT INTO kernel.site (id, company_id, code, name, time_zone, address_id, created_at, created_by, updated_at, updated_by, version) VALUES (@id, @company, @code, @name, @timeZone, @address, @now, @by, @now, @by, @version)",
             SiteParameters(site, now, by),
             cancellationToken);
 
@@ -325,7 +325,7 @@ internal static class OrganisationStore
         Dictionary<string, object?> parameters = SiteParameters(site, now, by);
         parameters["expected"] = expectedVersion;
         return unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
-            "UPDATE kernel.site SET name = @name, time_zone = @timeZone, updated_at = @now, updated_by = @by, version = @version WHERE id = @id AND version = @expected",
+            "UPDATE kernel.site SET name = @name, time_zone = @timeZone, address_id = @address, updated_at = @now, updated_by = @by, version = @version WHERE id = @id AND version = @expected",
             parameters,
             cancellationToken);
     }
@@ -341,13 +341,14 @@ internal static class OrganisationStore
         ["code"] = site.Code.Value,
         ["name"] = site.Name,
         ["timeZone"] = site.TimeZone,
+        ["address"] = site.AddressId,
         ["now"] = now,
         ["by"] = by.Value,
         ["version"] = site.Version,
     };
 
     private static SiteInfo ReadSite(DbDataReader reader) =>
-        new(reader.GetGuid(0), reader.GetGuid(1), Code.From(reader.GetString(2)), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetInt64(5));
+        new(reader.GetGuid(0), reader.GetGuid(1), Code.From(reader.GetString(2)), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.GetInt64(6));
 
     // ---- warehouse ---------------------------------------------------------------------------------------------------
 

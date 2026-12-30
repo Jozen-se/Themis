@@ -228,6 +228,7 @@ internal static class OrganisationAudit
         ["code"] = s.Code.Value,
         ["name"] = s.Name,
         ["timeZone"] = s.TimeZone,
+        ["addressId"] = s.AddressId?.ToString(),
         ["version"] = s.Version.ToString(CultureInfo.InvariantCulture),
     };
 
@@ -253,7 +254,7 @@ internal static class OrganisationAudit
         ["version"] = a.Version.ToString(CultureInfo.InvariantCulture),
     };
 
-    private static Dictionary<string, FieldChange> Diff(Dictionary<string, string?>? before, Dictionary<string, string?> after)
+    public static Dictionary<string, FieldChange> Diff(IReadOnlyDictionary<string, string?>? before, IReadOnlyDictionary<string, string?> after)
     {
         Dictionary<string, FieldChange> changes = new(StringComparer.Ordinal);
         foreach ((string field, string? value) in after)

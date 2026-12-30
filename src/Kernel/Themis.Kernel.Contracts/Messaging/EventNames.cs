@@ -95,6 +95,15 @@ public static partial class EventNames
             // Milestone 3 step 2, release 2-2 (P32-9).
             Generated("ITEM_UNIT", "CREATE"),
             Generated("ITEM_UNIT", "UPDATE"),
+            // Milestone 3 step 3 (D-44, D-88).
+            Generated("ADDRESS", "CREATE"),
+            Generated("ADDRESS", "UPDATE"),
+            Generated("ADDRESS", "ANONYMISE"),
+            Generated("CONTACT", "CREATE"),
+            Generated("CONTACT", "UPDATE"),
+            Generated("CONTACT", "DEACTIVATE"),
+            Generated("CONTACT", "REACTIVATE"),
+            Generated("CONTACT", "ANONYMISE"),
             // Milestone 2 step 13 (D-44, D-78): users, roles and role assignments, and the installation of the operator tool.
             Generated("USER", "CREATE"),
             Generated("USER", "UPDATE"),

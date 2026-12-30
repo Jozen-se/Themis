@@ -17,10 +17,12 @@ namespace Themis.Kernel.Organisation;
 internal sealed class CreateSiteHandler : ICommandHandler<CreateSite, SiteInfo>
 {
     private readonly IOrganisationCreateSeam _seam;
+    private readonly IPartyDetailSeam _addressSeam;
 
-    public CreateSiteHandler(IOrganisationCreateSeam seam)
+    public CreateSiteHandler(IOrganisationCreateSeam seam, IPartyDetailSeam addressSeam)
     {
         _seam = seam;
+        _addressSeam = addressSeam;
     }
 
     public async Task<Result<SiteInfo>> HandleAsync(CreateSite command, ICommandContext context, CancellationToken cancellationToken)
@@ -29,7 +31,7 @@ internal sealed class CreateSiteHandler : ICommandHandler<CreateSite, SiteInfo>
         ArgumentNullException.ThrowIfNull(context);
         IUnitOfWork unitOfWork = context.UnitOfWork;
 
-        if (await OrganisationStore.FindCompanyAsync(unitOfWork, command.CompanyId, cancellationToken) is null)
+        if (await OrganisationStore.FindCompanyAsync(unitOfWork, command.CompanyId, cancellationToken) is not { } company)
         {
             return Error.Validation(OrganisationErrors.CompanyUnknown, $"Company {command.CompanyId} does not exist.");
         }
@@ -42,17 +44,49 @@ internal sealed class CreateSiteHandler : ICommandHandler<CreateSite, SiteInfo>
 
         await _seam.AfterDuplicateChecksAsync(OrganisationAudit.SiteEntity, command.Code, cancellationToken);
 
-        SiteInfo site = new(EntityId.New(), command.CompanyId, command.Code, command.Name.Trim(), OrganisationValidation.Trimmed(command.TimeZone), Version: 1);
+        // Lock class 1 (R-LED-08, D-88): the address row FOR SHARE before the insert.
+        if (command.AddressId is { } addressId && (await SiteAddress.UnusableAsync(unitOfWork, addressId, company, cancellationToken) ?? await SiteAddress.LockAsync(unitOfWork, addressId, cancellationToken)) is { } unusable)
+        {
+            return unusable;
+        }
+
+        SiteInfo site = new(EntityId.New(), command.CompanyId, command.Code, command.Name.Trim(), OrganisationValidation.Trimmed(command.TimeZone), command.AddressId, Version: 1);
         await OrganisationStore.InsertSiteAsync(unitOfWork, site, context.Now, context.Principal.UserId, cancellationToken);
+        await _addressSeam.AfterWritesAsync("SITE.CREATE", cancellationToken);
         context.Audit.Record(OrganisationAudit.SiteEntity, site.Id, OrganisationAudit.SiteChanges(null, site));
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.SiteType, "CREATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.SiteType, site.Id, site.CompanyId, site);
         return site;
     }
 }
 
-/// <summary>SITE.UPDATE (step 3 brief, item 6): name and time zone on the current version (R-API-02, lock class 1); the code never changes (R-MD-06).</summary>
+/// <summary>The address of a site (milestone 3 step 3, D-88): an address of the company's own party that is not anonymised.</summary>
+internal static class SiteAddress
+{
+    /// <summary>400: the address does not exist or belongs to another party than the company's own. A plain read: neither ever changes, and no address is deleted.</summary>
+    public static async Task<Error?> UnusableAsync(IUnitOfWork unitOfWork, Guid addressId, CompanyInfo company, CancellationToken cancellationToken) =>
+        await AddressStore.FindAsync(unitOfWork, addressId, cancellationToken) is not { } address
+            ? Error.Validation(Addresses.Unknown, $"Address {addressId} does not exist.", details: OrganisationValidation.Field("addressId"))
+            : address.PartyId != company.PartyId
+                ? Error.Validation(Addresses.OtherParty, $"Address {addressId} is not an address of the own party of company {company.Code}.", details: OrganisationValidation.Field("addressId"))
+                : null;
+
+    /// <summary>R-DOC-01, R-LED-08 (lock order row 1): the address row FOR SHARE, so an ADDRESS.ANONYMISE that crosses waits and finds the site, or has committed and is seen here.</summary>
+    public static async Task<Error?> LockAsync(IUnitOfWork unitOfWork, Guid addressId, CancellationToken cancellationToken) =>
+        await AddressStore.LockIsAnonymisedAsync(unitOfWork, addressId, cancellationToken)
+            ? Error.Rule(OrganisationErrors.RuleGuard, Addresses.Anonymised, $"Address {addressId} was anonymised and cannot be the address of a site.", OrganisationValidation.Field("addressId"))
+            : null;
+}
+
+/// <summary>SITE.UPDATE (step 3 brief, item 6; D-88): name, time zone and address on the current version (R-API-02, lock class 1); the code never changes (R-MD-06).</summary>
 internal sealed class UpdateSiteHandler : ICommandHandler<UpdateSite, SiteInfo>
 {
+    private readonly IPartyDetailSeam _addressSeam;
+
+    public UpdateSiteHandler(IPartyDetailSeam addressSeam)
+    {
+        _addressSeam = addressSeam;
+    }
+
     public async Task<Result<SiteInfo>> HandleAsync(UpdateSite command, ICommandContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -76,11 +110,29 @@ internal sealed class UpdateSiteHandler : ICommandHandler<UpdateSite, SiteInfo>
             return Error.Rule(OrganisationErrors.RuleFixed, OrganisationErrors.SiteCodeFixed, $"The code of site {before.Code} never changes (R-MD-06).");
         }
 
-        SiteInfo after = before with { Name = command.Name.Trim(), TimeZone = OrganisationValidation.Trimmed(command.TimeZone), Version = before.Version + 1 };
+        SiteInfo after = before with { Name = command.Name.Trim(), TimeZone = OrganisationValidation.Trimmed(command.TimeZone), AddressId = command.AddressId, Version = before.Version + 1 };
+        if (command.AddressId is { } named)
+        {
+            // Before the update, whose foreign key would otherwise answer for an unknown address.
+            CompanyInfo company = await OrganisationStore.FindCompanyAsync(unitOfWork, before.CompanyId, cancellationToken) ?? throw new InvalidOperationException($"Site {before.Id} names a company that does not exist (R-MD-03).");
+            if (await SiteAddress.UnusableAsync(unitOfWork, named, company, cancellationToken) is { } unusable)
+            {
+                return unusable;
+            }
+        }
+
         if (await OrganisationStore.UpdateSiteAsync(unitOfWork, after, command.ExpectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Site {command.Id} changed since version {command.ExpectedVersion} was read.");
         }
+
+        // Lock class 1 continues (R-LED-08, D-88): the address row FOR SHARE after the site's own versioned update.
+        if (command.AddressId is { } addressId && await SiteAddress.LockAsync(unitOfWork, addressId, cancellationToken) is { } anonymised)
+        {
+            return anonymised;
+        }
+
+        await _addressSeam.AfterWritesAsync("SITE.UPDATE", cancellationToken);
 
         context.Audit.Record(OrganisationAudit.SiteEntity, after.Id, OrganisationAudit.SiteChanges(before, after));
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.SiteType, "UPDATE"), EventNames.DefaultSchemaVersion, OrganisationAudit.SiteType, after.Id, after.CompanyId, after);

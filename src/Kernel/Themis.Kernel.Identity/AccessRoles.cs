@@ -38,7 +38,7 @@ internal static class AccessRoles
     ]);
 
     /// <summary>
-    /// The five domains with their owner roles. PARTY_OWNER holds neither PARTY.ANONYMISE nor PARTY.OVERRIDE_DUPLICATE: both are
+    /// The five domains with their owner roles. PARTY_OWNER holds no ANONYMISE (party, address, contact) and not PARTY.OVERRIDE_DUPLICATE: all are
     /// Sensitive and are given on purpose. Fiscal years, periods and settings belong to no master data domain, so no owner role
     /// holds their commands.
     /// </summary>
@@ -93,6 +93,15 @@ internal static class AccessRoles
             PermissionCatalog.PartyDeactivate,
             PermissionCatalog.PartyReactivate,
             PermissionCatalog.PartyRead,
+            // Milestone 3 step 3 (D-88): the address and contact commands without the two ANONYMISE.
+            PermissionCatalog.AddressCreate,
+            PermissionCatalog.AddressUpdate,
+            PermissionCatalog.AddressRead,
+            PermissionCatalog.ContactCreate,
+            PermissionCatalog.ContactUpdate,
+            PermissionCatalog.ContactDeactivate,
+            PermissionCatalog.ContactReactivate,
+            PermissionCatalog.ContactRead,
             // Milestone 3 step 2 (D-86, P32-7).
             PermissionCatalog.PaymentTermsCreate,
             PermissionCatalog.PaymentTermsUpdate,

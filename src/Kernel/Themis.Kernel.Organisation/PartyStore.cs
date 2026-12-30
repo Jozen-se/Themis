@@ -103,9 +103,10 @@ internal static class PartyStore
     /// <summary>
     /// R-MD-01 (D-73, P8-8): the parties that are not anonymised, whatever their status, that share one of the given keys, ordered by
     /// party number, at most <paramref name="limit"/> rows, leaving out <paramref name="exceptPartyId"/>. Read in a statement after
-    /// the class 0 lock. Only the keys given take part; a key that is not given is a clause left out, not a null parameter.
+    /// the class 0 lock. Only the keys given take part; a key that is not given is a clause left out, not a null parameter. The name
+    /// key matches together with <paramref name="postalKey"/> (D-88): equal, or empty on either side.
     /// </summary>
-    public static async Task<IReadOnlyList<(Guid Id, string PartyNumber)>> MatchesAsync(IUnitOfWork unitOfWork, DuplicateKeySet keys, Guid? exceptPartyId, int limit, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<(Guid Id, string PartyNumber)>> MatchesAsync(IUnitOfWork unitOfWork, DuplicateKeySet keys, string? postalKey, Guid? exceptPartyId, int limit, CancellationToken cancellationToken)
     {
         Dictionary<string, object?> parameters = new() { ["limit"] = limit };
         List<string> any = [];
@@ -124,7 +125,14 @@ internal static class PartyStore
         if (keys.Name is { } name)
         {
             parameters["name"] = name;
-            any.Add("duplicate_key_name = @name");
+            string postal = string.Empty;
+            if (postalKey is not null)
+            {
+                parameters["postal"] = postalKey;
+                postal = " AND (duplicate_key_postal IS NULL OR duplicate_key_postal = @postal)";
+            }
+
+            any.Add($"(duplicate_key_name = @name{postal})");
         }
 
         if (any.Count == 0)
@@ -144,6 +152,19 @@ internal static class PartyStore
             parameters, reader => (reader.GetGuid(0), reader.GetString(1)), cancellationToken);
     }
 
+    /// <summary>R-MD-01 (D-88): the party's stored postal key, or null; read in a statement after the class 0 lock, which every writer of the key but PARTY.ANONYMISE holds.</summary>
+    public static async Task<string?> PostalKeyAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT duplicate_key_postal FROM kernel.party WHERE id = @id", Id(id), cancellationToken) as string;
+
+    /// <summary>
+    /// D-88: writes the party's postal key when it differs, and returns whether it did. Only address commands call it, under class 0 and
+    /// with the party row held FOR SHARE. It raises no version and leaves updated_at, since the party record itself does not change.
+    /// </summary>
+    public static async Task<bool> UpdatePostalKeyAsync(IUnitOfWork unitOfWork, Guid id, string? postalKey, CancellationToken cancellationToken) =>
+        await unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            "UPDATE kernel.party SET duplicate_key_postal = CAST(@postal AS varchar) WHERE id = @id AND duplicate_key_postal IS DISTINCT FROM CAST(@postal AS varchar)",
+            new Dictionary<string, object?> { ["id"] = id, ["postal"] = postalKey }, cancellationToken) == 1;
+
     /// <summary>
     /// ANONYMISE's effects on the party row (D-73, P8-13), after its class 1 update and its guards: the fixed name, no numbers,
     /// no keys, anonymised_at set. The status and the version are those the class 1 update wrote.
@@ -153,7 +174,7 @@ internal static class PartyStore
         int rows = await unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             UPDATE kernel.party
-            SET name = @name, organisation_number = NULL, vat_number = NULL, duplicate_key_organisation = NULL, duplicate_key_vat = NULL, duplicate_key_name = NULL, anonymised_at = @now
+            SET name = @name, organisation_number = NULL, vat_number = NULL, duplicate_key_organisation = NULL, duplicate_key_vat = NULL, duplicate_key_name = NULL, duplicate_key_postal = NULL, anonymised_at = @now
             WHERE id = @id AND anonymised_at IS NULL
             """,
             new Dictionary<string, object?> { ["id"] = id, ["name"] = AnonymisedName, ["now"] = now },
@@ -165,13 +186,13 @@ internal static class PartyStore
     }
 
     /// <summary>
-    /// ANONYMISE (D-66, D-73, P8-13; carried from the 8a review, item a): every PersonalDataValue row of the party loses its value
+    /// ANONYMISE (D-66, D-73, D-88, P8-13; carried from the 8a review, item a): every PersonalDataValue row of the party, the address or the contact loses its value
     /// and gets erased_at in one statement, never one without the other. Rows erased earlier are left as they are.
     /// </summary>
-    public static Task<int> EraseValuesAsync(IUnitOfWork unitOfWork, Guid id, DateTimeOffset now, CancellationToken cancellationToken) =>
+    public static Task<int> EraseValuesAsync(IUnitOfWork unitOfWork, string entityType, Guid id, DateTimeOffset now, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             "UPDATE kernel.personal_data_value SET value = NULL, erased_at = @now WHERE entity_type = @entityType AND entity_id = @id AND erased_at IS NULL",
-            new Dictionary<string, object?> { ["id"] = id, ["entityType"] = PersonalDataRegistry.PartyEntity, ["now"] = now },
+            new Dictionary<string, object?> { ["id"] = id, ["entityType"] = entityType, ["now"] = now },
             cancellationToken);
 
     /// <summary>

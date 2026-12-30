@@ -37,6 +37,10 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<Party> Parties => Set<Party>();
 
+    public DbSet<Address> Addresses => Set<Address>();
+
+    public DbSet<Contact> Contacts => Set<Contact>();
+
     public DbSet<ChartOfAccounts> ChartsOfAccounts => Set<ChartOfAccounts>();
 
     public DbSet<Company> Companies => Set<Company>();

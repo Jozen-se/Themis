@@ -29,7 +29,7 @@ namespace Themis.Migrator;
 /// rows written before the event envelope of D-50 and must be recreated before the step 7 migration, 7 the
 /// document type catalogue in code breaks a registry rule, 8 PostgreSQL refused a statement (reported with its
 /// SQLSTATE and message, RR-48), 9 a fixture was asked for outside Development, Test or Testing (RR-70), 10 the
-/// database holds a Party, Company or User audit event with a plain value in a field the personal data registry lists, written
+/// database holds a Party, Company, User, Address or Contact audit event with a plain value in a field the personal data registry lists, written
 /// before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17; checked on every run,
 /// before any migration; the system user's own event is left out, since that user is no person). The
 /// environment is DOTNET_ENVIRONMENT, read by <see cref="Main"/>; unset means Production. A run is not one transaction: each migration and each seeder commits on its own,
@@ -102,7 +102,7 @@ public static class Program
             // the references and is recreated, never migrated; checked on every run, before any migration.
             if (await AuditHoldsPlainPersonalDataAsync(connection))
             {
-                Console.Error.WriteLine("kernel.audit_event holds a Party, Company or User audit event with a plain value in a personal data field, written before milestone 2 step 8a or step 13 (D-66). Recreate the database before running Themis.Migrator (step 8 brief, P8-17); development and test databases are recreated when such a step lands.");
+                Console.Error.WriteLine("kernel.audit_event holds a Party, Company, User, Address or Contact audit event with a plain value in a personal data field, written before milestone 2 step 8a or step 13 (D-66). Recreate the database before running Themis.Migrator (step 8 brief, P8-17); development and test databases are recreated when such a step lands.");
                 return 10;
             }
 

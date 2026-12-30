@@ -759,7 +759,8 @@ their master data and are ordinary roles that an administrator may change. Some 
 need a role of the installation's own:
 
 - fiscal years, fiscal periods and settings, which are no master data domain, and every document command;
-- PARTY.ANONYMISE and PARTY.OVERRIDE_DUPLICATE, so that whoever creates parties does not also override the duplicate check.
+- PARTY.ANONYMISE and PARTY.OVERRIDE_DUPLICATE, so that whoever creates parties does not also override the duplicate check;
+- ADDRESS.ANONYMISE and CONTACT.ANONYMISE, which erase for good, as PARTY.ANONYMISE does.
 
 ## Master data
 
@@ -835,6 +836,41 @@ An ItemCompany row has five more members, on `ITEM.CREATE`, `ITEM_COMPANY.CREATE
 - Locks (R-LED-08): the item row, then the ItemCompany row, then the item unit row, then the company row. `ITEM_UNIT.CREATE` and a command that
   sets one of the three quantities hold the item row FOR SHARE against a change of the base unit; a command that names a default holds the item
   unit row FOR SHARE against the removal of its purpose.
+
+### Addresses and contacts of a party
+
+Milestone 3 step 3, release 3-1 adds `kernel.address` and `kernel.contact` (D-88). Both belong to a party and to the installation, so they have no
+company and no row-level security. No document uses them yet.
+
+| Command | Route | What it does |
+|---|---|---|
+| `ADDRESS.CREATE` | `POST /v1/kernel/addresses` | `partyId`, `purposes` (Legal, BillTo, ShipTo, at least one), `line1`, `postalCode`, `city`, `countryCode`, `validFrom`; optional `attention`, `line2`, `region`, `validTo` |
+| `ADDRESS.UPDATE` | `POST /v1/kernel/addresses/{id}/update` | restates the address in place; the party is fixed (`address_party_fixed`) |
+| `ADDRESS.ANONYMISE` | `POST /v1/kernel/addresses/{id}/anonymise` | erases one address that has a `validTo` and that no site names (`address_not_ended`, `address_in_use`) |
+| `CONTACT.CREATE`, `CONTACT.UPDATE` | `POST /v1/kernel/contacts`, `.../{id}/update` | `name`; optional `email`, `phone`, `jobTitle`, `purposes` (Ordering, Invoicing, Delivery, Certificates) |
+| `CONTACT.DEACTIVATE`, `CONTACT.REACTIVATE` | `.../{id}/deactivate`, `.../{id}/reactivate` | between Active and Inactive |
+| `CONTACT.ANONYMISE` | `POST /v1/kernel/contacts/{id}/anonymise` | erases one Inactive contact |
+
+The reads are `GET` on the same paths, one record or the list of one `partyId`, with `ADDRESS.READ` and `CONTACT.READ`. All ten permissions are
+installation-scope, the two ANONYMISE Sensitive and the others Normal.
+
+- `validTo` is the first day the address is no longer valid. A party has at most one Legal address at a time (R-MD-02, `legal_address_overlap`);
+  `ex_address_legal_no_overlap` is the backstop.
+- CREATE and UPDATE are refused on an Inactive and on an anonymised party (R-DOC-01), and allowed on a Blocked one. The other commands look only at
+  the address or contact. A company's own party takes addresses and contacts as any other.
+- The texts of an address, and the name, e-mail address, phone number and job title of a contact, are classified (D-66): the audit event holds
+  references, and the outbox events hold none of them.
+- **The duplicate check (R-MD-01).** `kernel.party.duplicate_key_postal` holds the normalised postal code of the Legal address with the latest
+  `validFrom`. A match on the name needs equal postal keys, or none on either side. Every address command on an address that is Legal before or
+  after it writes the key under lock class 0 and, but for ANONYMISE, checks the name again when the key changed. The key is no part of
+  the party record: it raises no version, so the check reads it itself after the lock for every caller.
+- **Erasure.** An erased address or contact has `isAnonymised` true and a fixed text, and takes only the read (`address_anonymised`,
+  `contact_anonymised`). `PARTY.ANONYMISE` erases every address and contact of the party in its own transaction, each with its own audit event and event.
+- **A site** takes an `addressId` of its company's own party (`address_unknown`, `address_other_party`). `SITE.UPDATE` restates the site, so one without
+  it clears the address. The foreign key does not hold whose address it is; the commands do.
+- Locks (R-LED-08): class 0 when the address is Legal, then the party row FOR SHARE, then its postal key, then the address or contact row. The party is
+  written **before** the address on purpose: a command on the same address that is not Legal holds the party FOR SHARE and still has to write
+  the address, so the other order lets the two wait for each other. A SITE command holds the address row FOR SHARE.
 
 ### Payment terms and exchange rates
 

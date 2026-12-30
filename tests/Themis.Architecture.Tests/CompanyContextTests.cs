@@ -68,31 +68,43 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
         "Themis.Kernel.Contracts.MasterData.UpdateItemUnit",
         "Themis.Kernel.Contracts.MasterData.UpdateLot",
         "Themis.Kernel.Contracts.MasterData.UpdatePaymentTerms",
+        "Themis.Kernel.Contracts.Organisation.AnonymiseAddress",
+        "Themis.Kernel.Contracts.Organisation.AnonymiseContact",
         "Themis.Kernel.Contracts.Organisation.AnonymiseParty",
         "Themis.Kernel.Contracts.Organisation.BlockAccount",
         "Themis.Kernel.Contracts.Organisation.BlockParty",
         "Themis.Kernel.Contracts.Organisation.BootstrapInstallation",
         "Themis.Kernel.Contracts.Organisation.CreateAccount",
+        "Themis.Kernel.Contracts.Organisation.CreateAddress",
         "Themis.Kernel.Contracts.Organisation.CreateChartOfAccounts",
         "Themis.Kernel.Contracts.Organisation.CreateCompany",
+        "Themis.Kernel.Contracts.Organisation.CreateContact",
         "Themis.Kernel.Contracts.Organisation.CreateParty",
         "Themis.Kernel.Contracts.Organisation.DeactivateAccount",
+        "Themis.Kernel.Contracts.Organisation.DeactivateContact",
         "Themis.Kernel.Contracts.Organisation.DeactivateParty",
         "Themis.Kernel.Contracts.Organisation.GetAccount",
+        "Themis.Kernel.Contracts.Organisation.GetAddress",
         "Themis.Kernel.Contracts.Organisation.GetChartOfAccounts",
+        "Themis.Kernel.Contracts.Organisation.GetContact",
         "Themis.Kernel.Contracts.Organisation.GetLatestInvariantRun",
         "Themis.Kernel.Contracts.Organisation.GetParty",
         "Themis.Kernel.Contracts.Organisation.ListAccounts",
+        "Themis.Kernel.Contracts.Organisation.ListAddresses",
         "Themis.Kernel.Contracts.Organisation.ListChartsOfAccounts",
+        "Themis.Kernel.Contracts.Organisation.ListContacts",
         "Themis.Kernel.Contracts.Organisation.ListParties",
         "Themis.Kernel.Contracts.Organisation.ReactivateAccount",
+        "Themis.Kernel.Contracts.Organisation.ReactivateContact",
         "Themis.Kernel.Contracts.Organisation.ReactivateParty",
         "Themis.Kernel.Contracts.Organisation.ResumeInstallation",
         "Themis.Kernel.Contracts.Organisation.SuspendInstallation",
         "Themis.Kernel.Contracts.Organisation.UnblockAccount",
         "Themis.Kernel.Contracts.Organisation.UnblockParty",
         "Themis.Kernel.Contracts.Organisation.UpdateAccount",
+        "Themis.Kernel.Contracts.Organisation.UpdateAddress",
         "Themis.Kernel.Contracts.Organisation.UpdateChartOfAccounts",
+        "Themis.Kernel.Contracts.Organisation.UpdateContact",
         "Themis.Kernel.Contracts.Organisation.UpdateParty",
         "Themis.Kernel.Contracts.Settings.ClearSetting",
         "Themis.Kernel.Contracts.Settings.GetSetting",
@@ -172,7 +184,7 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
             .Order(StringComparer.Ordinal)];
 
         Assert.Equal(InstallationScopeRequests, actual);
-        Assert.Equal(78, actual.Length);
+        Assert.Equal(90, actual.Length);
     }
 
     /// <summary>The source files under src whose text matches the pattern, case-insensitive.</summary>

@@ -23,10 +23,12 @@ permission covers every read of its type; each other one is checked by the comma
 | Permission | Scope | Risk | Checked by |
 |---|---|---|---|
 | `ACCOUNT.READ` | installation | Normal | its reads |
+| `ADDRESS.READ` | installation | Normal | its reads |
 | `AUDIT.READ` | installation | Sensitive | its reads |
 | `AUDIT.READ_PERSONAL_DATA` | installation | Sensitive | `AUDIT.READ` |
 | `CHART_OF_ACCOUNTS.READ` | installation | Normal | its reads |
 | `COMPANY.READ` | company | Normal | its reads |
+| `CONTACT.READ` | installation | Normal | its reads |
 | `EXCHANGE_RATE.READ` | installation | Normal | its reads |
 | `FISCAL_PERIOD.POST_SOFT_CLOSED` | company | Sensitive | `INVENTORY_ADJUSTMENT.POST`, `INVENTORY_ADJUSTMENT.REVERSE`, `STOCK_STATUS_CHANGE.POST`, `STOCK_STATUS_CHANGE.REVERSE`, `MANUAL_JOURNAL.POST`, `MANUAL_JOURNAL.REVERSE` |
 | `FISCAL_YEAR.READ` | company | Normal | its reads |
@@ -41,7 +43,7 @@ permission covers every read of its type; each other one is checked by the comma
 | `MANUAL_JOURNAL.READ` | company | Normal | its reads |
 | `MASTER_DATA_DOMAIN.READ` | installation | Normal | its reads |
 | `NUMBER_SERIES.READ` | company | Normal | its reads |
-| `PARTY.OVERRIDE_DUPLICATE` | installation | Sensitive | `PARTY.CREATE`, `PARTY.UPDATE`, `COMPANY.CREATE`, `COMPANY.UPDATE` |
+| `PARTY.OVERRIDE_DUPLICATE` | installation | Sensitive | `PARTY.CREATE`, `PARTY.UPDATE`, `COMPANY.CREATE`, `COMPANY.UPDATE`, `ADDRESS.CREATE`, `ADDRESS.UPDATE` |
 | `PARTY.READ` | installation | Normal | its reads |
 | `PAYMENT_TERMS.READ` | installation | Normal | its reads |
 | `POSTING_PROFILE_RULE.READ` | company | Normal | its reads |
@@ -126,6 +128,42 @@ permission covers every read of its type; each other one is checked by the comma
 | Events | `ACCOUNT_UPDATED` |
 | Errors | `name_required`, `name_too_long`, `account_type_required`, `is_control_required`, `account_not_found`, `version_stale`, `transition_not_allowed`, `account_number_fixed`, `account_chart_fixed`, `account_type_fixed`, `account_control_fixed` |
 
+## ADDRESS.ANONYMISE
+
+| Field | Value |
+|---|---|
+| Command type | `AnonymiseAddress` |
+| Permission | `ADDRESS.ANONYMISE` |
+| If-Match | required |
+| Rules | D-66, D-88, R-API-02, R-DOC-01, R-MD-03, R-LED-08 |
+| Audits | Address |
+| Events | `ADDRESS_ANONYMISED` |
+| Errors | `address_not_found`, `version_stale`, `address_anonymised`, `address_not_ended`, `address_in_use` |
+
+## ADDRESS.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateAddress` |
+| Permission | `ADDRESS.CREATE` |
+| If-Match | no |
+| Rules | D-66, D-88, R-MD-01, R-MD-02, R-DOC-01, R-SEC-01, R-LED-08, R-TIME-01 |
+| Audits | Address |
+| Events | `ADDRESS_CREATED` |
+| Errors | `party_required`, `purposes_required`, `line1_required`, `line1_too_long`, `line2_too_long`, `attention_too_long`, `postal_code_required`, `postal_code_too_long`, `city_required`, `city_too_long`, `region_too_long`, `country_code_required`, `valid_from_required`, `date_out_of_range`, `valid_to_not_after_valid_from`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `party_unknown`, `party_inactive`, `party_anonymised`, `legal_address_overlap`, `duplicate_party`, `override_not_permitted` |
+
+## ADDRESS.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateAddress` |
+| Permission | `ADDRESS.UPDATE` |
+| If-Match | required |
+| Rules | D-66, D-88, R-API-02, R-MD-01, R-MD-02, R-DOC-01, R-SEC-01, R-LED-08, R-TIME-01 |
+| Audits | Address |
+| Events | `ADDRESS_UPDATED` |
+| Errors | `address_party_fixed`, `purposes_required`, `line1_required`, `line1_too_long`, `line2_too_long`, `attention_too_long`, `postal_code_required`, `postal_code_too_long`, `city_required`, `city_too_long`, `region_too_long`, `country_code_required`, `valid_from_required`, `date_out_of_range`, `valid_to_not_after_valid_from`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `address_not_found`, `version_stale`, `address_anonymised`, `party_inactive`, `party_anonymised`, `legal_address_overlap`, `duplicate_party`, `override_not_permitted` |
+
 ## CHART_OF_ACCOUNTS.CREATE
 
 | Field | Value |
@@ -197,6 +235,66 @@ permission covers every read of its type; each other one is checked by the comma
 | Audits | Company, Party |
 | Events | `COMPANY_UPDATED`, `PARTY_UPDATED` |
 | Errors | `fiscal_year_start_month_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `rounding_mode_required`, `company_not_found`, `version_stale`, `base_currency_unknown`, `chart_of_accounts_unknown`, `organisation_number_duplicate`, `company_code_fixed`, `company_base_currency_fixed`, `company_time_zone_fixed`, `company_country_code_fixed`, `company_organisation_number_fixed`, `company_rounding_mode_fixed`, `company_chart_of_accounts_fixed`, `company_fiscal_year_start_month_fixed`, `transition_not_allowed`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted`, `segregation_of_duties_conflict` |
+
+## CONTACT.ANONYMISE
+
+| Field | Value |
+|---|---|
+| Command type | `AnonymiseContact` |
+| Permission | `CONTACT.ANONYMISE` |
+| If-Match | required |
+| Rules | D-66, D-88, R-API-02, R-DOC-01, R-MD-03, R-LED-08 |
+| Audits | Contact |
+| Events | `CONTACT_ANONYMISED` |
+| Errors | `contact_not_found`, `version_stale`, `contact_anonymised`, `transition_not_allowed` |
+
+## CONTACT.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateContact` |
+| Permission | `CONTACT.CREATE` |
+| If-Match | no |
+| Rules | D-66, D-88, R-DOC-01, R-LED-08 |
+| Audits | Contact |
+| Events | `CONTACT_CREATED` |
+| Errors | `party_required`, `name_required`, `name_too_long`, `email_too_long`, `email_invalid`, `phone_too_long`, `job_title_too_long`, `party_unknown`, `party_inactive`, `party_anonymised` |
+
+## CONTACT.DEACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `DeactivateContact` |
+| Permission | `CONTACT.DEACTIVATE` |
+| If-Match | required |
+| Rules | D-88, R-API-02, R-DOC-01, R-MD-03, R-LED-08 |
+| Audits | Contact |
+| Events | `CONTACT_DEACTIVATED` |
+| Errors | `contact_not_found`, `version_stale`, `contact_anonymised`, `transition_not_allowed` |
+
+## CONTACT.REACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `ReactivateContact` |
+| Permission | `CONTACT.REACTIVATE` |
+| If-Match | required |
+| Rules | D-88, R-API-02, R-DOC-01, R-MD-03, R-LED-08 |
+| Audits | Contact |
+| Events | `CONTACT_REACTIVATED` |
+| Errors | `contact_not_found`, `version_stale`, `contact_anonymised`, `transition_not_allowed` |
+
+## CONTACT.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateContact` |
+| Permission | `CONTACT.UPDATE` |
+| If-Match | required |
+| Rules | D-66, D-88, R-API-02, R-DOC-01, R-LED-08 |
+| Audits | Contact |
+| Events | `CONTACT_UPDATED` |
+| Errors | `contact_party_fixed`, `name_required`, `name_too_long`, `email_too_long`, `email_invalid`, `phone_too_long`, `job_title_too_long`, `contact_not_found`, `version_stale`, `contact_anonymised`, `transition_not_allowed`, `party_inactive`, `party_anonymised` |
 
 ## EXCHANGE_RATE.CREATE
 
@@ -683,9 +781,9 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `AnonymiseParty` |
 | Permission | `PARTY.ANONYMISE` |
 | If-Match | required |
-| Rules | D-66, D-73, R-API-02, R-DOC-01, R-MD-03 |
-| Audits | Party |
-| Events | `PARTY_ANONYMISED` |
+| Rules | D-66, D-73, D-88, R-API-02, R-DOC-01, R-MD-03 |
+| Audits | Party, Address, Contact |
+| Events | `PARTY_ANONYMISED`, `ADDRESS_ANONYMISED`, `CONTACT_ANONYMISED` |
 | Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_not_erasable`, `party_anonymised`, `party_is_company_party` |
 
 ## PARTY.BLOCK
@@ -923,10 +1021,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `CreateSite` |
 | Permission | `SITE.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, R-SEC-01 |
+| Rules | D-88, R-DOC-01, R-LED-08, R-MD-05, R-SEC-01 |
 | Audits | Site |
 | Events | `SITE_CREATED` |
-| Errors | `company_required`, `code_required`, `name_required`, `name_too_long`, `time_zone_invalid`, `company_unknown`, `site_code_duplicate` |
+| Errors | `company_required`, `code_required`, `name_required`, `name_too_long`, `time_zone_invalid`, `company_unknown`, `site_code_duplicate`, `address_unknown`, `address_other_party`, `address_anonymised` |
 
 ## SITE.UPDATE
 
@@ -935,10 +1033,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `UpdateSite` |
 | Permission | `SITE.UPDATE` |
 | If-Match | required |
-| Rules | R-API-02, R-MD-06 |
+| Rules | D-88, R-API-02, R-DOC-01, R-LED-08, R-MD-06 |
 | Audits | Site |
 | Events | `SITE_UPDATED` |
-| Errors | `name_required`, `name_too_long`, `time_zone_invalid`, `site_not_found`, `version_stale`, `site_code_fixed` |
+| Errors | `name_required`, `name_too_long`, `time_zone_invalid`, `site_not_found`, `version_stale`, `site_code_fixed`, `address_unknown`, `address_other_party`, `address_anonymised` |
 
 ## SOD_CONFLICT.CREATE
 

@@ -28,8 +28,8 @@ public sealed record CompanyInfo(
     CompanyStatus Status,
     long Version) : IVersionedResult;
 
-/// <summary>A site as the reader, SITE.CREATE, SITE.UPDATE and the site queries return it; the ETag is the version (R-API-02).</summary>
-public sealed record SiteInfo(Guid Id, Guid CompanyId, Code Code, string Name, string? TimeZone, long Version) : IVersionedResult;
+/// <summary>A site as the reader, SITE.CREATE, SITE.UPDATE and the site queries return it; addressId is an address of the company's own party, or empty (D-88); the ETag is the version (R-API-02).</summary>
+public sealed record SiteInfo(Guid Id, Guid CompanyId, Code Code, string Name, string? TimeZone, Guid? AddressId, long Version) : IVersionedResult;
 
 /// <summary>A warehouse with its site and company; the company is the site's company (Conventions, Company scope).</summary>
 public sealed record WarehouseInfo(Guid Id, Code Code, string Name, bool IsDefault, MasterDataStatus Status, SiteInfo Site, CompanyInfo Company);

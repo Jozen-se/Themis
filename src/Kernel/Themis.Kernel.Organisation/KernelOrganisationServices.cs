@@ -143,6 +143,26 @@ internal static class KernelOrganisationServices
         services.AddSingleton<IScopeResolver<AnonymiseParty>>(provider => provider.GetRequiredService<PartyScopeResolver>());
         services.AddScoped<IQueryHandler<GetParty, PartyView>, GetPartyHandler>();
         services.AddScoped<IQueryHandler<ListParties, IReadOnlyList<PartyView>>, ListPartiesHandler>();
+        // Milestone 3 step 3 (D-88): the address and contact commands and reads with their test seam. The exclusion constraint behind
+        // R-MD-02 is the backstop of the overlap check, which runs under class 0.
+        services.TryAddSingleton<IPartyDetailSeam, NoPartyDetailSeam>();
+        services.AddScoped<ICommandHandler<CreateAddress, AddressView>, CreateAddressHandler>();
+        services.AddScoped<ICommandHandler<UpdateAddress, AddressView>, UpdateAddressHandler>();
+        services.AddScoped<ICommandHandler<AnonymiseAddress, AddressView>, AnonymiseAddressHandler>();
+        services.AddSingleton<ICommandValidator<CreateAddress>, CreateAddressValidator>();
+        services.AddSingleton<ICommandValidator<UpdateAddress>, UpdateAddressValidator>();
+        services.AddSingleton(new UniqueConstraintRule(Addresses.OverlapConstraint, Addresses.RuleOverlap, Addresses.LegalOverlap, "Another Legal address of the party overlaps this validity."));
+        services.AddScoped<IQueryHandler<GetAddress, AddressView>, GetAddressHandler>();
+        services.AddScoped<IQueryHandler<ListAddresses, IReadOnlyList<AddressView>>, ListAddressesHandler>();
+        services.AddScoped<ICommandHandler<CreateContact, ContactView>, CreateContactHandler>();
+        services.AddScoped<ICommandHandler<UpdateContact, ContactView>, UpdateContactHandler>();
+        services.AddScoped<ICommandHandler<DeactivateContact, ContactView>, DeactivateContactHandler>();
+        services.AddScoped<ICommandHandler<ReactivateContact, ContactView>, ReactivateContactHandler>();
+        services.AddScoped<ICommandHandler<AnonymiseContact, ContactView>, AnonymiseContactHandler>();
+        services.AddSingleton<ICommandValidator<CreateContact>, CreateContactValidator>();
+        services.AddSingleton<ICommandValidator<UpdateContact>, UpdateContactValidator>();
+        services.AddScoped<IQueryHandler<GetContact, ContactView>, GetContactHandler>();
+        services.AddScoped<IQueryHandler<ListContacts, IReadOnlyList<ContactView>>, ListContactsHandler>();
         // Milestone 2 step 6: the fiscal year and period seams (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<IFiscalYearSeam, NoFiscalYearSeam>();
         services.TryAddSingleton<IFiscalPeriodSeam, NoFiscalPeriodSeam>();

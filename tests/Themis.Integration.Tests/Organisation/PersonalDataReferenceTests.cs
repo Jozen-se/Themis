@@ -208,7 +208,7 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task P8_6_the_migrated_schema_has_the_three_nullable_key_columns_and_is_sole_trader_and_no_duplicate_key_column_or_index()
+    public async Task P8_6_D_88_the_migrated_schema_has_the_four_nullable_key_columns_and_is_sole_trader_and_no_duplicate_key_column_or_index()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
         List<(string Column, string Type, int? Length, string Nullable)> columns = [];
@@ -227,6 +227,8 @@ public sealed class PersonalDataReferenceTests : IAsyncLifetime
             [
                 ("duplicate_key_name", "character varying", (int?)260, "YES"),
                 ("duplicate_key_organisation", "character varying", (int?)260, "YES"),
+                // Milestone 3 step 3 (D-88): the postal key holds no country, so it is no longer than a postal code. It has no index: the name key has.
+                ("duplicate_key_postal", "character varying", (int?)20, "YES"),
                 ("duplicate_key_vat", "character varying", (int?)260, "YES"),
                 ("is_sole_trader", "boolean", (int?)null, "NO"),
             ],
