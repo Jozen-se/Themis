@@ -5,7 +5,7 @@ namespace Themis.Architecture.Tests;
 
 /// <summary>
 /// Repository-level fixes of the code review of 2026-10-18 that live outside the compiled code: the zero-test guard in
-/// the workflows (RR-41) and its category map (RR-84), the run path in the compose comment (RR-49) and the GitHub
+/// the workflows (RR-41) and its category map (RR-84), the category every test class needs to run on CI (D-59), the run path in the compose comment (RR-49) and the GitHub
 /// Actions pinned by commit (RR-50).
 /// </summary>
 [Trait("Category", "Architecture")]
@@ -25,6 +25,17 @@ public sealed partial class RepositoryHygieneTests
 
     [GeneratedRegex(@"Trait\(""Category"", ""(\w+)""\)")]
     private static partial Regex CategoryTrait();
+
+    [GeneratedRegex(@"--filter-trait ""Category=(\w+)""")]
+    private static partial Regex SelectedCategory();
+
+    /// <summary>An attribute that makes a method a test, at the start of a line: Fact, Theory or an attribute whose name ends so.</summary>
+    [GeneratedRegex(@"^(?<indent>[ \t]+)\[(?:\w+(?:\([^)\n]*\))?,\s*)*\w*(?:Fact|Theory)\b", RegexOptions.Multiline)]
+    private static partial Regex TestAttribute();
+
+    /// <summary>A class declaration, nested ones too, with the attributes that stand on whole lines directly before it.</summary>
+    [GeneratedRegex(@"^(?<indent>[ \t]*)(?<attributes>(?:\[[^\n]*\]\s*)*)(?:(?:public|internal|private|protected|file|sealed|abstract|static|partial|unsafe)\s+)*class\s+(?<name>\w+)", RegexOptions.Multiline)]
+    private static partial Regex ClassDeclaration();
 
     [GeneratedRegex(@"""tests\\(?:[^""\\]+\\)*([^""\\]+\.Tests)\.csproj""")]
     private static partial Regex SolutionTestProject();
@@ -99,6 +110,54 @@ public sealed partial class RepositoryHygieneTests
     }
 
     [Fact]
+    public void D_59_RR_84_every_test_class_carries_a_category_that_ci_yml_selects_in_its_project()
+    {
+        // CI selects tests by category, so a class without one is left out of every run and nothing else reports it. The categories are read
+        // from ci.yml itself, not from a list here: a category that ci.yml stops selecting fails this test too. The nightly long run does
+        // not count, because it does not run on a pull request.
+        string root = RepositoryRoot();
+        string[] selected = SelectedCategories(File.ReadAllText(Path.Combine(root, ".github", "workflows", "ci.yml")));
+        Dictionary<string, string[]> map = GuardMap(root);
+
+        List<string> problems = [];
+        foreach (string path in Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.csproj", SearchOption.AllDirectories))
+        {
+            string project = Path.GetFileNameWithoutExtension(path);
+            string[] run = [.. selected.Where(category => map.TryGetValue(category, out string[]? projects) && projects.Contains(project, StringComparer.Ordinal))];
+            string folder = Path.GetDirectoryName(path)!;
+            TestClass[] classes = [.. Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+                .Where(file => !Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
+                .SelectMany(file => TestClasses(File.ReadAllText(file)))];
+            Assert.True(classes.Length > 0 || !project.EndsWith(".Tests", StringComparison.Ordinal), $"No test class found in {project}; the scan reads nothing (RR-84).");
+            problems.AddRange(NotRun(classes, run).Select(name => $"{project}: {name}"));
+        }
+
+        Assert.True(problems.Count == 0, $"Test classes that no job of ci.yml runs; give each [Trait(\"Category\", ...)] on a line of its own, with a category that ci.yml selects for its project (D-59, RR-84): {string.Join(", ", problems)}");
+    }
+
+    [Theory]
+    [InlineData("public sealed class A\n{\n    [Fact]\n    public void X() { }\n}\n", "A")]
+    [InlineData("[Trait(\"Category\", \"Slow\")]\npublic sealed class A\n{\n    [Fact]\n    public void X() { }\n}\n", "A")]
+    [InlineData("// [Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n    [Theory]\n    public void X() { }\n}\n", "A")]
+    [InlineData("public sealed class A\n{\n    [Fact]\n    [Trait(\"Category\", \"Unit\")]\n    public void X() { }\n}\n", "A")]
+    [InlineData("public sealed class A\n{\n    [KeycloakFact]\n    public void X() { }\n}\n", "A")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n    [Fact]\n    public void X() { }\n}\n\npublic sealed class B\n{\n    [Fact]\n    public void Y() { }\n}\n", "B")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\npublic sealed class A\n{\n    public sealed class Nested\n    {\n        [Fact]\n        public void X() { }\n    }\n}\n", "Nested")]
+    [InlineData("[Trait(\"Category\", \"Unit\")]\n[Collection(\"c\")]\npublic sealed partial class A\n{\n    private sealed class Helper\n    {\n    }\n\n    [Fact]\n    public void X() { }\n}\n", "")]
+    [InlineData("internal sealed class Helper\n{\n    // [Fact]\n    public void X() { }\n}\n", "")]
+    public void D_59_RR_84_the_category_check_names_a_planted_class_without_a_selected_category_and_no_other(string source, string expected) =>
+        Assert.Equal(expected, string.Join(", ", NotRun(TestClasses(source), ["Unit"])));
+
+    [Fact]
+    public void D_59_RR_84_the_category_check_reads_a_category_only_from_a_live_filter_of_the_workflow()
+    {
+        const string workflow = "        run: |\n          dotnet test --filter-trait \"Category=Unit\" || status=1\n          # dotnet test --filter-trait \"Category=Replay\"\n";
+
+        Assert.Equal(["Unit"], SelectedCategories(workflow));
+        Assert.Equal(["A"], NotRun(TestClasses("[Trait(\"Category\", \"Replay\")]\npublic sealed class A\n{\n    [Fact]\n    public void X() { }\n}\n"), SelectedCategories(workflow)));
+    }
+
+    [Fact]
     public void RR_84_the_guard_fails_a_pair_that_executed_no_test_and_passes_when_every_pair_did()
     {
         string root = RepositoryRoot();
@@ -124,6 +183,31 @@ public sealed partial class RepositoryHygieneTests
             }
         }
     }
+
+    /// <summary>The categories the test steps of a workflow select; a comment line does not count.</summary>
+    private static string[] SelectedCategories(string workflow) =>
+        [.. workflow.Split('\n').Where(line => !line.TrimStart().StartsWith('#')).SelectMany(line => SelectedCategory().Matches(line)).Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The classes of a C# source that hold a test, each with the categories of its own attributes. A test belongs to the nearest class
+    /// declaration before it with a smaller indent, which the format check of CI keeps true. A category on a method does not count.
+    /// </summary>
+    private static TestClass[] TestClasses(string text)
+    {
+        string source = AcceptanceMap.ActiveSource(text);
+        Match[] declarations = ClassDeclaration().Matches(source).ToArray();
+        return [.. TestAttribute().Matches(source)
+            .Select(test => declarations.LastOrDefault(type => type.Index < test.Index && type.Groups["indent"].Length < test.Groups["indent"].Length)
+                ?? throw new InvalidOperationException($"No class found for the test attribute at character {test.Index} of: {source[..Math.Min(200, source.Length)]}"))
+            .DistinctBy(type => type.Index)
+            .Select(type => new TestClass(type.Groups["name"].Value, [.. CategoryTrait().Matches(type.Groups["attributes"].Value).Select(match => match.Groups[1].Value)]))];
+    }
+
+    /// <summary>The names of the classes that carry none of the categories.</summary>
+    private static IEnumerable<string> NotRun(IEnumerable<TestClass> classes, string[] categories) =>
+        classes.Where(type => !type.Categories.Intersect(categories, StringComparer.Ordinal).Any()).Select(type => type.Name);
+
+    private sealed record TestClass(string Name, string[] Categories);
 
     /// <summary>The category map of require-tests.sh: each "Category) echo "projects" ;;" line.</summary>
     private static Dictionary<string, string[]> GuardMap(string root) =>

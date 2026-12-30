@@ -97,11 +97,14 @@ internal sealed partial class AcceptanceMap
         return texts;
     }
 
+    /// <summary>The C# source without its comments and without the text from #if to #endif; string literals stay.</summary>
+    internal static string ActiveSource(string text) => LiteralOrInactive().Replace(text, match => match.Groups["literal"].Success ? match.Value : string.Empty);
+
     /// <summary>The method after each [Fact] or [Theory] that starts a line, whatever its other attributes hold, and the top-level class around it. Text in
     /// comments or between #if and #endif, and a test with Skip in its attributes, do not count.</summary>
     internal static IEnumerable<TestName> TestNames(string text)
     {
-        string source = LiteralOrInactive().Replace(text, match => match.Groups["literal"].Success ? match.Value : string.Empty);
+        string source = ActiveSource(text);
         foreach (Match attribute in TestAttribute().Matches(source))
         {
             Match method = Method().Match(source, attribute.Index);

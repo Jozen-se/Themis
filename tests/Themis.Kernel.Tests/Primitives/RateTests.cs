@@ -5,6 +5,7 @@ using Themis.Kernel.Primitives;
 namespace Themis.Kernel.Tests.Primitives;
 
 /// <summary>The exchange rate type (P32-1; R-MON-01, D-37): exact, bounded by numeric(20,10), refused and never rounded, a string in JSON.</summary>
+[Trait("Category", "Unit")]
 public sealed class RateTests
 {
     [Theory]
