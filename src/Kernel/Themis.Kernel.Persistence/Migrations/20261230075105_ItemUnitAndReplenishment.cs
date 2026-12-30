@@ -11,7 +11,8 @@ namespace Themis.Kernel.Persistence.Migrations;
 /// grants for themis_kernel on the new table, no DELETE. No existing row is rewritten: the new columns are empty, and no command could
 /// store a default purchase unit before this migration (default_unit_not_supported), so a row that holds one stops it. The
 /// changes take ACCESS EXCLUSIVE on kernel.item_company until the migration commits, and its checks and its index each read the whole
-/// table once (docs/operations-notes.md). Fixed once merged (RR-39).
+/// table once (docs/operations-notes.md). The foreign key of the new table takes SHARE ROW EXCLUSIVE on kernel.item until the commit,
+/// which blocks changes to it but no read, and does not scan it. Fixed once merged (RR-39).
 /// </summary>
 internal sealed partial class ItemUnitAndReplenishment : Migration
 {

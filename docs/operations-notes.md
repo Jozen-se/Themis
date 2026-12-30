@@ -70,9 +70,10 @@ works as well. A new installation has the permissions from the start.
 ## Item units: give the item owner role its permissions
 
 Milestone 3, release 2-2 adds item units with three permissions, and four empty columns to `kernel.item_company`. No bootstrap script is needed
-before the migrator. The migration blocks reads and writes of `kernel.item_company` until it commits, and reads that table once for each of its
-four checks and once for an index; it changes no row. In a trial on a table of the same shape with 1,000,000 rows, the four checks took about 0.1 s
-each and the index 0.4 s. That was one run on one machine with synthetic rows, so time your own copy as described above.
+before the migrator. The migration blocks reads and writes of `kernel.item_company`, and changes to `kernel.item`, until it commits. It reads
+`kernel.item_company` once for each of its four checks and once for an index; it changes no row. In a trial on a table of the same shape with
+1,000,000 rows, the four checks took about 0.1 s each and the index 0.4 s. That was one run on one machine with synthetic rows, so time your own
+copy as described above.
 
 The migration stops, and changes nothing, when a row holds a `default_purchase_unit`. No command could store one before this release, so such a
 row was changed directly in the database; find it with `SELECT id, item_id, default_purchase_unit FROM kernel.item_company WHERE default_purchase_unit IS NOT NULL`.
