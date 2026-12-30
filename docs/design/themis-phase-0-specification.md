@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 539, taken 2026-12-30.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 543, taken 2026-12-30.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -75,7 +75,7 @@ Every entity carries the common fields below (append-only entities omit the upda
 | Lot | L | Posting validates the lot of lot-tracked items and records it on inventory entries; it is part of the StockBalance key. |
 | CustomerItemReference | Fails, pending | Named by Sales only. The Phase 1 specification decides on generalising it to an ItemReference (customer, supplier and manufacturer part numbers, per party role), which Sales and Purchasing both need and would make it M, provisional. |
 | Currency | L | Posting reads the currency's minor units to round journal lines (R-MON-02); journal lines and open items carry the currency code. |
-| ExchangeRate | M, provisional | Sales and Purchasing documents take their rate from it (R-MON-03); ledgers store the copied rate, not a reference. From milestone 3 step 2 its class is L, not M, provisional: the goods receipt posting reads the rate on its own read (Phase 1 Specification, part 1, section 12.2; D-86). |
+| ExchangeRate | L (from milestone 3 step 2; before that M, provisional) | Sales and Purchasing documents take their rate from it (R-MON-03); ledgers store the copied rate, not a reference. The goods receipt posting reads the rate on its own read (Phase 1 Specification, part 1, section 12.2; D-86). |
 | PaymentTerms | M, provisional | Sales and Purchasing; documents copy the due date that open items carry. |
 | BankAccount | L | Posting reads it for the BANK role (resolution step 7). |
 | TaxCode, TaxRule | L | Posting determines tax with them and resolves OUTPUT_VAT by tax code; the posted source line stores both (R-TAX-02). |
@@ -264,7 +264,7 @@ Item identity is installation-wide, while settings that differ between companies
 | `costing_method` | Enum: MovingAverage | Y | Only value in v1 (R-INV-05). Master data; never stored on the ItemCostState cache. |
 | `sales_allowed`, `purchase_allowed` | boolean | Y | Default true. |
 | `default_warehouse_id` | → Warehouse | N | Must belong to the company. Empty unless given; never filled in automatically. Advisory (milestone 2 step 7): it must be Active when written, as a plain check; WAREHOUSE.BLOCK and DEACTIVATE never clear it; draft lines and postings refuse a warehouse that is not Active. |
-| `default_sales_unit`, `default_purchase_unit` | UnitCode | N | The default purchase unit is the item’s base unit or an ItemUnit of the item with purpose Purchase, accepted from milestone 3 step 2 (D-86); the default sales unit must exist as an ItemUnit of the item. The default sales unit is not accepted until sales is built in Phase 1 (400, default_unit_not_supported; milestone 2 step 7). |
+| `default_sales_unit`, `default_purchase_unit` | UnitCode | N | The default purchase unit is the item’s base unit or an ItemUnit of the item with purpose Purchase, accepted from milestone 3 step 2 (D-86); the default sales unit must exist as an ItemUnit of the item. From milestone 3 step 2 ItemCompany also holds the replenishment parameters of the Phase 1 Specification, part 1, section 4; lead_time_days is 0 to 3,650 (D-86). The default sales unit is not accepted until sales is built in Phase 1 (400, default_unit_not_supported; milestone 2 step 7). |
 
 Planning and replenishment parameters are added to ItemCompany with the Phase 1 purchasing specification.
 
@@ -346,7 +346,7 @@ Eight entities hold money terms, bank accounts, VAT and prices. Two choices keep
 | ExchangeRate | `rate_type` | Enum: Daily, Manual | Y | Unique per currency pair, date and type. |
 | ExchangeRate | `source` | text | N | For example the central bank feed name. At most 100 characters. The two currencies of a rate differ, a rate may be dated in the future, and any pair is accepted (D-86). |
 
-A document uses the latest Daily rate on or before its document date and stores it (R-MON-03). No rate found: the command is rejected.
+A document uses the Daily rate of its rate date, or an earlier Daily rate no older than the setting document.exchange_rate_max_age_days, and stores it (R-MON-03; C-4 of the Phase 1 Specification, part 1, and its section 8; for a goods receipt the rate date is the posting date). No rate found: the command is rejected.
 
 **Reference data.** Currencies and units are reference data, seeded by migration in every installation, each seeded row with an audit event under the system user (R-AUD-01). Starter rows: units H87, KGM and MTR; currencies SEK and EUR. The full ISO 4217 and UN/ECE Recommendation 20 lists are a later data decision (register RR-36). Seeding happens before any foreign key that points at these tables is added.
 
