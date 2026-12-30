@@ -69,8 +69,8 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
             Assert.Equal((long)type.Transitions.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_transition WHERE document_type = @code", ("code", type.Code)));
             foreach (DocumentTransition transition in type.Transitions)
             {
-                Assert.Equal(transition.To.ToString(), await ScalarAsync(connection, "SELECT to_status FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status = @from", ("code", type.Code), ("command", transition.Command), ("from", transition.From.ToString())));
-                Assert.Equal(transition.EventName, await ScalarAsync(connection, "SELECT event_name FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status = @from", ("code", type.Code), ("command", transition.Command), ("from", transition.From.ToString())));
+                Assert.Equal(transition.To.ToString(), await ScalarAsync(connection, "SELECT to_status FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status = @from", ("code", type.Code), ("command", transition.Command), ("from", transition.From!.Value.Value)));
+                Assert.Equal(transition.EventName, await ScalarAsync(connection, "SELECT event_name FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status = @from", ("code", type.Code), ("command", transition.Command), ("from", transition.From!.Value.Value)));
             }
         }
 
@@ -194,7 +194,8 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
         await AssertFailsAsync(connection, CheckViolation, $"{line} (gen_random_uuid(), '{Company}', '{document}', 1, 'Item', '{item}', 'x', 1, 'H87', 1, '{Warehouse}', 'Reserved', 'Open', {Audit})");
         await ExecuteAsync(connection, $"{line} (gen_random_uuid(), '{Company}', '{document}', 1, 'Item', '{item}', 'x', 1, 'H87', 1, '{Warehouse}', 'Available', 'Open', {Audit})");
         await AssertFailsAsync(connection, UniqueViolation, $"{line} (gen_random_uuid(), '{Company}', '{document}', 1, 'Item', '{item}', 'x', 1, 'H87', 1, '{Warehouse}', 'Available', 'Open', {Audit})");
-        await AssertFailsAsync(connection, CheckViolation, $"UPDATE kernel.document SET status = 'Approved' WHERE id = '{document}'");
+        // Since milestone 3 step 1 the status is refused as one the type does not have, by the foreign key to its statuses (C-17, P31-5).
+        await AssertFailsAsync(connection, ForeignKeyViolation, $"UPDATE kernel.document SET status = 'Approved' WHERE id = '{document}'");
         await AssertFailsAsync(connection, CheckViolation, $"INSERT INTO kernel.inventory_adjustment (id, company_id, reason_code, created_at, created_by, updated_at, updated_by) VALUES ('{document}', '{Company}', 'Bogus', {Audit})");
         await AssertFailsAsync(connection, ForeignKeyViolation, $"INSERT INTO kernel.inventory_adjustment (id, company_id, reason_code, created_at, created_by, updated_at, updated_by) VALUES ('{document}', '{otherCompany}', 'Scrap', {Audit})");
         // A document number, once assigned, is unique per company and type.

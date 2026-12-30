@@ -206,7 +206,7 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("Currency");
 
-                    b.HasIndex("DocumentType");
+                    b.HasIndex("DocumentType", "Status");
 
                     b.HasIndex("WarehouseId", "CompanyId");
 
@@ -223,8 +223,6 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_document_dates_finite", "isfinite(document_date) AND (posting_date IS NULL OR isfinite(posting_date)) AND (reversal_posting_date IS NULL OR isfinite(reversal_posting_date))");
 
                             t.HasCheckConstraint("ck_document_reversal", "(status = 'Reversed') = (reversed_at IS NOT NULL) AND (status = 'Reversed') = (reversed_by IS NOT NULL) AND (status = 'Reversed') = (reversal_posting_date IS NOT NULL)");
-
-                            t.HasCheckConstraint("ck_document_status", "status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
                         });
                 });
 
@@ -442,7 +440,6 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<string>("FromStatus")
-                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("from_status");
@@ -470,16 +467,17 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_document_transition");
 
+                    b.HasIndex("DocumentType", "FromStatus");
+
+                    b.HasIndex("DocumentType", "ToStatus");
+
                     b.HasIndex("DocumentType", "Command", "FromStatus")
                         .IsUnique()
                         .HasDatabaseName("ux_document_transition_type_command_from");
 
-                    b.ToTable("document_transition", "kernel", t =>
-                        {
-                            t.HasCheckConstraint("ck_document_transition_from_status", "from_status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("DocumentType", "Command", "FromStatus"), false);
 
-                            t.HasCheckConstraint("ck_document_transition_to_status", "to_status IN ('Draft', 'Posted', 'Discarded', 'Reversed')");
-                        });
+                    b.ToTable("document_transition", "kernel");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.DocumentType", b =>
@@ -562,6 +560,63 @@ namespace Themis.Kernel.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_document_type_numbering_only", "number_assigned <> 'NumberingOnly' OR (posts_inventory = false AND posts_general_ledger = false AND party_role IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.DocumentTypeStatus", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("document_type");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_document_type_status");
+
+                    b.HasAlternateKey("DocumentType", "Status")
+                        .HasName("ak_document_type_status_type_status");
+
+                    b.ToTable("document_type_status", "kernel");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.InventoryAdjustment", b =>
@@ -3748,6 +3803,14 @@ namespace Themis.Kernel.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_document_type");
 
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentTypeStatus", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentType", "Status")
+                        .HasPrincipalKey("DocumentType", "Status")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_type_status");
+
                     b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId", "CompanyId")
@@ -3810,6 +3873,32 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_document_transition_type");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentTypeStatus", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentType", "FromStatus")
+                        .HasPrincipalKey("DocumentType", "Status")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_document_transition_from_status");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentTypeStatus", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentType", "ToStatus")
+                        .HasPrincipalKey("DocumentType", "Status")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_transition_to_status");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.DocumentTypeStatus", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentType", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentType")
+                        .HasPrincipalKey("Code")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_type_status_type");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.InventoryAdjustment", b =>

@@ -408,7 +408,8 @@
           "Themis.Kernel.Organisation": "[1.0.0, )",
           "Themis.Kernel.Persistence": "[1.0.0, )",
           "Themis.Kernel.Posting": "[1.0.0, )",
-          "Themis.Kernel.Settings": "[1.0.0, )"
+          "Themis.Kernel.Settings": "[1.0.0, )",
+          "Themis.Modules.Purchasing.Contracts": "[1.0.0, )"
         }
       },
       "themis.modules.purchasing.api": {

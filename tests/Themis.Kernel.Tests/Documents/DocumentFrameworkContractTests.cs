@@ -72,10 +72,10 @@ public sealed class DocumentFrameworkContractTests
     [Fact]
     public void A_numbering_only_row_with_a_posting_flag_or_a_transition_and_a_type_without_CREATE_are_refused_by_the_registry_rules()
     {
-        DocumentTypeDefinition postingJournal = new("JOURNAL_ENTRY", NumberAssignment.NumberingOnly, true, false, PostsGeneralLedger: true, null, []);
-        DocumentTypeDefinition transitioningJournal = new("JOURNAL_ENTRY", NumberAssignment.NumberingOnly, true, false, false, null, [new("POST", DocumentStatus.Draft, DocumentStatus.Posted, "JOURNAL_POSTED")]);
-        DocumentTypeDefinition noCreate = new("MANUAL_JOURNAL", NumberAssignment.OnPost, true, false, true, null, [new("POST", DocumentStatus.Draft, DocumentStatus.Posted, "JOURNAL_POSTED")]);
-        DocumentTypeDefinition duplicate = new("MANUAL_JOURNAL", NumberAssignment.OnPost, true, false, true, null, [new("CREATE", DocumentStatus.Draft, DocumentStatus.Draft, "A"), new("CREATE", DocumentStatus.Draft, DocumentStatus.Draft, "B")]);
+        DocumentTypeDefinition postingJournal = new("JOURNAL_ENTRY", NumberAssignment.NumberingOnly, true, false, PostsGeneralLedger: true, null, [], []);
+        DocumentTypeDefinition transitioningJournal = new("JOURNAL_ENTRY", NumberAssignment.NumberingOnly, true, false, false, null, [], [new("POST", DocumentStatus.Draft, DocumentStatus.Posted, "JOURNAL_POSTED")]);
+        DocumentTypeDefinition noCreate = new("MANUAL_JOURNAL", NumberAssignment.OnPost, true, false, true, null, [DocumentStatus.Draft, DocumentStatus.Posted], [new("POST", DocumentStatus.Draft, DocumentStatus.Posted, "JOURNAL_POSTED")]);
+        DocumentTypeDefinition duplicate = new("MANUAL_JOURNAL", NumberAssignment.OnPost, true, false, true, null, [DocumentStatus.Draft], [new("CREATE", DocumentStatus.Draft, DocumentStatus.Draft, "A"), new("CREATE", DocumentStatus.Draft, DocumentStatus.Draft, "B")]);
 
         Assert.Single(DocumentTypes.Violations([postingJournal]));
         Assert.Single(DocumentTypes.Violations([transitioningJournal]));
@@ -83,6 +83,57 @@ public sealed class DocumentFrameworkContractTests
         Assert.Single(DocumentTypes.Violations([duplicate]));
         Assert.Contains(DocumentTypes.Violations([noCreate, noCreate]), violation => violation.Contains("twice", StringComparison.Ordinal));
         Assert.Throws<ArgumentException>(() => new DocumentTransition("post", DocumentStatus.Draft, DocumentStatus.Posted, "X"));
+    }
+
+    [Fact]
+    public void C_17_P31_5_a_type_is_created_from_no_status_with_any_verb_into_Draft_and_names_only_statuses_it_declares()
+    {
+        DocumentStatusCode open = DocumentStatusCode.From("Open");
+        static DocumentTypeDefinition Type(IReadOnlyList<DocumentStatusCode> statuses, params DocumentTransition[] transitions) => new("PROBE", NumberAssignment.OnCreate, false, false, false, null, statuses, transitions);
+        DocumentTransition fromOrder = new("CREATE_FROM_ORDER", null, DocumentStatus.Draft, "PROBE_CREATED");
+
+        Assert.Empty(DocumentTypes.Violations([Type([DocumentStatus.Draft, open], fromOrder, new("OPEN", DocumentStatus.Draft, open, "PROBE_OPENED"), new("UPDATE", open, open, "PROBE_UPDATED"), new("UPDATE", DocumentStatus.Draft, DocumentStatus.Draft, "PROBE_UPDATED"))]));
+        // No creation at all, a creation into another status, a creation listed twice, a status listed twice, and a status the type does not declare at either end.
+        Assert.Contains("a transition from no status", Assert.Single(DocumentTypes.Violations([Type([DocumentStatus.Draft], new DocumentTransition("UPDATE", DocumentStatus.Draft, DocumentStatus.Draft, "PROBE_UPDATED"))])), StringComparison.Ordinal);
+        Assert.Contains("created as a Draft", Assert.Single(DocumentTypes.Violations([Type([DocumentStatus.Draft, open], fromOrder, new("IMPORT", null, open, "PROBE_IMPORTED"))])), StringComparison.Ordinal);
+        Assert.Contains("appear once", Assert.Single(DocumentTypes.Violations([Type([DocumentStatus.Draft], fromOrder, fromOrder)])), StringComparison.Ordinal);
+        Assert.Contains("listed once", Assert.Single(DocumentTypes.Violations([Type([DocumentStatus.Draft, DocumentStatus.Draft], fromOrder)])), StringComparison.Ordinal);
+        Assert.Contains("(Open)", Assert.Single(DocumentTypes.Violations([Type([DocumentStatus.Draft], fromOrder, new("OPEN", DocumentStatus.Draft, open, "PROBE_OPENED"))])), StringComparison.Ordinal);
+        Assert.Contains("(Open)", Assert.Single(DocumentTypes.Violations([Type([DocumentStatus.Draft], fromOrder, new("CLOSE", open, DocumentStatus.Draft, "PROBE_CLOSED"))])), StringComparison.Ordinal);
+        // Only the kernel's three types keep the older form, CREATE from Draft to Draft (P31-7).
+        DocumentTransition fromDraft = new(DocumentTypes.CreateVerb, DocumentStatus.Draft, DocumentStatus.Draft, "PROBE_CREATED");
+        Assert.Equal(["INVENTORY_ADJUSTMENT", "STOCK_STATUS_CHANGE", "MANUAL_JOURNAL"], DocumentTypes.CreatedFromDraft);
+        Assert.Equal(DocumentTypes.CreatedFromDraft, DocumentTypes.All.Where(type => type.FindTransition(DocumentTypes.CreateVerb, DocumentStatus.Draft) is not null).Select(type => type.Code));
+        Assert.Equal(2, DocumentTypes.Violations([Type([DocumentStatus.Draft], fromDraft)]).Count);
+        Assert.Contains("CREATE starts from no status", Assert.Single(DocumentTypes.Violations([Type([DocumentStatus.Draft], fromOrder, fromDraft)])), StringComparison.Ordinal);
+        Assert.Contains("numbering-only", Assert.Single(DocumentTypes.Violations([new("PROBE", NumberAssignment.NumberingOnly, false, false, false, null, [DocumentStatus.Draft], [])])), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Draft", true)]
+    [InlineData("PartlyReceived", true)]
+    [InlineData("Abcdefghijklmnopqrst", true)]
+    [InlineData("Abcdefghijklmnopqrstu", false)]
+    [InlineData("draft", false)]
+    [InlineData("Partly received", false)]
+    [InlineData("Draft\n", false)]
+    [InlineData("", false)]
+    public void C_17_a_status_is_a_capital_and_up_to_nineteen_letters(string value, bool valid) =>
+        Assert.Equal(valid, DocumentStatusCode.TryFrom(value, out _));
+
+    [Fact]
+    public void D_44_P31_5_the_combined_catalogue_adds_the_modules_types_and_event_names_and_refuses_a_code_two_lists_declare()
+    {
+        DocumentTypeDefinition module = new("PROBE", NumberAssignment.OnCreate, false, false, false, null, [DocumentStatus.Draft], [new("CREATE", null, DocumentStatus.Draft, "PROBE_CREATED")]);
+        DocumentTypeCatalogue combined = new([new ModuleDocumentTypes([module]), new ModuleDocumentTypes([])]);
+
+        Assert.Equal([.. DocumentTypes.All, module], combined.All);
+        Assert.Same(module, combined.Find("PROBE"));
+        Assert.Null(combined.Find("NO_SUCH_TYPE"));
+        Assert.Equal(["PROBE_CREATED"], combined.EventTypeNames.Except(EventNames.Registered));
+        Assert.Empty(EventNames.Registered.Except(combined.EventTypeNames));
+        Assert.Contains("listed twice", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([module]), new ModuleDocumentTypes([module])])).Message, StringComparison.Ordinal);
+        Assert.Contains("listed twice", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([module with { Code = DocumentTypes.ManualJournal }])])).Message, StringComparison.Ordinal);
     }
 
     [Fact]

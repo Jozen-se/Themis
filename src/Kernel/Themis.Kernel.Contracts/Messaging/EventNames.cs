@@ -13,16 +13,22 @@ public static partial class EventNames
     public const int DefaultSchemaVersion = 1;
 
     /// <summary>
-    /// Every event type name this build publishes (D-44; RR-07): the generated names of the master data commands, listed
-    /// here, and the names the document type registry gives its transitions. A command's catalogue entry
+    /// Every event type name the kernel publishes (D-44; RR-07): the generated names of the master data commands, listed
+    /// here, and the names the document type registry gives the transitions of the kernel's own types. With the types of the
+    /// modules it is <see cref="Documents.DocumentTypeCatalogue.EventTypeNames"/>. A command's catalogue entry
     /// (CommandEventsAttribute) names only events from this set; an architecture test holds the two together, so a new
     /// event is added here first.
     /// </summary>
     public static IReadOnlySet<string> Registered => RegisteredNames.Value;
 
-    private static readonly Lazy<IReadOnlySet<string>> RegisteredNames = new(() => new HashSet<string>(
-        new[]
-        {
+    private static readonly Lazy<IReadOnlySet<string>> RegisteredNames = new(() => RegisteredWith(Documents.DocumentTypes.All));
+
+    /// <summary>The names of the master data commands and those of every transition of the given document types (C-17).</summary>
+    internal static IReadOnlySet<string> RegisteredWith(IEnumerable<Documents.DocumentTypeDefinition> documentTypes) =>
+        MasterDataNames.Concat(documentTypes.SelectMany(type => type.Transitions).Select(transition => transition.EventName)).ToHashSet(StringComparer.Ordinal);
+
+    private static IEnumerable<string> MasterDataNames =>
+        [
             Generated("ITEM", "CREATE"),
             Generated("ITEM_COMPANY", "CREATE"),
             Generated("SETTING", "CHANGE"),
@@ -98,8 +104,7 @@ public static partial class EventNames
             Generated("INSTALLATION", "SUSPEND"),
             Generated("INSTALLATION", "RESUME"),
             Generated("MASTER_DATA_DOMAIN", "CREATE"),
-        }.Concat(Documents.DocumentTypes.All.SelectMany(type => type.Transitions).Select(transition => transition.EventName)),
-        StringComparer.Ordinal));
+        ];
 
     [GeneratedRegex("^[A-Z][A-Z0-9_]{0,39}\\z")]
     private static partial Regex CodePattern();

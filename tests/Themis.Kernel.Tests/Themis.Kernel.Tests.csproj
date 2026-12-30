@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Themis.Host/Themis.Host.csproj" />
+    <ProjectReference Include="../../src/Themis.Migrator/Themis.Migrator.csproj" />
   </ItemGroup>
 
 </Project>

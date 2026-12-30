@@ -202,10 +202,12 @@ internal static class NumberSeriesRules
 internal sealed class CreateNumberSeriesHandler : ICommandHandler<CreateNumberSeries, NumberSeriesView>
 {
     private readonly INumberSeriesCommandSeam _seam;
+    private readonly DocumentTypeCatalogue _documentTypes;
 
-    public CreateNumberSeriesHandler(INumberSeriesCommandSeam seam)
+    public CreateNumberSeriesHandler(INumberSeriesCommandSeam seam, DocumentTypeCatalogue documentTypes)
     {
         _seam = seam;
+        _documentTypes = documentTypes;
     }
 
     public async Task<Result<NumberSeriesView>> HandleAsync(CreateNumberSeries command, ICommandContext context, CancellationToken cancellationToken)
@@ -213,7 +215,7 @@ internal sealed class CreateNumberSeriesHandler : ICommandHandler<CreateNumberSe
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(context);
         IUnitOfWork unitOfWork = context.UnitOfWork;
-        DocumentTypeDefinition type = DocumentTypes.Get(command.DocumentType);
+        DocumentTypeDefinition type = _documentTypes.Get(command.DocumentType);
 
         // Lock class 1b (R-LED-08, P6-1, P6-13): the company row FOR UPDATE before anything of the company's series is read.
         if (!await NumberSeriesStore.LockCompanyForUpdateAsync(unitOfWork, command.CompanyId, cancellationToken))
@@ -441,7 +443,7 @@ internal sealed class UpdateInstallationNumberSeriesHandler : ICommandHandler<Up
 }
 
 /// <summary>
-/// Shape checks of NUMBER_SERIES.CREATE before the transaction (RR-51), all together: a company; a known document type other than
+/// Shape checks of NUMBER_SERIES.CREATE before the transaction (RR-51), all together: a company; a known document type, of the kernel or of a module (C-17), other than
 /// JOURNAL_ENTRY, whose series come only from FISCAL_YEAR.CREATE; the scope of the type, PerFiscalYear for MANUAL_JOURNAL and
 /// Continuous for every other (D-75, P11-3), with a fiscal year and a prefix template and no prefix for the first and neither for
 /// the second; a prefix of at most 40 characters, a padding (required) of 0 to 18 and a start number of at least 1, exactly 1 for a
@@ -449,6 +451,13 @@ internal sealed class UpdateInstallationNumberSeriesHandler : ICommandHandler<Up
 /// </summary>
 internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumberSeries>
 {
+    private readonly DocumentTypeCatalogue _documentTypes;
+
+    public CreateNumberSeriesValidator(DocumentTypeCatalogue documentTypes)
+    {
+        _documentTypes = documentTypes;
+    }
+
     public IEnumerable<Error> Validate(CreateNumberSeries command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -461,11 +470,11 @@ internal sealed class CreateNumberSeriesValidator : ICommandValidator<CreateNumb
         {
             yield return Error.Validation("document_type_required", "A number series names its document type.", details: NumberSeriesRules.Field("documentType"));
         }
-        else if (DocumentTypes.Find(command.DocumentType) is null)
+        else if (_documentTypes.Find(command.DocumentType) is not { } type)
         {
             yield return Error.Validation("document_type_unknown", $"{command.DocumentType} is not a document type.", details: NumberSeriesRules.Field("documentType"));
         }
-        else if (DocumentTypes.Get(command.DocumentType).IsNumberingOnly)
+        else if (type.IsNumberingOnly)
         {
             // P6-6 and the owner's answer of 2026-12-18 (a): a numbering-only type takes no company series here. JOURNAL_ENTRY series come only
             // from FISCAL_YEAR.CREATE; the PARTY series is installation-level (INSTALLATION_NUMBER_SERIES.UPDATE).

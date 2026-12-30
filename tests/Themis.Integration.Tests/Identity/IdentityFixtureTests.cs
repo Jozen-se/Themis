@@ -133,9 +133,9 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         // and since step 13 (D-78) the five owner roles with their 59 permissions and the five master data domains.
         Assert.Equal(4L + 7L + 89L + 9L + 5L + 59L + 5L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
         Assert.Equal(178L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
-        // SYSTEM.SEED_CATALOGUE also covers the document type registry since step 7 (D-40): one event per type and per transition.
+        // SYSTEM.SEED_CATALOGUE also covers the document type registry since step 7 (D-40): one event per type and per transition, and since milestone 3 step 1 one per status of a type (C-17).
         // The PARTY type is written by the OrganisationCommands migration (milestone 2 step 3, SYSTEM.MIGRATE), not by the catalogue seeder.
-        long registryRows = DocumentTypes.All.Count(type => type.Code != DocumentTypes.Party) + DocumentTypes.All.Sum(type => type.Transitions.Count);
+        long registryRows = DocumentTypes.All.Count(type => type.Code != DocumentTypes.Party) + DocumentTypes.All.Sum(type => type.Statuses.Count + type.Transitions.Count);
         // Since milestone 2 step 2 it also covers the settings catalogue (D-58): one event per definition; since step 13 the shipped role, one event with its permissions (D-78, P13-4).
         Assert.Equal(PermissionCatalog.Definition.Permissions.Count + PermissionCatalog.Definition.Conflicts.Count + registryRows + SettingCatalog.Definitions.Count + 1, await ScalarAsync(connection, $"SELECT count(*) {catalogueAudit}"));
         Assert.Equal(WellKnownUsers.System.Value, await ScalarAsync(connection, $"SELECT DISTINCT user_id {fixtureAudit}"));

@@ -14,6 +14,8 @@ public enum NumberAssignment
 }
 
 /// <summary>The system states of a kernel document (Phase 0 Specification, State machines part 2; R-DOC-01).</summary>
+// The states of the kernel's own document types, as their views publish them; the summary above is part of openapi/v1.json. The status of any
+// document, a module's included, is a DocumentStatusCode its type declares (C-17).
 public enum DocumentStatus
 {
     Draft,
@@ -25,16 +27,19 @@ public enum DocumentStatus
 /// <summary>
 /// One row of a document type's state machine (R-DOC-01): the command that moves a document from one status to
 /// the next, and the name of the outbox event the transition writes (D-44): the generated TYPE plus the command in
-/// past tense, or the business name the registry records for the transition (INVENTORY_ADJUSTED).
+/// past tense, or the business name the registry records for the transition (INVENTORY_ADJUSTED). <see cref="From"/> is
+/// null for a command that creates the document, whatever its verb (C-17); the CREATE of the kernel's own types keeps the Draft it is
+/// registered with.
 /// </summary>
-public sealed record DocumentTransition(string Command, DocumentStatus From, DocumentStatus To, string EventName)
+public sealed record DocumentTransition(string Command, DocumentStatusCode? From, DocumentStatusCode To, string EventName)
 {
     public string Command { get; } = Command is { Length: > 0 } && PermissionCodes.IsValid($"X.{Command}") ? Command : throw new ArgumentException($"'{Command}' is not a command verb.", nameof(Command));
 }
 
 /// <summary>
-/// One row of the document type registry (D-40): the Specification's DocumentType table with the type's state
-/// machine. A numbering-only row has no posting flags, no party role and no transitions.
+/// One row of the document type registry (D-40): the Specification's DocumentType table with the statuses a document of the
+/// type may have (C-17) and the type's state machine. A numbering-only row has no posting flags, no party role, no statuses and
+/// no transitions.
 /// </summary>
 public sealed record DocumentTypeDefinition(
     string Code,
@@ -43,18 +48,19 @@ public sealed record DocumentTypeDefinition(
     bool PostsInventory,
     bool PostsGeneralLedger,
     string? PartyRole,
+    IReadOnlyList<DocumentStatusCode> Statuses,
     IReadOnlyList<DocumentTransition> Transitions)
 {
     public bool IsNumberingOnly => NumberAssigned == NumberAssignment.NumberingOnly;
 
-    public DocumentTransition? FindTransition(string command, DocumentStatus from) =>
+    public DocumentTransition? FindTransition(string command, DocumentStatusCode? from) =>
         Transitions.FirstOrDefault(transition => string.Equals(transition.Command, command, StringComparison.Ordinal) && transition.From == from);
 }
 
 /// <summary>
 /// The document type registry of milestone 1 as a catalogue in code (D-40, step 7 brief): system-owned, written
-/// to kernel.document_type and kernel.document_transition by Themis.Migrator on every run; the state machine engine
-/// and event naming read the tables. INVENTORY_ADJUSTMENT has its five transitions (REVERSE since
+/// to kernel.document_type, kernel.document_type_status and kernel.document_transition by Themis.Migrator on every run; the state
+/// machine engine reads the tables. These are the kernel's own types; <see cref="DocumentTypeCatalogue"/> adds those of the modules (C-17). INVENTORY_ADJUSTMENT has its five transitions (REVERSE since
 /// milestone 2 step 9, D-74), and so has STOCK_STATUS_CHANGE (milestone 2 step 10, D-75), which posts inventory and never
 /// the general ledger (R-INV-08), and MANUAL_JOURNAL (milestone 2 step 11, D-75), which posts the general ledger and never
 /// inventory and takes a gapless number (R-DOC-07); JOURNAL_ENTRY is a numbering-only row so that journal entry series can name
@@ -86,9 +92,18 @@ public static class DocumentTypes
     /// <summary>The business event name of MANUAL_JOURNAL.POST (D-44, D-75).</summary>
     public const string JournalPostedEvent = "JOURNAL_POSTED";
 
+    /// <summary>The statuses of the kernel's own document types: every value of <see cref="DocumentStatus"/>. Declared before <see cref="All"/>, which reads it.</summary>
+    private static readonly IReadOnlyList<DocumentStatusCode> KernelStatuses = [.. Enum.GetValues<DocumentStatus>().Select(DocumentStatusCode.FromDocumentStatus)];
+
+    /// <summary>
+    /// The only types whose CREATE is registered from Draft to Draft, the form used before a creation could start from no status (C-17,
+    /// P31-7). Every other type declares its creation from no status, and <see cref="Violations"/> refuses this form for it.
+    /// </summary>
+    public static IReadOnlyList<string> CreatedFromDraft { get; } = [InventoryAdjustment, StockStatusChange, ManualJournal];
+
     public static IReadOnlyList<DocumentTypeDefinition> All { get; } =
     [
-        new(InventoryAdjustment, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: true, PartyRole: null,
+        new(InventoryAdjustment, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: true, PartyRole: null, KernelStatuses,
         [
             new(CreateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(InventoryAdjustment, CreateVerb)),
             new(UpdateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(InventoryAdjustment, UpdateVerb)),
@@ -97,7 +112,7 @@ public static class DocumentTypes
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(InventoryAdjustment, ReverseVerb)),
         ]),
         // D-75, R-INV-08: no journal entry, so I-08 leaves the type out (PostsGeneralLedger false).
-        new(StockStatusChange, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: false, PartyRole: null,
+        new(StockStatusChange, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: false, PartyRole: null, KernelStatuses,
         [
             new(CreateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(StockStatusChange, CreateVerb)),
             new(UpdateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(StockStatusChange, UpdateVerb)),
@@ -106,7 +121,7 @@ public static class DocumentTypes
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(StockStatusChange, ReverseVerb)),
         ]),
         // D-75 (P11-1): the lines name accounts and amounts themselves, so posting event E-09 has no account roles.
-        new(ManualJournal, NumberAssignment.OnPost, Gapless: true, PostsInventory: false, PostsGeneralLedger: true, PartyRole: null,
+        new(ManualJournal, NumberAssignment.OnPost, Gapless: true, PostsInventory: false, PostsGeneralLedger: true, PartyRole: null, KernelStatuses,
         [
             new(CreateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(ManualJournal, CreateVerb)),
             new(UpdateVerb, DocumentStatus.Draft, DocumentStatus.Draft, EventNames.Generated(ManualJournal, UpdateVerb)),
@@ -114,9 +129,9 @@ public static class DocumentTypes
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, JournalPostedEvent),
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(ManualJournal, ReverseVerb)),
         ]),
-        new(JournalEntry, NumberAssignment.NumberingOnly, Gapless: true, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, []),
+        new(JournalEntry, NumberAssignment.NumberingOnly, Gapless: true, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, [], []),
         // Specification, NumberSeries: party numbers are not legal document numbers, so the PARTY series is not gapless.
-        new(Party, NumberAssignment.NumberingOnly, Gapless: false, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, []),
+        new(Party, NumberAssignment.NumberingOnly, Gapless: false, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, [], []),
     ];
 
     public static DocumentTypeDefinition? Find(string code) => All.FirstOrDefault(type => string.Equals(type.Code, code, StringComparison.Ordinal));
@@ -125,8 +140,10 @@ public static class DocumentTypes
 
     /// <summary>
     /// The registry rules every row must follow (Specification, DocumentType): codes are upper snake case and unique;
-    /// a numbering-only row posts nothing, names no party role and has no transitions; every other row has at
-    /// least one transition, with CREATE into Draft, each (command, from) pair once, and every event name a code.
+    /// a numbering-only row posts nothing, names no party role and has no statuses and no transitions; every other row has
+    /// a transition that creates a document, from no status into Draft with any verb (C-17) or, for the types of
+    /// <see cref="CreatedFromDraft"/> only, CREATE from Draft into Draft; each (command, from) pair once, every status listed once, both ends of a transition
+    /// among the type's statuses, and every event name a code.
     /// </summary>
     public static IReadOnlyList<string> Violations(IEnumerable<DocumentTypeDefinition> registry)
     {
@@ -147,17 +164,39 @@ public static class DocumentTypes
 
             if (type.IsNumberingOnly)
             {
-                if (type.PostsInventory || type.PostsGeneralLedger || type.PartyRole is not null || type.Transitions.Count > 0)
+                if (type.PostsInventory || type.PostsGeneralLedger || type.PartyRole is not null || type.Statuses.Count > 0 || type.Transitions.Count > 0)
                 {
-                    violations.Add($"{type.Code}: a numbering-only row posts nothing, names no party role and has no transitions.");
+                    violations.Add($"{type.Code}: a numbering-only row posts nothing, names no party role and has no statuses or transitions.");
                 }
 
                 continue;
             }
 
-            if (type.Transitions.Count == 0 || !type.Transitions.Any(t => t.Command == CreateVerb && t.To == DocumentStatus.Draft))
+            bool createsFromDraft = CreatedFromDraft.Contains(type.Code);
+            if (!type.Transitions.Any(t => t.To == DocumentStatus.Draft && (t.From is null || (createsFromDraft && t.Command == CreateVerb))))
             {
-                violations.Add($"{type.Code}: a document type has a CREATE transition into Draft.");
+                violations.Add($"{type.Code}: a document type has a transition from no status into Draft.");
+            }
+
+            if (!createsFromDraft && type.Transitions.Any(t => t.Command == CreateVerb && t.From is not null))
+            {
+                violations.Add($"{type.Code}: CREATE starts from no status; only {string.Join(", ", CreatedFromDraft)} keep it from Draft.");
+            }
+
+            if (type.Transitions.Any(t => t.From is null && t.To != DocumentStatus.Draft))
+            {
+                violations.Add($"{type.Code}: a document is created as a Draft.");
+            }
+
+            if (type.Statuses.Distinct().Count() != type.Statuses.Count)
+            {
+                violations.Add($"{type.Code}: a status is listed once.");
+            }
+
+            string[] undeclared = [.. type.Transitions.SelectMany(t => new[] { t.From, t.To }).OfType<DocumentStatusCode>().Distinct().Except(type.Statuses).Select(status => status.Value)];
+            if (undeclared.Length > 0)
+            {
+                violations.Add($"{type.Code}: a transition names a status the type does not have ({string.Join(", ", undeclared)}).");
             }
 
             if (type.Transitions.Select(t => (t.Command, t.From)).Distinct().Count() != type.Transitions.Count)

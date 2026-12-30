@@ -81,6 +81,8 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<DocumentType> DocumentTypes => Set<DocumentType>();
 
+    public DbSet<DocumentTypeStatus> DocumentTypeStatuses => Set<DocumentTypeStatus>();
+
     public DbSet<DocumentTransition> DocumentTransitions => Set<DocumentTransition>();
 
     public DbSet<Document> Documents => Set<Document>();
