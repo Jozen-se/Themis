@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 543, taken 2026-12-30.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 547, taken 2026-12-30.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -167,7 +167,7 @@ Four entities set the boundaries: an installation holds one company group's comp
 | Account account_number, chart_id | Creation (D-69) |
 | Account account_type, is_control | The account's first journal line, or the first posting profile rule that references it, in any company (D-69). The database already refuses a control flag change once a rule references the account; ACCOUNT.UPDATE checks first and answers 422 under R-MD-06 |
 | Item item_number | Creation (D-72) |
-| Item item_type, base_unit, lot_tracking | The item’s first inventory entry in any company (D-72); lot_tracking is also fixed from the item’s first lot (D-76, step 12; lot_tracking_fixed), checked in a statement after the item row’s own update. ITEM.UPDATE checks the first entry after taking the company rows of the item’s ItemCompany rows FOR UPDATE, so no posting can write that entry while the change is in flight. A draft line keeps the unit it was entered in, and POST refuses a line whose unit is not the item’s current base unit (line_unit_not_base_unit) |
+| Item item_type, base_unit, lot_tracking | The item’s first inventory entry in any company (D-72); lot_tracking is also fixed from the item’s first lot (D-76, step 12; lot_tracking_fixed), checked in a statement after the item row’s own update. ITEM.UPDATE checks the first entry after taking the company rows of the item’s ItemCompany rows FOR UPDATE, so no posting can write that entry while the change is in flight. From milestone 3 step 2 base_unit is also fixed while the item has an ItemUnit, or while an ItemCompany row of the item holds a reorder point, a reorder quantity or a safety stock (D-86). A draft line keeps the unit it was entered in, and POST refuses a line whose unit is not the item’s current base unit (line_unit_not_base_unit) |
 
 A command whose effect would fix an attribute (a posting, a posting profile rule, a fiscal year) reads the company row FOR SHARE, or takes it FOR UPDATE when it changes the posting profile or creates a fiscal year (D-71); ITEM.UPDATE takes the company rows of its item FOR UPDATE before its R-MD-06 check (D-72); COMPANY.UPDATE locks the row by its versioned update, so the check and the first posting cannot cross (Lock order).
 
@@ -246,7 +246,7 @@ Item identity is installation-wide, while settings that differ between companies
 | `item_number` | Code | Y | Unique per installation (R-MD-05). Fixed from creation (R-MD-06, D-72). |
 | `description` | Name | Y |  |
 | `item_type` | Enum: Stocked, NonStocked, Service | Y | Only Stocked items create inventory entries. Fixed from the item’s first inventory entry in any company (R-MD-06, D-72); a change runs the R-PP-05 check in each company where the item’s row is Active. |
-| `base_unit` | UnitCode | Y | A required reference to UnitOfMeasure (by code). From milestone 3 step 2 also fixed while the item has an ItemUnit: ITEM.UPDATE refuses the change, reading the item’s units after its versioned update (R-MD-06, D-86). Fixed from the item's first inventory entry in any company (R-MD-06, D-72). |
+| `base_unit` | UnitCode | Y | A required reference to UnitOfMeasure (by code). From milestone 3 step 2 also fixed while the item has an ItemUnit or any of its ItemCompany rows holds a reorder point, a reorder quantity or a safety stock: ITEM.UPDATE refuses the change, reading the item’s units after its versioned update (R-MD-06, D-86). Fixed from the item's first inventory entry in any company (R-MD-06, D-72). |
 | `lot_tracking` | Enum: None, Required | Y | Fixed from the item’s first inventory entry in any company or its first lot, whichever comes first (R-MD-06, D-72, D-76). |
 | `attribute_template_id` | → AttributeTemplate | N |  |
 | `net_weight_kg` | Quantity | N | Per base unit, for example 0.0118 kg per piece. |
@@ -264,7 +264,7 @@ Item identity is installation-wide, while settings that differ between companies
 | `costing_method` | Enum: MovingAverage | Y | Only value in v1 (R-INV-05). Master data; never stored on the ItemCostState cache. |
 | `sales_allowed`, `purchase_allowed` | boolean | Y | Default true. |
 | `default_warehouse_id` | → Warehouse | N | Must belong to the company. Empty unless given; never filled in automatically. Advisory (milestone 2 step 7): it must be Active when written, as a plain check; WAREHOUSE.BLOCK and DEACTIVATE never clear it; draft lines and postings refuse a warehouse that is not Active. |
-| `default_sales_unit`, `default_purchase_unit` | UnitCode | N | The default purchase unit is the item’s base unit or an ItemUnit of the item with purpose Purchase, accepted from milestone 3 step 2 (D-86); the default sales unit must exist as an ItemUnit of the item. From milestone 3 step 2 ItemCompany also holds the replenishment parameters of the Phase 1 Specification, part 1, section 4; lead_time_days is 0 to 3,650 (D-86). The default sales unit is not accepted until sales is built in Phase 1 (400, default_unit_not_supported; milestone 2 step 7). |
+| `default_sales_unit`, `default_purchase_unit` | UnitCode | N | The default purchase unit is the item’s base unit when the attribute is empty, or else an ItemUnit of the item with purpose Purchase, accepted from milestone 3 step 2; the base unit code itself is not stored (D-86 as amended 2026-12-30); the default sales unit must exist as an ItemUnit of the item. From milestone 3 step 2 ItemCompany also holds the replenishment parameters of the Phase 1 Specification, part 1, section 4, except the preferred supplier, which comes with step 3; lead_time_days is 0 to 3,650 (D-86). reorder_point, reorder_quantity and safety_stock are quantities in the base unit of the item: an ITEM_COMPANY.CREATE or UPDATE that sets one reads the item row FOR SHARE before its own row, and ITEM.UPDATE refuses a base_unit change while any ItemCompany row of the item holds one, in any company (R-MD-06, D-86 as amended 2026-12-30). The default sales unit is not accepted until sales is built in Phase 1 (400, default_unit_not_supported; milestone 2 step 7). |
 
 Planning and replenishment parameters are added to ItemCompany with the Phase 1 purchasing specification.
 
