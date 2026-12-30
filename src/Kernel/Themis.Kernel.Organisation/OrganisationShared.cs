@@ -111,7 +111,9 @@ internal static class OrganisationValidation
 
     /// <summary>
     /// A time zone is an IANA name the API converts with (BusinessDate.InZone, R-TIME-01); a Windows id, which .NET would
-    /// also resolve, is refused, and so is any id the runtime does not know.
+    /// also resolve, is refused, and so is any id the runtime does not know. D-87: only the official spelling is accepted. On
+    /// Linux .NET finds a name in another letter case only after the same process has looked the official spelling up, so the
+    /// id it returns is compared with the name typed, and the answer does not depend on earlier lookups.
     /// </summary>
     public static IEnumerable<Error> TimeZone(string? value, string field, bool required)
     {
@@ -126,9 +128,9 @@ internal static class OrganisationValidation
         }
 
         string trimmed = value.Trim();
-        if (trimmed.Length > TimeZoneMaxLength || !TimeZoneInfo.TryFindSystemTimeZoneById(trimmed, out TimeZoneInfo? zone) || !zone.HasIanaId)
+        if (trimmed.Length > TimeZoneMaxLength || !TimeZoneInfo.TryFindSystemTimeZoneById(trimmed, out TimeZoneInfo? zone) || !zone.HasIanaId || !string.Equals(zone.Id, trimmed, StringComparison.Ordinal))
         {
-            yield return Error.Validation($"{field}_invalid", $"'{trimmed}' is not an IANA time zone name.", details: Field(Property(field)));
+            yield return Error.Validation($"{field}_invalid", $"'{trimmed}' is not an IANA time zone name in its official spelling, such as Europe/Stockholm.", details: Field(Property(field)));
         }
     }
 

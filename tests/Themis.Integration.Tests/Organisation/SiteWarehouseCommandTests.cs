@@ -169,6 +169,23 @@ public sealed class SiteWarehouseCommandTests : IAsyncLifetime
         Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.outbox_event WHERE event_type = 'SITE_UPDATED' AND aggregate_type = 'SITE' AND aggregate_id = @id AND company_id = @company", Ct, ("id", MainSite), ("company", Se01)));
     }
 
+    [Fact]
+    public async Task D_87_SITE_CREATE_and_SITE_UPDATE_refuse_a_time_zone_in_another_letter_case_and_SITE_UPDATE_corrects_a_name_stored_in_one()
+    {
+        // The official spelling is looked up first: the state in which .NET finds the name in any letter case.
+        Guid site = await CreateSiteAsync("NORTH", timeZone: "Europe/Helsinki");
+        CommandReply created = await _host.PostAsync(OrganisationBodies.Sites, new { companyId = Se01, code = "SOUTH", name = "South site", timeZone = "europe/helsinki" }, "zone-create", cancellationToken: Ct);
+        CommandReply updated = await _host.PostAsync(OrganisationBodies.SiteUpdate(site), new { name = "North site", timeZone = "europe/helsinki" }, "zone-update", ifMatch: "\"1\"", cancellationToken: Ct);
+        // Test data: a name in another letter case, which a command could store before D-87.
+        await _host.ScalarAsync("UPDATE kernel.site SET time_zone = 'europe/helsinki' WHERE id = @id", Ct, ("id", site));
+        CommandReply repaired = await _host.PostAsync(OrganisationBodies.SiteUpdate(site), new { name = "North site", timeZone = "Europe/Helsinki" }, "zone-repair", ifMatch: "\"1\"", cancellationToken: Ct);
+
+        Assert.Equal((400, "time_zone_invalid"), (created.Status, created.Code));
+        Assert.Equal((400, "time_zone_invalid"), (updated.Status, updated.Code));
+        Assert.True(repaired.Status == 200, repaired.Body);
+        Assert.Equal("Europe/Helsinki 2", await _host.ScalarAsync("SELECT time_zone || ' ' || version FROM kernel.site WHERE id = @id", Ct, ("id", site)));
+    }
+
     // ---- warehouses -----------------------------------------------------------------------------------------------
 
     [Fact]

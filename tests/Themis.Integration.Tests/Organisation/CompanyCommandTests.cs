@@ -196,6 +196,20 @@ public sealed class CompanyCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task D_87_COMPANY_CREATE_and_COMPANY_UPDATE_refuse_a_time_zone_in_another_letter_case_also_when_the_process_knows_the_official_spelling()
+    {
+        // The official spelling is looked up first: the state in which .NET finds the name in any letter case.
+        CommandReply official = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE02", timeZone: "Europe/Helsinki"), "zone-official", cancellationToken: Ct);
+        CommandReply created = await _host.PostAsync(OrganisationBodies.Companies, OrganisationBodies.Company("SE03", timeZone: "europe/helsinki"), "zone-create", cancellationToken: Ct);
+        CommandReply updated = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(timeZone: "europe/helsinki"), "zone-update", ifMatch: "\"1\"", cancellationToken: Ct);
+
+        Assert.True(official.Status == 200, official.Body);
+        Assert.Equal((400, "time_zone_invalid"), (created.Status, created.Code));
+        Assert.Equal((400, "time_zone_invalid"), (updated.Status, updated.Code));
+        Assert.Equal("Europe/Stockholm 1", await _host.ScalarAsync("SELECT time_zone || ' ' || version FROM kernel.company WHERE id = @id", Ct, ("id", Se01)));
+    }
+
+    [Fact]
     public async Task COMPANY_UPDATE_before_any_D_65_trigger_changes_every_attribute_and_D_64_the_party_follows_the_shared_fields_with_its_own_audit_event_and_event_while_R_MD_06_refuses_a_differing_code()
     {
         CommandReply chart = await _host.PostAsync(OrganisationBodies.Charts, new { code = "K3", name = "K3-kontoplan" }, "chart-k3", cancellationToken: Ct);

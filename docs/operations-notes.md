@@ -88,6 +88,28 @@ which takes the **whole** list of the role's permissions:
 A client that sends `ITEM_COMPANY.UPDATE` restates the whole row, so one that was written before this release clears the row's default purchase
 unit, reorder point, reorder quantity, safety stock and lead time each time it is used. Update such a client before the values are entered.
 
+## A time zone stored in another letter case
+
+Since fix release TZ-1 (D-87) a time zone name is accepted only in its official IANA spelling, such as `Europe/Stockholm`. Before it, a name in
+another letter case, such as `europe/stockholm`, could be stored when the server had already seen the official spelling. After a restart the
+server cannot read such a name, and commands for that company answer 500 until it happens to look the official spelling up. The release changes
+no stored row. As a superuser, look for such names after the upgrade:
+
+```sql
+SELECT 'company' AS kind, code, time_zone FROM kernel.company WHERE time_zone NOT IN (SELECT name FROM pg_timezone_names)
+UNION ALL
+SELECT 'site', code, time_zone FROM kernel.site WHERE time_zone NOT IN (SELECT name FROM pg_timezone_names);
+```
+
+The query compares with the names PostgreSQL knows, and those can differ from the names the host knows: the image `postgres:19` lacks some older names,
+such as `Asia/Calcutta`. A row in the result is therefore one to look at, not always one to repair.
+
+- **Company:** send COMPANY.UPDATE with the company's present values and the official spelling. This works after the first posting too, because the
+  same zone in another letter case is not a change of zone (R-MD-06), and it leaves an audit event. When
+  several companies are stored this way, the update of one can answer 500 because the server reads another of them first. Send the update for
+  each company, then repeat those that answered 500: in a trial with three companies the second round succeeded.
+- **Site:** send SITE.UPDATE with the official spelling. No command reads the time zone of a site today, so nothing fails until then.
+
 ## Which database roles a request may use
 
 Each command and query may switch only to the database roles its part of the software declares (RR-33; the lists for commands are in
