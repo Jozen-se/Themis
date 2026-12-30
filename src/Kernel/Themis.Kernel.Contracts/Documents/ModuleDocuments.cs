@@ -7,7 +7,10 @@ namespace Themis.Kernel.Contracts.Documents;
 /// <summary>The header of a module's draft. The kernel sets the rest: the currency is the company's base currency, the draft reference the document id.</summary>
 public sealed record ModuleDocumentHeader(Guid CompanyId, BusinessDate DocumentDate, BusinessDate? PostingDate = null, Guid? WarehouseId = null, string? ExternalReference = null);
 
-/// <summary>A line of a module's draft, matched by its number when a draft is replaced. Without a warehouse it takes the header's.</summary>
+/// <summary>
+/// A line of a module's draft, matched by its number when a draft is replaced. Without a warehouse it takes the header's. A negative quantity
+/// is accepted, as it is on an inventory adjustment; a document type that has none refuses it in the module.
+/// </summary>
 public sealed record ModuleDocumentLineInput(int LineNumber, Guid ItemId, decimal Quantity, StockStatus StockStatus, Guid? WarehouseId = null, Guid? LotId = null);
 
 /// <summary>A document of a module's type as stored, with its lines in number order; a Cancelled line is left out, as it is from a kernel draft.</summary>
@@ -71,7 +74,7 @@ public interface IModuleDocuments
     Task<Result<ModuleDocument>> LockSourceAsync(ICommandContext context, string documentType, Guid id, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// A system transition of the source this transaction locked, by a verb of <see cref="DocumentTypes.IsSystemVerb"/>, which no command and no
+    /// A system transition of the source this transaction locked with success, by a verb of <see cref="DocumentTypes.IsSystemVerb"/>, which no command and no
     /// permission carries. Its audit and outbox events name the running command and its user; the document's version advances.
     /// </summary>
     Task<Result<ModuleDocument>> SystemTransitionAsync(ICommandContext context, Guid id, string verb, IReadOnlyDictionary<string, FieldChange>? extensionChanges, CancellationToken cancellationToken);

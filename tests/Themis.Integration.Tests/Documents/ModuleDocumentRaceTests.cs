@@ -89,7 +89,7 @@ public sealed class ModuleDocumentRaceTests : IClassFixture<ModuleDocumentsDatab
         await Release();
         Assert.Equal(200, (await first.WaitAsync(Wait, Ct)).Status);
 
-        // The claims name the higher line first; the lock is asked for in id order all the same.
+        // The claims and the line numbers both put the higher line first; the lock is asked for in id order all the same.
         Task<CommandReply> other = await WaitingFor("document_line", low, second);
         Assert.Equal((false, true), (await _data.IsFreeAsync("document", order.Id), await _data.IsFreeAsync("document_line", high)));
         await Release();
@@ -141,13 +141,15 @@ public sealed class ModuleDocumentRaceTests : IClassFixture<ModuleDocumentsDatab
         Assert.Equal(0L, _host.Retries);
     }
 
-    /// <summary>A Released order of three lines and a Draft receipt that claims two of them, the one with the higher id first.</summary>
+    /// <summary>
+    /// A Released order of three lines and a Draft receipt that claims two of them, the one with the higher id first. That one has the lower line
+    /// number, so a lock in number order, which PostgreSQL takes from the index without an ORDER BY, is not a lock in id order.
+    /// </summary>
     private async Task<(Doc Order, Doc Receipt, Guid Low, Guid High, Guid Unclaimed)> ReceiptOfTwoLinesAsync()
     {
-        Doc order = await _data.ReleasedOrderAsync(await _data.ItemAsync(), "10", "10", "10");
-        // In PostgreSQL's order of uuid, which is the order of the bytes as written.
-        Guid[] claimed = [.. order.Lines.Take(2).OrderBy(id => id.ToString(), StringComparer.Ordinal)];
-        return (order, await _data.ReceiptAsync(order.Id, (claimed[1], "1"), (claimed[0], "1")), claimed[0], claimed[1], order.Lines[2]);
+        Doc order = await _data.ReleasedOrderNumberedAgainstIdsAsync(await _data.ItemAsync());
+        (Guid high, Guid low) = (order.Lines[0], order.Lines[1]);
+        return (order, await _data.ReceiptAsync(order.Id, (high, "1"), (low, "1")), low, high, order.Lines[2]);
     }
 
     /// <summary>Holds the first command after the named call of the contract, starts the second, sees it wait on a lock, and lets both finish.</summary>

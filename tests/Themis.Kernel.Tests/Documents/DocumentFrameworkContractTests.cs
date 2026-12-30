@@ -148,15 +148,19 @@ public sealed class DocumentFrameworkContractTests
         Assert.Null(combined.Find("NO_SUCH_TYPE"));
         Assert.Equal(["PROBE_CREATED"], combined.EventTypeNames.Except(EventNames.Registered));
         Assert.Empty(EventNames.Registered.Except(combined.EventTypeNames));
-        // D-85: a module's type takes no event name of another type or of a master data command.
-        foreach (string taken in new[] { DocumentTypes.JournalPostedEvent, "ITEM_CREATED" })
-        {
-            DocumentTypeDefinition borrowing = module with { Transitions = [.. module.Transitions, new("CLOSE", DocumentStatus.Draft, DocumentStatus.Draft, taken)] };
-            Assert.Contains($"{taken}: an event name belongs to one document type", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([borrowing])])).Message, StringComparison.Ordinal);
-        }
-
         Assert.Contains("listed twice", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([module]), new ModuleDocumentTypes([module])])).Message, StringComparison.Ordinal);
         Assert.Contains("listed twice", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([module with { Code = DocumentTypes.ManualJournal }])])).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void D_85_a_modules_type_takes_no_event_name_of_another_type_or_of_a_master_data_command()
+    {
+        foreach (string taken in new[] { DocumentTypes.JournalPostedEvent, "ITEM_CREATED" })
+        {
+            DocumentTypeDefinition borrowing = new("PROBE", NumberAssignment.OnCreate, false, false, false, null, [DocumentStatus.Draft],
+                [new("CREATE", null, DocumentStatus.Draft, "PROBE_CREATED"), new("CLOSE", DocumentStatus.Draft, DocumentStatus.Draft, taken)]);
+            Assert.Contains($"{taken}: an event name belongs to one document type", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([borrowing])])).Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

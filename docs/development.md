@@ -887,7 +887,7 @@ draft: an Active company, the line limit, Active items and warehouses.
 |---|---|---|
 | `ReplaceDraftAsync`, `TransitionAsync` | Change the command's own document under its version | class 1, first |
 | `LockSourceAsync` | Locks one source document, then the claimed lines in id order, and reads both after the locks | class 1a, after the own document |
-| `SystemTransitionAsync` | Moves the locked source by a system verb | holds the lock already |
+| `SystemTransitionAsync` | Moves the source by a system verb, once `LockSourceAsync` has succeeded | holds the lock already |
 | `CreateAsync` | Creates a Draft, with its number when the type is numbered on create | after the source; the number is the last lock |
 | `FindAsync` | Reads a document with its lines | none |
 
@@ -899,8 +899,14 @@ throws for a document type no module declares, for a transition to `Posted` or `
 A **system verb** starts with `SYSTEM_` (`DocumentTypes.IsSystemVerb`), creates no document and has one target status. No command and no permission carries
 one (`SystemVerbTests`), so no request can ask for it; its audit and outbox events name the command that ran and its user.
 
-Two limits. The contract does not know which module calls it, so a module could name another module's document type. And it does not compare the
-verb with the command that runs, so a handler could make a declared transition that belongs to another command and its permission. Reviews look for both.
+Its limits, which reviews look for:
+
+- The contract does not know which module calls it, so a module could name another module's document type.
+- It does not compare the verb with the command that runs, so a handler could make a declared transition that belongs to another command and its permission.
+- A draft line accepts a negative quantity (zero is a 400). Of the kernel's own drafts an inventory adjustment does too, where it removes stock; a stock status
+  change refuses it. A module type that has none, such as an order, refuses it in the module.
+- WAREHOUSE.DEACTIVATE looks for drafts of the kernel's stock documents only, so a module's Draft that names the warehouse does not hold it off.
+  COMPANY.DEACTIVATE counts a Draft of any type.
 
 The fixture module's order and receipt are the pattern (`OrderHandlers`, `ReceiptHandlers`); `ModuleDocumentTests`, `ModuleDocumentRaceTests` and
 `ModuleDocumentContractTests` prove the contract with them on a database of their own. No process module uses it yet.

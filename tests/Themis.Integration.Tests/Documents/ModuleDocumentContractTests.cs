@@ -165,6 +165,17 @@ public sealed class ModuleDocumentContractTests : IClassFixture<ModuleDocumentsD
             Succeeded(await documents.LockSourceAsync(context, Order, _source.Id, [], Ct));
             await documents.SystemTransitionAsync(context, _own.Id, FixtureDocumentTypes.ReceiveAllVerb, null, Ct);
         });
+        // A handler that goes on after a refused lock: the source is of another type, or lacks a claimed line.
+        await AssertDefectAsync("is not the source this transaction locked", async (documents, context) =>
+        {
+            Assert.True((await documents.LockSourceAsync(context, Receipt, _source.Id, [], Ct)).IsFailure);
+            await documents.SystemTransitionAsync(context, _source.Id, FixtureDocumentTypes.ReceiveAllVerb, null, Ct);
+        });
+        await AssertDefectAsync("is not the source this transaction locked", async (documents, context) =>
+        {
+            Assert.True((await documents.LockSourceAsync(context, Order, _source.Id, [Guid.NewGuid()], Ct)).IsFailure);
+            await documents.SystemTransitionAsync(context, _source.Id, FixtureDocumentTypes.ReceiveAllVerb, null, Ct);
+        });
         await AssertDefectAsync("is not a system verb", async (documents, context) =>
         {
             Succeeded(await documents.LockSourceAsync(context, Order, _source.Id, [], Ct));
@@ -173,7 +184,7 @@ public sealed class ModuleDocumentContractTests : IClassFixture<ModuleDocumentsD
     }
 
     [Fact]
-    public async Task R_DOC_02_P31_6_a_draft_keeps_its_company() =>
+    public async Task P31_6_a_draft_keeps_its_company() =>
         await AssertDefectAsync("a draft keeps its company", (documents, context) => documents.ReplaceDraftAsync(context, Order, _own.Id, 1, Header with { CompanyId = Guid.NewGuid() }, Lines, null, Ct));
 
     [Fact]
@@ -201,8 +212,18 @@ public sealed class ModuleDocumentContractTests : IClassFixture<ModuleDocumentsD
         Assert.Equal((400, "warehouse_unknown"), await Create(Header with { WarehouseId = Guid.NewGuid() }, line));
         Assert.Equal((400, "line_item_unknown"), await Create(Header, line with { ItemId = Guid.NewGuid() }));
         Assert.Equal((400, "line_number_duplicate"), await Create(Header, line, line));
+        Assert.Equal((400, "line_quantity_zero"), await Create(Header, line with { Quantity = 0m }));
         Assert.Equal((422, Quantity.PrecisionCode), await Create(Header, line with { Quantity = 0.5m }));
         Assert.Equal((400, "external_reference_too_long"), await Create(Header with { ExternalReference = new string('x', 1000) }, line));
+    }
+
+    [Fact]
+    public async Task RR_54_P31_6_a_modules_draft_holds_no_more_lines_than_the_setting_allows_on_create_and_on_replace()
+    {
+        IReadOnlyList<ModuleDocumentLineInput> many = [.. Enumerable.Range(1, 1500).Select(number => Lines[0] with { LineNumber = number })];
+
+        Assert.Equal((400, "line_limit_exceeded"), await RefusalAsync((documents, context) => documents.CreateAsync(context, Order, "CREATE", Header, many, null, Ct)));
+        Assert.Equal((400, "line_limit_exceeded"), await RefusalAsync((documents, context) => documents.ReplaceDraftAsync(context, Order, _own.Id, 1, Header, many, null, Ct)));
     }
 
     /// <summary>The command answers 500 for an InvalidOperationException with this text, and leaves every row as it was.</summary>

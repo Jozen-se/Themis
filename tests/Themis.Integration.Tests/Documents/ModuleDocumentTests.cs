@@ -37,7 +37,7 @@ public sealed class ModuleDocumentTests : IClassFixture<ModuleDocumentsDatabase>
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
     [Fact]
-    public async Task R_DOC_01_P31_8_a_modules_document_makes_only_the_transitions_its_type_declares_from_each_of_its_statuses()
+    public async Task R_DOC_01_R_DOC_02_P31_8_a_modules_document_makes_only_the_transitions_its_type_declares_from_each_of_its_statuses_and_only_a_draft_is_edited()
     {
         Guid item = await _data.ItemAsync();
         Dictionary<string, string> verbs = new() { ["update"] = "UPDATE", ["release"] = "RELEASE", ["cancel"] = "CANCEL" };
@@ -64,7 +64,7 @@ public sealed class ModuleDocumentTests : IClassFixture<ModuleDocumentsDatabase>
     }
 
     [Fact]
-    public async Task R_API_02_R_DOC_02_a_draft_is_replaced_as_a_whole_under_its_version_and_a_stale_update_changes_nothing()
+    public async Task R_API_02_P31_8_a_draft_is_replaced_as_a_whole_under_its_version_and_a_stale_update_changes_nothing()
     {
         Guid item = await _data.ItemAsync();
         Doc order = await _data.OrderAsync(item, "5", "7");
@@ -81,7 +81,7 @@ public sealed class ModuleDocumentTests : IClassFixture<ModuleDocumentsDatabase>
     }
 
     [Fact]
-    public async Task R_DOC_08_R_API_01_a_type_numbered_on_create_takes_one_number_and_keeps_it_when_the_request_is_sent_again()
+    public async Task R_API_01_P31_8_a_type_numbered_on_create_takes_one_number_and_keeps_it_when_the_request_is_sent_again()
     {
         Guid item = await _data.ItemAsync();
         string key = NewKey();
@@ -97,6 +97,19 @@ public sealed class ModuleDocumentTests : IClassFixture<ModuleDocumentsDatabase>
         // A receipt is numbered by its posting, so it has none.
         Doc released = Doc.Of(await _data.OrderCommandAsync(next, "release"));
         Assert.Null((await _data.ReceiptAsync(released.Id, (released.Lines[0], "1"))).Number);
+    }
+
+    [Fact]
+    public async Task R_DOC_08_P31_6_a_type_numbered_on_create_is_refused_without_a_number_series_and_nothing_is_kept()
+    {
+        Guid item = await _data.ItemAsync();
+        await _host.ScalarAsync("DELETE FROM kernel.number_series WHERE document_type = 'FIXTURE_ORDER'", Ct);
+        string before = await _data.RowsAsync();
+
+        CommandReply refused = await _host.PostAsync(Orders, OrderBody(item, FixtureFailure.None, "5"), NewKey(), cancellationToken: Ct);
+
+        Assert.Equal((422, "R-DOC-08", "number_series_missing"), (refused.Status, refused.RuleId, refused.Code));
+        Assert.Equal(before, await _data.RowsAsync());
     }
 
     [Fact]

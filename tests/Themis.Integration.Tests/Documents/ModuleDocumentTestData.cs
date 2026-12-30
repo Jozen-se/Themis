@@ -12,6 +12,8 @@ internal sealed class ModuleDocumentTestData
     public const string Orders = "/v1/fixture/orders";
     public const string Receipts = "/v1/fixture/receipts";
 
+    private static readonly int[] NumbersAsSent = [2, 1, 3];
+
     private readonly PipelineTestHost _host;
     private readonly CancellationToken _ct;
 
@@ -37,6 +39,31 @@ internal sealed class ModuleDocumentTestData
         lines = quantities.Select((quantity, index) => new { lineNumber = index + 1, itemId = item, quantity }).ToArray(),
         failure = failure.ToString(),
     };
+
+    /// <summary>
+    /// A Released order of three lines whose line 2 has a lower id than its line 1. The kernel makes the ids in the order the lines are sent, but two of one
+    /// millisecond may come out either way, so orders are made until one has it.
+    /// </summary>
+    public async Task<Doc> ReleasedOrderNumberedAgainstIdsAsync(Guid item)
+    {
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            Doc order = Doc.Of(await _host.PostAsync(Orders, new
+            {
+                companyId = LifecycleTestData.Se01,
+                documentDate = LifecycleTestData.June,
+                warehouseId = LifecycleTestData.DefaultWarehouse,
+                lines = NumbersAsSent.Select(number => new { lineNumber = number, itemId = item, quantity = "10" }).ToArray(),
+            }, NewKey(), cancellationToken: _ct));
+            // Doc.Lines is in number order, and PostgreSQL's order of uuid is the order of the text.
+            if (string.CompareOrdinal(order.Lines[1].ToString(), order.Lines[0].ToString()) < 0)
+            {
+                return Doc.Of(await OrderCommandAsync(order, "release"));
+            }
+        }
+
+        throw new InvalidOperationException("No order of 50 had its lines numbered against their ids.");
+    }
 
     public async Task<Doc> OrderAsync(Guid item, params string[] quantities) => Doc.Of(await _host.PostAsync(Orders, OrderBody(item, FixtureFailure.None, quantities), NewKey(), cancellationToken: _ct));
 

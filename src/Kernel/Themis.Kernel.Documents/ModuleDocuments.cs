@@ -204,7 +204,8 @@ internal sealed class ModuleDocuments : IModuleDocuments
         ArgumentNullException.ThrowIfNull(lineIds);
         DocumentTypeDefinition type = ModuleType(documentType);
         IUnitOfWork unitOfWork = context.UnitOfWork;
-        _places.GetOrCreateValue(unitOfWork).LockSource(id);
+        LockPlace place = _places.GetOrCreateValue(unitOfWork);
+        place.LockSource(id);
 
         // R-LED-08, class 1a: the document row, then the claimed lines in one statement in id order. What is decided is read after both.
         await DocumentStore.LockDocumentAsync(unitOfWork, id, cancellationToken);
@@ -216,9 +217,13 @@ internal sealed class ModuleDocuments : IModuleDocuments
 
         ModuleDocument view = View(source, await DocumentStore.LinesAsync(unitOfWork, id, cancellationToken));
         Guid[] missing = [.. lineIds.Except(view.Lines.Where(line => line.LineStatus == LineStatus.Open).Select(line => line.Id))];
-        return missing.Length > 0
-            ? Error.Validation(SourceLineUnknown, $"{type.Code} {id} has no Open line {string.Join(", ", missing)}.")
-            : view;
+        if (missing.Length > 0)
+        {
+            return Error.Validation(SourceLineUnknown, $"{type.Code} {id} has no Open line {string.Join(", ", missing)}.");
+        }
+
+        place.AcceptSource();
+        return view;
     }
 
     private async Task<Result<ModuleDocument>> SystemTransitionCoreAsync(ICommandContext context, Guid id, string verb, IReadOnlyDictionary<string, FieldChange>? extensionChanges, CancellationToken cancellationToken)
@@ -338,6 +343,7 @@ internal sealed class ModuleDocuments : IModuleDocuments
     {
         private Guid? _own;
         private Guid? _source;
+        private bool _sourceAccepted;
         private bool _created;
         private bool _numberTaken;
 
@@ -361,6 +367,9 @@ internal sealed class ModuleDocuments : IModuleDocuments
             _source = id;
         }
 
+        /// <summary>The locked source is of the type asked for and has the claimed lines; a refused one keeps its place in the order and takes no system transition.</summary>
+        public void AcceptSource() => _sourceAccepted = true;
+
         public void Create(bool numbered)
         {
             if (_numberTaken)
@@ -374,9 +383,9 @@ internal sealed class ModuleDocuments : IModuleDocuments
 
         public void RequireSource(Guid id)
         {
-            if (_source != id)
+            if (_source != id || !_sourceAccepted)
             {
-                throw new InvalidOperationException($"Document {id} is not the source this transaction locked; only that one takes a system transition.");
+                throw new InvalidOperationException($"Document {id} is not the source this transaction locked and accepted; only that one takes a system transition.");
             }
         }
 
