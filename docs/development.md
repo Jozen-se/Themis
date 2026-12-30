@@ -797,8 +797,44 @@ with more than six decimals is refused (`net_weight_kg_precision`).
 The reads `GET /v1/kernel/companies/{companyId}/items/{id}` and
 `GET /v1/kernel/companies/{companyId}/items/by-number/{itemNumber}` need `ITEM.READ` in the company of the route
 (D-47); the scope is checked before anything is loaded, so a company the user is not assigned to is 403 even for an
-item that exists, and an item without a row in that company is 404 `item_not_found`. Item updates, status changes
-and the default sales and purchase units have commands of their own ([commands.md](commands.md)); attribute templates and prices are not built.
+item that exists, and an item without a row in that company is 404 `item_not_found`. Item updates and status changes
+have commands of their own ([commands.md](commands.md)), and so have the item units below; attribute templates and prices are not built. The default
+sales unit is refused (`default_unit_not_supported`) until sales is built.
+
+### Item units and replenishment
+
+Milestone 3 step 2, release 2-2 adds `kernel.item_unit` (D-86): a pack level of an item, installation-wide like the item, where 1 unit is
+`factorToBase` base units. No document can use one yet: every line is in the base unit until milestone 3 step 5.
+
+| Command | Route | What it does |
+|---|---|---|
+| `ITEM_UNIT.CREATE` | `POST /v1/kernel/item-units` | `itemId`, `unitCode` (unique for the item, `item_unit_duplicate` under R-MD-05; never the item's base unit, `unit_code_is_base_unit`), `factorToBase` above zero, `purposes`: Sales, Purchase or both |
+| `ITEM_UNIT.UPDATE` | `POST /v1/kernel/item-units/{id}/update` | restates factor and purposes; the item and the code are fixed (`item_unit_key_fixed`) |
+
+The reads are `GET /v1/kernel/item-units/{id}` and `GET /v1/kernel/item-units?itemId=`, ordered by unit code, with `ITEM_UNIT.READ`. The three
+permissions are installation-scope and Normal, and the owner role `ITEM_OWNER` holds them.
+
+- The factor is a `Rate`, a string in JSON, never rounded. It is fixed once a line of the item with the unit stands on a document that is neither
+  Draft nor Discarded, a Cancelled line included (R-UOM-01, `item_unit_factor_fixed`); a different factor then needs a new code.
+- A unit code is not checked against a list, so a mistyped one is accepted. It cannot be renamed or removed.
+- Item units have no row-level security, because they have no company.
+
+An ItemCompany row has five more members, on `ITEM.CREATE`, `ITEM_COMPANY.CREATE` and `ITEM_COMPANY.UPDATE`. Nothing reads them yet:
+
+| Member | Value |
+|---|---|
+| `defaultPurchaseUnit` | empty, which means the item's base unit, or the code of an item unit of the item for Purchase. Any other value, the base unit's own code included, is 400 `default_purchase_unit_invalid`. `ITEM.CREATE` takes none, because a new item has no item units |
+| `reorderPoint`, `reorderQuantity`, `safetyStock` | a quantity in the base unit, 0 or more, with at most its decimals (`quantity_precision` under R-INV-02) |
+| `leadTimeDays` | 0 to 3,650 |
+
+- **`ITEM_COMPANY.UPDATE` restates the whole row.** A client that does not send the five members clears them.
+- An item unit that a row names as its default, in any company and row status, keeps the purpose Purchase (R-DOC-01, `item_unit_purpose_in_use`).
+- `ITEM.UPDATE` refuses another base unit while the item has an item unit, or while a row in any company and status holds one of the three
+  quantities, 0 included (R-MD-06, `base_unit_fixed`; the message names the companies). `ITEM_COMPANY.UPDATE` does not take an Inactive row, so
+  reactivate the row, clear the value, and deactivate it again. An item unit cannot be removed, so it fixes the base unit for good.
+- Locks (R-LED-08): the item row, then the ItemCompany row, then the item unit row, then the company row. `ITEM_UNIT.CREATE` and a command that
+  sets one of the three quantities hold the item row FOR SHARE against a change of the base unit; a command that names a default holds the item
+  unit row FOR SHARE against the removal of its purpose.
 
 ### Payment terms and exchange rates
 

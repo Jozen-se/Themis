@@ -7,7 +7,7 @@ using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.MasterData;
 
-/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7); since step 7 the ITEM_COMPANY commands and ITEM.UPDATE; since step 12 the lot commands and queries (D-76); since milestone 3 step 2 the payment terms and exchange rate commands and queries with the rate lookup (D-86). Called by the composition root only.</summary>
+/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7); since step 7 the ITEM_COMPANY commands and ITEM.UPDATE; since step 12 the lot commands and queries (D-76); since milestone 3 step 2 the payment terms and exchange rate commands and queries with the rate lookup and the item unit commands and queries (D-86). Called by the composition root only.</summary>
 internal static class KernelMasterDataServices
 {
     public static IServiceCollection AddKernelMasterData(this IServiceCollection services)
@@ -89,6 +89,17 @@ internal static class KernelMasterDataServices
         services.AddScoped<IQueryHandler<GetExchangeRate, ExchangeRateView>, GetExchangeRateHandler>();
         services.AddScoped<IQueryHandler<ListExchangeRates, ExchangeRatePage>, ListExchangeRatesHandler>();
         services.AddSingleton<IExchangeRateLookup, ExchangeRateLookup>();
+
+        // Milestone 3 step 2, release 2-2 (D-86, P32-9 to P32-11): the item unit commands with their test seam, and the reads.
+        services.TryAddSingleton<IItemUnitSeam, NoItemUnitSeam>();
+        services.AddScoped<ICommandHandler<CreateItemUnit, ItemUnitView>, CreateItemUnitHandler>();
+        services.AddSingleton<ICommandValidator<CreateItemUnit>, CreateItemUnitValidator>();
+        // RR-45: the unique key behind R-MD-05 (a unit code once per item), so a race past the handler's check is the rule's rejection.
+        services.AddSingleton(new UniqueConstraintRule(ItemUnits.KeyIndex, "R-MD-05", ItemUnits.Duplicate, "The item already has this unit."));
+        services.AddScoped<ICommandHandler<UpdateItemUnit, ItemUnitView>, UpdateItemUnitHandler>();
+        services.AddSingleton<ICommandValidator<UpdateItemUnit>, UpdateItemUnitValidator>();
+        services.AddScoped<IQueryHandler<GetItemUnit, ItemUnitView>, GetItemUnitHandler>();
+        services.AddScoped<IQueryHandler<ListItemUnits, IReadOnlyList<ItemUnitView>>, ListItemUnitsHandler>();
         return services;
     }
 }

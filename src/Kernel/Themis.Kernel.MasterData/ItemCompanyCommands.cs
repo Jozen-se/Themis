@@ -8,26 +8,83 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.MasterData;
 
-/// <summary>The shared checks of ITEM_COMPANY.CREATE and UPDATE (milestone 2 step 7b; P7-4): the group, the advisory default warehouse and the default units.</summary>
+/// <summary>The shared checks of ITEM_COMPANY.CREATE and UPDATE (milestone 2 step 7b; P7-4): the group, the advisory default warehouse, the default units and, since milestone 3 step 2 (D-86), the replenishment parameters.</summary>
 internal static class ItemCompanyChecks
 {
     public const string DefaultUnitNotSupported = "default_unit_not_supported";
+    public const string DefaultPurchaseUnitCode = "default_purchase_unit_invalid";
+    public const int MaxLeadTimeDays = 3650;
     public const string Duplicate = "item_company_duplicate";
     public const string ItemCompanyIndex = "ak_item_company_item_company";
 
     public static Dictionary<string, string> Field(string name) => new(StringComparer.Ordinal) { ["field"] = name };
 
-    /// <summary>P7-4: default units must be ItemUnits of the item, which do not exist until Phase 1, so any default unit is invalid input (400).</summary>
-    public static IEnumerable<Error> DefaultUnits(UnitCode? salesUnit, UnitCode? purchaseUnit)
+    /// <summary>P7-4, P32-13: the default sales unit is invalid input (400) until sales is built.</summary>
+    public static IEnumerable<Error> DefaultSalesUnit(UnitCode? salesUnit)
     {
-        foreach ((string field, UnitCode? unit) in new (string, UnitCode?)[] { ("defaultSalesUnit", salesUnit), ("defaultPurchaseUnit", purchaseUnit) })
+        if (salesUnit is not null)
         {
-            if (unit is not null)
-            {
-                yield return Error.Validation(DefaultUnitNotSupported, "Default units are not accepted until ItemUnit exists (Phase 1).", details: Field(field));
-            }
+            yield return Error.Validation(DefaultUnitNotSupported, "The default sales unit is not accepted until sales is built.", details: Field("defaultSalesUnit"));
         }
     }
+
+    public static Error DefaultPurchaseUnitInvalid(string message) => Error.Validation(DefaultPurchaseUnitCode, message, details: Field("defaultPurchaseUnit"));
+
+    /// <summary>
+    /// P32-13 (D-86), before the row is written: the unit is an ItemUnit of the item. A plain read is enough for that, because an ItemUnit
+    /// is never deleted and its item and code never change; the foreign key of the row holds it too. An ItemUnit never carries the
+    /// base unit's code, so that code is refused here, and is not stored as empty either. Returns the unit's id, null when none is named.
+    /// </summary>
+    public static async Task<Result<Guid?>> DefaultPurchaseUnitIdAsync(IUnitOfWork unitOfWork, Guid itemId, UnitCode? unit, CancellationToken cancellationToken)
+    {
+        if (unit is not { } named)
+        {
+            return Result<Guid?>.Success(null);
+        }
+
+        return await ItemUnitStore.FindIdAsync(unitOfWork, itemId, named, cancellationToken) is { } id
+            ? Result<Guid?>.Success(id)
+            : DefaultPurchaseUnitInvalid($"{named} is not an item unit of item {itemId}; leave the default purchase unit empty for the item's base unit.");
+    }
+
+    /// <summary>
+    /// P32-13 (D-86), after the row is written: the item unit row FOR SHARE (lock order, row 1), then its purpose. An ITEM_UNIT.UPDATE that
+    /// removes Purchase either waits for this command and then sees its row, or was first, and this read returns what it wrote.
+    /// </summary>
+    public static async Task<Error?> DefaultPurchaseUnitPurposeAsync(IUnitOfWork unitOfWork, Guid unitId, UnitCode? unit, CancellationToken cancellationToken) =>
+        await ItemUnitStore.LockForShareAsync(unitOfWork, unitId, cancellationToken)
+            ? null
+            : DefaultPurchaseUnitInvalid($"Item unit {unit} of the item does not have the purpose Purchase.");
+
+    /// <summary>P32-12 (D-86): the shape of the replenishment parameters: quantities of 0 or more that fit numeric(20,6), and 0 to 3,650 days.</summary>
+    public static IEnumerable<Error> Replenishment(decimal? reorderPoint, decimal? reorderQuantity, decimal? safetyStock, int? leadTimeDays)
+    {
+        foreach ((string field, string code, decimal? value) in new (string, string, decimal?)[] { ("reorderPoint", "reorder_point_negative", reorderPoint), ("reorderQuantity", "reorder_quantity_negative", reorderQuantity), ("safetyStock", "safety_stock_negative", safetyStock) })
+        {
+            if (value is < 0)
+            {
+                yield return Error.Validation(code, $"{field} is zero or above.", details: Field(field));
+            }
+            else if (value is { } quantity && !DecimalBounds.FitsNumeric(quantity, CreateItemValidator.QuantityPrecision, CreateItemHandler.QuantityScale))
+            {
+                yield return Error.Validation(CreateItemValidator.ValueOutOfRangeCode, $"{field} holds at most {CreateItemValidator.QuantityPrecision - CreateItemHandler.QuantityScale} digits before the decimal point.", details: Field(field));
+            }
+        }
+
+        if (leadTimeDays is < 0 or > MaxLeadTimeDays)
+        {
+            yield return Error.Validation("lead_time_days_out_of_range", $"The lead time is 0 to {MaxLeadTimeDays} days.", details: Field("leadTimeDays"));
+        }
+    }
+
+    /// <summary>R-INV-02 (P32-12): the three quantities carry at most the decimals of the item's base unit.</summary>
+    public static Error? QuantityPrecision(decimal? reorderPoint, decimal? reorderQuantity, decimal? safetyStock, UnitCode baseUnit, int unitDecimals) =>
+        CreateItemHandler.QuantityPrecisionError(reorderPoint, "reorderPoint", "Reorder point", baseUnit, unitDecimals)
+        ?? CreateItemHandler.QuantityPrecisionError(reorderQuantity, "reorderQuantity", "Reorder quantity", baseUnit, unitDecimals)
+        ?? CreateItemHandler.QuantityPrecisionError(safetyStock, "safetyStock", "Safety stock", baseUnit, unitDecimals);
+
+    /// <summary>A quantity at its unit's decimals, as every quantity is returned (D-37).</summary>
+    public static decimal? AtUnit(decimal? quantity, int unitDecimals) => quantity is { } value ? DecimalRounding.AtScale(value, unitDecimals) : null;
 
     /// <summary>R-API-03: a required member that is omitted, or an enum value that is not defined, is invalid input (400), never a default.</summary>
     public static IEnumerable<Error> Required(Code itemPostingGroup, TaxClass? taxClass, CostingMethod? costingMethod, bool checkCostingMethod, bool? salesAllowed, bool? purchaseAllowed)
@@ -92,8 +149,10 @@ internal static class ItemCompanyChecks
 /// <list type="number">
 /// <item>plain checks: the group, the company and the advisory default warehouse (P7-4);</item>
 /// <item>lock class 1: the item row FOR SHARE before the insert and the company lock (D-72), so it and an ITEM.UPDATE's
-/// versioned update of the item wait for each other and both take the item before the company;</item>
-/// <item>R-MD-05 (one row per item and company; the unique key catches a race, RR-45), then the insert;</item>
+/// versioned update of the item wait for each other and both take the item before the company; then the replenishment quantities
+/// against the base unit read after that lock (R-INV-02, R-MD-06, D-86);</item>
+/// <item>R-MD-05 (one row per item and company; the unique key catches a race, RR-45), then the insert, and, when a default purchase unit
+/// is named, that item unit row FOR SHARE and its purpose (P32-13, D-86);</item>
 /// <item>lock class 1b: the company row FOR SHARE, then the D-71 check on the item type and group read in a statement after it
 /// (R-PP-05, RR-145);</item>
 /// <item>the seam, then one audit event and ITEM_COMPANY_CREATED (D-44).</item>
@@ -145,9 +204,30 @@ internal sealed class CreateItemCompanyHandler : ICommandHandler<CreateItemCompa
             return Error.Rule("R-MD-05", ItemCompanyChecks.Duplicate, $"Item {command.ItemId} already has a row in company {command.CompanyId}.");
         }
 
-        ItemCompanyView view = new(EntityId.New(), command.CompanyId, MasterDataStatus.Active, command.ItemPostingGroup, command.TaxClass!.Value, command.CostingMethod!.Value, command.SalesAllowed!.Value, command.PurchaseAllowed!.Value, command.DefaultWarehouseId, Version: 1);
+        // R-MD-06, R-INV-02 (P32-12, D-86): the base unit read after the item lock is the unit the quantities are in until this command commits.
+        (UnitCode baseUnit, int decimals) = await ItemStore.BaseUnitAsync(unitOfWork, command.ItemId, cancellationToken);
+        if (ItemCompanyChecks.QuantityPrecision(command.ReorderPoint, command.ReorderQuantity, command.SafetyStock, baseUnit, decimals) is { } quantityError)
+        {
+            return quantityError;
+        }
+
+        Result<Guid?> defaultUnit = await ItemCompanyChecks.DefaultPurchaseUnitIdAsync(unitOfWork, command.ItemId, command.DefaultPurchaseUnit, cancellationToken);
+        if (!defaultUnit.IsSuccess)
+        {
+            return Result<ItemCompanyRow>.Failure(defaultUnit.Errors);
+        }
+
+        ItemCompanyView view = new(EntityId.New(), command.CompanyId, MasterDataStatus.Active, command.ItemPostingGroup, command.TaxClass!.Value, command.CostingMethod!.Value, command.SalesAllowed!.Value, command.PurchaseAllowed!.Value, command.DefaultWarehouseId,
+            command.DefaultPurchaseUnit, ItemCompanyChecks.AtUnit(command.ReorderPoint, decimals), ItemCompanyChecks.AtUnit(command.ReorderQuantity, decimals), ItemCompanyChecks.AtUnit(command.SafetyStock, decimals), command.LeadTimeDays, Version: 1);
         await ItemStore.InsertItemCompanyAsync(unitOfWork, command.ItemId, view, context.Now, context.Principal.UserId, cancellationToken);
-        ItemCompanyRow row = new(view.Id, command.ItemId, view.CompanyId, view.Status, view.ItemPostingGroup, view.TaxClass, view.CostingMethod, view.SalesAllowed, view.PurchaseAllowed, view.DefaultWarehouseId, view.Version);
+        ItemCompanyRow row = new(view.Id, command.ItemId, view.CompanyId, view.Status, view.ItemPostingGroup, view.TaxClass, view.CostingMethod, view.SalesAllowed, view.PurchaseAllowed, view.DefaultWarehouseId,
+            view.DefaultPurchaseUnit, view.ReorderPoint, view.ReorderQuantity, view.SafetyStock, view.LeadTimeDays, view.Version);
+
+        // Lock class 1, after the row's own write (P32-13, D-86): the item unit row FOR SHARE and its purpose.
+        if (defaultUnit.Value is { } unitId && await ItemCompanyChecks.DefaultPurchaseUnitPurposeAsync(unitOfWork, unitId, row.DefaultPurchaseUnit, cancellationToken) is { } purposeError)
+        {
+            return purposeError;
+        }
 
         // Lock class 1b (P7-2, D-71): the company row FOR SHARE, so no posting profile change (FOR UPDATE) can cross the check below.
         if (!await ItemStore.LockCompanyForShareAsync(unitOfWork, command.CompanyId, cancellationToken))
@@ -176,7 +256,9 @@ internal sealed class CreateItemCompanyHandler : ICommandHandler<CreateItemCompa
 /// advisory default warehouse on its current version (R-API-02), from Active or Blocked (R-DOC-01). Lock class 1 is the plain
 /// versioned UPDATE of the row. Only when the group changes on a row that update found Active (the version pins the status it
 /// read) does the command take the company row FOR SHARE (class 1b) and run the D-71 check on the type and group read after that
-/// lock (R-PP-05, RR-145); a group change on a Blocked row runs no check, and UNBLOCK runs it later. Then the seam, one audit
+/// lock (R-PP-05, RR-145); a group change on a Blocked row runs no check, and UNBLOCK runs it later. Since milestone 3 step 2 (D-86)
+/// an update that sets a reorder point, a reorder quantity or a safety stock first takes the item row FOR SHARE, before its own row, and
+/// one that names a default purchase unit reads that item unit row FOR SHARE after it (lock order, row 1). Then the seam, one audit
 /// event and ITEM_COMPANY_UPDATED (D-44).
 /// </summary>
 internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompany, ItemCompanyRow>
@@ -227,6 +309,32 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
             return warehouseError;
         }
 
+        // P32-13 (D-86): the named unit is an ItemUnit of the item; its purpose is checked after the row's own update.
+        Result<Guid?> defaultUnit = await ItemCompanyChecks.DefaultPurchaseUnitIdAsync(unitOfWork, before.ItemId, command.DefaultPurchaseUnit, cancellationToken);
+        if (!defaultUnit.IsSuccess)
+        {
+            return Result<ItemCompanyRow>.Failure(defaultUnit.Errors);
+        }
+
+        // R-MD-06 (P32-12, D-86), lock order row 1: an update that sets a quantity in the base unit takes the item row FOR SHARE before its own
+        // row, as CREATE does, so an ITEM.UPDATE of the base unit waits for it and then sees the quantity, or was first, and the unit
+        // read here is the new one.
+        bool setsQuantity = command.ReorderPoint is not null || command.ReorderQuantity is not null || command.SafetyStock is not null;
+        int decimals = 0;
+        if (setsQuantity)
+        {
+            if (!await ItemStore.LockItemForShareAsync(unitOfWork, before.ItemId, cancellationToken))
+            {
+                throw new InvalidOperationException($"Item {before.ItemId} has no row to lock; the ItemCompany row references it.");
+            }
+
+            (UnitCode baseUnit, decimals) = await ItemStore.BaseUnitAsync(unitOfWork, before.ItemId, cancellationToken);
+            if (ItemCompanyChecks.QuantityPrecision(command.ReorderPoint, command.ReorderQuantity, command.SafetyStock, baseUnit, decimals) is { } quantityError)
+            {
+                return quantityError;
+            }
+        }
+
         ItemCompanyRow after = before with
         {
             ItemPostingGroup = command.ItemPostingGroup,
@@ -234,6 +342,11 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
             SalesAllowed = command.SalesAllowed!.Value,
             PurchaseAllowed = command.PurchaseAllowed!.Value,
             DefaultWarehouseId = command.DefaultWarehouseId,
+            DefaultPurchaseUnit = command.DefaultPurchaseUnit,
+            ReorderPoint = ItemCompanyChecks.AtUnit(command.ReorderPoint, decimals),
+            ReorderQuantity = ItemCompanyChecks.AtUnit(command.ReorderQuantity, decimals),
+            SafetyStock = ItemCompanyChecks.AtUnit(command.SafetyStock, decimals),
+            LeadTimeDays = command.LeadTimeDays,
             Version = before.Version + 1,
         };
 
@@ -244,7 +357,14 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
             return Error.PreconditionFailed(ItemCompanyLifecycle.VersionStale, $"ItemCompany row {command.Id} changed since version {command.ExpectedVersion} was read.");
         }
 
-        if (groupChanged && before.Status == MasterDataStatus.Active)
+        // Lock class 1, after the row's own update (P32-13, D-86): the item unit row FOR SHARE and its purpose.
+        if (defaultUnit.Value is { } unitId && await ItemCompanyChecks.DefaultPurchaseUnitPurposeAsync(unitOfWork, unitId, after.DefaultPurchaseUnit, cancellationToken) is { } purposeError)
+        {
+            return purposeError;
+        }
+
+        bool activatesGroup = groupChanged && before.Status == MasterDataStatus.Active;
+        if (activatesGroup)
         {
             // Lock class 1b (P7-2, D-71): the company row FOR SHARE, so no posting profile change (FOR UPDATE) can cross the check below.
             if (!await ItemStore.LockCompanyForShareAsync(unitOfWork, after.CompanyId, cancellationToken))
@@ -258,8 +378,11 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
             {
                 return Result<ItemCompanyRow>.Failure(gaps);
             }
+        }
 
-            // The milestone 2 step 7b seam of the group change races: after the company row lock and the check, before the writes.
+        // The seam of the group change races (milestone 2 step 7b) and of the item and item unit locks (milestone 3 step 2): after the locks and checks, before the writes.
+        if (activatesGroup || setsQuantity || defaultUnit.Value is not null)
+        {
             await _seam.AfterLocksAsync("UPDATE", after.Id, cancellationToken);
         }
 
@@ -270,7 +393,7 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
     }
 }
 
-/// <summary>ITEM_COMPANY.CREATE's shape checks before the transaction (Build Brief, Errors): a company, an item, a defined tax class and costing method (R-API-03) and no default units (P7-4).</summary>
+/// <summary>ITEM_COMPANY.CREATE's shape checks before the transaction (Build Brief, Errors): a company, an item, a defined tax class and costing method (R-API-03) and no default sales unit (P7-4), and the replenishment parameters in range (P32-12).</summary>
 internal sealed class CreateItemCompanyValidator : ICommandValidator<CreateItemCompany>
 {
     public IEnumerable<Error> Validate(CreateItemCompany command)
@@ -291,20 +414,22 @@ internal sealed class CreateItemCompanyValidator : ICommandValidator<CreateItemC
             yield return error;
         }
 
-        foreach (Error error in ItemCompanyChecks.DefaultUnits(command.DefaultSalesUnit, command.DefaultPurchaseUnit))
+        foreach (Error error in ItemCompanyChecks.DefaultSalesUnit(command.DefaultSalesUnit)
+            .Concat(ItemCompanyChecks.Replenishment(command.ReorderPoint, command.ReorderQuantity, command.SafetyStock, command.LeadTimeDays)))
         {
             yield return error;
         }
     }
 }
 
-/// <summary>ITEM_COMPANY.UPDATE's shape checks before the transaction: every required column named (R-API-03) and no default units (P7-4).</summary>
+/// <summary>ITEM_COMPANY.UPDATE's shape checks before the transaction: every required column named (R-API-03) and no default sales unit (P7-4), and the replenishment parameters in range (P32-12).</summary>
 internal sealed class UpdateItemCompanyValidator : ICommandValidator<UpdateItemCompany>
 {
     public IEnumerable<Error> Validate(UpdateItemCompany command)
     {
         ArgumentNullException.ThrowIfNull(command);
         return ItemCompanyChecks.Required(command.ItemPostingGroup, command.TaxClass, costingMethod: null, checkCostingMethod: false, command.SalesAllowed, command.PurchaseAllowed)
-            .Concat(ItemCompanyChecks.DefaultUnits(command.DefaultSalesUnit, command.DefaultPurchaseUnit));
+            .Concat(ItemCompanyChecks.DefaultSalesUnit(command.DefaultSalesUnit))
+            .Concat(ItemCompanyChecks.Replenishment(command.ReorderPoint, command.ReorderQuantity, command.SafetyStock, command.LeadTimeDays));
     }
 }

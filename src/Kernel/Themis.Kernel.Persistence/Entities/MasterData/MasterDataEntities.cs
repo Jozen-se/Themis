@@ -96,6 +96,28 @@ internal sealed class ItemCompany : MasterDataRow
     public string? DefaultSalesUnit { get; set; }
 
     public string? DefaultPurchaseUnit { get; set; }
+
+    public decimal? ReorderPoint { get; set; }
+
+    public decimal? ReorderQuantity { get; set; }
+
+    public decimal? SafetyStock { get; set; }
+
+    public int? LeadTimeDays { get; set; }
+}
+
+/// <summary>Phase 0 Specification, ItemUnit (milestone 3 step 2, D-86): a pack level of an item, installation-wide; the unit code unique for the item (R-MD-05), never the item's base unit; 1 unit = factor_to_base base units.</summary>
+internal sealed class ItemUnit : MasterDataRow
+{
+    public required Guid ItemId { get; set; }
+
+    public required string UnitCode { get; set; }
+
+    public required decimal FactorToBase { get; set; }
+
+    public required bool ForSales { get; set; }
+
+    public required bool ForPurchase { get; set; }
 }
 
 /// <summary>Phase 0 Specification, PaymentTerms (milestone 3 step 2, D-86): installation-wide; the code is unique (R-MD-05) and fixed from creation.</summary>

@@ -73,14 +73,14 @@ public sealed class ItemContractTests
     [Fact]
     public void R_AUD_01_the_audit_changes_hold_every_field_from_nothing_to_its_created_value()
     {
-        ItemCompanyView row = new(Guid.NewGuid(), Company, MasterDataStatus.Active, Code.From("TRADE_GOODS"), TaxClass.Standard, CostingMethod.MovingAverage, true, false, null, 1);
+        ItemCompanyView row = new(Guid.NewGuid(), Company, MasterDataStatus.Active, Code.From("TRADE_GOODS"), TaxClass.Standard, CostingMethod.MovingAverage, true, false, null, UnitCode.From("BOX"), 500m, null, 0m, 14, 1);
         ItemView item = new(Guid.NewGuid(), Code.From("TEST-001"), "Hex bolt M8", ItemType.Stocked, UnitCode.From("H87"), LotTracking.None, 0.012m, null, 100m, 1, row);
 
         IReadOnlyDictionary<string, FieldChange> itemChanges = ItemAudit.ItemChanges(item);
         IReadOnlyDictionary<string, FieldChange> rowChanges = ItemAudit.ItemCompanyChanges(item.Id, row);
 
         Assert.Equal(8, itemChanges.Count);
-        Assert.Equal(9, rowChanges.Count);
+        Assert.Equal(14, rowChanges.Count);
         Assert.All(itemChanges.Values.Concat(rowChanges.Values), change => Assert.Null(change.Before));
         Assert.Equal("TEST-001", itemChanges["itemNumber"].After);
         Assert.Equal("0.012", itemChanges["netWeightKg"].After);
@@ -89,12 +89,14 @@ public sealed class ItemContractTests
         Assert.Equal(item.Id.ToString(), rowChanges["itemId"].After);
         Assert.Equal("False", rowChanges["purchaseAllowed"].After);
         Assert.Null(rowChanges["defaultWarehouseId"].After);
+        // Milestone 3 step 2 (D-86, P32-12, P32-13): the default purchase unit and the replenishment parameters.
+        Assert.Equal(("BOX", "500", null, "0", "14"), (rowChanges["defaultPurchaseUnit"].After, rowChanges["reorderPoint"].After, rowChanges["reorderQuantity"].After, rowChanges["safetyStock"].After, rowChanges["leadTimeDays"].After));
     }
 
     [Fact]
     public void D_37_the_item_view_serialises_decimals_as_strings_enums_as_names_and_the_command_reads_both_forms()
     {
-        ItemCompanyView row = new(Guid.NewGuid(), Company, MasterDataStatus.Active, Code.From("TRADE_GOODS"), TaxClass.Reduced, CostingMethod.MovingAverage, true, true, null, 1);
+        ItemCompanyView row = new(Guid.NewGuid(), Company, MasterDataStatus.Active, Code.From("TRADE_GOODS"), TaxClass.Reduced, CostingMethod.MovingAverage, true, true, null, null, 2.50m, null, null, null, 1);
         ItemView item = new(Guid.NewGuid(), Code.From("TEST-001"), "Hex bolt M8", ItemType.NonStocked, UnitCode.From("KGM"), LotTracking.Required, 0.0120m, null, null, 1, row);
 
         string json = JsonSerializer.Serialize(item, ThemisJson.Options);
@@ -105,6 +107,7 @@ public sealed class ItemContractTests
         Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("salesMultiple").ValueKind);
         Assert.Equal("NonStocked", document.RootElement.GetProperty("itemType").GetString());
         Assert.Equal("Required", document.RootElement.GetProperty("lotTracking").GetString());
+        Assert.Equal("2.50", document.RootElement.GetProperty("company").GetProperty("reorderPoint").GetString());
         Assert.Equal("Reduced", document.RootElement.GetProperty("company").GetProperty("taxClass").GetString());
         Assert.Equal(JsonValueKind.Number, document.RootElement.GetProperty("version").ValueKind);
         Assert.Equal("TEST-001", command.ItemNumber.Value);

@@ -64,12 +64,28 @@ internal sealed class LifecycleTestData
         _host.PostAsync(ItemUpdate(item), new { description, itemType, baseUnit, lotTracking, itemNumber, salesMultiple }, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
 
     /// <summary>ITEM_COMPANY.CREATE (milestone 2 step 7b) of the item in the company.</summary>
-    public Task<CommandReply> CreateItemCompanyAsync(Guid item, Guid company, string key, string group = "TRADE_GOODS", Guid? defaultWarehouse = null, string? defaultSalesUnit = null) =>
-        _host.PostAsync("/v1/kernel/item-companies", new { companyId = company, itemId = item, itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true, defaultWarehouseId = defaultWarehouse, defaultSalesUnit }, key, cancellationToken: _ct);
+    public Task<CommandReply> CreateItemCompanyAsync(Guid item, Guid company, string key, string group = "TRADE_GOODS", Guid? defaultWarehouse = null, string? defaultSalesUnit = null, string? defaultPurchaseUnit = null, string? reorderPoint = null, string? reorderQuantity = null, string? safetyStock = null, int? leadTimeDays = null) =>
+        _host.PostAsync("/v1/kernel/item-companies", new { companyId = company, itemId = item, itemPostingGroup = group, taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true, defaultWarehouseId = defaultWarehouse, defaultSalesUnit, defaultPurchaseUnit, reorderPoint, reorderQuantity, safetyStock, leadTimeDays }, key, cancellationToken: _ct);
 
     /// <summary>ITEM_COMPANY.UPDATE (milestone 2 step 7b) of the row.</summary>
-    public Task<CommandReply> UpdateItemCompanyAsync(Guid row, long version, string key, string group = "TRADE_GOODS", string taxClass = "Standard", Guid? defaultWarehouse = null, string? defaultPurchaseUnit = null) =>
-        _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = group, taxClass, salesAllowed = true, purchaseAllowed = true, defaultWarehouseId = defaultWarehouse, defaultPurchaseUnit }, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
+    public Task<CommandReply> UpdateItemCompanyAsync(Guid row, long version, string key, string group = "TRADE_GOODS", string taxClass = "Standard", Guid? defaultWarehouse = null, string? defaultPurchaseUnit = null, string? reorderPoint = null, string? reorderQuantity = null, string? safetyStock = null, int? leadTimeDays = null, string? defaultSalesUnit = null) =>
+        _host.PostAsync(ItemCompanyCommand(row, "update"), new { itemPostingGroup = group, taxClass, salesAllowed = true, purchaseAllowed = true, defaultWarehouseId = defaultWarehouse, defaultSalesUnit, defaultPurchaseUnit, reorderPoint, reorderQuantity, safetyStock, leadTimeDays }, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
+
+    /// <summary>ITEM_UNIT.CREATE (milestone 3 step 2) of a unit of the item; for Purchase only unless the purposes are named.</summary>
+    public Task<CommandReply> CreateItemUnitAsync(Guid item, string unitCode, string key, string factor = "100", params string[] purposes) =>
+        _host.PostAsync("/v1/kernel/item-units", new { itemId = item, unitCode, factorToBase = factor, purposes = purposes.Length == 0 ? ["Purchase"] : purposes }, key, cancellationToken: _ct);
+
+    /// <summary>An item unit through ITEM_UNIT.CREATE; returns its id.</summary>
+    public async Task<Guid> ItemUnitAsync(Guid item, string unitCode, string key, string factor = "100", params string[] purposes)
+    {
+        CommandReply reply = await CreateItemUnitAsync(item, unitCode, key, factor, purposes);
+        Assert.True(reply.Status == 200, reply.Body);
+        return reply.Json!["id"]!.GetValue<Guid>();
+    }
+
+    /// <summary>ITEM_UNIT.UPDATE (milestone 3 step 2): the whole new factor and purposes.</summary>
+    public Task<CommandReply> UpdateItemUnitAsync(Guid unit, long version, string key, string factor = "100", params string[] purposes) =>
+        _host.PostAsync($"/v1/kernel/item-units/{unit}/update", new { factorToBase = factor, purposes = purposes.Length == 0 ? ["Purchase"] : purposes }, key, ifMatch: $"\"{version}\"", cancellationToken: _ct);
 
     /// <summary>A new item posting group with no rules (milestone 2 step 7b).</summary>
     public async Task<string> GroupAsync(string key)

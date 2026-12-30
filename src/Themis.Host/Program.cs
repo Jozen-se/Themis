@@ -143,6 +143,9 @@ public sealed class Program
         app.MapCommandRoutes(LotRoutes.Commands);
         app.MapQuery<GetLot, LotView>(LotRoutes.Lot);
         app.MapQuery<ListLots, IReadOnlyList<LotView>>(LotRoutes.Lots);
+        app.MapCommandRoutes(ItemUnitRoutes.Commands);
+        app.MapQuery<GetItemUnit, ItemUnitView>(ItemUnitRoutes.ItemUnit);
+        app.MapQuery<ListItemUnits, IReadOnlyList<ItemUnitView>>(ItemUnitRoutes.ItemUnits);
         app.MapCommandRoutes(PaymentTermsRoutes.Commands);
         app.MapQuery<GetPaymentTerms, PaymentTermsView>(PaymentTermsRoutes.One);
         app.MapQuery<ListPaymentTerms, IReadOnlyList<PaymentTermsView>>(PaymentTermsRoutes.All);

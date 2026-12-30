@@ -7,7 +7,7 @@ namespace Themis.Kernel.Persistence;
 
 /// <summary>
 /// Maps the master data entities of the Phase 0 Specification (UnitOfMeasure, Currency, ItemPostingGroup, Item,
-/// ItemCompany, since milestone 2 step 12 Lot, D-76, and since milestone 3 step 2 PaymentTerms and ExchangeRate, D-86) to schema "kernel": snake_case names, enums as text with check constraints, codes unique within
+/// ItemCompany, since milestone 2 step 12 Lot, D-76, and since milestone 3 step 2 PaymentTerms, ExchangeRate and ItemUnit, D-86) to schema "kernel": snake_case names, enums as text with check constraints, codes unique within
 /// their scope (R-MD-05), and the references by code the step 5 brief adds: Item.base_unit to UnitOfMeasure,
 /// Company.base_currency to Currency, ItemCompany.item_posting_group to ItemPostingGroup. The warehouse reference
 /// carries the company (composite key), so a default warehouse always belongs to the row's company.
@@ -134,6 +134,24 @@ internal static class MasterDataModel
             });
         });
 
+        modelBuilder.Entity<ItemUnit>(entity =>
+        {
+            Common(entity, "item_unit");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.UnitCode).HasColumnName("unit_code").HasMaxLength(CodeLength);
+            entity.Property(e => e.FactorToBase).HasColumnName("factor_to_base").HasColumnType("numeric(20,10)");
+            entity.Property(e => e.ForSales).HasColumnName("for_sales");
+            entity.Property(e => e.ForPurchase).HasColumnName("for_purchase");
+            // R-MD-05: a unit code once per item; also the target of ItemCompany's default purchase unit. No reference to UnitOfMeasure: BOX is not in it.
+            entity.HasAlternateKey(e => new { e.ItemId, e.UnitCode }).HasName("ak_item_unit_item_unit_code");
+            entity.HasOne<Item>().WithMany().HasForeignKey(e => e.ItemId).HasConstraintName("fk_item_unit_item").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_item_unit_factor_to_base_positive", "factor_to_base > 0 AND factor_to_base <> 'NaN'::numeric");
+                table.HasCheckConstraint("ck_item_unit_purposes", "for_sales OR for_purchase");
+            });
+        });
+
         modelBuilder.Entity<ItemCompany>(entity =>
         {
             Common(entity, "item_company");
@@ -148,6 +166,14 @@ internal static class MasterDataModel
             entity.Property(e => e.DefaultWarehouseId).HasColumnName("default_warehouse_id");
             entity.Property(e => e.DefaultSalesUnit).HasColumnName("default_sales_unit").HasMaxLength(CodeLength);
             entity.Property(e => e.DefaultPurchaseUnit).HasColumnName("default_purchase_unit").HasMaxLength(CodeLength);
+            entity.Property(e => e.ReorderPoint).HasColumnName("reorder_point").HasColumnType("numeric(20,6)");
+            entity.Property(e => e.ReorderQuantity).HasColumnName("reorder_quantity").HasColumnType("numeric(20,6)");
+            entity.Property(e => e.SafetyStock).HasColumnName("safety_stock").HasColumnType("numeric(20,6)");
+            entity.Property(e => e.LeadTimeDays).HasColumnName("lead_time_days");
+            // D-86: a default purchase unit is an ItemUnit of the row's own item; empty means the base unit. Its purpose is the commands' check.
+            entity.HasIndex(e => new { e.ItemId, e.DefaultPurchaseUnit }).HasDatabaseName("ix_item_company_item_default_purchase_unit");
+            entity.HasOne<ItemUnit>().WithMany().HasForeignKey(e => new { e.ItemId, e.DefaultPurchaseUnit }).HasPrincipalKey(u => new { u.ItemId, u.UnitCode })
+                .HasConstraintName("fk_item_company_default_purchase_unit").OnDelete(DeleteBehavior.Restrict);
             // R-MD-05: one row per item and company; since step 7 an alternate key, the target of document_line's item reference (DocumentModel).
             entity.HasOne<Item>().WithMany().HasForeignKey(e => e.ItemId).HasConstraintName("fk_item_company_item").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).HasConstraintName("fk_item_company_company").OnDelete(DeleteBehavior.Restrict);
@@ -160,6 +186,11 @@ internal static class MasterDataModel
                 table.HasCheckConstraint("ck_item_company_status", "status IN ('Active', 'Blocked', 'Inactive')");
                 table.HasCheckConstraint("ck_item_company_tax_class", "tax_class IN ('Standard', 'Reduced', 'Zero', 'Exempt')");
                 table.HasCheckConstraint("ck_item_company_costing_method", "costing_method IN ('MovingAverage')");
+                // PostgreSQL sorts NaN above every number, so "0 or more" alone would let it in.
+                table.HasCheckConstraint("ck_item_company_reorder_point", "reorder_point IS NULL OR (reorder_point >= 0 AND reorder_point <> 'NaN'::numeric)");
+                table.HasCheckConstraint("ck_item_company_reorder_quantity", "reorder_quantity IS NULL OR (reorder_quantity >= 0 AND reorder_quantity <> 'NaN'::numeric)");
+                table.HasCheckConstraint("ck_item_company_safety_stock", "safety_stock IS NULL OR (safety_stock >= 0 AND safety_stock <> 'NaN'::numeric)");
+                table.HasCheckConstraint("ck_item_company_lead_time_days", "lead_time_days IS NULL OR lead_time_days BETWEEN 0 AND 3650");
             });
         });
 

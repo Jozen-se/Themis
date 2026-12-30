@@ -10662,6 +10662,388 @@
         }
       }
     },
+    "/v1/kernel/item-units": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ITEM_UNIT.CREATE",
+        "operationId": "CreateItemUnit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateItemUnit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemUnitView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ITEM_UNIT.READ",
+        "operationId": "ListItemUnits",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemUnitView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/item-units/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ITEM_UNIT.UPDATE",
+        "operationId": "UpdateItemUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateItemUnit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemUnitView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/item-units/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ITEM_UNIT.READ",
+        "operationId": "GetItemUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemUnitView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/payment-terms": {
       "post": {
         "tags": [
@@ -14865,9 +15247,46 @@
               "string"
             ],
             "format": "decimal"
+          },
+          "defaultPurchaseUnit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reorderPoint": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "reorderQuantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "safetyStock": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "leadTimeDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         },
-        "description": "ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the\nbody, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is\nstored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any\ncommand in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the\ncompany, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6). Since\nmilestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,\nis 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500."
+        "description": "ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the\nbody, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is\nstored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any\ncommand in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the\ncompany, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6). Since\nmilestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,\nis 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500. Since\nmilestone 3 step 2 (D-86, P32-12, P32-13) it also takes the replenishment parameters of the company row; a new item has no ItemUnit,\nso any default purchase unit is 400 (default_purchase_unit_invalid) and an empty one means the base unit."
       },
       "CreateItemCompany": {
         "required": [
@@ -14936,9 +15355,40 @@
               "null",
               "string"
             ]
+          },
+          "reorderPoint": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "reorderQuantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "safetyStock": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "leadTimeDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         },
-        "description": "ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active\nrow (D-43). The company in the body is the command's scope (R-SEC-01). The command reads the item row FOR SHARE before it\ninserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71\ncheck on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse\nis advisory: it must belong to the company and be Active when written, as a plain check. Default units are not accepted\nuntil ItemUnit exists (400, default_unit_not_supported). The tax class and costing method are required: an omitted or\nundefined value is 400 (tax_class_required, costing_method_required), never a default."
+        "description": "ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active\nrow (D-43). The company in the body is the command's scope (R-SEC-01). The command reads the item row FOR SHARE before it\ninserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71\ncheck on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse\nis advisory: it must belong to the company and be Active when written, as a plain check. Since milestone 3 step 2 (D-86)\nthe default purchase unit is empty, which means the item's base unit, or an ItemUnit of the item with purpose Purchase; any other\nvalue, the base unit's own code included, is 400 (default_purchase_unit_invalid). Reorder point, reorder quantity and safety stock\nare quantities in the base unit, 0 or more (R-INV-02), and the lead time is 0 to 3,650 days. The default sales unit is not accepted\nuntil sales is built (400, default_unit_not_supported). The tax class and costing method are required: an omitted or\nundefined value is 400 (tax_class_required, costing_method_required), never a default."
       },
       "CreateItemPostingGroup": {
         "required": [
@@ -14955,6 +15405,36 @@
           }
         },
         "description": "ITEM_POSTING_GROUP.CREATE (milestone 2 step 5 brief, item 2; P5-7, D-71): an installation-wide item posting group with\na code unique in the installation (R-MD-05, 422 also under a race, RR-45) and a name of at most 200 characters.\nInstallation scope and Normal. No R-PP-05 guard: a new group is not active in any company until an Active\nItemCompany row uses it, so it cannot make a posting profile incomplete (P5-4)."
+      },
+      "CreateItemUnit": {
+        "required": [
+          "itemId",
+          "unitCode",
+          "factorToBase",
+          "purposes"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitCode": {
+            "$ref": "#/components/schemas/UnitCode"
+          },
+          "factorToBase": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": "string",
+            "format": "decimal"
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemUnitPurpose"
+            }
+          }
+        },
+        "description": "ITEM_UNIT.CREATE (milestone 3 step 2, P32-9, P32-11, D-86): a pack level of an item, where 1 unit is factorToBase base units. The unit\ncode is a unit of measure or a pack code such as BOX, never the item's base unit (400, unit_code_is_base_unit) and unique for the\nitem (R-MD-05, 422 also under a race, RR-45); the factor is above zero; the purposes are Sales, Purchase or both. The command\nreads the item row FOR SHARE before it writes, so an ITEM.UPDATE of the base unit cannot cross it (R-MD-06). A code is not\nchecked against a list, and an item unit cannot be removed. Installation scope, as the item (D-43), and Normal."
       },
       "CreateLot": {
         "required": [
@@ -16200,6 +16680,11 @@
           "salesAllowed",
           "purchaseAllowed",
           "defaultWarehouseId",
+          "defaultPurchaseUnit",
+          "reorderPoint",
+          "reorderQuantity",
+          "safetyStock",
+          "leadTimeDays",
           "version"
         ],
         "type": "object",
@@ -16241,12 +16726,53 @@
             ],
             "format": "uuid"
           },
+          "defaultPurchaseUnit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnitCode"
+              }
+            ]
+          },
+          "reorderPoint": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "reorderQuantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "safetyStock": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "leadTimeDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "version": {
             "type": "integer",
             "format": "int64"
           }
         },
-        "description": "One ItemCompany row as the ITEM_COMPANY commands and ITEM_COMPANY.READ return it (milestone 2 step 7a, P7-4): the\nitem it belongs to, its company and its own version, which its ETag carries (R-API-02); the item's version never\nstands for it."
+        "description": "One ItemCompany row as the ITEM_COMPANY commands and ITEM_COMPANY.READ return it (milestone 2 step 7a, P7-4): the\nitem it belongs to, its company and its own version, which its ETag carries (R-API-02); the item's version never\nstands for it. Since milestone 3 step 2 (D-86, P32-12 to P32-14) also the default purchase unit, empty when it is the item's base\nunit, and the replenishment parameters, whose quantities are in the base unit at its decimals (D-37). Nothing reads them yet."
       },
       "ItemCompanyView": {
         "required": [
@@ -16259,6 +16785,11 @@
           "salesAllowed",
           "purchaseAllowed",
           "defaultWarehouseId",
+          "defaultPurchaseUnit",
+          "reorderPoint",
+          "reorderQuantity",
+          "safetyStock",
+          "leadTimeDays",
           "version"
         ],
         "type": "object",
@@ -16295,6 +16826,47 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "defaultPurchaseUnit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnitCode"
+              }
+            ]
+          },
+          "reorderPoint": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "reorderQuantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "safetyStock": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "leadTimeDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "version": {
             "type": "integer",
@@ -16401,6 +16973,51 @@
           "Service"
         ],
         "description": "Phase 0 Specification, Item: only Stocked items create inventory entries."
+      },
+      "ItemUnitPurpose": {
+        "enum": [
+          "Sales",
+          "Purchase"
+        ],
+        "description": "Phase 0 Specification, ItemUnit: what a unit of an item may be used for."
+      },
+      "ItemUnitView": {
+        "required": [
+          "id",
+          "itemId",
+          "unitCode",
+          "factorToBase",
+          "purposes",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitCode": {
+            "$ref": "#/components/schemas/UnitCode"
+          },
+          "factorToBase": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemUnitPurpose"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "An item unit as the commands and queries return it (Specification, ItemUnit): 1 unitCode is factorToBase base units of the item."
       },
       "ItemView": {
         "required": [
@@ -18760,7 +19377,7 @@
             ]
           }
         },
-        "description": "ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The\nitem number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06\n(item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory\nentry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed), and the lot tracking also from its first lot\n(D-76). When one of those three changes, the command\ntakes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for\ninventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71\ncheck with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and\nlot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default."
+        "description": "ITEM.UPDATE (milestone 2 step 7b; P7-3, D-72, R-MD-06): the installation-wide item on its current version (R-API-02). The\nitem number is fixed from creation: a number in the body that differs from the stored one is rejected under R-MD-06\n(item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory\nentry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed), and the lot tracking also from its first lot\n(D-76). Since milestone 3 step 2 the base unit is also fixed while the item has an ItemUnit, or while any of its ItemCompany rows holds\na reorder point, a reorder quantity or a safety stock (base_unit_fixed, D-86). When one of those three changes, the command\ntakes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for\ninventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71\ncheck with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and\nlot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default."
       },
       "UpdateItemCompany": {
         "required": [
@@ -18814,9 +19431,40 @@
               "null",
               "string"
             ]
+          },
+          "reorderPoint": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "reorderQuantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "safetyStock": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "leadTimeDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         },
-        "description": "ITEM_COMPANY.UPDATE (milestone 2 step 7b; P7-2, P7-4): item_posting_group, tax_class, sales_allowed, purchase_allowed and\ndefault_warehouse_id on the row's current version (R-API-02), in Active or Blocked; an Inactive row is 422 under R-DOC-01\n(transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and\nruns the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK\nruns it later. The default warehouse is advisory, as on CREATE. Default units are not accepted until ItemUnit exists\n(400, default_unit_not_supported). Every column is required: an omitted tax class, sales or purchase flag, or an undefined\ntax class, is 400 (tax_class_required, sales_allowed_required, purchase_allowed_required), never a default."
+        "description": "ITEM_COMPANY.UPDATE (milestone 2 step 7b; P7-2, P7-4): item_posting_group, tax_class, sales_allowed, purchase_allowed and\ndefault_warehouse_id on the row's current version (R-API-02), in Active or Blocked; an Inactive row is 422 under R-DOC-01\n(transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and\nruns the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK\nruns it later. The default warehouse is advisory, as on CREATE. The default purchase unit and the replenishment\nparameters are as on CREATE (D-86), and one left out is cleared; an update that sets one of the three quantities reads the item row FOR\nSHARE before its own row, so no change of the base unit can cross it (R-MD-06). The default sales unit is not accepted until sales\nis built (400, default_unit_not_supported). Every column is required: an omitted tax class, sales or purchase flag, or an undefined\ntax class, is 400 (tax_class_required, sales_allowed_required, purchase_allowed_required), never a default."
       },
       "UpdateItemPostingGroup": {
         "required": [
@@ -18835,6 +19483,40 @@
           }
         },
         "description": "ITEM_POSTING_GROUP.UPDATE (step 5 brief, item 2; P5-7): the name on the current version (R-API-02). The code is fixed\nfrom creation and the command takes none: a request carrying a code is invalid input (400,\nitem_posting_group_code_fixed). No R-PP-05 guard: renaming a group does not change which items use it (P5-4)."
+      },
+      "UpdateItemUnit": {
+        "required": [
+          "factorToBase",
+          "purposes"
+        ],
+        "type": "object",
+        "properties": {
+          "factorToBase": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": "string",
+            "format": "decimal"
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemUnitPurpose"
+            }
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unitCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "ITEM_UNIT.UPDATE (P32-9 to P32-11, P32-13, D-86): the factor and the purposes on the current version (R-API-02). The item and the unit code\nare fixed from creation: a request carrying one is invalid input (400, item_unit_key_fixed). The factor is fixed once a line of the\nitem with this unit stands on a document that is neither Draft nor Discarded, a Cancelled line included (R-UOM-01,\nitem_unit_factor_fixed); a different factor needs a new unit code. The purpose Purchase stays while the item's row in any company\nnames the unit as its default purchase unit (R-DOC-01, item_unit_purpose_in_use)."
       },
       "UpdateLot": {
         "type": "object",
