@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
+using Themis.Host.Documents;
 using Themis.Host.Messaging;
 using Themis.Host.Observability;
 using Themis.Kernel.Contracts.Documents;
@@ -46,6 +47,8 @@ public sealed class Program
         if (databaseConfigured)
         {
             builder.Services.AddKernelPersistence(connectionString!);
+            builder.Services.AddSingleton<DocumentTypeRegistryCheck>();
+            builder.Services.AddSingleton<DocumentTypeReadinessCheck>();
         }
 
         builder.Services.AddThemisHealthChecks(databaseConfigured);
@@ -60,6 +63,8 @@ public sealed class Program
         builder.Services.AddKernelDocuments();
         // C-17 (P31-5): the document types of each module; Themis.Migrator writes the same lists to the registry.
         builder.Services.AddSingleton(new ModuleDocumentTypes(PurchasingDocumentTypes.All));
+        // C-17 (P31-6): the catalogue is built, and compared with the registry, when the host starts.
+        builder.Services.AddHostedService<DocumentTypeStartupCheck>();
         // Step 9 (D-53): the relay's options are validated at every start; the loop itself needs the database.
         builder.Services.AddKernelMessaging(builder.Configuration);
         if (databaseConfigured)

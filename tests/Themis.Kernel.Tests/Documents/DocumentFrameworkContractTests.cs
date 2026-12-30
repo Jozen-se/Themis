@@ -109,6 +109,22 @@ public sealed class DocumentFrameworkContractTests
         Assert.Contains("numbering-only", Assert.Single(DocumentTypes.Violations([new("PROBE", NumberAssignment.NumberingOnly, false, false, false, null, [DocumentStatus.Draft], [])])), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void R_DOC_01_P31_6_a_system_verb_creates_no_document_and_names_its_one_target_status_and_no_other_does()
+    {
+        DocumentStatusCode part = DocumentStatusCode.From("Part"), all = DocumentStatusCode.From("All");
+        DocumentTransition create = new("CREATE", null, DocumentStatus.Draft, "PROBE_CREATED");
+        DocumentTransition toPart = new("SYSTEM_TAKE_PART", DocumentStatus.Draft, part, "PROBE_PARTLY_TAKEN");
+        IReadOnlyList<string> Violations(params DocumentTransition[] more) =>
+            DocumentTypes.Violations([new("PROBE", NumberAssignment.OnPost, false, false, false, null, [DocumentStatus.Draft, part, all], [create, toPart, .. more])]);
+
+        // From several statuses to the one target, and an ordinary verb to the same status.
+        Assert.Empty(Violations(toPart with { From = part }, new("SYSTEM_TAKE_ALL", part, all, "PROBE_TAKEN"), new("SPLIT", DocumentStatus.Draft, part, "PROBE_SPLIT")));
+        Assert.Contains("creates no document", Assert.Single(Violations(new DocumentTransition("SYSTEM_IMPORT", null, DocumentStatus.Draft, "PROBE_IMPORTED"))), StringComparison.Ordinal);
+        Assert.Contains("one target status", Assert.Single(Violations(new DocumentTransition("SYSTEM_TAKE_PART", part, all, "PROBE_TAKEN"))), StringComparison.Ordinal);
+        Assert.Contains("one target status", Assert.Single(Violations(new DocumentTransition("SYSTEM_SPLIT", DocumentStatus.Draft, part, "PROBE_SPLIT"))), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Draft", true)]
     [InlineData("PartlyReceived", true)]
@@ -132,6 +148,13 @@ public sealed class DocumentFrameworkContractTests
         Assert.Null(combined.Find("NO_SUCH_TYPE"));
         Assert.Equal(["PROBE_CREATED"], combined.EventTypeNames.Except(EventNames.Registered));
         Assert.Empty(EventNames.Registered.Except(combined.EventTypeNames));
+        // D-85: a module's type takes no event name of another type or of a master data command.
+        foreach (string taken in new[] { DocumentTypes.JournalPostedEvent, "ITEM_CREATED" })
+        {
+            DocumentTypeDefinition borrowing = module with { Transitions = [.. module.Transitions, new("CLOSE", DocumentStatus.Draft, DocumentStatus.Draft, taken)] };
+            Assert.Contains($"{taken}: an event name belongs to one document type", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([borrowing])])).Message, StringComparison.Ordinal);
+        }
+
         Assert.Contains("listed twice", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([module]), new ModuleDocumentTypes([module])])).Message, StringComparison.Ordinal);
         Assert.Contains("listed twice", Assert.Throws<InvalidOperationException>(() => new DocumentTypeCatalogue([new ModuleDocumentTypes([module with { Code = DocumentTypes.ManualJournal }])])).Message, StringComparison.Ordinal);
     }

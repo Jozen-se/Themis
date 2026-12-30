@@ -32,7 +32,7 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     private static readonly string[] ReadOpenTables = ["role_assignment", "site", "warehouse"];
 
     /// <summary>P31-3: every module table with a company_id column that has the row-level security form, with its module's role, in name order.</summary>
-    private static readonly (string Table, string Role)[] ModuleTables = [("fixture.guarded_counter", "themis_fixture")];
+    private static readonly (string Table, string Role)[] ModuleTables = [("fixture.guarded_counter", "themis_fixture"), ("fixture.order_line_receipt", "themis_fixture"), ("fixture.receipt_claim", "themis_fixture")];
 
     /// <summary>
     /// P31-3: the one module table with a company_id column and no policy. fixture.counter stands in for a module table in the

@@ -32,6 +32,14 @@ The examples come from the server log of one Themis.Migrator run on an empty Pos
 not been measured. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
 new installation they all run on empty tables.
 
+## Run the migrator before the new host
+
+Since milestone 3, release 1-3, the host compares the document types it declares with the registry Themis.Migrator writes. When the registry
+lacks one, the host does not start; the error names what is missing and says to run Themis.Migrator of the same version. When the database does not
+answer at start, the host starts, logs a warning, and `/health/ready` answers 503 until the comparison has been made and agrees. So send
+requests to a host only when `/health/ready` answers 200: a host that is not ready does not refuse them by itself. A host of the version before still
+starts on a registry that has more.
+
 ## Run the bootstrap script again before the migrator
 
 An upgrade that adds a database role or a schema needs `db/bootstrap/01-roles.sql` run again on the existing database, as a superuser, **before**

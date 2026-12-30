@@ -33,6 +33,19 @@ internal static class FixtureModuleServices
         services.AddSingleton<IRoleProbeStore, RoleProbeStore>();
         services.AddScoped<ICommandHandler<ProbeRoleReset, CounterSnapshot>, ProbeRoleResetHandler>();
         services.AddScoped<IScopeResolver<ProbeRoleReset>, ProbeRoleResetScopeResolver>();
+        // Milestone 3 step 1 (P31-8): the order and receipt documents over the kernel's document contract for modules.
+        services.AddSingleton<IReceivingStore, SqlReceivingStore>();
+        services.AddScoped<ICommandHandler<CreateOrder, FixtureDocument>, CreateOrderHandler>();
+        services.AddScoped<ICommandHandler<UpdateOrder, FixtureDocument>, UpdateOrderHandler>();
+        services.AddScoped<ICommandHandler<ReleaseOrder, FixtureDocument>, ReleaseOrderHandler>();
+        services.AddScoped<ICommandHandler<CancelOrder, FixtureDocument>, CancelOrderHandler>();
+        services.AddScoped<ICommandHandler<CreateReceiptFromOrder, FixtureDocument>, CreateReceiptFromOrderHandler>();
+        services.AddScoped<ICommandHandler<AcceptReceipt, FixtureDocument>, AcceptReceiptHandler>();
+        services.AddScoped<IScopeResolver<UpdateOrder>, FixtureDocumentScopeResolver>();
+        services.AddScoped<IScopeResolver<ReleaseOrder>, FixtureDocumentScopeResolver>();
+        services.AddScoped<IScopeResolver<CancelOrder>, FixtureDocumentScopeResolver>();
+        services.AddScoped<IScopeResolver<CreateReceiptFromOrder>, FixtureDocumentScopeResolver>();
+        services.AddScoped<IScopeResolver<AcceptReceipt>, FixtureDocumentScopeResolver>();
         return services;
     }
 }

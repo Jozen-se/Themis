@@ -5,7 +5,7 @@ namespace Themis.Architecture.Tests;
 public sealed class ReadOnlyQueryTests
 {
     [Fact]
-    public void RR_81_only_the_query_dispatcher_calls_BeginReadOnlyAsync()
+    public void RR_81_only_the_query_dispatcher_and_the_document_type_start_up_check_call_BeginReadOnlyAsync()
     {
         string root = RepositoryRoot();
         string[] callers = [.. Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
@@ -17,6 +17,8 @@ public sealed class ReadOnlyQueryTests
         Assert.Equal(
             [
                 "src/Kernel/Themis.Kernel.Contracts/Persistence/IUnitOfWork.cs",
+                // Milestone 3 step 1 (P31-6): reads the document type registry when the host starts and for its readiness check.
+                "src/Kernel/Themis.Kernel.Documents/DocumentTypeRegistryCheck.cs",
                 "src/Kernel/Themis.Kernel.Persistence/UnitOfWork/UnitOfWorkFactory.cs",
                 "src/Kernel/Themis.Kernel.Pipeline/Dispatch/QueryDispatcher.cs",
             ],

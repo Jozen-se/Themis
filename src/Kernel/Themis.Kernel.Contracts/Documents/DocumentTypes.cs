@@ -83,6 +83,12 @@ public static class DocumentTypes
     public const string PostVerb = "POST";
     public const string ReverseVerb = "REVERSE";
 
+    /// <summary>
+    /// What a system verb starts with (P31-6): a transition the kernel makes on a document that another document's command locked, such as an
+    /// order that a receipt moves. No command and no permission carries such a verb, so no request can ask for it.
+    /// </summary>
+    public const string SystemVerbPrefix = "SYSTEM_";
+
     /// <summary>The business event name of INVENTORY_ADJUSTMENT.POST (D-44); the other transitions use the generated name.</summary>
     public const string InventoryAdjustedEvent = "INVENTORY_ADJUSTED";
 
@@ -134,6 +140,12 @@ public static class DocumentTypes
         new(Party, NumberAssignment.NumberingOnly, Gapless: false, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, [], []),
     ];
 
+    public static bool IsSystemVerb(string verb)
+    {
+        ArgumentNullException.ThrowIfNull(verb);
+        return verb.StartsWith(SystemVerbPrefix, StringComparison.Ordinal);
+    }
+
     public static DocumentTypeDefinition? Find(string code) => All.FirstOrDefault(type => string.Equals(type.Code, code, StringComparison.Ordinal));
 
     public static DocumentTypeDefinition Get(string code) => Find(code) ?? throw new ArgumentException($"{code} is not a document type.", nameof(code));
@@ -143,7 +155,8 @@ public static class DocumentTypes
     /// a numbering-only row posts nothing, names no party role and has no statuses and no transitions; every other row has
     /// a transition that creates a document, from no status into Draft with any verb (C-17) or, for the types of
     /// <see cref="CreatedFromDraft"/> only, CREATE from Draft into Draft; each (command, from) pair once, every status listed once, both ends of a transition
-    /// among the type's statuses, and every event name a code.
+    /// among the type's statuses; a system verb creates no document and has one target status, which has no other system verb (P31-6); and
+    /// every event name a code that no other type and no master data command uses (D-85).
     /// </summary>
     public static IReadOnlyList<string> Violations(IEnumerable<DocumentTypeDefinition> registry)
     {
@@ -204,9 +217,35 @@ public static class DocumentTypes
                 violations.Add($"{type.Code}: a command and a from-status appear once.");
             }
 
+            // P31-6: the system verb and its target name each other, so the registry has one row set per target status.
+            DocumentTransition[] system = [.. type.Transitions.Where(t => IsSystemVerb(t.Command))];
+            if (system.Any(t => t.From is null))
+            {
+                violations.Add($"{type.Code}: a system verb creates no document.");
+            }
+
+            (string Command, DocumentStatusCode To)[] targets = [.. system.Select(t => (t.Command, t.To)).Distinct()];
+            if (targets.DistinctBy(t => t.Command).Count() != targets.Length || targets.DistinctBy(t => t.To).Count() != targets.Length)
+            {
+                violations.Add($"{type.Code}: a system verb has one target status and a target status one system verb.");
+            }
+
             if (type.Transitions.Any(t => !PermissionCodes.IsValid($"{t.EventName}.X")))
             {
                 violations.Add($"{type.Code}: every event name is an upper snake case code.");
+            }
+        }
+
+        // D-85: an event name says whose event it is (D-44); within one type, two transitions may share it.
+        foreach (IGrouping<string, string> name in registry
+            .SelectMany(type => type.Transitions.Select(transition => transition.EventName).Distinct().Select(name => (Name: name, Owner: type.Code)))
+            .Concat(EventNames.MasterDataNames.Select(name => (Name: name, Owner: "master data")))
+            .GroupBy(pair => pair.Name, pair => pair.Owner, StringComparer.Ordinal))
+        {
+            string[] owners = [.. name.Distinct(StringComparer.Ordinal)];
+            if (owners.Length > 1)
+            {
+                violations.Add($"{name.Key}: an event name belongs to one document type ({string.Join(", ", owners)}).");
             }
         }
 

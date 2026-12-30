@@ -27,7 +27,7 @@ public static partial class EventNames
     internal static IReadOnlySet<string> RegisteredWith(IEnumerable<Documents.DocumentTypeDefinition> documentTypes) =>
         MasterDataNames.Concat(documentTypes.SelectMany(type => type.Transitions).Select(transition => transition.EventName)).ToHashSet(StringComparer.Ordinal);
 
-    private static IEnumerable<string> MasterDataNames =>
+    internal static IEnumerable<string> MasterDataNames =>
         [
             Generated("ITEM", "CREATE"),
             Generated("ITEM_COMPANY", "CREATE"),
