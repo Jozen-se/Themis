@@ -82,19 +82,43 @@ public sealed class CompanyPostingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task H1_2_R_MD_06_D_65_D_80_after_the_first_posting_the_same_time_zone_in_another_letter_case_is_no_change_of_it_and_is_stored_as_typed()
+    public async Task H1_2_R_MD_06_D_65_D_80_D_87_after_the_first_posting_the_official_spelling_of_a_time_zone_stored_in_another_letter_case_is_no_change_of_it_and_another_zone_is()
     {
-        const string Typed = "europe/STOCKHOLM";
         Guid item = await CreateItemAsync("CP-CASE");
         (_, CommandReply posted) = await PostNewAsync("cp-case", [Line(1, item, "10", enteredUnitCost: "1.00")]);
         Assert.True(posted.Status == 200, posted.Body);
+        await StoreTimeZoneAsync("europe/STOCKHOLM");
 
-        CommandReply typed = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(timeZone: Typed), "cp-case-typed", ifMatch: "\"1\"", cancellationToken: Ct);
-        CommandReply another = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(timeZone: "europe/helsinki"), "cp-case-another", ifMatch: "\"2\"", cancellationToken: Ct);
+        CommandReply another = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(timeZone: "Europe/Helsinki"), "cp-case-another", ifMatch: "\"1\"", cancellationToken: Ct);
+        CommandReply official = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(), "cp-case-official", ifMatch: "\"1\"", cancellationToken: Ct);
 
-        Assert.True(typed.Status == 200, typed.Body);
         Assert.Equal((422, "R-MD-06", "company_time_zone_fixed"), (another.Status, another.RuleId, another.Code));
-        Assert.Equal($"{Typed} 2", await _host.ScalarAsync("SELECT time_zone || ' ' || version FROM kernel.company WHERE id = @id", Ct, ("id", Se01)));
+        Assert.True(official.Status == 200, official.Body);
+        Assert.Equal("Europe/Stockholm 2", await StoredTimeZoneAsync());
+    }
+
+    [Fact]
+    public async Task D_87_R_TIME_01_R_AUD_01_COMPANY_UPDATE_repairs_a_time_zone_stored_in_another_letter_case_after_the_first_posting_so_the_companys_commands_work_in_a_new_process()
+    {
+        Guid item = await CreateItemAsync("CP-REPAIR");
+        (_, CommandReply posted) = await PostNewAsync("cp-repair", [Line(1, item, "10", enteredUnitCost: "1.00")]);
+        Assert.True(posted.Status == 200, posted.Body);
+        Guid draft = await DraftAsync("cp-repair-draft", [Line(1, item, "5", enteredUnitCost: "1.00")]);
+        await StoreTimeZoneAsync("europe/stockholm");
+        // The state of a new process: .NET has looked no zone up. A command that reads the stored name now answers 500.
+        TimeZoneInfo.ClearCachedData();
+
+        CommandReply repaired = await _host.PostAsync(OrganisationBodies.CompanyUpdate(Se01), OrganisationBodies.Se01Update(), "cp-repair-update", ifMatch: "\"1\"", cancellationToken: Ct);
+        TimeZoneInfo.ClearCachedData();
+        CommandReply created = await PostItemAsync("CP-REPAIR-2");
+        TimeZoneInfo.ClearCachedData();
+        CommandReply postedAfter = await PostAsync(draft, "cp-repair-post");
+
+        Assert.True(repaired.Status == 200, repaired.Body);
+        Assert.Equal("Europe/Stockholm 2", await StoredTimeZoneAsync());
+        Assert.True(created.Status == 200, created.Body);
+        Assert.True(postedAfter.Status == 200, postedAfter.Body);
+        Assert.Equal("europe/stockholm > Europe/Stockholm", await _host.ScalarAsync("SELECT (changes->'timeZone'->>'before') || ' > ' || (changes->'timeZone'->>'after') FROM kernel.audit_event WHERE command_name = 'COMPANY.UPDATE' AND entity_id = @id", Ct, ("id", Se01)));
     }
 
     [Fact]
@@ -290,9 +314,17 @@ public sealed class CompanyPostingTests : IAsyncLifetime
         _ => throw new ArgumentOutOfRangeException(nameof(attribute), attribute, null),
     };
 
+    /// <summary>Test data: a name in another letter case, which a command could store before D-87.</summary>
+    private Task<object?> StoreTimeZoneAsync(string name) => _host.ScalarAsync("UPDATE kernel.company SET time_zone = @zone WHERE id = @id", Ct, ("zone", name), ("id", Se01));
+
+    private async Task<string> StoredTimeZoneAsync() => (string)(await _host.ScalarAsync("SELECT time_zone || ' ' || version FROM kernel.company WHERE id = @id", Ct, ("id", Se01)))!;
+
+    private Task<CommandReply> PostItemAsync(string number) =>
+        _host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-" + number, cancellationToken: Ct);
+
     private async Task<Guid> CreateItemAsync(string number)
     {
-        CommandReply reply = await _host.PostAsync(Items, new { companyId = Se01, itemNumber = number, description = $"Item {number}", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "item-" + number, cancellationToken: Ct);
+        CommandReply reply = await PostItemAsync(number);
         Assert.True(reply.Status == 200, reply.Body);
         return reply.Json!["id"]!.GetValue<Guid>();
     }

@@ -58,7 +58,7 @@ public sealed class CompanyTimeZoneSegregationTests : IClassFixture<SeededDataba
     }
 
     [Fact]
-    public async Task H1_2_R_SEC_02_D_80_COMPANY_UPDATE_with_the_same_time_zone_in_another_letter_case_is_no_change_of_it_so_a_pair_already_held_does_not_refuse_it()
+    public async Task H1_2_R_SEC_02_D_80_D_87_COMPANY_UPDATE_with_the_official_spelling_of_a_time_zone_stored_in_another_letter_case_is_no_change_of_it_so_a_pair_already_held_does_not_refuse_it()
     {
         Guid company = await _access.CreateUpdatableCompanyAsync(West);
         (Guid user, _) = await _access.CreateUserAsync();
@@ -68,13 +68,16 @@ public sealed class CompanyTimeZoneSegregationTests : IClassFixture<SeededDataba
         // Completed past the commands: every change of the zone is refused while the user holds the pair.
         await _access.PlantAssignmentAsync(user, reader, company, AccessControlHarness.Today.AddDays(-5));
 
-        CommandReply sameZone = await _access.UpdateCompanyAsync(company, West.ToLowerInvariant());
+        // Test data: a name in another letter case, which a command could store before D-87.
+        Assert.NotEqual(West, West.ToLowerInvariant());
+        await _access.ScalarAsync("UPDATE kernel.company SET time_zone = @zone WHERE id = @id", ("zone", West.ToLowerInvariant()), ("id", company));
+
+        CommandReply sameZone = await _access.UpdateCompanyAsync(company, West);
         CommandReply anotherZone = await _access.UpdateCompanyAsync(company, East);
 
         Assert.True(sameZone.Status == 200, sameZone.Body);
         Assert.Equal((422, "R-SEC-02", "segregation_of_duties_conflict"), (anotherZone.Status, anotherZone.RuleId, anotherZone.Code));
-        Assert.NotEqual(West, West.ToLowerInvariant());
-        Assert.Equal($"{West.ToLowerInvariant()} 2", await ZoneAsync(company));
+        Assert.Equal($"{West} 2", await ZoneAsync(company));
     }
 
     [Fact]
