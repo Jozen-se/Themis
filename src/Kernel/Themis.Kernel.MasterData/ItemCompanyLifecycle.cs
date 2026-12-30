@@ -106,7 +106,7 @@ internal static class ItemCompanyLifecycle
         {
             // D-69 (P7-8): the reason has no column; it is recorded in the audit event's changes and in the BLOCKED payload.
             changes["reason"] = new FieldChange(null, reason);
-            payload = new ItemCompanyBlockedPayload(after.Id, after.ItemId, after.CompanyId, after.Status, after.ItemPostingGroup, after.TaxClass, after.CostingMethod, after.SalesAllowed, after.PurchaseAllowed, after.DefaultWarehouseId, after.Version, reason);
+            payload = new ItemCompanyBlockedPayload(after.Id, after.ItemId, after.CompanyId, after.Status, after.ItemPostingGroup, after.TaxClass, after.CostingMethod, after.SalesAllowed, after.PurchaseAllowed, after.DefaultWarehouseId, after.DefaultPurchaseUnit, after.ReorderPoint, after.ReorderQuantity, after.SafetyStock, after.LeadTimeDays, after.Version, reason);
         }
 
         // R-AUD-01, D-44, D-50: one audit event and one event for the changed row, with its company in the envelope.
@@ -127,7 +127,7 @@ internal static class ItemCompanyLifecycle
     }
 
     /// <summary>The ITEM_COMPANY_BLOCKED payload: the row with the reason, which has no column of its own (D-69).</summary>
-    internal sealed record ItemCompanyBlockedPayload(Guid Id, Guid ItemId, Guid CompanyId, MasterDataStatus Status, Code ItemPostingGroup, TaxClass TaxClass, CostingMethod CostingMethod, bool SalesAllowed, bool PurchaseAllowed, Guid? DefaultWarehouseId, long Version, string Reason);
+    internal sealed record ItemCompanyBlockedPayload(Guid Id, Guid ItemId, Guid CompanyId, MasterDataStatus Status, Code ItemPostingGroup, TaxClass TaxClass, CostingMethod CostingMethod, bool SalesAllowed, bool PurchaseAllowed, Guid? DefaultWarehouseId, UnitCode? DefaultPurchaseUnit, decimal? ReorderPoint, decimal? ReorderQuantity, decimal? SafetyStock, int? LeadTimeDays, long Version, string Reason);
 }
 
 /// <summary>
@@ -191,7 +191,8 @@ internal static class ItemCompanyDeactivationGuards
 /// its locks (its versioned update and the company row lock) and its guards, before its audit and outbox writes, so the race tests can hold the command
 /// while a posting or a posting profile rule command waits. Since milestone 2 step 7b ITEM_COMPANY.CREATE calls it after its
 /// item and company row locks and its D-71 check (verb CREATE), and ITEM_COMPANY.UPDATE after its company row lock and its D-71
-/// check, only when the group changes on an Active row (verb UPDATE). Internal to the master data capability; the production
+/// check when the group changes on an Active row, and since milestone 3 step 2 also when it holds the item row or an item unit row
+/// FOR SHARE (verb UPDATE). Internal to the master data capability; the production
 /// registration does nothing.
 /// </summary>
 internal interface IItemCompanyLifecycleSeam

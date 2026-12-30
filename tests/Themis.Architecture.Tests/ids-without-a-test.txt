@@ -11,7 +11,6 @@ R-O2C-03 | Deliveries come with Phase 1 (phase list).
 R-O2C-04 | Deliveries and goods issue come with Phase 1 (phase list).
 R-O2C-06 | Pricing comes with Phase 1 (D-55).
 R-O2C-09 | Sales orders and reservations come with Phase 1 (phase list, D-55).
-R-UOM-01 | Order units of an item with their factors come with Phase 1 (D-55).
 
 # Phase 1 at the earliest
 I-13 | Applies from the first posting in a foreign currency, Phase 1 at the earliest (Specification, D-55).

@@ -77,6 +77,10 @@ public sealed class PermissionCatalogTests
         SystemRoleDefinition chart = Assert.Single(owners, role => role.Permissions.Contains("CHART_OF_ACCOUNTS.CREATE"));
         Assert.Equal(["EXCHANGE_RATE.CREATE", "EXCHANGE_RATE.READ", "EXCHANGE_RATE.UPDATE"], chart.Permissions.Where(code => code.StartsWith("EXCHANGE_RATE.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Equal(6, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("PAYMENT_TERMS.", StringComparison.Ordinal) || code.StartsWith("EXCHANGE_RATE.", StringComparison.Ordinal)));
+        // Milestone 3 step 2 (D-86, P32-16): the item owner keeps the item units, and no other owner role does.
+        SystemRoleDefinition item = Assert.Single(owners, role => role.Permissions.Contains("ITEM.CREATE"));
+        Assert.Equal(["ITEM_UNIT.CREATE", "ITEM_UNIT.READ", "ITEM_UNIT.UPDATE"], item.Permissions.Where(code => code.StartsWith("ITEM_UNIT.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Equal(3, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("ITEM_UNIT.", StringComparison.Ordinal)));
         // No owner role takes the fiscal calendar or the settings; the number series are the organisation owner's.
         Assert.DoesNotContain(owners.SelectMany(role => role.Permissions), code => code.StartsWith("FISCAL_", StringComparison.Ordinal) || code.StartsWith("SETTING.", StringComparison.Ordinal));
     }
@@ -158,6 +162,8 @@ public sealed class PermissionCatalogTests
             "INVARIANT_RUN.READ",
             // Milestone 3 step 2 (D-86, P32-7): payment terms and exchange rates.
             "PAYMENT_TERMS.CREATE", "PAYMENT_TERMS.UPDATE", "PAYMENT_TERMS.READ", "EXCHANGE_RATE.CREATE", "EXCHANGE_RATE.UPDATE", "EXCHANGE_RATE.READ",
+            // Milestone 3 step 2 (D-86, P32-16): item units, installation-wide as their item.
+            "ITEM_UNIT.CREATE", "ITEM_UNIT.UPDATE", "ITEM_UNIT.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

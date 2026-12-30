@@ -257,6 +257,11 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(GetExchangeRate)] = _ => [Sample<GetExchangeRate>()],
         [typeof(ListExchangeRates)] = _ => [Sample<ListExchangeRates>()],
         // Milestone 2 step 12 (P12-2): the lot commands and reads, installation scope as the item.
+        // Milestone 3 step 2, release 2-2 (P32-16): the item unit commands and reads.
+        [typeof(CreateItemUnit)] = _ => [Sample<CreateItemUnit>()],
+        [typeof(UpdateItemUnit)] = _ => [Sample<UpdateItemUnit>()],
+        [typeof(GetItemUnit)] = _ => [Sample<GetItemUnit>()],
+        [typeof(ListItemUnits)] = _ => [Sample<ListItemUnits>()],
         [typeof(CreateLot)] = _ => [Sample<CreateLot>()],
         [typeof(UpdateLot)] = _ => [Sample<UpdateLot>()],
         [typeof(BlockLot)] = _ => [Sample<BlockLot>()],

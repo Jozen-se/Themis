@@ -1818,9 +1818,25 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("item_posting_group");
 
+                    b.Property<int?>("LeadTimeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("lead_time_days");
+
                     b.Property<bool>("PurchaseAllowed")
                         .HasColumnType("boolean")
                         .HasColumnName("purchase_allowed");
+
+                    b.Property<decimal?>("ReorderPoint")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("reorder_point");
+
+                    b.Property<decimal?>("ReorderQuantity")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("reorder_quantity");
+
+                    b.Property<decimal?>("SafetyStock")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("safety_stock");
 
                     b.Property<bool>("SalesAllowed")
                         .HasColumnType("boolean")
@@ -1864,9 +1880,20 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("DefaultWarehouseId", "CompanyId");
 
+                    b.HasIndex("ItemId", "DefaultPurchaseUnit")
+                        .HasDatabaseName("ix_item_company_item_default_purchase_unit");
+
                     b.ToTable("item_company", "kernel", t =>
                         {
                             t.HasCheckConstraint("ck_item_company_costing_method", "costing_method IN ('MovingAverage')");
+
+                            t.HasCheckConstraint("ck_item_company_lead_time_days", "lead_time_days IS NULL OR lead_time_days BETWEEN 0 AND 3650");
+
+                            t.HasCheckConstraint("ck_item_company_reorder_point", "reorder_point IS NULL OR (reorder_point >= 0 AND reorder_point <> 'NaN'::numeric)");
+
+                            t.HasCheckConstraint("ck_item_company_reorder_quantity", "reorder_quantity IS NULL OR (reorder_quantity >= 0 AND reorder_quantity <> 'NaN'::numeric)");
+
+                            t.HasCheckConstraint("ck_item_company_safety_stock", "safety_stock IS NULL OR (safety_stock >= 0 AND safety_stock <> 'NaN'::numeric)");
 
                             t.HasCheckConstraint("ck_item_company_status", "status IN ('Active', 'Blocked', 'Inactive')");
 
@@ -1929,6 +1956,78 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasName("ak_item_posting_group_code");
 
                     b.ToTable("item_posting_group", "kernel");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.ItemUnit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<decimal>("FactorToBase")
+                        .HasColumnType("numeric(20,10)")
+                        .HasColumnName("factor_to_base");
+
+                    b.Property<bool>("ForPurchase")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_purchase");
+
+                    b.Property<bool>("ForSales")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_sales");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("UnitCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("unit_code");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_item_unit");
+
+                    b.HasAlternateKey("ItemId", "UnitCode")
+                        .HasName("ak_item_unit_item_unit_code");
+
+                    b.ToTable("item_unit", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_item_unit_factor_to_base_positive", "factor_to_base > 0 AND factor_to_base <> 'NaN'::numeric");
+
+                            t.HasCheckConstraint("ck_item_unit_purposes", "for_sales OR for_purchase");
+                        });
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Lot", b =>
@@ -4264,6 +4363,23 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_item_company_default_warehouse_company");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.ItemUnit", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId", "DefaultPurchaseUnit")
+                        .HasPrincipalKey("ItemId", "UnitCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_item_company_default_purchase_unit");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.ItemUnit", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_item_unit_item");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Lot", b =>

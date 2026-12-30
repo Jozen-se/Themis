@@ -36,6 +36,7 @@ permission covers every read of its type; each other one is checked by the comma
 | `ITEM.READ` | company | Normal | its reads |
 | `ITEM_COMPANY.READ` | company | Normal | its reads |
 | `ITEM_POSTING_GROUP.READ` | installation | Normal | its reads |
+| `ITEM_UNIT.READ` | installation | Normal | its reads |
 | `LOT.READ` | installation | Normal | its reads |
 | `MANUAL_JOURNAL.READ` | company | Normal | its reads |
 | `MASTER_DATA_DOMAIN.READ` | installation | Normal | its reads |
@@ -389,10 +390,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `CreateItem` |
 | Permission | `ITEM.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, R-LED-08, R-DOC-01 |
+| Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, D-86, R-LED-08, R-DOC-01 |
 | Audits | Item, ItemCompany |
 | Events | `ITEM_CREATED`, `ITEM_COMPANY_CREATED` |
-| Errors | `item_number_required`, `base_unit_required`, `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_type_required`, `lot_tracking_required`, `tax_class_required`, `costing_method_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
+| Errors | `item_number_required`, `base_unit_required`, `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_type_required`, `lot_tracking_required`, `tax_class_required`, `costing_method_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `default_purchase_unit_invalid`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `lead_time_days_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
 
 ## ITEM.UPDATE
 
@@ -401,7 +402,7 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `UpdateItem` |
 | Permission | `ITEM.UPDATE` |
 | If-Match | required |
-| Rules | R-API-02, R-MD-06, D-72, D-76, R-INV-02, R-PP-05, D-71, R-LED-08, D-43 |
+| Rules | R-API-02, R-MD-06, D-72, D-76, D-86, R-INV-02, R-PP-05, D-71, R-LED-08, D-43 |
 | Audits | Item |
 | Events | `ITEM_UPDATED` |
 | Errors | `base_unit_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `item_type_required`, `lot_tracking_required`, `item_not_found`, `version_stale`, `item_number_fixed`, `base_unit_unknown`, `quantity_precision`, `item_type_fixed`, `base_unit_fixed`, `lot_tracking_fixed`, `posting_profile_incomplete` |
@@ -425,10 +426,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `CreateItemCompany` |
 | Permission | `ITEM_COMPANY.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, RR-45, R-PP-05, D-71, D-72, RR-145, R-LED-08, R-DOC-01, D-43, R-SEC-01 |
+| Rules | R-MD-05, RR-45, R-PP-05, D-71, D-72, D-86, R-INV-02, R-MD-06, RR-145, R-LED-08, R-DOC-01, D-43, R-SEC-01 |
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_CREATED` |
-| Errors | `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_required`, `tax_class_required`, `costing_method_required`, `default_unit_not_supported`, `item_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `company_unknown`, `item_company_duplicate`, `posting_profile_incomplete` |
+| Errors | `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_required`, `tax_class_required`, `costing_method_required`, `default_unit_not_supported`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `value_out_of_range`, `lead_time_days_out_of_range`, `default_purchase_unit_invalid`, `quantity_precision`, `item_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `company_unknown`, `item_company_duplicate`, `posting_profile_incomplete` |
 
 ## ITEM_COMPANY.DEACTIVATE
 
@@ -473,10 +474,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `UpdateItemCompany` |
 | Permission | `ITEM_COMPANY.UPDATE` |
 | If-Match | required |
-| Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, R-LED-08, D-43, R-SEC-01 |
+| Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, D-86, R-INV-02, R-MD-06, R-LED-08, D-43, R-SEC-01 |
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_UPDATED` |
-| Errors | `item_posting_group_required`, `tax_class_required`, `sales_allowed_required`, `purchase_allowed_required`, `default_unit_not_supported`, `item_company_not_found`, `version_stale`, `transition_not_allowed`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `posting_profile_incomplete` |
+| Errors | `item_posting_group_required`, `tax_class_required`, `sales_allowed_required`, `purchase_allowed_required`, `default_unit_not_supported`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `value_out_of_range`, `lead_time_days_out_of_range`, `default_purchase_unit_invalid`, `quantity_precision`, `item_company_not_found`, `version_stale`, `transition_not_allowed`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `posting_profile_incomplete` |
 
 ## ITEM_POSTING_GROUP.CREATE
 
@@ -501,6 +502,30 @@ permission covers every read of its type; each other one is checked by the comma
 | Audits | ItemPostingGroup |
 | Events | `ITEM_POSTING_GROUP_UPDATED` |
 | Errors | `item_posting_group_code_fixed`, `name_required`, `name_too_long`, `item_posting_group_not_found`, `version_stale` |
+
+## ITEM_UNIT.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateItemUnit` |
+| Permission | `ITEM_UNIT.CREATE` |
+| If-Match | no |
+| Rules | D-86, R-MD-05, RR-45, R-MD-06, R-MON-01, R-LED-08, D-43 |
+| Audits | ItemUnit |
+| Events | `ITEM_UNIT_CREATED` |
+| Errors | `item_required`, `unit_code_required`, `factor_to_base_required`, `factor_to_base_not_positive`, `value_out_of_range`, `purposes_required`, `item_unknown`, `unit_code_is_base_unit`, `item_unit_duplicate` |
+
+## ITEM_UNIT.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateItemUnit` |
+| Permission | `ITEM_UNIT.UPDATE` |
+| If-Match | required |
+| Rules | D-86, R-API-02, R-UOM-01, R-DOC-01, R-MON-01, R-LED-08 |
+| Audits | ItemUnit |
+| Events | `ITEM_UNIT_UPDATED` |
+| Errors | `item_unit_key_fixed`, `factor_to_base_required`, `factor_to_base_not_positive`, `value_out_of_range`, `purposes_required`, `item_unit_not_found`, `version_stale`, `item_unit_factor_fixed`, `item_unit_purpose_in_use` |
 
 ## LOT.BLOCK_LOT
 

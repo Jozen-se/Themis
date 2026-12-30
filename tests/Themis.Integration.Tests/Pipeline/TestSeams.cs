@@ -260,6 +260,18 @@ internal sealed class TestLotCreateSeam : ILotCreateSeam
 }
 
 /// <summary>
+/// Milestone 3 step 2: the item unit seam of the race tests (P32-11, P32-13, D-86): runs whatever a test set while ITEM_UNIT.CREATE holds the item
+/// row FOR SHARE, before its insert, or while ITEM_UNIT.UPDATE holds its own row, after its guards. Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestItemUnitSeam : IItemUnitSeam
+{
+    public Func<string, CancellationToken, Task>? AfterLocks { get; set; }
+
+    public Task AfterLocksAsync(string verb, CancellationToken cancellationToken) =>
+        AfterLocks?.Invoke(verb, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>
 /// Milestone 2 step 8b (P8-8): the test implementation of the party seam; runs whatever a test set right after the class 0
 /// advisory lock of the duplicate check and right after a party command's versioned update. Nothing set means nothing happens.
 /// </summary>

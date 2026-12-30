@@ -86,6 +86,9 @@ internal static class PermissionCatalog
     public const string ExchangeRateCreate = "EXCHANGE_RATE.CREATE";
     public const string ExchangeRateUpdate = "EXCHANGE_RATE.UPDATE";
     public const string ExchangeRateRead = "EXCHANGE_RATE.READ";
+    public const string ItemUnitCreate = "ITEM_UNIT.CREATE";
+    public const string ItemUnitUpdate = "ITEM_UNIT.UPDATE";
+    public const string ItemUnitRead = "ITEM_UNIT.READ";
     public const string PostingProfileRuleCreate = "POSTING_PROFILE_RULE.CREATE";
     public const string PostingProfileRuleUpdate = "POSTING_PROFILE_RULE.UPDATE";
     public const string PostingProfileRuleEnd = "POSTING_PROFILE_RULE.END";
@@ -264,6 +267,10 @@ internal static class PermissionCatalog
             new(ExchangeRateCreate, PermissionRiskLevel.Normal, InstallationScope: true),
             new(ExchangeRateUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
             new(ExchangeRateRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // Milestone 3 step 2, release 2-2 (D-86, P32-16): item units belong to the installation, as the item (D-43); all Normal, no conflict pair.
+            new(ItemUnitCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ItemUnitUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ItemUnitRead, PermissionRiskLevel.Normal, InstallationScope: true),
             // Step 13 brief (milestone 2; D-78, P13-5 to P13-7): every command on users, roles and role assignments is Sensitive and
             // every read Normal, all installation-scope; ROLE.SET_PERMISSIONS and ROLE_ASSIGNMENT.ASSIGN are each in one conflict pair below (release 13-3).
             new(UserCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),

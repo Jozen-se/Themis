@@ -26,6 +26,7 @@ one, can do the same.
 | `20261225223927_ConflictPairsDomainsAndAuditQuery` | `kernel.audit_event` |
 | `20261226222035_AccountLineItemFields` | `kernel.document_line` |
 | `20261229220427_DocumentTypeStatuses` | `kernel.document` |
+| `20261230075105_ItemUnitAndReplenishment` | `kernel.item_company` |
 
 The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
 `log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
@@ -65,6 +66,26 @@ installation nobody can use the new commands and reads until a user with the rol
 The command is ROLE.SET_PERMISSIONS (`POST /v1/kernel/roles/{id}/set-permissions`). It takes the **whole** list of the role's permissions, so read the
 role first and send its present list with the three added; a list of only the three takes the others away. A role of the installation's own
 works as well. A new installation has the permissions from the start.
+
+## Item units: give the item owner role its permissions
+
+Milestone 3, release 2-2 adds item units with three permissions, and four empty columns to `kernel.item_company`. No bootstrap script is needed
+before the migrator. The migration blocks reads and writes of `kernel.item_company` until it commits, and reads that table once for each of its
+four checks and once for an index; it changes no row. In a trial on a table of the same shape with 1,000,000 rows, the four checks took about 0.1 s
+each and the index 0.4 s. That was one run on one machine with synthetic rows, so time your own copy as described above.
+
+The migration stops, and changes nothing, when a row holds a `default_purchase_unit`. No command could store one before this release, so such a
+row was changed directly in the database; find it with `SELECT id, item_id, default_purchase_unit FROM kernel.item_company WHERE default_purchase_unit IS NOT NULL`.
+
+As with the payment terms above, an installation that was set up **before** the release must add the permissions to its role with ROLE.SET_PERMISSIONS,
+which takes the **whole** list of the role's permissions:
+
+| Role | Permissions to add |
+|---|---|
+| `ITEM_OWNER` | `ITEM_UNIT.CREATE`, `ITEM_UNIT.UPDATE`, `ITEM_UNIT.READ` |
+
+A client that sends `ITEM_COMPANY.UPDATE` restates the whole row, so one that was written before this release clears the row's default purchase
+unit, reorder point, reorder quantity, safety stock and lead time each time it is used. Update such a client before the values are entered.
 
 ## Which database roles a request may use
 

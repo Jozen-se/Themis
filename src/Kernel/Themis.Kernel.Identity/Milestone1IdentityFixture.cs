@@ -216,6 +216,10 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.ExchangeRateCreate,
                 PermissionCatalog.ExchangeRateUpdate,
                 PermissionCatalog.ExchangeRateRead,
+                // Milestone 3 step 2, release 2-2 (P32-16): item units.
+                PermissionCatalog.ItemUnitCreate,
+                PermissionCatalog.ItemUnitUpdate,
+                PermissionCatalog.ItemUnitRead,
             ]),
             new RoleDefinition(JournalPreparerRoleId, Code.From(JournalPreparerRoleCode), "Journal preparer",
             [

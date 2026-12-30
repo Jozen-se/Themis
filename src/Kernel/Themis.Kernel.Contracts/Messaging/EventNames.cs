@@ -92,6 +92,9 @@ public static partial class EventNames
             Generated("PAYMENT_TERMS", "UPDATE"),
             Generated("EXCHANGE_RATE", "CREATE"),
             Generated("EXCHANGE_RATE", "UPDATE"),
+            // Milestone 3 step 2, release 2-2 (P32-9).
+            Generated("ITEM_UNIT", "CREATE"),
+            Generated("ITEM_UNIT", "UPDATE"),
             // Milestone 2 step 13 (D-44, D-78): users, roles and role assignments, and the installation of the operator tool.
             Generated("USER", "CREATE"),
             Generated("USER", "UPDATE"),

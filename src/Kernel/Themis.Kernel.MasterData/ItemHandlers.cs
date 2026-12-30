@@ -74,6 +74,11 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             return minimumError;
         }
 
+        if (ItemCompanyChecks.QuantityPrecision(command.ReorderPoint, command.ReorderQuantity, command.SafetyStock, command.BaseUnit, unitDecimals.Value) is { } quantityError)
+        {
+            return quantityError;
+        }
+
         if (!await ItemStore.ItemPostingGroupExistsAsync(unitOfWork, command.ItemPostingGroup, cancellationToken))
         {
             return Error.Validation("item_posting_group_unknown", $"Item posting group {command.ItemPostingGroup} does not exist.");
@@ -126,6 +131,11 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             command.SalesAllowed!.Value,
             command.PurchaseAllowed!.Value,
             command.DefaultWarehouseId,
+            DefaultPurchaseUnit: null,
+            ItemCompanyChecks.AtUnit(command.ReorderPoint, unitDecimals.Value),
+            ItemCompanyChecks.AtUnit(command.ReorderQuantity, unitDecimals.Value),
+            ItemCompanyChecks.AtUnit(command.SafetyStock, unitDecimals.Value),
+            command.LeadTimeDays,
             Version: 1);
         // Quantities in the base unit are shown at the unit's decimals and the net weight without trailing zeros, on
         // create and on read alike (D-37, R-INV-02); the owner chose this over the storage scale of numeric(20,6).
@@ -206,9 +216,16 @@ internal sealed class CreateItemValidator : ICommandValidator<CreateItem>
         }
 
         // The members of the item's row in the company, the same as ITEM_COMPANY.CREATE's (R-API-05).
-        foreach (Error error in ItemCompanyChecks.Required(command.ItemPostingGroup, command.TaxClass, command.CostingMethod, checkCostingMethod: true, command.SalesAllowed, command.PurchaseAllowed))
+        foreach (Error error in ItemCompanyChecks.Required(command.ItemPostingGroup, command.TaxClass, command.CostingMethod, checkCostingMethod: true, command.SalesAllowed, command.PurchaseAllowed)
+            .Concat(ItemCompanyChecks.Replenishment(command.ReorderPoint, command.ReorderQuantity, command.SafetyStock, command.LeadTimeDays)))
         {
             yield return error;
+        }
+
+        // P32-13 (D-86): a new item has no ItemUnit yet, so only an empty default purchase unit, the base unit, can be right.
+        if (command.DefaultPurchaseUnit is { } purchaseUnit)
+        {
+            yield return ItemCompanyChecks.DefaultPurchaseUnitInvalid($"A new item has no item units, so {purchaseUnit} cannot be its default purchase unit; leave it empty for the base unit.");
         }
     }
 
@@ -314,6 +331,11 @@ internal static class ItemAudit
         ["salesAllowed"] = new(null, row.SalesAllowed ? "True" : "False"),
         ["purchaseAllowed"] = new(null, row.PurchaseAllowed ? "True" : "False"),
         ["defaultWarehouseId"] = new(null, row.DefaultWarehouseId?.ToString()),
+        ["defaultPurchaseUnit"] = new(null, row.DefaultPurchaseUnit?.Value),
+        ["reorderPoint"] = new(null, Text(row.ReorderPoint)),
+        ["reorderQuantity"] = new(null, Text(row.ReorderQuantity)),
+        ["safetyStock"] = new(null, Text(row.SafetyStock)),
+        ["leadTimeDays"] = new(null, row.LeadTimeDays?.ToString(CultureInfo.InvariantCulture)),
     };
 
     /// <summary>The changed fields of an ItemCompany lifecycle command (milestone 2 step 7a): the status and the version.</summary>
@@ -355,6 +377,11 @@ internal static class ItemAudit
         Add("salesAllowed", before.SalesAllowed ? "True" : "False", after.SalesAllowed ? "True" : "False");
         Add("purchaseAllowed", before.PurchaseAllowed ? "True" : "False", after.PurchaseAllowed ? "True" : "False");
         Add("defaultWarehouseId", before.DefaultWarehouseId?.ToString(), after.DefaultWarehouseId?.ToString());
+        Add("defaultPurchaseUnit", before.DefaultPurchaseUnit?.Value, after.DefaultPurchaseUnit?.Value);
+        Add("reorderPoint", Text(before.ReorderPoint), Text(after.ReorderPoint));
+        Add("reorderQuantity", Text(before.ReorderQuantity), Text(after.ReorderQuantity));
+        Add("safetyStock", Text(before.SafetyStock), Text(after.SafetyStock));
+        Add("leadTimeDays", before.LeadTimeDays?.ToString(CultureInfo.InvariantCulture), after.LeadTimeDays?.ToString(CultureInfo.InvariantCulture));
         changes["version"] = new(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture));
         return changes;
 

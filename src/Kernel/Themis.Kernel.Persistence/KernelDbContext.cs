@@ -77,6 +77,8 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
+    public DbSet<ItemUnit> ItemUnits => Set<ItemUnit>();
+
     public DbSet<ItemCompany> ItemCompanies => Set<ItemCompany>();
 
     public DbSet<Account> Accounts => Set<Account>();

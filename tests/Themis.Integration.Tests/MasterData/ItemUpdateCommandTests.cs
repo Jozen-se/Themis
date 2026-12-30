@@ -7,7 +7,7 @@ namespace Themis.Integration.Tests.MasterData;
 /// <summary>
 /// The guards and effects of milestone 2 step 7b (P7-2 to P7-4, D-72): ITEM.UPDATE with the item attributes R-MD-06 fixes,
 /// ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE with the D-71 check of an activation, the advisory default warehouse and the
-/// refused default units. Every helper goes through the commands, as a client does.
+/// refused default units (since milestone 3 step 2 the default purchase unit is accepted as an item unit, P32-13). Every helper goes through the commands, as a client does.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
 [Trait("Category", "Integration")]
@@ -235,7 +235,8 @@ public sealed class ItemUpdateCommandTests : IAsyncLifetime
 
         Assert.Equal((400, "default_unit_not_supported"), (createUnit.Status, createUnit.Code));
         Assert.Equal("defaultSalesUnit", createUnit.Json!["errors"]![0]!["details"]!["field"]!.GetValue<string>());
-        Assert.Equal((400, "default_unit_not_supported"), (updateUnit.Status, updateUnit.Code));
+        // Milestone 3 step 2 (P32-13, D-86): the base unit's own code is no default purchase unit; an empty one means the base unit.
+        Assert.Equal((400, "default_purchase_unit_invalid"), (updateUnit.Status, updateUnit.Code));
         Assert.Equal((400, "default_warehouse_other_company"), (createWarehouse.Status, createWarehouse.Code));
         Assert.Equal((422, "R-DOC-01", "warehouse_not_active"), (updateWarehouse.Status, updateWarehouse.RuleId, updateWarehouse.Code));
 

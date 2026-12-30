@@ -115,6 +115,10 @@ internal static class AccessRoles
             PermissionCatalog.LotBlock,
             PermissionCatalog.LotRelease,
             PermissionCatalog.LotRead,
+            // Milestone 3 step 2 (D-86, P32-16).
+            PermissionCatalog.ItemUnitCreate,
+            PermissionCatalog.ItemUnitUpdate,
+            PermissionCatalog.ItemUnitRead,
         ])),
         new("POSTING_PROFILE", new(Code.From("POSTING_PROFILE_OWNER"), "Posting profile owner",
         [

@@ -14,7 +14,7 @@ namespace Themis.Kernel.MasterData;
 internal static class ItemStore
 {
     private const string ItemColumns = "i.id, i.item_number, i.description, i.item_type, i.base_unit, i.lot_tracking, i.net_weight_kg, i.sales_multiple, i.min_order_qty, i.version";
-    private const string CompanyColumns = "c.id, c.company_id, c.status, c.item_posting_group, c.tax_class, c.costing_method, c.sales_allowed, c.purchase_allowed, c.default_warehouse_id, c.version";
+    private const string CompanyColumns = "c.id, c.company_id, c.status, c.item_posting_group, c.tax_class, c.costing_method, c.sales_allowed, c.purchase_allowed, c.default_warehouse_id, c.default_purchase_unit, c.reorder_point, c.reorder_quantity, c.safety_stock, c.lead_time_days, c.version";
 
     public static async Task<bool> ItemNumberExistsAsync(IUnitOfWork unitOfWork, Code itemNumber, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT count(*) FROM kernel.item WHERE item_number = @number", new Dictionary<string, object?> { ["number"] = itemNumber.Value }, cancellationToken) is long count && count > 0;
@@ -71,8 +71,8 @@ internal static class ItemStore
     public static Task InsertItemCompanyAsync(IUnitOfWork unitOfWork, Guid itemId, ItemCompanyView row, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.item_company (id, item_id, company_id, status, item_posting_group, tax_class, costing_method, sales_allowed, purchase_allowed, default_warehouse_id, created_at, created_by, updated_at, updated_by, version)
-            VALUES (@id, @item, @company, @status, @group, @tax, @costing, @sales, @purchase, @warehouse, @now, @by, @now, @by, @version)
+            INSERT INTO kernel.item_company (id, item_id, company_id, status, item_posting_group, tax_class, costing_method, sales_allowed, purchase_allowed, default_warehouse_id, default_purchase_unit, reorder_point, reorder_quantity, safety_stock, lead_time_days, created_at, created_by, updated_at, updated_by, version)
+            VALUES (@id, @item, @company, @status, @group, @tax, @costing, @sales, @purchase, @warehouse, @purchaseUnit::text, @reorderPoint::numeric, @reorderQuantity::numeric, @safetyStock::numeric, @leadTime::integer, @now, @by, @now, @by, @version)
             """,
             new Dictionary<string, object?>
             {
@@ -86,6 +86,11 @@ internal static class ItemStore
                 ["sales"] = row.SalesAllowed,
                 ["purchase"] = row.PurchaseAllowed,
                 ["warehouse"] = row.DefaultWarehouseId,
+                ["purchaseUnit"] = row.DefaultPurchaseUnit?.Value,
+                ["reorderPoint"] = row.ReorderPoint,
+                ["reorderQuantity"] = row.ReorderQuantity,
+                ["safetyStock"] = row.SafetyStock,
+                ["leadTime"] = row.LeadTimeDays,
                 ["now"] = now,
                 ["by"] = by.Value,
                 ["version"] = row.Version,
@@ -113,7 +118,7 @@ internal static class ItemStore
     /// <summary>Quantities read back at the unit's decimals and the net weight without trailing zeros, as the create returned them (D-37).</summary>
     private static ItemView Read(DbDataReader reader)
     {
-        int unitDecimals = reader.GetInt32(20);
+        int unitDecimals = reader.GetInt32(25);
         return new ItemView(
         reader.GetGuid(0),
         Code.From(reader.GetString(1)),
@@ -135,19 +140,27 @@ internal static class ItemStore
             reader.GetBoolean(16),
             reader.GetBoolean(17),
             reader.IsDBNull(18) ? null : reader.GetGuid(18),
-            reader.GetInt64(19)));
+            reader.IsDBNull(19) ? null : UnitCode.From(reader.GetString(19)),
+            Quantity(reader, 20, unitDecimals),
+            Quantity(reader, 21, unitDecimals),
+            Quantity(reader, 22, unitDecimals),
+            reader.IsDBNull(23) ? null : reader.GetInt32(23),
+            reader.GetInt64(24)));
     }
+
+    private static decimal? Quantity(DbDataReader reader, int column, int unitDecimals) =>
+        reader.IsDBNull(column) ? null : DecimalRounding.AtScale(reader.GetDecimal(column), unitDecimals);
 
     // ---- ItemCompany lifecycle (milestone 2 step 7a) -----------------------------------------------------------------
 
-    private const string ItemCompanyRowColumns = "c.id, c.item_id, c.company_id, c.status, c.item_posting_group, c.tax_class, c.costing_method, c.sales_allowed, c.purchase_allowed, c.default_warehouse_id, c.version";
+    private const string ItemCompanyRowColumns = "c.id, c.item_id, c.company_id, c.status, c.item_posting_group, c.tax_class, c.costing_method, c.sales_allowed, c.purchase_allowed, c.default_warehouse_id, c.default_purchase_unit, c.reorder_point, c.reorder_quantity, c.safety_stock, c.lead_time_days, c.version";
 
     /// <summary>One ItemCompany row by its id, in the company when one is given (ITEM_COMPANY.READ and the lifecycle commands, P7-4); else null.</summary>
     public static async Task<ItemCompanyRow?> FindItemCompanyAsync(IUnitOfWork unitOfWork, Guid id, Guid? companyId, CancellationToken cancellationToken)
     {
         string inCompany = companyId is null ? string.Empty : " AND c.company_id = @company";
         IReadOnlyList<ItemCompanyRow> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            $"SELECT {ItemCompanyRowColumns} FROM kernel.item_company c WHERE c.id = @id{inCompany}",
+            $"SELECT {ItemCompanyRowColumns}, u.decimals FROM kernel.item_company c JOIN kernel.item i ON i.id = c.item_id JOIN kernel.unit_of_measure u ON u.code = i.base_unit WHERE c.id = @id{inCompany}",
             new Dictionary<string, object?> { ["id"] = id, ["company"] = companyId },
             reader => new ItemCompanyRow(
                 reader.GetGuid(0),
@@ -160,7 +173,12 @@ internal static class ItemStore
                 reader.GetBoolean(7),
                 reader.GetBoolean(8),
                 reader.IsDBNull(9) ? null : reader.GetGuid(9),
-                reader.GetInt64(10)),
+                reader.IsDBNull(10) ? null : UnitCode.From(reader.GetString(10)),
+                Quantity(reader, 11, reader.GetInt32(16)),
+                Quantity(reader, 12, reader.GetInt32(16)),
+                Quantity(reader, 13, reader.GetInt32(16)),
+                reader.IsDBNull(14) ? null : reader.GetInt32(14),
+                reader.GetInt64(15)),
             cancellationToken);
         return rows.Count == 0 ? null : rows[0];
     }
@@ -287,6 +305,36 @@ internal static class ItemStore
     public static async Task<bool> LockItemForShareAsync(IUnitOfWork unitOfWork, Guid itemId, CancellationToken cancellationToken) =>
         (await unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.item WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = itemId }, reader => reader.GetGuid(0), cancellationToken)).Count == 1;
 
+    /// <summary>
+    /// The item's base unit and its decimals. Read in a statement after <see cref="LockItemForShareAsync"/>, it holds until the command
+    /// commits, because an ITEM.UPDATE of the base unit waits for that lock (R-MD-06, D-86).
+    /// </summary>
+    public static async Task<(UnitCode Unit, int Decimals)> BaseUnitAsync(IUnitOfWork unitOfWork, Guid itemId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<(UnitCode, int)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT i.base_unit, u.decimals FROM kernel.item i JOIN kernel.unit_of_measure u ON u.code = i.base_unit WHERE i.id = @id",
+            new Dictionary<string, object?> { ["id"] = itemId },
+            reader => (UnitCode.From(reader.GetString(0)), reader.GetInt32(1)),
+            cancellationToken);
+        return rows.Count == 1 ? rows[0] : throw new InvalidOperationException($"Item {itemId} has no row to read after its own lock.");
+    }
+
+    /// <summary>
+    /// R-MD-06 (D-86): the codes of the companies whose ItemCompany row of the item, in any status, holds a quantity in the base unit; 0 is a
+    /// quantity too. ITEM.UPDATE reads them in a statement after its own versioned update and locks none of them: a command that sets
+    /// one holds the item row FOR SHARE.
+    /// </summary>
+    public static Task<IReadOnlyList<string>> CompaniesWithQuantitiesAsync(IUnitOfWork unitOfWork, Guid itemId, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT co.code FROM kernel.item_company c JOIN kernel.company co ON co.id = c.company_id
+            WHERE c.item_id = @item AND (c.reorder_point IS NOT NULL OR c.reorder_quantity IS NOT NULL OR c.safety_stock IS NOT NULL)
+            ORDER BY co.code
+            """,
+            new Dictionary<string, object?> { ["item"] = itemId },
+            reader => reader.GetString(0),
+            cancellationToken);
+
     /// <summary>Whether the company exists; a company is never deleted (R-MD-03), so the answer holds without a lock.</summary>
     public static async Task<bool> CompanyExistsAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT count(*) FROM kernel.company WHERE id = @id", new Dictionary<string, object?> { ["id"] = companyId }, cancellationToken) is long count && count > 0;
@@ -304,6 +352,7 @@ internal static class ItemStore
             """
             UPDATE kernel.item_company
             SET item_posting_group = @group, tax_class = @tax, sales_allowed = @sales, purchase_allowed = @purchase, default_warehouse_id = @warehouse,
+                default_purchase_unit = @purchaseUnit::text, reorder_point = @reorderPoint::numeric, reorder_quantity = @reorderQuantity::numeric, safety_stock = @safetyStock::numeric, lead_time_days = @leadTime::integer,
                 updated_at = @now, updated_by = @by, version = @version
             WHERE id = @id AND version = @expected
             """,
@@ -315,6 +364,11 @@ internal static class ItemStore
                 ["sales"] = after.SalesAllowed,
                 ["purchase"] = after.PurchaseAllowed,
                 ["warehouse"] = after.DefaultWarehouseId,
+                ["purchaseUnit"] = after.DefaultPurchaseUnit?.Value,
+                ["reorderPoint"] = after.ReorderPoint,
+                ["reorderQuantity"] = after.ReorderQuantity,
+                ["safetyStock"] = after.SafetyStock,
+                ["leadTime"] = after.LeadTimeDays,
                 ["now"] = now,
                 ["by"] = by.Value,
                 ["version"] = after.Version,
