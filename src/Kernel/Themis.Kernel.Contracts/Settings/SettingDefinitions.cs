@@ -88,6 +88,9 @@ public static partial class SettingKeys
     /// <summary>The most lines a document may hold (RR-54).</summary>
     public const string DocumentMaxLines = "document.max_lines";
 
+    /// <summary>How many days older than the rate date a Daily exchange rate may be (R-MON-03, D-82, D-86); no code reads it before release 2-1 of milestone 3 step 2.</summary>
+    public const string DocumentExchangeRateMaxAgeDays = "document.exchange_rate_max_age_days";
+
     /// <summary>Whether a warehouse may go below zero on hand (R-INV-03, D-09); locked until a costing rule for negative quantities exists.</summary>
     public const string InventoryNegativeStockAllowed = "inventory.negative_stock_allowed";
 
