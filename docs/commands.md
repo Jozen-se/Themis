@@ -27,6 +27,7 @@ permission covers every read of its type; each other one is checked by the comma
 | `AUDIT.READ_PERSONAL_DATA` | installation | Sensitive | `AUDIT.READ` |
 | `CHART_OF_ACCOUNTS.READ` | installation | Normal | its reads |
 | `COMPANY.READ` | company | Normal | its reads |
+| `EXCHANGE_RATE.READ` | installation | Normal | its reads |
 | `FISCAL_PERIOD.POST_SOFT_CLOSED` | company | Sensitive | `INVENTORY_ADJUSTMENT.POST`, `INVENTORY_ADJUSTMENT.REVERSE`, `STOCK_STATUS_CHANGE.POST`, `STOCK_STATUS_CHANGE.REVERSE`, `MANUAL_JOURNAL.POST`, `MANUAL_JOURNAL.REVERSE` |
 | `FISCAL_YEAR.READ` | company | Normal | its reads |
 | `INSTALLATION_NUMBER_SERIES.READ` | installation | Normal | its reads |
@@ -41,6 +42,7 @@ permission covers every read of its type; each other one is checked by the comma
 | `NUMBER_SERIES.READ` | company | Normal | its reads |
 | `PARTY.OVERRIDE_DUPLICATE` | installation | Sensitive | `PARTY.CREATE`, `PARTY.UPDATE`, `COMPANY.CREATE`, `COMPANY.UPDATE` |
 | `PARTY.READ` | installation | Normal | its reads |
+| `PAYMENT_TERMS.READ` | installation | Normal | its reads |
 | `POSTING_PROFILE_RULE.READ` | company | Normal | its reads |
 | `ROLE.READ` | installation | Normal | its reads |
 | `ROLE_ASSIGNMENT.READ` | installation | Normal | its reads |
@@ -194,6 +196,30 @@ permission covers every read of its type; each other one is checked by the comma
 | Audits | Company, Party |
 | Events | `COMPANY_UPDATED`, `PARTY_UPDATED` |
 | Errors | `fiscal_year_start_month_required`, `legal_name_required`, `legal_name_too_long`, `organisation_number_required`, `organisation_number_too_long`, `organisation_number_invalid`, `vat_number_too_long`, `time_zone_required`, `time_zone_invalid`, `country_code_required`, `base_currency_required`, `fiscal_year_start_month_out_of_range`, `chart_of_accounts_required`, `tax_rounding_level_required`, `rounding_mode_required`, `company_not_found`, `version_stale`, `base_currency_unknown`, `chart_of_accounts_unknown`, `organisation_number_duplicate`, `company_code_fixed`, `company_base_currency_fixed`, `company_time_zone_fixed`, `company_country_code_fixed`, `company_organisation_number_fixed`, `company_rounding_mode_fixed`, `company_chart_of_accounts_fixed`, `company_fiscal_year_start_month_fixed`, `transition_not_allowed`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `duplicate_party`, `override_not_permitted`, `segregation_of_duties_conflict` |
+
+## EXCHANGE_RATE.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateExchangeRate` |
+| Permission | `EXCHANGE_RATE.CREATE` |
+| If-Match | no |
+| Rules | D-86, R-MD-05, RR-45, R-MON-01 |
+| Audits | ExchangeRate |
+| Events | `EXCHANGE_RATE_CREATED` |
+| Errors | `from_currency_required`, `to_currency_required`, `currencies_equal`, `rate_date_required`, `date_out_of_range`, `rate_required`, `rate_not_positive`, `value_out_of_range`, `rate_type_required`, `source_too_long`, `from_currency_unknown`, `to_currency_unknown`, `exchange_rate_duplicate` |
+
+## EXCHANGE_RATE.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdateExchangeRate` |
+| Permission | `EXCHANGE_RATE.UPDATE` |
+| If-Match | required |
+| Rules | D-86, R-API-02, R-MON-01 |
+| Audits | ExchangeRate |
+| Events | `EXCHANGE_RATE_UPDATED` |
+| Errors | `exchange_rate_key_fixed`, `rate_required`, `rate_not_positive`, `value_out_of_range`, `source_too_long`, `exchange_rate_not_found`, `version_stale` |
 
 ## FISCAL_PERIOD.CLOSE
 
@@ -708,6 +734,30 @@ permission covers every read of its type; each other one is checked by the comma
 | Audits | Party |
 | Events | `PARTY_UPDATED` |
 | Errors | `name_required`, `name_too_long`, `country_code_required`, `organisation_number_too_long`, `vat_number_too_long`, `language_too_long`, `is_sole_trader_required`, `sole_trader_not_applicable`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `party_not_found`, `version_stale`, `transition_not_allowed`, `party_field_owned_by_company`, `duplicate_party`, `override_not_permitted` |
+
+## PAYMENT_TERMS.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreatePaymentTerms` |
+| Permission | `PAYMENT_TERMS.CREATE` |
+| If-Match | no |
+| Rules | D-86, R-MD-05, RR-45 |
+| Audits | PaymentTerms |
+| Events | `PAYMENT_TERMS_CREATED` |
+| Errors | `code_required`, `name_required`, `name_too_long`, `net_days_required`, `net_days_out_of_range`, `basis_required`, `payment_terms_duplicate` |
+
+## PAYMENT_TERMS.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdatePaymentTerms` |
+| Permission | `PAYMENT_TERMS.UPDATE` |
+| If-Match | required |
+| Rules | D-86, R-API-02 |
+| Audits | PaymentTerms |
+| Events | `PAYMENT_TERMS_UPDATED` |
+| Errors | `payment_terms_code_fixed`, `name_required`, `name_too_long`, `net_days_required`, `net_days_out_of_range`, `basis_required`, `payment_terms_not_found`, `version_stale` |
 
 ## POSTING_PROFILE_RULE.CREATE
 

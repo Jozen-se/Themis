@@ -1,7 +1,9 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Identity;
+using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
@@ -34,6 +36,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
         typeof(ICompanyAccessCheck),
         // Milestone 3 step 1 (C-8, P31-6): the document contract, the one a process module calls between its own statements.
         typeof(IModuleDocuments),
+        // Milestone 3 step 2 (R-MON-03, P32-5): the exchange rate lookup, internal so that no module can call it.
+        typeof(IExchangeRateLookup),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>
@@ -52,7 +56,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
     [Fact]
     public void RR_62_every_Contracts_interface_that_takes_a_unit_of_work_is_classified()
     {
-        Type[] takesUnitOfWork = [.. typeof(IUnitOfWork).Assembly.GetExportedTypes()
+        // Internal interfaces too: a service that only kernel capabilities may call hands the connection back all the same.
+        Type[] takesUnitOfWork = [.. typeof(IUnitOfWork).Assembly.GetTypes()
             .Where(type => type.IsInterface && type.GetMethods().Any(method => method.GetParameters().Any(parameter => TakesUnitOfWork(parameter.ParameterType))))
             .OrderBy(type => type.FullName, StringComparer.Ordinal)];
         Type[] classified = [.. Resetting.Concat(PipelineStores).Concat(ModuleImplemented).OrderBy(type => type.FullName, StringComparer.Ordinal)];
@@ -78,6 +83,15 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
     {
         Assert.True(CallsHelper(Type.GetType("Themis.Kernel.Organisation.OrganisationReader, Themis.Kernel.Organisation", throwOnError: true)!));
         Assert.False(CallsHelper(typeof(KernelServiceRoleTests)));
+    }
+
+    [Fact]
+    public void R_MON_03_P32_5_the_exchange_rate_lookup_is_not_visible_to_a_module_and_the_contracts_open_their_internals_to_the_kernel_and_its_tests_only()
+    {
+        Assert.DoesNotContain(typeof(IExchangeRateLookup), typeof(IUnitOfWork).Assembly.GetExportedTypes());
+        string[] friends = [.. typeof(IUnitOfWork).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(friend => friend.AssemblyName)];
+        Assert.NotEmpty(friends);
+        Assert.All(friends, friend => Assert.True(friend.StartsWith("Themis.Kernel.", StringComparison.Ordinal) || friend is "Themis.Architecture.Tests" or "Themis.Integration.Tests", friend));
     }
 
     private static bool TakesUnitOfWork(Type parameter) =>

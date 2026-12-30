@@ -97,3 +97,31 @@ internal sealed class ItemCompany : MasterDataRow
 
     public string? DefaultPurchaseUnit { get; set; }
 }
+
+/// <summary>Phase 0 Specification, PaymentTerms (milestone 3 step 2, D-86): installation-wide; the code is unique (R-MD-05) and fixed from creation.</summary>
+internal sealed class PaymentTerms : MasterDataRow
+{
+    public required string Code { get; set; }
+
+    public required string Name { get; set; }
+
+    public required int NetDays { get; set; }
+
+    public required string Basis { get; set; }
+}
+
+/// <summary>Phase 0 Specification, ExchangeRate (milestone 3 step 2, D-86): 1 from_currency = rate x to_currency; unique per pair, date and type (R-MD-05).</summary>
+internal sealed class ExchangeRate : MasterDataRow
+{
+    public required string FromCurrency { get; set; }
+
+    public required string ToCurrency { get; set; }
+
+    public required DateOnly RateDate { get; set; }
+
+    public required decimal Rate { get; set; }
+
+    public required string RateType { get; set; }
+
+    public string? Source { get; set; }
+}

@@ -159,6 +159,75 @@ public sealed partial class SettingCatalogCoverageTests
         Assert.Equal(DuplicateCheckFields.AllowedValues, definition.AllowedValues);
     }
 
+    /// <summary>The rows whose cells are not one plain type, default and level list of one key, each with the reason.</summary>
+    private static readonly Dictionary<string, string> RowsReadElsewhere = new(StringComparer.Ordinal)
+    {
+        ["security.four_eyes_posting"] = "one row for three keys, with the three defaults in one cell; R_SEC_03_D_62_... holds them",
+        ["master_data.duplicate_check_fields"] = "its values contain bars; R_MD_01_D_73_P8_7_... reads the row",
+        ["company.tax_rounding_level"] = "it has no default until D-10 is decided; type and level are held below",
+    };
+
+    [Fact]
+    public void RR_97_D_58_R_MON_03_every_row_of_the_specifications_settings_table_has_the_type_range_default_and_levels_of_the_catalogue()
+    {
+        string specification = File.ReadAllText(Path.Combine(RepositoryRoot(), "docs", "design", "themis-phase-0-specification.md"));
+        string table = Section(specification, "**Definitions in milestone 2**");
+        string[] keys = [.. SpecificationRow().Matches(table).Select(match => match.Groups[1].Value)];
+        Assert.Contains(SettingKeys.DocumentExchangeRateMaxAgeDays, keys);
+        Assert.All(RowsReadElsewhere.Keys, key => Assert.Contains(key, keys));
+
+        string[] problems = [.. keys.Where(key => !RowsReadElsewhere.ContainsKey(key)).SelectMany(key => RowDifferences(RowOf(table, key), SettingCatalog.Find(key)!))];
+        Assert.True(problems.Length == 0, string.Join(Environment.NewLine, problems));
+
+        SettingDefinition taxRounding = SettingCatalog.Find(SettingKeys.CompanyTaxRoundingLevel)!;
+        string taxRow = RowOf(table, SettingKeys.CompanyTaxRoundingLevel);
+        Assert.Null(taxRounding.DefaultValue);
+        Assert.StartsWith("Set by D-10 (open)", Cells(taxRow)[3], StringComparison.Ordinal);
+        Assert.Empty(RowDifferences(taxRow.Replace(Cells(taxRow)[3], string.Empty, StringComparison.Ordinal), taxRounding));
+    }
+
+    [Theory]
+    [InlineData("Integer, 0 to 31", "0", "Installation, Company")]
+    [InlineData("Integer, 1 to 7", "0", "Installation, Company")]
+    [InlineData("Integer", "0", "Installation, Company")]
+    [InlineData("Boolean", "0", "Installation, Company")]
+    [InlineData("Integer, 0 to 7", "1", "Installation, Company")]
+    [InlineData("Integer, 0 to 7", "0", "Installation")]
+    [InlineData("Integer, 0 to 7", "0", "Installation, Company, Site")]
+    public void RR_97_the_row_comparison_reports_another_type_range_default_or_level_list(string type, string defaultValue, string levels)
+    {
+        SettingDefinition definition = SettingCatalog.Find(SettingKeys.DocumentExchangeRateMaxAgeDays)!;
+
+        Assert.Empty(RowDifferences("| document.exchange_rate_max_age_days | Integer, 0 to 7 | 0 | Installation, Company | Setting | R-MON-03 |", definition));
+        Assert.Single(RowDifferences($"| document.exchange_rate_max_age_days | {type} | {defaultValue} | {levels} | Setting | R-MON-03 |", definition));
+    }
+
+    private static string RowOf(string table, string key) => table.Split('\n').Single(line => line.StartsWith($"| {key} |", StringComparison.Ordinal));
+
+    private static string[] Cells(string row) => [.. row.Split('|').Select(cell => cell.Trim())];
+
+    /// <summary>What differs between a row (type and range, default, levels) and its definition; a thousands separator of the text is not a difference.</summary>
+    private static IEnumerable<string> RowDifferences(string row, SettingDefinition definition)
+    {
+        string[] cells = Cells(row);
+        string range = definition.Min is null && definition.Max is null ? string.Empty : $", {definition.Min} to {definition.Max}";
+        foreach ((string what, string expected, string actual) in new[]
+        {
+            ("type and range", ThousandsSeparator().Replace(cells[2], string.Empty), $"{definition.ValueType}{range}"),
+            ("default", ThousandsSeparator().Replace(cells[3], string.Empty), definition.DefaultValue ?? string.Empty),
+            ("levels", string.Join(", ", cells[4].Split(", ").Order(StringComparer.Ordinal)), string.Join(", ", definition.Levels.Select(level => level.ToString()).Order(StringComparer.Ordinal))),
+        })
+        {
+            if (!string.Equals(expected, actual, StringComparison.Ordinal))
+            {
+                yield return $"{definition.Key}: {what} is '{expected}' in the specification and '{actual}' in the catalogue.";
+            }
+        }
+    }
+
+    [GeneratedRegex(@"(?<=\d),(?=\d{3})")]
+    private static partial Regex ThousandsSeparator();
+
     [Fact]
     public void D_63_every_definition_has_the_shape_of_its_backing_a_Planned_one_names_its_phase_and_a_Column_backed_one_its_column()
     {

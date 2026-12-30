@@ -800,6 +800,36 @@ The reads `GET /v1/kernel/companies/{companyId}/items/{id}` and
 item that exists, and an item without a row in that company is 404 `item_not_found`. Item updates, status changes
 and the default sales and purchase units have commands of their own ([commands.md](commands.md)); attribute templates and prices are not built.
 
+### Payment terms and exchange rates
+
+Milestone 3 step 2, release 2-1 adds two installation-wide entities (D-86) in `kernel.payment_terms` and `kernel.exchange_rate`. Nothing uses
+them yet: no due date is computed and no document stores a rate.
+
+| Command | Route | What it does |
+|---|---|---|
+| `PAYMENT_TERMS.CREATE` | `POST /v1/kernel/payment-terms` | `code` (unique, `payment_terms_duplicate` under R-MD-05), `name`, `netDays` 0 to 365, `basis` DocumentDate or EndOfMonth |
+| `PAYMENT_TERMS.UPDATE` | `POST /v1/kernel/payment-terms/{id}/update` | restates name, net days and basis; the code is fixed (`payment_terms_code_fixed`) |
+| `EXCHANGE_RATE.CREATE` | `POST /v1/kernel/exchange-rates` | 1 `fromCurrency` = `rate` x `toCurrency` on `rateDate`, with `rateType` Daily or Manual and an optional `source`; unique per pair, date and type (`exchange_rate_duplicate` under R-MD-05) |
+| `EXCHANGE_RATE.UPDATE` | `POST /v1/kernel/exchange-rates/{id}/update` | restates rate and source, and a source left out is cleared; the pair, date and type are fixed (`exchange_rate_key_fixed`) |
+
+The reads are `GET` on the same paths, with `PAYMENT_TERMS.READ` and `EXCHANGE_RATE.READ`. The payment terms are one list by code. The rates come
+in pages by id, the order of entry, as the user list: `after`, `limit` (100, at most 200), and the filters `fromCurrency`, `toCurrency`, `rateType`,
+`dateFrom` and `dateTo`, both dates inclusive. All six permissions are installation-scope and Normal; of the owner roles, `PARTY_OWNER`
+holds those of the payment terms and `CHART_OWNER` those of the rates.
+
+- A rate is a `Rate` (`Themis.Kernel.Primitives`): at most ten digits before the decimal point and ten after it, a string in JSON (D-37), never
+  rounded. One that does not fit is 400 `value_out_of_range`, one that is not above zero 400 `rate_not_positive`.
+- A rate can be changed, and one for an earlier date added, at any time. Nothing checks whether a document has used it.
+- Neither table has row-level security, because neither has a company. That only an installation-scope permission writes them is held by the
+  pipeline, not by the database.
+
+`IExchangeRateLookup` is the one rule for the rate of a document (R-MON-03, P32-5): from the document's currency to the company's base currency it
+gives 1 when they are the same, else the Daily rate of the date, else the latest earlier Daily rate that is no more days old than
+`document.exchange_rate_max_age_days` allows (0 by default, so none), else 422 `exchange_rate_missing`. It never uses a Manual rate, the inverse
+or a third currency. The setting's value is the one in force when the lookup runs, not on the rate date. The result says which date the rate is of
+and whether it is older; the caller writes an older one to its audit event. The interface is internal to the kernel, so a module cannot call it. **It has
+no caller yet**: the first is the posting of the goods receipt, milestone 3 step 7.
+
 ## General ledger
 
 Step 6 brings the general ledger core into the kernel: `kernel.account` (number unique per chart, R-MD-05; type,

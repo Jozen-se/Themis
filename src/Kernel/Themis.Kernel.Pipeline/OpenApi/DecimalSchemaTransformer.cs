@@ -42,6 +42,11 @@ internal sealed class DecimalSchemaTransformer : IOpenApiSchemaTransformer
             {
                 schema.Format = "date";
             }
+            else if (type == typeof(Primitives.Rate))
+            {
+                schema.Format = Format;
+                schema.Pattern = Pattern;
+            }
         }
         else if (Nullable.GetUnderlyingType(type) is { } underlying && Json.PrimitiveJsonConverters.Types.Contains(underlying))
         {

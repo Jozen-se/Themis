@@ -135,6 +135,11 @@ public sealed class CommandInputTests : IAsyncLifetime
         ["MANUAL_JOURNAL.DISCARD"] = Nothing,
         ["MANUAL_JOURNAL.POST"] = Nothing,
         ["MANUAL_JOURNAL.REVERSE"] = Reversal,
+        ["PAYMENT_TERMS.CREATE"] = Of("""{"code": "X", "name": "X", "netDays": 30, "basis": "DocumentDate"}""", "code:code_required name:name_required netDays:net_days_required basis:basis_required", string.Empty),
+        ["PAYMENT_TERMS.UPDATE"] = Of("""{"name": "X", "netDays": 30, "basis": "DocumentDate", "code": null}""", "name:name_required netDays:net_days_required basis:basis_required", "code"),
+        ["EXCHANGE_RATE.CREATE"] = Of("""{"fromCurrency": "EUR", "toCurrency": "SEK", "rateDate": "2026-06-15", "rate": "11.25", "rateType": "Daily", "source": "X"}""",
+            "fromCurrency:from_currency_required toCurrency:to_currency_required rateDate:rate_date_required rate:rate_required rateType:rate_type_required", "source"),
+        ["EXCHANGE_RATE.UPDATE"] = Of("""{"rate": "11.25", "source": "X", "fromCurrency": null, "toCurrency": null, "rateDate": null, "rateType": null}""", "rate:rate_required", "source fromCurrency toCurrency rateDate rateType"),
         ["LOT.CREATE"] = Of($$"""{"itemId": "{{Id}}", "lotNumber": "L1", "heatNumber": "H1", "supplierLotNumber": "S1", "manufacturedOn": "2026-01-01", "expiresOn": "2027-01-01"}""", "itemId:item_required lotNumber:lot_number_required", "heatNumber supplierLotNumber manufacturedOn expiresOn"),
         ["LOT.UPDATE"] = Of("""{"heatNumber": "H1", "supplierLotNumber": "S1", "manufacturedOn": "2026-01-01", "expiresOn": "2027-01-01"}""", string.Empty, "heatNumber supplierLotNumber manufacturedOn expiresOn"),
         ["LOT.BLOCK_LOT"] = Reason,
@@ -350,8 +355,8 @@ public sealed class CommandInputTests : IAsyncLifetime
                 {
                     CommandReply reply = await SendAsync(command, body => body[Json(member)] = date);
                     bool named = reply.Json?["errors"]?.AsArray().Any(error => error!["code"]!.GetValue<string>() == BusinessDateRange.OutOfRangeCode && error["details"]?["field"]?.GetValue<string>() == Json(member)) == true;
-                    // POSTING_PROFILE_RULE.UPDATE and END refuse a date they never change, whatever its value.
-                    if (reply.Status != 400 || (!named && reply.Code != "posting_rule_field_fixed"))
+                    // POSTING_PROFILE_RULE.UPDATE and END, and EXCHANGE_RATE.UPDATE, refuse a date they never change, whatever its value.
+                    if (reply.Status != 400 || (!named && reply.Code is not ("posting_rule_field_fixed" or "exchange_rate_key_fixed")))
                     {
                         problems.Add($"{command.Name} {Json(member)} = {date}: {reply.Status} {reply.Code}.");
                     }

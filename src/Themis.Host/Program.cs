@@ -143,6 +143,12 @@ public sealed class Program
         app.MapCommandRoutes(LotRoutes.Commands);
         app.MapQuery<GetLot, LotView>(LotRoutes.Lot);
         app.MapQuery<ListLots, IReadOnlyList<LotView>>(LotRoutes.Lots);
+        app.MapCommandRoutes(PaymentTermsRoutes.Commands);
+        app.MapQuery<GetPaymentTerms, PaymentTermsView>(PaymentTermsRoutes.One);
+        app.MapQuery<ListPaymentTerms, IReadOnlyList<PaymentTermsView>>(PaymentTermsRoutes.All);
+        app.MapCommandRoutes(ExchangeRateRoutes.Commands);
+        app.MapQuery<GetExchangeRate, ExchangeRateView>(ExchangeRateRoutes.One);
+        app.MapQuery<ListExchangeRates, ExchangeRatePage>(ExchangeRateRoutes.All);
         // Milestone 2 step 13 (D-78): the user, role and role assignment commands and reads, after the document routes for the same reason: the
         // end of an assignment is an optional date. The operator commands have no route.
         app.MapCommandRoutes(UserRoutes.Commands);

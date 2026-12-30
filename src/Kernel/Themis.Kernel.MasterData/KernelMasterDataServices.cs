@@ -7,7 +7,7 @@ using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.MasterData;
 
-/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7); since step 7 the ITEM_COMPANY commands and ITEM.UPDATE; since step 12 the lot commands and queries (D-76). Called by the composition root only.</summary>
+/// <summary>Registers ITEM.CREATE and the item queries and, since milestone 2 step 5, the item posting group commands and queries (P5-7); since step 7 the ITEM_COMPANY commands and ITEM.UPDATE; since step 12 the lot commands and queries (D-76); since milestone 3 step 2 the payment terms and exchange rate commands and queries with the rate lookup (D-86). Called by the composition root only.</summary>
 internal static class KernelMasterDataServices
 {
     public static IServiceCollection AddKernelMasterData(this IServiceCollection services)
@@ -70,6 +70,25 @@ internal static class KernelMasterDataServices
         services.AddSingleton<ICommandValidator<ReleaseLot>, ReleaseLotValidator>();
         services.AddScoped<IQueryHandler<GetLot, LotView>, GetLotHandler>();
         services.AddScoped<IQueryHandler<ListLots, IReadOnlyList<LotView>>, ListLotsHandler>();
+
+        // Milestone 3 step 2 (D-86, P32-2): the payment terms commands and reads. The unique key behind R-MD-05 covers a race (RR-45).
+        services.AddScoped<ICommandHandler<CreatePaymentTerms, PaymentTermsView>, CreatePaymentTermsHandler>();
+        services.AddSingleton<ICommandValidator<CreatePaymentTerms>, CreatePaymentTermsValidator>();
+        services.AddSingleton(new UniqueConstraintRule(PaymentTermsRules.CodeIndex, "R-MD-05", PaymentTermsRules.Duplicate, "Payment terms with this code already exist."));
+        services.AddScoped<ICommandHandler<UpdatePaymentTerms, PaymentTermsView>, UpdatePaymentTermsHandler>();
+        services.AddSingleton<ICommandValidator<UpdatePaymentTerms>, UpdatePaymentTermsValidator>();
+        services.AddScoped<IQueryHandler<GetPaymentTerms, PaymentTermsView>, GetPaymentTermsHandler>();
+        services.AddScoped<IQueryHandler<ListPaymentTerms, IReadOnlyList<PaymentTermsView>>, ListPaymentTermsHandler>();
+
+        // Milestone 3 step 2 (D-86, P32-3, P32-5): the exchange rate commands and reads, and the lookup of a document's rate (R-MON-03).
+        services.AddScoped<ICommandHandler<CreateExchangeRate, ExchangeRateView>, CreateExchangeRateHandler>();
+        services.AddSingleton<ICommandValidator<CreateExchangeRate>, CreateExchangeRateValidator>();
+        services.AddSingleton(new UniqueConstraintRule(ExchangeRates.KeyIndex, "R-MD-05", ExchangeRates.Duplicate, "A rate with this pair, date and type already exists."));
+        services.AddScoped<ICommandHandler<UpdateExchangeRate, ExchangeRateView>, UpdateExchangeRateHandler>();
+        services.AddSingleton<ICommandValidator<UpdateExchangeRate>, UpdateExchangeRateValidator>();
+        services.AddScoped<IQueryHandler<GetExchangeRate, ExchangeRateView>, GetExchangeRateHandler>();
+        services.AddScoped<IQueryHandler<ListExchangeRates, ExchangeRatePage>, ListExchangeRatesHandler>();
+        services.AddSingleton<IExchangeRateLookup, ExchangeRateLookup>();
         return services;
     }
 }

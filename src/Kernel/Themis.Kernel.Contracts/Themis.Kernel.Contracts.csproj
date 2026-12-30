@@ -17,8 +17,11 @@
     <InternalsVisibleTo Include="Themis.Kernel.Settings" />
     <InternalsVisibleTo Include="Themis.Kernel.Documents" />
     <InternalsVisibleTo Include="Themis.Kernel.Posting" />
+    <!-- Milestone 3 step 2 (P32-5): implements the internal IExchangeRateLookup, which no module may call. -->
+    <InternalsVisibleTo Include="Themis.Kernel.MasterData" />
     <InternalsVisibleTo Include="Themis.Architecture.Tests" />
     <InternalsVisibleTo Include="Themis.Kernel.Tests" />
+    <InternalsVisibleTo Include="Themis.Integration.Tests" />
   </ItemGroup>
 
 </Project>

@@ -164,6 +164,7 @@ public sealed class RetestFixTests : IAsyncLifetime
             (typeof(ListLots), nameof(ListLots.Status), $"{LotRoutes.Lots}?itemId={Guid.NewGuid()}&status="),
             (typeof(ListParties), nameof(ListParties.Status), $"{PartyRoutes.Parties}?status="),
             (typeof(ListParties), nameof(ListParties.PartyType), $"{PartyRoutes.Parties}?partyType="),
+            (typeof(ListExchangeRates), nameof(ListExchangeRates.RateType), $"{ExchangeRateRoutes.All}?rateType="),
         ];
         // The list is held to the query types, so a new query with an enum member fails here until it is added.
         IEnumerable<(Type, string)> found = typeof(ListLots).Assembly.GetTypes()

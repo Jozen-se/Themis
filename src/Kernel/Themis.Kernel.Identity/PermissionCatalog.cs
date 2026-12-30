@@ -80,6 +80,12 @@ internal static class PermissionCatalog
     public const string LotBlock = "LOT.BLOCK_LOT";
     public const string LotRelease = "LOT.RELEASE_LOT";
     public const string LotRead = "LOT.READ";
+    public const string PaymentTermsCreate = "PAYMENT_TERMS.CREATE";
+    public const string PaymentTermsUpdate = "PAYMENT_TERMS.UPDATE";
+    public const string PaymentTermsRead = "PAYMENT_TERMS.READ";
+    public const string ExchangeRateCreate = "EXCHANGE_RATE.CREATE";
+    public const string ExchangeRateUpdate = "EXCHANGE_RATE.UPDATE";
+    public const string ExchangeRateRead = "EXCHANGE_RATE.READ";
     public const string PostingProfileRuleCreate = "POSTING_PROFILE_RULE.CREATE";
     public const string PostingProfileRuleUpdate = "POSTING_PROFILE_RULE.UPDATE";
     public const string PostingProfileRuleEnd = "POSTING_PROFILE_RULE.END";
@@ -251,6 +257,13 @@ internal static class PermissionCatalog
             new(LotBlock, PermissionRiskLevel.Normal, InstallationScope: true),
             new(LotRelease, PermissionRiskLevel.Normal, InstallationScope: true),
             new(LotRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // Milestone 3 step 2 (D-86, P32-7): payment terms and exchange rates belong to the installation, all Normal; no conflict pair.
+            new(PaymentTermsCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PaymentTermsUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(PaymentTermsRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ExchangeRateCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ExchangeRateUpdate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(ExchangeRateRead, PermissionRiskLevel.Normal, InstallationScope: true),
             // Step 13 brief (milestone 2; D-78, P13-5 to P13-7): every command on users, roles and role assignments is Sensitive and
             // every read Normal, all installation-scope; ROLE.SET_PERMISSIONS and ROLE_ASSIGNMENT.ASSIGN are each in one conflict pair below (release 13-3).
             new(UserCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),

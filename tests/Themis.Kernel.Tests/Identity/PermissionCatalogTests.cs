@@ -72,6 +72,11 @@ public sealed class PermissionCatalogTests
         SystemRoleDefinition party = Assert.Single(owners, role => role.Permissions.Contains("PARTY.CREATE"));
         Assert.DoesNotContain("PARTY.ANONYMISE", party.Permissions);
         Assert.DoesNotContain("PARTY.OVERRIDE_DUPLICATE", party.Permissions);
+        // Milestone 3 step 2 (D-86, P32-7): the party owner keeps the payment terms and the chart owner the exchange rates, and no other owner role does.
+        Assert.Equal(["PAYMENT_TERMS.CREATE", "PAYMENT_TERMS.READ", "PAYMENT_TERMS.UPDATE"], party.Permissions.Where(code => code.StartsWith("PAYMENT_TERMS.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        SystemRoleDefinition chart = Assert.Single(owners, role => role.Permissions.Contains("CHART_OF_ACCOUNTS.CREATE"));
+        Assert.Equal(["EXCHANGE_RATE.CREATE", "EXCHANGE_RATE.READ", "EXCHANGE_RATE.UPDATE"], chart.Permissions.Where(code => code.StartsWith("EXCHANGE_RATE.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Equal(6, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("PAYMENT_TERMS.", StringComparison.Ordinal) || code.StartsWith("EXCHANGE_RATE.", StringComparison.Ordinal)));
         // No owner role takes the fiscal calendar or the settings; the number series are the organisation owner's.
         Assert.DoesNotContain(owners.SelectMany(role => role.Permissions), code => code.StartsWith("FISCAL_", StringComparison.Ordinal) || code.StartsWith("SETTING.", StringComparison.Ordinal));
     }
@@ -151,6 +156,8 @@ public sealed class PermissionCatalogTests
             "SOD_CONFLICT.CREATE", "SOD_CONFLICT.READ", "MASTER_DATA_DOMAIN.SET_OWNER", "MASTER_DATA_DOMAIN.READ", "AUDIT.READ",
             // Milestone 2 step 14 (P14-8, D-80): the latest invariant check run, installation scope or one company's.
             "INVARIANT_RUN.READ",
+            // Milestone 3 step 2 (D-86, P32-7): payment terms and exchange rates.
+            "PAYMENT_TERMS.CREATE", "PAYMENT_TERMS.UPDATE", "PAYMENT_TERMS.READ", "EXCHANGE_RATE.CREATE", "EXCHANGE_RATE.UPDATE", "EXCHANGE_RATE.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

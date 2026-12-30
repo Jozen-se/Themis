@@ -248,6 +248,15 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         // Milestone 2 step 7b: ITEM.UPDATE is installation scope; ITEM_COMPANY.CREATE takes the company in its body, UPDATE the row's company.
         [typeof(UpdateItem)] = _ => [Sample<UpdateItem>()],
         // Milestone 2 step 12 (P12-2): the lot commands and reads, installation scope as the item.
+        // Milestone 3 step 2 (P32-7): the payment terms and exchange rate commands and reads.
+        [typeof(CreatePaymentTerms)] = _ => [Sample<CreatePaymentTerms>()],
+        [typeof(UpdatePaymentTerms)] = _ => [Sample<UpdatePaymentTerms>()],
+        [typeof(GetPaymentTerms)] = _ => [Sample<GetPaymentTerms>()],
+        [typeof(ListPaymentTerms)] = _ => [Sample<ListPaymentTerms>()],
+        [typeof(CreateExchangeRate)] = _ => [Sample<CreateExchangeRate>()],
+        [typeof(UpdateExchangeRate)] = _ => [Sample<UpdateExchangeRate>()],
+        [typeof(GetExchangeRate)] = _ => [Sample<GetExchangeRate>()],
+        [typeof(ListExchangeRates)] = _ => [Sample<ListExchangeRates>()],
         [typeof(CreateLot)] = _ => [Sample<CreateLot>()],
         [typeof(UpdateLot)] = _ => [Sample<UpdateLot>()],
         [typeof(BlockLot)] = _ => [Sample<BlockLot>()],

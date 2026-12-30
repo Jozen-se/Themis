@@ -46,16 +46,24 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
         "Themis.Kernel.Contracts.Identity.UpdateRole",
         "Themis.Kernel.Contracts.Identity.UpdateUser",
         "Themis.Kernel.Contracts.MasterData.BlockLot",
+        "Themis.Kernel.Contracts.MasterData.CreateExchangeRate",
         "Themis.Kernel.Contracts.MasterData.CreateItemPostingGroup",
         "Themis.Kernel.Contracts.MasterData.CreateLot",
+        "Themis.Kernel.Contracts.MasterData.CreatePaymentTerms",
+        "Themis.Kernel.Contracts.MasterData.GetExchangeRate",
         "Themis.Kernel.Contracts.MasterData.GetItemPostingGroup",
         "Themis.Kernel.Contracts.MasterData.GetLot",
+        "Themis.Kernel.Contracts.MasterData.GetPaymentTerms",
+        "Themis.Kernel.Contracts.MasterData.ListExchangeRates",
         "Themis.Kernel.Contracts.MasterData.ListItemPostingGroups",
         "Themis.Kernel.Contracts.MasterData.ListLots",
+        "Themis.Kernel.Contracts.MasterData.ListPaymentTerms",
         "Themis.Kernel.Contracts.MasterData.ReleaseLot",
+        "Themis.Kernel.Contracts.MasterData.UpdateExchangeRate",
         "Themis.Kernel.Contracts.MasterData.UpdateItem",
         "Themis.Kernel.Contracts.MasterData.UpdateItemPostingGroup",
         "Themis.Kernel.Contracts.MasterData.UpdateLot",
+        "Themis.Kernel.Contracts.MasterData.UpdatePaymentTerms",
         "Themis.Kernel.Contracts.Organisation.AnonymiseParty",
         "Themis.Kernel.Contracts.Organisation.BlockAccount",
         "Themis.Kernel.Contracts.Organisation.BlockParty",
@@ -160,7 +168,7 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
             .Order(StringComparer.Ordinal)];
 
         Assert.Equal(InstallationScopeRequests, actual);
-        Assert.Equal(66, actual.Length);
+        Assert.Equal(74, actual.Length);
     }
 
     /// <summary>The source files under src whose text matches the pattern, case-insensitive.</summary>

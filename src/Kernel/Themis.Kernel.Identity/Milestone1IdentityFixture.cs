@@ -209,6 +209,13 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.LotBlock,
                 PermissionCatalog.LotRelease,
                 PermissionCatalog.LotRead,
+                // Milestone 3 step 2 (P32-7): payment terms and exchange rates.
+                PermissionCatalog.PaymentTermsCreate,
+                PermissionCatalog.PaymentTermsUpdate,
+                PermissionCatalog.PaymentTermsRead,
+                PermissionCatalog.ExchangeRateCreate,
+                PermissionCatalog.ExchangeRateUpdate,
+                PermissionCatalog.ExchangeRateRead,
             ]),
             new RoleDefinition(JournalPreparerRoleId, Code.From(JournalPreparerRoleCode), "Journal preparer",
             [
