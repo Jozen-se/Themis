@@ -36,6 +36,12 @@ public static class FixtureContracts
         new CommandRoute<TouchCounter, CounterSnapshot>("/v1/fixture/counters/{id}/touch"),
         new CommandRoute<TouchPair, TouchPairSnapshot>("/v1/fixture/counters/touch-pair"),
         new CommandRoute<ProbeRoleReset, CounterSnapshot>("/v1/fixture/counters/{id}/probe-role"),
+        new CommandRoute<CreateOrder, FixtureDocument>("/v1/fixture/orders"),
+        new CommandRoute<UpdateOrder, FixtureDocument>("/v1/fixture/orders/{id}/update"),
+        new CommandRoute<ReleaseOrder, FixtureDocument>("/v1/fixture/orders/{id}/release"),
+        new CommandRoute<CancelOrder, FixtureDocument>("/v1/fixture/orders/{id}/cancel"),
+        new CommandRoute<CreateReceiptFromOrder, FixtureDocument>("/v1/fixture/receipts"),
+        new CommandRoute<AcceptReceipt, FixtureDocument>("/v1/fixture/receipts/{id}/accept"),
     ];
 }
 

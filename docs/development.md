@@ -137,7 +137,7 @@ dotnet run --project src/Themis.Migrator     # verifies the role, applies the pe
 DOTNET_ENVIRONMENT=Development dotnet run --project src/Themis.Migrator -- --fixture milestone-1   # also seeds the milestone 1 fixtures (idempotent); refused outside Development, Test or Testing (RR-70)
 dotnet run --project src/Themis.Host
 curl -i http://localhost:5080/health/live     # 200 as soon as the process serves requests
-curl -i http://localhost:5080/health/ready    # 200 when PostgreSQL answers as themis_app, 503 otherwise
+curl -i http://localhost:5080/health/ready    # 200 when PostgreSQL answers as themis_app and the document type registry holds what the host declares, 503 otherwise
 open http://localhost:5080/scalar             # API reference (development only); the description is at /openapi/v1.json
 ```
 
@@ -440,7 +440,8 @@ nowhere else; `DatabaseRoleDeclarationTests` reads the compiled assemblies for i
 against hostile code. The scan does not see a role name put together at run time, a UTF-8 literal (`"..."u8`), or the role read
 from `IUnitOfWork.CurrentRole` after `LockPartyDuplicateCheckAsync` or `LockAccessControlAsync`, which leave the connection as
 `themis_kernel`. A `SET ROLE` sent as text on the shared connection passes the unit of work. So does a connection of the
-module's own: `NpgsqlDataSource` is in the container, and no test pins who takes it. When code hides the refusal and then
+module's own: `NpgsqlDataSource` is in the container. `DatabaseRoleDeclarationTests` pins the code that names it (the unit of work, its
+registration and the host's readiness check), read from the compiled assemblies; it does not see a connection made from a connection string. When code hides the refusal and then
 fails with another error, only that error is logged, without the refused role, and a 40001 or 40P01 is retried as usual (D-41).
 The exception is a unique violation that a `UniqueConstraintRule` maps to a rejection: the dispatcher then raises the refusal, and
 the log names the role.
@@ -484,7 +485,7 @@ in any schema but PostgreSQL's own has no policy; the one table it exempts by na
 
 **A module's table.** `RowLevelSecuritySql`, beside `GrantSql`, renders the same form for a module's table and role (milestone 3
 step 1): enabled, forced, the allow-all policy for `themis_migrator`, and `rls_<module>_select`, `_insert`, `_update` and `_delete`.
-Today only the test table `fixture.guarded_counter` is created with it; `ModuleTablePolicyTests` proves on it that a module
+Today only test tables of the fixture module are created with it; `ModuleTablePolicyTests` proves on `fixture.guarded_counter` that a module
 reads and writes no row of another company, and none without a context.
 
 **Its life in a request.** The command and query dispatchers open the transaction in the installation context
@@ -863,10 +864,52 @@ Draft (`DocumentTypes.CreatedFromDraft`); the catalogue check refuses it for eve
 in its Contracts project, `Themis.Host` registers the list as `ModuleDocumentTypes` and `Themis.Migrator` names it in `ModuleTypes`; a test
 compares the two. The migrator writes the combined catalogue, and NUMBER_SERIES.CREATE reads it (`DocumentTypeCatalogue`). An
 architecture test holds the event names a command declares to it; nothing checks an event name at run time.
-The posting service, the reversal and the posting profile check still read the kernel's list only. A host that knows a type the registry
-does not hold yet answers NUMBER_SERIES.CREATE for it with 500, so run the migrator before the new host. A module type that reverses
-must call that status `Reversed`. The fixture module's
+The posting service, the reversal and the posting profile check still read the kernel's list only. A module type that reverses
+must call that status `Reversed`. An event name belongs to one document type only, and to no master data command (D-85); the catalogue check refuses it otherwise.
+
+**The host checks its document types when it starts** (`DocumentTypeStartupCheck`, P31-6). It builds the catalogue, so a list that breaks a
+registry rule stops the host at start and not at the first command. It then compares the catalogue with the registry in one read-only
+transaction and refuses to start when the registry lacks a type, status or transition, or holds a type's flags differently: run the
+migrator before the new host. Rows the registry has beyond the catalogue are accepted, so a host of the version before still starts. A
+database that cannot be reached does not stop the host: it logs a warning, and `/health/ready` answers 503 until the registry has been compared and
+agrees (`DocumentTypeReadinessCheck`). Such a host is not ready, but it does not refuse commands by itself: what is sent to it past the
+readiness check, once the database answers, runs. 
+
+The fixture module's
 `FixtureDocumentTypes` is the pattern; the migrator does not know it, and `DocumentTypeStatusTests` writes it to a database of its own.
+
+**A module reaches its documents through one contract** (`IModuleDocuments`, `Themis.Kernel.Contracts`; C-8, P31-6). The kernel writes the
+document, its lines, their audit events and the one outbox event, as `themis_kernel`; the module writes and audits its extension rows
+itself, as its own role, in the same transaction, and passes their changed fields along for the event. A new draft passes the checks of a kernel
+draft: an Active company, the line limit, Active items and warehouses.
+
+| Call | What it does | Lock order (R-LED-08) |
+|---|---|---|
+| `ReplaceDraftAsync`, `TransitionAsync` | Change the command's own document under its version | class 1, first |
+| `LockSourceAsync` | Locks one source document, then the claimed lines in id order, and reads both after the locks | class 1a, after the own document |
+| `SystemTransitionAsync` | Moves the source by a system verb, once `LockSourceAsync` has succeeded | holds the lock already |
+| `CreateAsync` | Creates a Draft, with its number when the type is numbered on create | after the source; the number is the last lock |
+| `FindAsync` | Reads a document with its lines | none |
+
+The contract throws (500, nothing kept) when a command calls it out of that order. It keeps the order for its own calls only: a module's own
+statements are the module's to place, and a row they lock after a `CreateAsync` that took a number is locked after the last lock class. It also
+throws for a document type no module declares, for a transition to `Posted` or `Reversed`, which only a posting makes, and for a system verb outside
+`SystemTransitionAsync`.
+
+A **system verb** starts with `SYSTEM_` (`DocumentTypes.IsSystemVerb`), creates no document and has one target status. No command and no permission carries
+one (`SystemVerbTests`), so no request can ask for it; its audit and outbox events name the command that ran and its user.
+
+Its limits, which reviews look for:
+
+- The contract does not know which module calls it, so a module could name another module's document type.
+- It does not compare the verb with the command that runs, so a handler could make a declared transition that belongs to another command and its permission.
+- A draft line accepts a negative quantity (zero is a 400). Of the kernel's own drafts an inventory adjustment does too, where it removes stock; a stock status
+  change refuses it. A module type that has none, such as an order, refuses it in the module.
+- WAREHOUSE.DEACTIVATE looks for drafts of the kernel's stock documents only, so a module's Draft that names the warehouse does not hold it off.
+  COMPANY.DEACTIVATE counts a Draft of any type.
+
+The fixture module's order and receipt are the pattern (`OrderHandlers`, `ReceiptHandlers`); `ModuleDocumentTests`, `ModuleDocumentRaceTests` and
+`ModuleDocumentContractTests` prove the contract with them on a database of their own. No process module uses it yet.
 
 The state machine engine (`DocumentStateMachine`, `Themis.Kernel.Documents`) allows a command only if
 `document_transition` lists it for the document's type and current status, else 422 with ruleId `R-DOC-01` and code

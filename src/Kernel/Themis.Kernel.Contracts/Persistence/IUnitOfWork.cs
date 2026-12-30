@@ -138,7 +138,7 @@ public interface IUnitOfWorkFactory
 
     /// <summary>
     /// The query's unit of work (RR-81): SET TRANSACTION READ ONLY right after BEGIN, so a write, a row lock or a
-    /// temporary table is refused with 25006; role switches and advisory locks still work. Used by the query dispatcher only, which opens it with a company context (D-79).
+    /// temporary table is refused with 25006; role switches and advisory locks still work. Used by the query dispatcher, which opens it with a company context (D-79), and by the check of the document type registry (P31-6).
     /// </summary>
     Task<IKernelUnitOfWork> BeginReadOnlyAsync(CancellationToken cancellationToken);
 

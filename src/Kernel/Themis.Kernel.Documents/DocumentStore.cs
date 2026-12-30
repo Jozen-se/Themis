@@ -170,6 +170,25 @@ internal static class DocumentStore
             new Dictionary<string, object?> { ["id"] = line.Id, ["unitCost"] = line.UnitCost, ["costAmount"] = line.CostAmount, ["now"] = now, ["by"] = by.Value, ["version"] = line.Version },
             cancellationToken);
 
+    /// <summary>The number of a module's document numbered on create (P31-6), on the row this transaction inserted.</summary>
+    public static Task SetNumberAsync(IUnitOfWork unitOfWork, Guid id, string number, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            "UPDATE kernel.document SET document_number = @number WHERE id = @id",
+            new Dictionary<string, object?> { ["id"] = id, ["number"] = number },
+            cancellationToken);
+
+    /// <summary>Lock class 1a (R-LED-08, D-82): the row of the source document a module's command claims.</summary>
+    public static Task LockDocumentAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
+        unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.document WHERE id = @id FOR UPDATE", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
+
+    /// <summary>Lock class 1a, after <see cref="LockDocumentAsync"/>: the claimed lines of that document, in one statement in id order.</summary>
+    public static Task LockLinesAsync(IUnitOfWork unitOfWork, Guid documentId, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT id FROM kernel.document_line WHERE document_id = @document AND id = ANY(@ids) ORDER BY id FOR UPDATE",
+            new Dictionary<string, object?> { ["document"] = documentId, ["ids"] = lineIds.ToArray() },
+            reader => reader.GetGuid(0),
+            cancellationToken);
+
     /// <summary>The company a warehouse belongs to, or null when the warehouse does not exist.</summary>
     /// <summary>The warehouse's company and status, or null when it does not exist (the status since milestone 2 step 7, P7-6).</summary>
     public static async Task<(Guid CompanyId, MasterDataStatus Status)?> WarehouseAsync(IUnitOfWork unitOfWork, Guid warehouseId, CancellationToken cancellationToken)

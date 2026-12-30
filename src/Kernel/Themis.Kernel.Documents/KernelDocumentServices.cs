@@ -16,6 +16,8 @@ internal static class KernelDocumentServices
         services.AddSingleton(provider => new DocumentTypeCatalogue(provider.GetServices<ModuleDocumentTypes>()));
         services.AddSingleton<IDocumentStateMachine, DocumentStateMachine>();
         services.AddSingleton<INumberSeriesService, NumberSeriesService>();
+        // C-8 (P31-6): the contract through which a process module reaches the documents of its own types.
+        services.AddSingleton<IModuleDocuments, ModuleDocuments>();
         // R-DOC-01 (D-77, RR-45): after a change of format a series can form a number it already gave; the unique index refuses it and the counter keeps its place.
         services.AddSingleton(new UniqueConstraintRule("ux_document_company_type_number", NumberAlreadyIssued.RuleId, NumberAlreadyIssued.Code, NumberAlreadyIssued.Message("document")));
         services.AddScoped<ICommandHandler<CreateInventoryAdjustment, InventoryAdjustmentView>, CreateInventoryAdjustmentHandler>();

@@ -32,6 +32,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
         typeof(IInstallationIdentity),
         // Milestone 2 step 13, release 13-4 (R-SEC-02): the conflict pair check of a time zone change, called by the organisation capability.
         typeof(ICompanyAccessCheck),
+        // Milestone 3 step 1 (C-8, P31-6): the document contract, the one a process module calls between its own statements.
+        typeof(IModuleDocuments),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>

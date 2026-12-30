@@ -1,12 +1,13 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
+using Themis.Host.Documents;
 
 namespace Themis.Host.Observability;
 
 /// <summary>
 /// Health endpoints (D-25). <c>/health/live</c> answers as soon as the process serves requests;
 /// <c>/health/ready</c> also requires a round trip to PostgreSQL on the application's data source (themis_app),
-/// the same one the command pipeline uses.
+/// the same one the command pipeline uses, and that the document type registry holds what the host declares (P31-6).
 /// </summary>
 internal static class HealthCheckExtensions
 {
@@ -18,6 +19,7 @@ internal static class HealthCheckExtensions
         if (databaseConfigured)
         {
             healthChecks.AddCheck<PostgresHealthCheck>("postgresql", tags: ["ready"]);
+            healthChecks.AddCheck<DocumentTypeReadinessCheck>("document-types", tags: ["ready"]);
         }
         else
         {

@@ -23,7 +23,8 @@ list in `PolicyCatalogueTests`.
 The module's `Contracts` project lists the module's document types, with their statuses and transitions, in one static list
 (`PurchasingDocumentTypes.All`, empty until its first document; `docs/development.md`, Documents). Register it in two places:
 `ModuleDocumentTypes` in `Themis.Host` and `ModuleTypes` in `Themis.Migrator`, which writes the registry rows on every run. A module
-needs no migration for its document types.
+needs no migration for its document types. Its handlers create, change and lock the kernel document behind each through `IModuleDocuments`
+and write their own extension rows beside it (`docs/development.md`, Documents).
 
 The module's `Contracts` assembly declares its database roles once, with `[assembly: DatabaseRoles("themis_kernel", ...)]`
 (R-DB-01, RR-33; `docs/development.md`, Module role switching). The database side of a module (role, schema, grants) is

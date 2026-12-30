@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Queries;
@@ -91,10 +93,33 @@ public sealed class DatabaseRoleDeclarationTests : IClassFixture<ArchitectureFix
         string[] Names(Func<string, bool> matches) => [.. files.Where(path => matches(File.ReadAllText(path))).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
 
         Assert.Equal(["CommandDispatcher.cs", "QueryDispatcher.cs"], Names(text => text.Contains("unitOfWork.RestrictRoles(", StringComparison.Ordinal)));
-        // Whoever holds the factory can open one: beside its declaration, its implementation and the registration these four.
+        // Whoever holds the factory can open one: beside its declaration, its implementation and the registration these five: the dispatchers, the relay, the purge and (P31-6) the start-up check, which only reads the registry.
         Assert.Equal(
-            ["CommandDispatcher.cs", "IUnitOfWork.cs", "IdempotencyPurgePass.cs", "KernelPersistenceServices.cs", "OutboxRelayPass.cs", "QueryDispatcher.cs", "UnitOfWorkFactory.cs"],
+            ["CommandDispatcher.cs", "DocumentTypeRegistryCheck.cs", "IUnitOfWork.cs", "IdempotencyPurgePass.cs", "KernelPersistenceServices.cs", "OutboxRelayPass.cs", "QueryDispatcher.cs", "UnitOfWorkFactory.cs"],
             Names(text => text.Contains("IUnitOfWorkFactory", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void RR_33_R_DB_01_only_the_unit_of_work_its_registration_and_the_readiness_check_name_the_applications_data_source()
+    {
+        // The data source gives whoever holds it a second connection, outside the unit of work and its list of roles. A type that takes it from
+        // the container has to name it. Not seen: a connection opened from a connection string.
+        const string dataSource = "Npgsql.NpgsqlDataSource";
+        string[] holders = [.. _architecture.Production.Types
+            .Where(type => type.Dependencies.Any(dependency => dependency.Target.FullName == dataSource))
+            .Select(type => type.FullName.Split('+')[0]).Distinct().Order(StringComparer.Ordinal)];
+
+        Assert.Equal(
+            [
+                "Themis.Host.Observability.HealthCheckExtensions",
+                "Themis.Kernel.Persistence.KernelPersistenceServices",
+                "Themis.Kernel.Persistence.UnitOfWork.NpgsqlUnitOfWork",
+                "Themis.Kernel.Persistence.UnitOfWork.UnitOfWorkFactory",
+            ],
+            holders);
+        // The metadata of an assembly without such a type does not refer to the class at all, so nothing in the list above was overlooked.
+        Assert.Equal(["Themis.Host", "Themis.Kernel.Persistence"], _architecture.ProductionAssemblyNames.Where(name => References(name, dataSource)).Order(StringComparer.Ordinal));
+        Assert.True(References("Themis.Architecture.Tests", "System.ComponentModel.DescriptionAttribute"));
     }
 
     private const string PlantedConstant = "SET ROLE Themis_Kernel";
@@ -122,6 +147,13 @@ public sealed class DatabaseRoleDeclarationTests : IClassFixture<ArchitectureFix
         }
 
         return problems;
+    }
+
+    private static bool References(string assembly, string type)
+    {
+        using PEReader pe = new(File.OpenRead(PathOf(assembly)));
+        MetadataReader reader = pe.GetMetadataReader();
+        return reader.TypeReferences.Select(reader.GetTypeReference).Any(reference => $"{reader.GetString(reference.Namespace)}.{reader.GetString(reference.Name)}" == type);
     }
 
     private static string PathOf(string assembly) => Path.Combine(AppContext.BaseDirectory, assembly + ".dll");
