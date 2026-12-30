@@ -58,6 +58,10 @@ internal static class KernelPrivilegeMatrix
         // Lots (milestone 2 step 12, D-76, P12-1): never deleted or deactivated.
         TableGrant.Mutable(Kernel, "lot", KernelRole),
 
+        // Payment terms and exchange rates (milestone 3 step 2, D-86, P32-6): never deleted.
+        TableGrant.Mutable(Kernel, "payment_terms", KernelRole),
+        TableGrant.Mutable(Kernel, "exchange_rate", KernelRole),
+
         // General ledger core (milestone 1 step 6): accounts and posting profile rules; never DELETE (R-MD-03).
         TableGrant.Mutable(Kernel, "account", KernelRole),
         TableGrant.Mutable(Kernel, "posting_profile_rule", KernelRole),

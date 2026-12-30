@@ -7,7 +7,7 @@ namespace Themis.Kernel.Persistence;
 
 /// <summary>
 /// Maps the master data entities of the Phase 0 Specification (UnitOfMeasure, Currency, ItemPostingGroup, Item,
-/// ItemCompany and, since milestone 2 step 12, Lot, D-76) to schema "kernel": snake_case names, enums as text with check constraints, codes unique within
+/// ItemCompany, since milestone 2 step 12 Lot, D-76, and since milestone 3 step 2 PaymentTerms and ExchangeRate, D-86) to schema "kernel": snake_case names, enums as text with check constraints, codes unique within
 /// their scope (R-MD-05), and the references by code the step 5 brief adds: Item.base_unit to UnitOfMeasure,
 /// Company.base_currency to Currency, ItemCompany.item_posting_group to ItemPostingGroup. The warehouse reference
 /// carries the company (composite key), so a default warehouse always belongs to the row's company.
@@ -94,6 +94,44 @@ internal static class MasterDataModel
             entity.HasIndex(e => new { e.ItemId, e.LotNumber }).IsUnique().HasDatabaseName("ux_lot_item_lot_number");
             entity.HasOne<Item>().WithMany().HasForeignKey(e => e.ItemId).HasConstraintName("fk_lot_item").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table => table.HasCheckConstraint("ck_lot_status", "status IN ('Released', 'Blocked')"));
+        });
+
+        modelBuilder.Entity<PaymentTerms>(entity =>
+        {
+            Common(entity, "payment_terms");
+            entity.Property(e => e.Code).HasColumnName("code").HasMaxLength(CodeLength);
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(NameLength);
+            entity.Property(e => e.NetDays).HasColumnName("net_days");
+            entity.Property(e => e.Basis).HasColumnName("basis").HasMaxLength(20);
+            entity.HasAlternateKey(e => e.Code).HasName("ak_payment_terms_code");
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_payment_terms_net_days", "net_days BETWEEN 0 AND 365");
+                table.HasCheckConstraint("ck_payment_terms_basis", "basis IN ('DocumentDate', 'EndOfMonth')");
+            });
+        });
+
+        modelBuilder.Entity<ExchangeRate>(entity =>
+        {
+            Common(entity, "exchange_rate");
+            entity.Property(e => e.FromCurrency).HasColumnName("from_currency").HasMaxLength(3);
+            entity.Property(e => e.ToCurrency).HasColumnName("to_currency").HasMaxLength(3);
+            entity.Property(e => e.RateDate).HasColumnName("rate_date");
+            entity.Property(e => e.Rate).HasColumnName("rate").HasColumnType("numeric(20,10)");
+            entity.Property(e => e.RateType).HasColumnName("rate_type").HasMaxLength(20);
+            entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(100);
+            // R-MD-05: one rate per pair, date and type. The date comes last, so the index also serves the rate lookup (R-MON-03).
+            entity.HasIndex(e => new { e.FromCurrency, e.ToCurrency, e.RateType, e.RateDate }).IsUnique().HasDatabaseName("ux_exchange_rate_pair_date_type");
+            entity.HasOne<Currency>().WithMany().HasForeignKey(e => e.FromCurrency).HasPrincipalKey(c => c.Code).HasConstraintName("fk_exchange_rate_from_currency").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Currency>().WithMany().HasForeignKey(e => e.ToCurrency).HasPrincipalKey(c => c.Code).HasConstraintName("fk_exchange_rate_to_currency").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_exchange_rate_currencies_differ", "from_currency <> to_currency");
+                // PostgreSQL sorts NaN above every number, so "above zero" alone would let it in.
+                table.HasCheckConstraint("ck_exchange_rate_rate_positive", "rate > 0 AND rate <> 'NaN'::numeric");
+                table.HasCheckConstraint("ck_exchange_rate_rate_type", "rate_type IN ('Daily', 'Manual')");
+                table.HasCheckConstraint("ck_exchange_rate_rate_date_finite", "isfinite(rate_date)");
+            });
         });
 
         modelBuilder.Entity<ItemCompany>(entity =>

@@ -73,6 +73,10 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<Lot> Lots => Set<Lot>();
 
+    public DbSet<PaymentTerms> PaymentTerms => Set<PaymentTerms>();
+
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
+
     public DbSet<ItemCompany> ItemCompanies => Set<ItemCompany>();
 
     public DbSet<Account> Accounts => Set<Account>();

@@ -1569,6 +1569,94 @@ namespace Themis.Kernel.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.ExchangeRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("FromCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("from_currency");
+
+                    b.Property<decimal>("Rate")
+                        .HasColumnType("numeric(20,10)")
+                        .HasColumnName("rate");
+
+                    b.Property<DateOnly>("RateDate")
+                        .HasColumnType("date")
+                        .HasColumnName("rate_date");
+
+                    b.Property<string>("RateType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rate_type");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("ToCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("to_currency");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_exchange_rate");
+
+                    b.HasIndex("ToCurrency");
+
+                    b.HasIndex("FromCurrency", "ToCurrency", "RateType", "RateDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_exchange_rate_pair_date_type");
+
+                    b.ToTable("exchange_rate", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_exchange_rate_currencies_differ", "from_currency <> to_currency");
+
+                            t.HasCheckConstraint("ck_exchange_rate_rate_date_finite", "isfinite(rate_date)");
+
+                            t.HasCheckConstraint("ck_exchange_rate_rate_positive", "rate > 0 AND rate <> 'NaN'::numeric");
+
+                            t.HasCheckConstraint("ck_exchange_rate_rate_type", "rate_type IN ('Daily', 'Manual')");
+                        });
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Item", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1926,6 +2014,78 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.ToTable("lot", "kernel", t =>
                         {
                             t.HasCheckConstraint("ck_lot_status", "status IN ('Released', 'Blocked')");
+                        });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.PaymentTerms", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("basis");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("NetDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("net_days");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payment_terms");
+
+                    b.HasAlternateKey("Code")
+                        .HasName("ak_payment_terms_code");
+
+                    b.ToTable("payment_terms", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_terms_basis", "basis IN ('DocumentDate', 'EndOfMonth')");
+
+                            t.HasCheckConstraint("ck_payment_terms_net_days", "net_days BETWEEN 0 AND 365");
                         });
                 });
 
@@ -4042,6 +4202,25 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_invariant_finding_run");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.ExchangeRate", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Currency", null)
+                        .WithMany()
+                        .HasForeignKey("FromCurrency")
+                        .HasPrincipalKey("Code")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_exchange_rate_from_currency");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Currency", null)
+                        .WithMany()
+                        .HasForeignKey("ToCurrency")
+                        .HasPrincipalKey("Code")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_exchange_rate_to_currency");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Item", b =>

@@ -48,6 +48,24 @@ password. Milestone 3, release 1-1 adds the role `themis_purchasing`, which cann
 `purchasing`. The migrations of that release do not need them, so nothing reports a script that was not run; later ones for
 purchasing will need them.
 
+## Payment terms and exchange rates: give the owner roles their permissions
+
+Milestone 3, release 2-1 adds payment terms and exchange rates with six permissions. No bootstrap script is needed before the migrator, and the
+migration reads no existing table; it blocks changes to `kernel.currency` until it commits, so run it with the host stopped, as always.
+
+An installation that was set up **before** that release must do one thing itself. Themis.Migrator adds the six permissions to the catalogue,
+but the owner roles are written once, when the installation is bootstrapped, and are the installation's to change after that. So on an upgraded
+installation nobody can use the new commands and reads until a user with the role ACCESS_ADMINISTRATOR adds the permissions:
+
+| Role | Permissions to add |
+|---|---|
+| `PARTY_OWNER` | `PAYMENT_TERMS.CREATE`, `PAYMENT_TERMS.UPDATE`, `PAYMENT_TERMS.READ` |
+| `CHART_OWNER` | `EXCHANGE_RATE.CREATE`, `EXCHANGE_RATE.UPDATE`, `EXCHANGE_RATE.READ` |
+
+The command is ROLE.SET_PERMISSIONS (`POST /v1/kernel/roles/{id}/set-permissions`). It takes the **whole** list of the role's permissions, so read the
+role first and send its present list with the three added; a list of only the three takes the others away. A role of the installation's own
+works as well. A new installation has the permissions from the start.
+
 ## Which database roles a request may use
 
 Each command and query may switch only to the database roles its part of the software declares (RR-33; the lists for commands are in

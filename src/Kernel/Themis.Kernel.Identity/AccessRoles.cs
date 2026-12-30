@@ -79,6 +79,10 @@ internal static class AccessRoles
             PermissionCatalog.AccountDeactivate,
             PermissionCatalog.AccountReactivate,
             PermissionCatalog.AccountRead,
+            // Milestone 3 step 2 (D-86, P32-7).
+            PermissionCatalog.ExchangeRateCreate,
+            PermissionCatalog.ExchangeRateUpdate,
+            PermissionCatalog.ExchangeRateRead,
         ])),
         new("PARTY", new(Code.From("PARTY_OWNER"), "Party owner",
         [
@@ -89,6 +93,10 @@ internal static class AccessRoles
             PermissionCatalog.PartyDeactivate,
             PermissionCatalog.PartyReactivate,
             PermissionCatalog.PartyRead,
+            // Milestone 3 step 2 (D-86, P32-7).
+            PermissionCatalog.PaymentTermsCreate,
+            PermissionCatalog.PaymentTermsUpdate,
+            PermissionCatalog.PaymentTermsRead,
         ])),
         new("ITEM", new(Code.From("ITEM_OWNER"), "Item owner",
         [
