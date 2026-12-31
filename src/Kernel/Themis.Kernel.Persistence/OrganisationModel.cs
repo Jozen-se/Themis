@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Themis.Kernel.Persistence.Entities.MasterData;
 using Themis.Kernel.Persistence.Entities.Organisation;
 
 namespace Themis.Kernel.Persistence;
 
 /// <summary>
-/// Maps the organisation entities of the Phase 0 Specification (Installation, Party, ChartOfAccounts, Company,
+/// Maps the organisation entities of the Phase 0 Specification (Installation, Party, Address, Contact, PartyRole, ChartOfAccounts, Company,
 /// Site, Warehouse, FiscalYear, FiscalPeriod) to schema "kernel": snake_case names, enums as text with check
 /// constraints, codes unique within the scope their attribute names (R-MD-05), and the company scope convention
 /// enforced by composite foreign keys where the company is derived from a parent.
@@ -79,6 +80,8 @@ internal static class OrganisationModel
             entity.Property(e => e.ValidTo).HasColumnName("valid_to");
             entity.Property(e => e.IsAnonymised).HasColumnName("is_anonymised").HasDefaultValue(false);
             entity.HasIndex(e => e.PartyId).HasDatabaseName("ix_address_party_id");
+            // The target of a role's default addresses (D-88): an address together with its party.
+            entity.HasAlternateKey(e => new { e.Id, e.PartyId }).HasName("ak_address_id_party_id");
             entity.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).HasConstraintName("fk_address_party").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
@@ -108,6 +111,55 @@ internal static class OrganisationModel
             {
                 table.HasCheckConstraint("ck_contact_status", "status IN ('Active', 'Inactive')");
                 table.HasCheckConstraint("ck_contact_anonymised", "NOT is_anonymised OR (status = 'Inactive' AND name = 'Anonymised contact' AND email IS NULL AND phone IS NULL AND job_title IS NULL)");
+            });
+        });
+
+        modelBuilder.Entity<PartyRole>(entity =>
+        {
+            Common(entity, "party_role");
+            entity.Property(e => e.PartyId).HasColumnName("party_id");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.RoleType).HasColumnName("role_type").HasMaxLength(20);
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
+            entity.Property(e => e.Currency).HasColumnName("currency").HasMaxLength(3);
+            entity.Property(e => e.PaymentTermsId).HasColumnName("payment_terms_id");
+            entity.Property(e => e.PartyPostingGroup).HasColumnName("party_posting_group").HasMaxLength(20);
+            entity.Property(e => e.VatStatus).HasColumnName("vat_status").HasMaxLength(20);
+            entity.Property(e => e.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
+            entity.Property(e => e.IncotermPlace).HasColumnName("incoterm_place").HasMaxLength(100);
+            entity.Property(e => e.DefaultBillToAddressId).HasColumnName("default_bill_to_address_id");
+            entity.Property(e => e.DefaultShipToAddressId).HasColumnName("default_ship_to_address_id");
+            entity.Property(e => e.CompleteDeliveryOnly).HasColumnName("complete_delivery_only").HasDefaultValue(false);
+            entity.Property(e => e.OverDeliveryTolerancePct).HasColumnName("over_delivery_tolerance_pct").HasColumnType("numeric(7,4)").HasDefaultValue(0m);
+            entity.Property(e => e.ValidFrom).HasColumnName("valid_from");
+            entity.Property(e => e.ValidTo).HasColumnName("valid_to");
+            // R-MD-05 (D-88): one role per party, company and role type.
+            entity.HasAlternateKey(e => new { e.PartyId, e.CompanyId, e.RoleType }).HasName("ak_party_role_party_company_role_type");
+            // The target of item_company's preferred supplier: a role together with its company.
+            entity.HasAlternateKey(e => new { e.Id, e.CompanyId }).HasName("ak_party_role_id_company_id");
+            entity.HasIndex(e => e.CompanyId).HasDatabaseName("ix_party_role_company_id");
+            entity.HasIndex(e => e.Currency).HasDatabaseName("ix_party_role_currency");
+            entity.HasIndex(e => e.PaymentTermsId).HasDatabaseName("ix_party_role_payment_terms_id");
+            entity.HasIndex(e => new { e.DefaultBillToAddressId, e.PartyId }).HasDatabaseName("ix_party_role_default_bill_to_address");
+            entity.HasIndex(e => new { e.DefaultShipToAddressId, e.PartyId }).HasDatabaseName("ix_party_role_default_ship_to_address");
+            entity.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).HasConstraintName("fk_party_role_party").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).HasConstraintName("fk_party_role_company").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Currency>().WithMany().HasForeignKey(e => e.Currency).HasPrincipalKey(c => c.Code).HasConstraintName("fk_party_role_currency").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PaymentTerms>().WithMany().HasForeignKey(e => e.PaymentTermsId).HasConstraintName("fk_party_role_payment_terms").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Address>().WithMany().HasForeignKey(e => new { e.DefaultBillToAddressId, e.PartyId }).HasPrincipalKey(a => new { a.Id, a.PartyId })
+                .HasConstraintName("fk_party_role_default_bill_to_address").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Address>().WithMany().HasForeignKey(e => new { e.DefaultShipToAddressId, e.PartyId }).HasPrincipalKey(a => new { a.Id, a.PartyId })
+                .HasConstraintName("fk_party_role_default_ship_to_address").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_party_role_role_type", "role_type IN ('Customer', 'Supplier', 'Carrier')");
+                table.HasCheckConstraint("ck_party_role_status", "status IN ('Active', 'Blocked', 'Inactive')");
+                table.HasCheckConstraint("ck_party_role_party_posting_group", "party_posting_group IN ('Domestic', 'EU', 'NonEU')");
+                table.HasCheckConstraint("ck_party_role_vat_status", "vat_status IN ('Registered', 'NotRegistered')");
+                table.HasCheckConstraint("ck_party_role_incoterm", "incoterm IS NULL OR incoterm IN ('EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF')");
+                // A NaN is above every number for PostgreSQL, so BETWEEN refuses it.
+                table.HasCheckConstraint("ck_party_role_over_delivery_tolerance_pct", "over_delivery_tolerance_pct BETWEEN 0 AND 100");
+                table.HasCheckConstraint("ck_party_role_validity", "isfinite(valid_from) AND (valid_to IS NULL OR (isfinite(valid_to) AND valid_to > valid_from))");
             });
         });
 

@@ -108,7 +108,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             // D-66, P8-4 (milestone 2 step 8a): the value rows of the test commands go before their audit events; the rows the seeded
             // (SYSTEM.%) audit events refer to stay. The trigger does not fire under the cleanup seam's replica mode.
             PersonalDataLeakGuard.ValueRowCleanupSql +
-            "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, kernel.item_company, kernel.item_unit, kernel.lot, kernel.item, kernel.payment_terms, kernel.exchange_rate, kernel.invariant_finding, kernel.invariant_run, fixture.counter, fixture.guarded_counter, fixture.receipt_claim, fixture.order_line_receipt; " +
+            "TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.setting_value, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, kernel.item_company, kernel.item_unit, kernel.party_role, kernel.lot, kernel.item, kernel.payment_terms, kernel.exchange_rate, kernel.invariant_finding, kernel.invariant_run, fixture.counter, fixture.guarded_counter, fixture.receipt_claim, fixture.order_line_receipt; " +
             "DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%'; " +
             OrganisationCleanupSql +
             // Since milestone 2 step 5: the item posting groups the group and rule tests create go (items and rules are gone by now), and
@@ -170,7 +170,8 @@ public sealed class PostgresFixture : IAsyncLifetime
                 $"DELETE FROM kernel.fiscal_year WHERE company_id <> '{company}'; " +
                 $"DELETE FROM kernel.warehouse WHERE id <> '{warehouse}'; " +
                 $"DELETE FROM kernel.site WHERE id <> '{site}'; " +
-                // Milestone 3 step 3 (D-88): no fixture address or contact exists, so all go, before the parties they name.
+                // Milestone 3 step 3 (D-88): no fixture address, contact or party role exists, so all go, before the parties they name.
+                "UPDATE kernel.item_company SET preferred_supplier_role_id = NULL WHERE preferred_supplier_role_id IS NOT NULL; DELETE FROM kernel.party_role; " +
                 "UPDATE kernel.site SET address_id = NULL WHERE address_id IS NOT NULL; DELETE FROM kernel.address; DELETE FROM kernel.contact; " +
                 $"DELETE FROM kernel.company WHERE id <> '{company}'; " +
                 $"DELETE FROM kernel.party WHERE id <> '{party}'; " +

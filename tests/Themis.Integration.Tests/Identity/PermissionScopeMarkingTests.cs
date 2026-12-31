@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Npgsql;
+using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
@@ -195,6 +196,15 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(AnonymiseContact)] = _ => [Sample<AnonymiseContact>(("Id", Party))],
         [typeof(GetContact)] = _ => [Sample<GetContact>(("Id", Party))],
         [typeof(ListContacts)] = _ => [Sample<ListContacts>(("PartyId", Party))],
+        // Release 3-2: a party role command is in the scope of the role's company, read from the row.
+        [typeof(CreatePartyRole)] = _ => [Sample<CreatePartyRole>(("CompanyId", Company), ("PartyId", Party))],
+        [typeof(UpdatePartyRole)] = _ => [Sample<UpdatePartyRole>(("Id", SamplePartyRole))],
+        [typeof(BlockPartyRole)] = _ => [Sample<BlockPartyRole>(("Id", SamplePartyRole))],
+        [typeof(UnblockPartyRole)] = _ => [Sample<UnblockPartyRole>(("Id", SamplePartyRole))],
+        [typeof(DeactivatePartyRole)] = _ => [Sample<DeactivatePartyRole>(("Id", SamplePartyRole))],
+        [typeof(ReactivatePartyRole)] = _ => [Sample<ReactivatePartyRole>(("Id", SamplePartyRole))],
+        [typeof(GetPartyRole)] = _ => [Sample<GetPartyRole>(("CompanyId", Company), ("Id", SamplePartyRole))],
+        [typeof(ListPartyRoles)] = _ => [Sample<ListPartyRoles>(("CompanyId", Company))],
         [typeof(CreateItem)] = _ => [Sample<CreateItem>(("CompanyId", Company))],
         [typeof(GetItem)] = _ => [Sample<GetItem>(("CompanyId", Company))],
         [typeof(GetItemByNumber)] = _ => [Sample<GetItemByNumber>(("CompanyId", Company))],
@@ -382,6 +392,9 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     /// <summary>The ItemCompany row the step 7a samples name, created by <see cref="DraftAsync"/> before the samples are read.</summary>
     private static Guid SampleItemCompanyRow { get; set; }
 
+    /// <summary>The party role the milestone 3 step 3 samples name, created by <see cref="DraftAsync"/> as well.</summary>
+    private static Guid SamplePartyRole { get; set; }
+
     /// <summary>One draft of each document type, whose ids the samples of its commands name.</summary>
     private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal, Guid RoleAssignment);
 
@@ -404,6 +417,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         CommandReply item = await _host.PostAsync("/v1/kernel/items", new { companyId = Milestone1OrganisationFixture.CompanyId, itemNumber = "SCOPE-ITEM", description = "Scope sample", itemType = "Stocked", baseUnit = "H87", lotTracking = "None", itemPostingGroup = "TRADE_GOODS", taxClass = "Standard", costingMethod = "MovingAverage", salesAllowed = true, purchaseAllowed = true }, "scope-item", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(item.Status == 200, item.Body);
         SampleItemCompanyRow = item.Json!["company"]!["id"]!.GetValue<Guid>();
+        SamplePartyRole = (await PartyRoleBodies.SupplierAsync(_host, "Scope Supplier", Ct)).Role;
 
         CommandReply draft = await _host.PostAsync("/v1/kernel/inventory-adjustments", new { companyId = Milestone1OrganisationFixture.CompanyId, documentDate = "2026-06-15", reasonCode = "CountDifference", lines = Array.Empty<object>() }, "scope-draft", subject: TestUsers.ClerkSubject, cancellationToken: Ct);
         Assert.True(draft.Status == 200, draft.Body);

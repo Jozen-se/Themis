@@ -106,7 +106,7 @@ internal static class ItemCompanyLifecycle
         {
             // D-69 (P7-8): the reason has no column; it is recorded in the audit event's changes and in the BLOCKED payload.
             changes["reason"] = new FieldChange(null, reason);
-            payload = new ItemCompanyBlockedPayload(after.Id, after.ItemId, after.CompanyId, after.Status, after.ItemPostingGroup, after.TaxClass, after.CostingMethod, after.SalesAllowed, after.PurchaseAllowed, after.DefaultWarehouseId, after.DefaultPurchaseUnit, after.ReorderPoint, after.ReorderQuantity, after.SafetyStock, after.LeadTimeDays, after.Version, reason);
+            payload = new ItemCompanyBlockedPayload(after.Id, after.ItemId, after.CompanyId, after.Status, after.ItemPostingGroup, after.TaxClass, after.CostingMethod, after.SalesAllowed, after.PurchaseAllowed, after.DefaultWarehouseId, after.DefaultPurchaseUnit, after.ReorderPoint, after.ReorderQuantity, after.SafetyStock, after.LeadTimeDays, after.PreferredSupplierRoleId, after.Version, reason);
         }
 
         // R-AUD-01, D-44, D-50: one audit event and one event for the changed row, with its company in the envelope.
@@ -127,7 +127,7 @@ internal static class ItemCompanyLifecycle
     }
 
     /// <summary>The ITEM_COMPANY_BLOCKED payload: the row with the reason, which has no column of its own (D-69).</summary>
-    internal sealed record ItemCompanyBlockedPayload(Guid Id, Guid ItemId, Guid CompanyId, MasterDataStatus Status, Code ItemPostingGroup, TaxClass TaxClass, CostingMethod CostingMethod, bool SalesAllowed, bool PurchaseAllowed, Guid? DefaultWarehouseId, UnitCode? DefaultPurchaseUnit, decimal? ReorderPoint, decimal? ReorderQuantity, decimal? SafetyStock, int? LeadTimeDays, long Version, string Reason);
+    internal sealed record ItemCompanyBlockedPayload(Guid Id, Guid ItemId, Guid CompanyId, MasterDataStatus Status, Code ItemPostingGroup, TaxClass TaxClass, CostingMethod CostingMethod, bool SalesAllowed, bool PurchaseAllowed, Guid? DefaultWarehouseId, UnitCode? DefaultPurchaseUnit, decimal? ReorderPoint, decimal? ReorderQuantity, decimal? SafetyStock, int? LeadTimeDays, Guid? PreferredSupplierRoleId, long Version, string Reason);
 }
 
 /// <summary>

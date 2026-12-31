@@ -13097,6 +13097,937 @@
         }
       }
     },
+    "/v1/kernel/party-roles": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.CREATE",
+        "operationId": "CreatePartyRole",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePartyRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyRoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/party-roles/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.UPDATE",
+        "operationId": "UpdatePartyRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePartyRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyRoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/party-roles/{id}/block": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.BLOCK",
+        "operationId": "BlockPartyRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockPartyRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyRoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/party-roles/{id}/unblock": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.UNBLOCK",
+        "operationId": "UnblockPartyRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockPartyRole"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyRoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/party-roles/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.DEACTIVATE",
+        "operationId": "DeactivatePartyRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivatePartyRole"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyRoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/party-roles/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.REACTIVATE",
+        "operationId": "ReactivatePartyRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivatePartyRole"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyRoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/companies/{companyId}/party-roles/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.READ",
+        "operationId": "GetPartyRole",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyRoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/companies/{companyId}/party-roles": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PARTY_ROLE.READ",
+        "operationId": "ListPartyRoles",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartyRoleView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/users": {
       "post": {
         "tags": [
@@ -15811,7 +16742,7 @@
       },
       "AnonymiseAddress": {
         "type": "object",
-        "description": "ADDRESS.ANONYMISE (milestone 3 step 3, D-88): erases the personal data of one address of any party, a company's own party included. This\ncannot be undone. Sensitive, and held by no owner role. The address has a validTo, which may lie in the future (otherwise\naddress_not_ended), is not anonymised yet (address_anonymised) and is named by no site (address_in_use, naming up to 10 sites), each 422\nunder R-DOC-01. line1, postalCode and city become the fixed text \"Anonymised\", attention, line2 and region are emptied, and every\nPersonalDataValue row of the address is erased. The purposes, the country and the validity stay, so a Legal address keeps its period.\nA Legal address takes the duplicate check lock first and the party's postal key is written again from the Legal addresses left; the name\ncheck does not run, because a match must not stop an erasure. A stored command response keeps the fields until it expires (P8-16)."
+        "description": "ADDRESS.ANONYMISE (milestone 3 step 3, D-88): erases the personal data of one address of any party, a company's own party included. This\ncannot be undone. Sensitive, and held by no owner role. The address has a validTo, which may lie in the future (otherwise\naddress_not_ended), is not anonymised yet (address_anonymised) and is named by no site and by no party role of any status\n(address_in_use, naming up to 10 of them), each 422 under R-DOC-01. line1, postalCode and city become the fixed text \"Anonymised\", attention, line2 and region are emptied, and every\nPersonalDataValue row of the address is erased. The purposes, the country and the validity stay, so a Legal address keeps its period.\nA Legal address takes the duplicate check lock first and the party's postal key is written again from the Legal addresses left; the name\ncheck does not run, because a match must not stop an erasure. A stored command response keeps the fields until it expires (P8-16)."
       },
       "AnonymiseContact": {
         "type": "object",
@@ -15819,7 +16750,7 @@
       },
       "AnonymiseParty": {
         "type": "object",
-        "description": "PARTY.ANONYMISE (milestone 2 step 8b; D-66, D-73, P8-13): erases a party's personal data. This cannot be undone. Sensitive.\nAllowed for a Person party and for an Organisation party marked as a sole trader (otherwise 422 under R-MD-03,\nparty_not_erasable), when the party is Inactive (transition_not_allowed), not yet anonymised (party_anonymised) and not\na company's own party (party_is_company_party). In one transaction the name becomes the fixed text \"Anonymised party\",\nthe organisation number, the VAT number and the duplicate keys are emptied, anonymised_at is set, and every\nPersonalDataValue row of the party loses its value and gets erased_at. Every address and every contact of the party is\nerased with it, as ADDRESS.ANONYMISE and CONTACT.ANONYMISE erase one, whatever its validity or status (milestone 3 step 3,\nD-88), each with its own audit event and event. It takes no reason, writes no value rows, and\nleaves the insert-only audit trail as it is; a stored command response keeps the party's fields until it expires (P8-16)."
+        "description": "PARTY.ANONYMISE (milestone 2 step 8b; D-66, D-73, P8-13): erases a party's personal data. This cannot be undone. Sensitive.\nAllowed for a Person party and for an Organisation party marked as a sole trader (otherwise 422 under R-MD-03,\nparty_not_erasable), when the party is Inactive (transition_not_allowed), not yet anonymised (party_anonymised) and not\na company's own party (party_is_company_party). In one transaction the name becomes the fixed text \"Anonymised party\",\nthe organisation number, the VAT number and the duplicate keys are emptied, anonymised_at is set, and every\nPersonalDataValue row of the party loses its value and gets erased_at. Every address and every contact of the party is\nerased with it, as ADDRESS.ANONYMISE and CONTACT.ANONYMISE erase one, whatever its validity or status (milestone 3 step 3,\nD-88), each with its own audit event and event. The stored block reasons and incoterm places of its roles in every company are erased, and each role\nthat holds an incoterm place loses it, with its own audit event and event. It takes no reason, writes no value rows, and\nleaves the insert-only audit trail as it is; a stored command response keeps the party's fields until it expires (P8-16)."
       },
       "AnonymiseUser": {
         "required": [
@@ -16057,6 +16988,21 @@
           }
         },
         "description": "PARTY.BLOCK (milestone 2 step 8b; P8-11, P8-12, P8-15): Active to Blocked on the current version, with a reason of at\nmost 500 characters. The reason is classified: the audit event holds it as a reference to its PersonalDataValue row\n(D-66), and PARTY_BLOCKED carries none. A company's own party cannot be blocked (R-DOC-01, party_is_company_party)."
+      },
+      "BlockPartyRole": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "PARTY_ROLE.BLOCK (milestone 3 step 3, D-88): Active to Blocked on the current version, with a reason of at most 500 characters. The reason\nis classified as that of PARTY.BLOCK is: the audit event holds it as a reference (D-66), and PARTY_ROLE_BLOCKED carries none."
       },
       "BlockWarehouse": {
         "required": [
@@ -16875,9 +17821,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "preferredSupplierRoleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the\nbody, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is\nstored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any\ncommand in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the\ncompany, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6). Since\nmilestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,\nis 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500. Since\nmilestone 3 step 2 (D-86, P32-12, P32-13) it also takes the replenishment parameters of the company row; a new item has no ItemUnit,\nso any default purchase unit is 400 (default_purchase_unit_invalid) and an empty one means the base unit."
+        "description": "ITEM.CREATE (step 5 brief): creates the installation-wide Item and its ItemCompany row for the company in the\nbody, in one command (D-43). The company in the body is the command's scope (R-SEC-01). The item number is\nstored uppercase; a duplicate is rejected with R-MD-05. Default sales and purchase units are not part of any\ncommand in milestone 1. Since milestone 2 step 5 the new Active ItemCompany row activates its item posting group in the\ncompany, so the command is rejected under R-PP-05 when the posting profile would become incomplete (D-71, P5-6). Since\nmilestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,\nis 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500. Since\nmilestone 3 step 2 (D-86, P32-12, P32-13) it also takes the replenishment parameters of the company row; a new item has no ItemUnit,\nso any default purchase unit is 400 (default_purchase_unit_invalid) and an empty one means the base unit. Since step 3 (D-88, P33-9)\nit takes the preferred supplier of the company row, checked as in ITEM_COMPANY.CREATE."
       },
       "CreateItemCompany": {
         "required": [
@@ -16977,9 +17930,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "preferredSupplierRoleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active\nrow (D-43). The company in the body is the command's scope (R-SEC-01). The command reads the item row FOR SHARE before it\ninserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71\ncheck on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse\nis advisory: it must belong to the company and be Active when written, as a plain check. Since milestone 3 step 2 (D-86)\nthe default purchase unit is empty, which means the item's base unit, or an ItemUnit of the item with purpose Purchase; any other\nvalue, the base unit's own code included, is 400 (default_purchase_unit_invalid). Reorder point, reorder quantity and safety stock\nare quantities in the base unit, 0 or more (R-INV-02), and the lead time is 0 to 3,650 days. The default sales unit is not accepted\nuntil sales is built (400, default_unit_not_supported). The tax class and costing method are required: an omitted or\nundefined value is 400 (tax_class_required, costing_method_required), never a default."
+        "description": "ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active\nrow (D-43). The company in the body is the command's scope (R-SEC-01). The command reads the item row FOR SHARE before it\ninserts, so a concurrent ITEM.UPDATE of the type cannot cross it, then takes the company row FOR SHARE and runs the D-71\ncheck on the type and group read after that lock (R-PP-05). One row per item and company (R-MD-05). The default warehouse\nis advisory: it must belong to the company and be Active when written, as a plain check. Since milestone 3 step 2 (D-86)\nthe default purchase unit is empty, which means the item's base unit, or an ItemUnit of the item with purpose Purchase; any other\nvalue, the base unit's own code included, is 400 (default_purchase_unit_invalid). Reorder point, reorder quantity and safety stock\nare quantities in the base unit, 0 or more (R-INV-02), and the lead time is 0 to 3,650 days. The default sales unit is not accepted\nuntil sales is built (400, default_unit_not_supported). The tax class and costing method are required: an omitted or\nundefined value is 400 (tax_class_required, costing_method_required), never a default. Since milestone 3 step 3 (D-88, P33-9) the preferred\nsupplier is empty or a PartyRole of the company with role type Supplier that is not Inactive when written; a Blocked one is accepted."
       },
       "CreateItemPostingGroup": {
         "required": [
@@ -17223,6 +18183,93 @@
           }
         },
         "description": "PARTY.CREATE (milestone 2 step 8b; D-73, P8-8, P8-12, P8-15): an Organisation or Person party, numbered from the\ninstallation-level PARTY series (D-61). Installation scope and Normal. The name holds 1 to 200 characters, the\norganisation number and the VAT number at most 50 each, the language at most 35 (the installation locale when left\nout). isSoleTrader marks an Organisation party that ANONYMISE may erase; true on a Person is 400. Before the insert the\ncommand takes the party duplicate check lock (Lock order, class 0) and compares the active keys of the setting\nmaster_data.duplicate_check_fields with every party that is not anonymised (R-MD-01): a match is 422 duplicate_party,\nnaming up to 10 matches by party number and id, unless the command carries overrideDuplicate with an overrideReason and\nthe caller holds PARTY.OVERRIDE_DUPLICATE (otherwise 403 override_not_permitted, R-SEC-01)."
+      },
+      "CreatePartyRole": {
+        "required": [
+          "companyId",
+          "partyId",
+          "roleType",
+          "currency",
+          "paymentTermsId",
+          "partyPostingGroup",
+          "vatStatus",
+          "validFrom"
+        ],
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roleType": {
+            "$ref": "#/components/schemas/PartyRoleType"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/CurrencyCode"
+          },
+          "paymentTermsId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyPostingGroup": {
+            "$ref": "#/components/schemas/PartyPostingGroup"
+          },
+          "vatStatus": {
+            "$ref": "#/components/schemas/VatStatus"
+          },
+          "validFrom": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "validTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "incoterm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "incotermPlace": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultBillToAddressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultShipToAddressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "completeDeliveryOnly": {
+            "type": "boolean",
+            "default": false
+          },
+          "overDeliveryTolerancePct": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          }
+        },
+        "description": "PARTY_ROLE.CREATE (milestone 3 step 3, P33-7, P33-8, D-88): makes a party a supplier of the company in the body, Active, with the terms the\ncompany trades on. The party is Active and not anonymised, and not the company's own party; the company is Active (R-DOC-01). One role\nper party, company and role type (R-MD-05, also under a race, RR-45); only role type Supplier is accepted (400, role_type_not_supported).\nThe currency and the payment terms exist; the default bill-to and ship-to address are addresses of the party with that purpose, not\nanonymised, whatever their validity, since no rule knows today (R-TIME-01). complete_delivery_only is refused for a supplier. The\nincoterm place names a place, not a street address. Nothing reads a role yet. Company scope and Normal."
       },
       "CreatePaymentTerms": {
         "required": [
@@ -17530,7 +18577,11 @@
       },
       "DeactivateParty": {
         "type": "object",
-        "description": "PARTY.DEACTIVATE (milestone 2 step 8b; P8-11, P8-12): Active or Blocked to Inactive on the current version; no further\nguard in Phase 0, except that a company's own party cannot be deactivated (R-DOC-01, party_is_company_party)."
+        "description": "PARTY.DEACTIVATE (milestone 2 step 8b; P8-11, P8-12): Active or Blocked to Inactive on the current version. A company's own party cannot\nbe deactivated (R-DOC-01, party_is_company_party), and since milestone 3 step 3 (P33-8, D-88) neither can a party with an Active or\nBlocked role in any company (R-DOC-01, party_has_active_roles, naming up to 10 as company code/role type)."
+      },
+      "DeactivatePartyRole": {
+        "type": "object",
+        "description": "PARTY_ROLE.DEACTIVATE (milestone 3 step 3, D-88): Active or Blocked to Inactive on the current version. It is not refused because an\nItemCompany row names the role as its preferred supplier; a guard on open documents comes with the documents that name a role."
       },
       "DeactivateWarehouse": {
         "type": "object",
@@ -18287,6 +19338,7 @@
           "reorderQuantity",
           "safetyStock",
           "leadTimeDays",
+          "preferredSupplierRoleId",
           "version"
         ],
         "type": "object",
@@ -18369,12 +19421,19 @@
             ],
             "format": "int32"
           },
+          "preferredSupplierRoleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
           "version": {
             "type": "integer",
             "format": "int64"
           }
         },
-        "description": "One ItemCompany row as the ITEM_COMPANY commands and ITEM_COMPANY.READ return it (milestone 2 step 7a, P7-4): the\nitem it belongs to, its company and its own version, which its ETag carries (R-API-02); the item's version never\nstands for it. Since milestone 3 step 2 (D-86, P32-12 to P32-14) also the default purchase unit, empty when it is the item's base\nunit, and the replenishment parameters, whose quantities are in the base unit at its decimals (D-37). Nothing reads them yet."
+        "description": "One ItemCompany row as the ITEM_COMPANY commands and ITEM_COMPANY.READ return it (milestone 2 step 7a, P7-4): the\nitem it belongs to, its company and its own version, which its ETag carries (R-API-02); the item's version never\nstands for it. Since milestone 3 step 2 (D-86, P32-12 to P32-14) also the default purchase unit, empty when it is the item's base\nunit, and the replenishment parameters, whose quantities are in the base unit at its decimals (D-37); since step 3 (D-88) the preferred\nsupplier, a PartyRole of the company. Nothing reads them yet."
       },
       "ItemCompanyView": {
         "required": [
@@ -18392,6 +19451,7 @@
           "reorderQuantity",
           "safetyStock",
           "leadTimeDays",
+          "preferredSupplierRoleId",
           "version"
         ],
         "type": "object",
@@ -18469,6 +19529,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "preferredSupplierRoleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "version": {
             "type": "integer",
@@ -19122,6 +20189,120 @@
           null
         ]
       },
+      "PartyRoleType": {
+        "enum": [
+          "Customer",
+          "Supplier",
+          "Carrier"
+        ],
+        "description": "Phase 0 Specification, PartyRole: what a company does with a party. Only Supplier is accepted until sales is built (D-88)."
+      },
+      "PartyRoleView": {
+        "required": [
+          "id",
+          "partyId",
+          "companyId",
+          "roleType",
+          "status",
+          "currency",
+          "paymentTermsId",
+          "partyPostingGroup",
+          "vatStatus",
+          "incoterm",
+          "incotermPlace",
+          "defaultBillToAddressId",
+          "defaultShipToAddressId",
+          "completeDeliveryOnly",
+          "overDeliveryTolerancePct",
+          "validFrom",
+          "validTo",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roleType": {
+            "$ref": "#/components/schemas/PartyRoleType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MasterDataStatus"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/CurrencyCode"
+          },
+          "paymentTermsId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyPostingGroup": {
+            "$ref": "#/components/schemas/PartyPostingGroup"
+          },
+          "vatStatus": {
+            "$ref": "#/components/schemas/VatStatus"
+          },
+          "incoterm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "incotermPlace": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultBillToAddressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultShipToAddressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "completeDeliveryOnly": {
+            "type": "boolean"
+          },
+          "overDeliveryTolerancePct": {
+            "$ref": "#/components/schemas/Percent"
+          },
+          "validFrom": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "validTo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A party role as the commands and queries return it (Specification, PartyRole). It names its party by id only: the party's name is personal\ndata and is read with PARTY.READ (D-66). validTo is the first day the terms no longer apply."
+      },
       "PartyType": {
         "enum": [
           "Organisation",
@@ -19240,6 +20421,12 @@
           }
         },
         "description": "Payment terms as the commands and queries return them (Specification, PaymentTerms)."
+      },
+      "Percent": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string",
+        "description": "A percentage (Phase 0 Specification, Data types; milestone 3 step 3, P33-7): an exact decimal of at most 3 digits before and 4 after the\ndecimal point, the column numeric(7,4), where 25 is 25 % (R-MON-01, D-37). A value outside that is refused, never rounded; zeros at the\nend do not count and are not kept. Which percentages are allowed, such as 0 to 100, is a rule of the attribute that holds it, not of\nthis type.",
+        "format": "decimal"
       },
       "PermissionCodePair": {
         "required": [
@@ -19588,6 +20775,10 @@
       "ReactivateParty": {
         "type": "object",
         "description": "PARTY.REACTIVATE (milestone 2 step 8b, P8-12): Inactive to Active on the current version; an anonymised party cannot be reactivated (R-DOC-01, party_anonymised)."
+      },
+      "ReactivatePartyRole": {
+        "type": "object",
+        "description": "PARTY_ROLE.REACTIVATE (milestone 3 step 3, P33-8, D-88): Inactive to Active on the current version, while the party is Active and not anonymised (R-DOC-01)."
       },
       "ReactivateWarehouse": {
         "type": "object",
@@ -20583,6 +21774,10 @@
         "type": "object",
         "description": "PARTY.UNBLOCK (milestone 2 step 8b, P8-12): Blocked to Active on the current version; no guard."
       },
+      "UnblockPartyRole": {
+        "type": "object",
+        "description": "PARTY_ROLE.UNBLOCK (milestone 3 step 3, P33-8, D-88): Blocked to Active on the current version, while the party is Active (R-DOC-01, party_blocked)."
+      },
       "UnblockWarehouse": {
         "type": "object",
         "description": "WAREHOUSE.UNBLOCK (milestone 2 step 7a, P7-6): Blocked to Active on the current version; no guard and no company row lock."
@@ -21198,9 +22393,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "preferredSupplierRoleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "ITEM_COMPANY.UPDATE (milestone 2 step 7b; P7-2, P7-4): item_posting_group, tax_class, sales_allowed, purchase_allowed and\ndefault_warehouse_id on the row's current version (R-API-02), in Active or Blocked; an Inactive row is 422 under R-DOC-01\n(transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and\nruns the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK\nruns it later. The default warehouse is advisory, as on CREATE. The default purchase unit and the replenishment\nparameters are as on CREATE (D-86), and one left out is cleared; an update that sets one of the three quantities reads the item row FOR\nSHARE before its own row, so no change of the base unit can cross it (R-MD-06). The default sales unit is not accepted until sales\nis built (400, default_unit_not_supported). Every column is required: an omitted tax class, sales or purchase flag, or an undefined\ntax class, is 400 (tax_class_required, sales_allowed_required, purchase_allowed_required), never a default."
+        "description": "ITEM_COMPANY.UPDATE (milestone 2 step 7b; P7-2, P7-4): item_posting_group, tax_class, sales_allowed, purchase_allowed and\ndefault_warehouse_id on the row's current version (R-API-02), in Active or Blocked; an Inactive row is 422 under R-DOC-01\n(transition_not_allowed). A group change on a row the versioned update found Active takes the company row FOR SHARE and\nruns the D-71 check on the type and group read after that lock (R-PP-05); on a Blocked row it runs no check, and UNBLOCK\nruns it later. The default warehouse is advisory, as on CREATE. The default purchase unit and the replenishment\nparameters are as on CREATE (D-86), and one left out is cleared; an update that sets one of the three quantities reads the item row FOR\nSHARE before its own row, so no change of the base unit can cross it (R-MD-06). The default sales unit is not accepted until sales\nis built (400, default_unit_not_supported). Every column is required: an omitted tax class, sales or purchase flag, or an undefined\ntax class, is 400 (tax_class_required, sales_allowed_required, purchase_allowed_required), never a default. The preferred supplier is as\non CREATE (D-88), checked when it changes, and one left out is cleared."
       },
       "UpdateItemPostingGroup": {
         "required": [
@@ -21430,6 +22632,103 @@
           }
         },
         "description": "PARTY.UPDATE (milestone 2 step 8b; D-64, D-73, P8-8, P8-11, P8-12): the whole record without partyNumber and partyType\n(which never change), on the current version (R-API-02), from Active or Blocked (an Inactive party is 422 under R-DOC-01,\ntransition_not_allowed). A field counts as changed when its trimmed value differs from the stored one; the language is\nwritten as given, so an omitted language clears it. isSoleTrader is required, so an omitted flag is 400, never false.\nA change of name, organisation number, VAT number or country takes the party duplicate check lock first (class 0) and\nruns the R-MD-01 check on the keys whose value changes, leaving out the party itself, with the same override as\nPARTY.CREATE. On a company's own party those four fields belong to the company (R-DOC-01, party_field_owned_by_company);\nthe language and isSoleTrader may change."
+      },
+      "UpdatePartyRole": {
+        "required": [
+          "currency",
+          "paymentTermsId",
+          "partyPostingGroup",
+          "vatStatus",
+          "validFrom"
+        ],
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/CurrencyCode"
+          },
+          "paymentTermsId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyPostingGroup": {
+            "$ref": "#/components/schemas/PartyPostingGroup"
+          },
+          "vatStatus": {
+            "$ref": "#/components/schemas/VatStatus"
+          },
+          "validFrom": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "validTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "incoterm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "incotermPlace": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultBillToAddressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultShipToAddressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "completeDeliveryOnly": {
+            "type": "boolean",
+            "default": false
+          },
+          "overDeliveryTolerancePct": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "roleType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyRoleType"
+              }
+            ]
+          }
+        },
+        "description": "PARTY_ROLE.UPDATE (milestone 3 step 3, P33-7, D-88): the whole Active or Blocked role on the current version (R-API-02), corrected in\nplace; an optional member left out is cleared, the tolerance to 0. The party, the company and the role type are fixed from creation: a\nrequest carrying one is invalid input (400, party_role_party_fixed, party_role_company_fixed, party_role_type_fixed). A default address\nis checked when it changes, so one that has ended or lost its purpose since may stay."
       },
       "UpdatePaymentTerms": {
         "required": [
@@ -21754,6 +23053,13 @@
           }
         },
         "description": "A user as the commands and queries return it, with its version (R-API-02). An anonymised user shows the fixed name and no email."
+      },
+      "VatStatus": {
+        "enum": [
+          "Registered",
+          "NotRegistered"
+        ],
+        "description": "Phase 0 Specification, PartyRole: whether the party is registered for VAT, an input to tax rules; nothing reads it before Phase 2."
       },
       "WarehouseView": {
         "required": [

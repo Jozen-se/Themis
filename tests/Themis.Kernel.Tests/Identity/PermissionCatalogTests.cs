@@ -81,10 +81,11 @@ public sealed class PermissionCatalogTests
         SystemRoleDefinition item = Assert.Single(owners, role => role.Permissions.Contains("ITEM.CREATE"));
         Assert.Equal(["ITEM_UNIT.CREATE", "ITEM_UNIT.READ", "ITEM_UNIT.UPDATE"], item.Permissions.Where(code => code.StartsWith("ITEM_UNIT.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Equal(3, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("ITEM_UNIT.", StringComparison.Ordinal)));
-        // Milestone 3 step 3 (D-88): the party owner keeps the addresses and contacts without the two ANONYMISE, and no other owner role does.
-        string[] details = ["ADDRESS.CREATE", "ADDRESS.READ", "ADDRESS.UPDATE", "CONTACT.CREATE", "CONTACT.DEACTIVATE", "CONTACT.REACTIVATE", "CONTACT.READ", "CONTACT.UPDATE"];
-        Assert.Equal(details, party.Permissions.Where(code => code.StartsWith("ADDRESS.", StringComparison.Ordinal) || code.StartsWith("CONTACT.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
-        Assert.Equal(details.Length, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("ADDRESS.", StringComparison.Ordinal) || code.StartsWith("CONTACT.", StringComparison.Ordinal)));
+        // Milestone 3 step 3 (D-88): the party owner keeps the addresses and contacts without the two ANONYMISE, and the party roles, and no other owner role does.
+        string[] details = ["ADDRESS.CREATE", "ADDRESS.READ", "ADDRESS.UPDATE", "CONTACT.CREATE", "CONTACT.DEACTIVATE", "CONTACT.REACTIVATE", "CONTACT.READ", "CONTACT.UPDATE",
+            "PARTY_ROLE.BLOCK", "PARTY_ROLE.CREATE", "PARTY_ROLE.DEACTIVATE", "PARTY_ROLE.REACTIVATE", "PARTY_ROLE.READ", "PARTY_ROLE.UNBLOCK", "PARTY_ROLE.UPDATE"];
+        Assert.Equal(details, party.Permissions.Where(code => code.StartsWith("ADDRESS.", StringComparison.Ordinal) || code.StartsWith("CONTACT.", StringComparison.Ordinal) || code.StartsWith("PARTY_ROLE.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Equal(details.Length, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("ADDRESS.", StringComparison.Ordinal) || code.StartsWith("CONTACT.", StringComparison.Ordinal) || code.StartsWith("PARTY_ROLE.", StringComparison.Ordinal)));
         // No owner role takes the fiscal calendar or the settings; the number series are the organisation owner's.
         Assert.DoesNotContain(owners.SelectMany(role => role.Permissions), code => code.StartsWith("FISCAL_", StringComparison.Ordinal) || code.StartsWith("SETTING.", StringComparison.Ordinal));
     }

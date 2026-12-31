@@ -6,7 +6,7 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Organisation;
 
-/// <summary>What the address and the contact commands share (milestone 3 step 3, D-88): their codes, the party lock and the audit fields of an erasure.</summary>
+/// <summary>What the address, the contact and the party role commands share (milestone 3 step 3, D-88): their codes, the party lock and the audit fields of an erasure.</summary>
 internal static class PartyDetails
 {
     public const string PartyUnknown = "party_unknown";
@@ -43,11 +43,11 @@ internal static class PartyDetails
     public static string? OptionalText(DbDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 }
 
-/// <summary>A party row as an address or a contact command holds it FOR SHARE.</summary>
+/// <summary>A party row as an address, a contact or a party role command holds it FOR SHARE.</summary>
 internal sealed record LockedParty(Guid Id, string PartyNumber, MasterDataStatus Status, bool IsAnonymised, string? NameKey);
 
 /// <summary>
-/// The test seam of the address, contact and site address commands (milestone 3 step 3, D-88; docs/development/test-seams.md): a pause point
+/// The test seam of the address, contact, party role and site address commands (milestone 3 step 3, D-88; docs/development/test-seams.md): a pause point
 /// right after the party row is held FOR SHARE and one after the command's last lock and write, so the race tests can hold a command there
 /// while another waits. Internal to the organisation capability; the production registration does nothing.
 /// </summary>

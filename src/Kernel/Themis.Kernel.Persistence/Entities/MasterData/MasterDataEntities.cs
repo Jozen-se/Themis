@@ -104,6 +104,8 @@ internal sealed class ItemCompany : MasterDataRow
     public decimal? SafetyStock { get; set; }
 
     public int? LeadTimeDays { get; set; }
+
+    public Guid? PreferredSupplierRoleId { get; set; }
 }
 
 /// <summary>Phase 0 Specification, ItemUnit (milestone 3 step 2, D-86): a pack level of an item, installation-wide; the unit code unique for the item (R-MD-05), never the item's base unit; 1 unit = factor_to_base base units.</summary>

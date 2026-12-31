@@ -141,13 +141,35 @@ internal static class ItemCompanyChecks
             ? null
             : Error.Rule(ItemCompanyLifecycle.RuleGuard, CreateItemHandler.DefaultWarehouseNotActiveCode, $"Warehouse {warehouseId} is {warehouse.Status}; only an Active warehouse can be an item's default.", Field("defaultWarehouseId"));
     }
+
+    /// <summary>
+    /// P33-9 (D-88): the preferred supplier is a PartyRole of the row's company (400 when there is none; one of another company reads the same)
+    /// with role type Supplier (400), and not Inactive when written (R-DOC-01); a Blocked one is accepted. A plain check without a lock:
+    /// PARTY_ROLE.DEACTIVATE never looks for the rows that name the role, so an Inactive role may stay named.
+    /// </summary>
+    public static async Task<Error?> PreferredSupplierAsync(IUnitOfWork unitOfWork, Guid roleId, Guid companyId, CancellationToken cancellationToken)
+    {
+        if (await ItemStore.PartyRoleAsync(unitOfWork, roleId, companyId, cancellationToken) is not { } role)
+        {
+            return Error.Validation("preferred_supplier_unknown", $"Party role {roleId} does not exist in company {companyId}.", details: Field("preferredSupplierRoleId"));
+        }
+
+        if (role.RoleType != nameof(PartyRoleType.Supplier))
+        {
+            return Error.Validation("preferred_supplier_not_supplier", $"Party role {roleId} is a {role.RoleType}, not a Supplier.", details: Field("preferredSupplierRoleId"));
+        }
+
+        return role.Status == MasterDataStatus.Inactive
+            ? Error.Rule(ItemCompanyLifecycle.RuleGuard, "preferred_supplier_inactive", $"Party role {roleId} is Inactive and cannot become a preferred supplier.", Field("preferredSupplierRoleId"))
+            : null;
+    }
 }
 
 /// <summary>
 /// ITEM_COMPANY.CREATE (milestone 2 step 7b; P7-2, P7-3, P7-4, D-72): adds an existing item to another company as an Active row
 /// (D-43). The order of the command:
 /// <list type="number">
-/// <item>plain checks: the group, the company and the advisory default warehouse (P7-4);</item>
+/// <item>plain checks: the group, the company, the advisory default warehouse (P7-4) and the preferred supplier (P33-9, D-88);</item>
 /// <item>lock class 1: the item row FOR SHARE before the insert and the company lock (D-72), so it and an ITEM.UPDATE's
 /// versioned update of the item wait for each other and both take the item before the company; then the replenishment quantities
 /// against the base unit read after that lock (R-INV-02, R-MD-06, D-86);</item>
@@ -191,6 +213,11 @@ internal sealed class CreateItemCompanyHandler : ICommandHandler<CreateItemCompa
             return warehouseError;
         }
 
+        if (command.PreferredSupplierRoleId is { } supplierId && await ItemCompanyChecks.PreferredSupplierAsync(unitOfWork, supplierId, command.CompanyId, cancellationToken) is { } supplierError)
+        {
+            return supplierError;
+        }
+
         // Lock class 1 (D-72, P7-3): the item row FOR SHARE, before the insert and the company row lock.
         if (!await ItemStore.LockItemForShareAsync(unitOfWork, command.ItemId, cancellationToken))
         {
@@ -218,10 +245,10 @@ internal sealed class CreateItemCompanyHandler : ICommandHandler<CreateItemCompa
         }
 
         ItemCompanyView view = new(EntityId.New(), command.CompanyId, MasterDataStatus.Active, command.ItemPostingGroup, command.TaxClass!.Value, command.CostingMethod!.Value, command.SalesAllowed!.Value, command.PurchaseAllowed!.Value, command.DefaultWarehouseId,
-            command.DefaultPurchaseUnit, ItemCompanyChecks.AtUnit(command.ReorderPoint, decimals), ItemCompanyChecks.AtUnit(command.ReorderQuantity, decimals), ItemCompanyChecks.AtUnit(command.SafetyStock, decimals), command.LeadTimeDays, Version: 1);
+            command.DefaultPurchaseUnit, ItemCompanyChecks.AtUnit(command.ReorderPoint, decimals), ItemCompanyChecks.AtUnit(command.ReorderQuantity, decimals), ItemCompanyChecks.AtUnit(command.SafetyStock, decimals), command.LeadTimeDays, command.PreferredSupplierRoleId, Version: 1);
         await ItemStore.InsertItemCompanyAsync(unitOfWork, command.ItemId, view, context.Now, context.Principal.UserId, cancellationToken);
         ItemCompanyRow row = new(view.Id, command.ItemId, view.CompanyId, view.Status, view.ItemPostingGroup, view.TaxClass, view.CostingMethod, view.SalesAllowed, view.PurchaseAllowed, view.DefaultWarehouseId,
-            view.DefaultPurchaseUnit, view.ReorderPoint, view.ReorderQuantity, view.SafetyStock, view.LeadTimeDays, view.Version);
+            view.DefaultPurchaseUnit, view.ReorderPoint, view.ReorderQuantity, view.SafetyStock, view.LeadTimeDays, view.PreferredSupplierRoleId, view.Version);
 
         // Lock class 1, after the row's own write (P32-13, D-86): the item unit row FOR SHARE and its purpose.
         if (defaultUnit.Value is { } unitId && await ItemCompanyChecks.DefaultPurchaseUnitPurposeAsync(unitOfWork, unitId, row.DefaultPurchaseUnit, cancellationToken) is { } purposeError)
@@ -309,6 +336,13 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
             return warehouseError;
         }
 
+        // P33-9 (D-88): the preferred supplier too is checked when it changes; one that has become Inactive since may stay.
+        if (command.PreferredSupplierRoleId is { } supplierId && supplierId != before.PreferredSupplierRoleId
+            && await ItemCompanyChecks.PreferredSupplierAsync(unitOfWork, supplierId, before.CompanyId, cancellationToken) is { } supplierError)
+        {
+            return supplierError;
+        }
+
         // P32-13 (D-86): the named unit is an ItemUnit of the item; its purpose is checked after the row's own update.
         Result<Guid?> defaultUnit = await ItemCompanyChecks.DefaultPurchaseUnitIdAsync(unitOfWork, before.ItemId, command.DefaultPurchaseUnit, cancellationToken);
         if (!defaultUnit.IsSuccess)
@@ -347,6 +381,7 @@ internal sealed class UpdateItemCompanyHandler : ICommandHandler<UpdateItemCompa
             ReorderQuantity = ItemCompanyChecks.AtUnit(command.ReorderQuantity, decimals),
             SafetyStock = ItemCompanyChecks.AtUnit(command.SafetyStock, decimals),
             LeadTimeDays = command.LeadTimeDays,
+            PreferredSupplierRoleId = command.PreferredSupplierRoleId,
             Version = before.Version + 1,
         };
 

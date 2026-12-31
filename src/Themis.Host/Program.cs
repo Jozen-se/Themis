@@ -159,6 +159,10 @@ public sealed class Program
         app.MapCommandRoutes(ExchangeRateRoutes.Commands);
         app.MapQuery<GetExchangeRate, ExchangeRateView>(ExchangeRateRoutes.One);
         app.MapQuery<ListExchangeRates, ExchangeRatePage>(ExchangeRateRoutes.All);
+        // After the posting profile routes, for the same reason (RR-146): the first party posting group of a role is a required one.
+        app.MapCommandRoutes(PartyRoleRoutes.Commands);
+        app.MapQuery<GetPartyRole, PartyRoleView>(PartyRoleRoutes.PartyRole);
+        app.MapQuery<ListPartyRoles, IReadOnlyList<PartyRoleView>>(PartyRoleRoutes.CompanyPartyRoles);
         // Milestone 2 step 13 (D-78): the user, role and role assignment commands and reads, after the document routes for the same reason: the
         // end of an assignment is an optional date. The operator commands have no route.
         app.MapCommandRoutes(UserRoutes.Commands);

@@ -289,7 +289,7 @@ internal sealed class TestPartySeam : IPartySeam
 }
 
 /// <summary>
-/// Milestone 3 step 3 (D-88): the test implementation of the address, contact and site address seam; runs whatever a test set right after
+/// Milestone 3 step 3 (D-88): the test implementation of the address, contact, party role and site address seam; runs whatever a test set right after
 /// the party row is held FOR SHARE and right after a command's last lock and write. Nothing set means nothing happens.
 /// </summary>
 internal sealed class TestPartyDetailSeam : IPartyDetailSeam

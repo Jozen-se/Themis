@@ -170,6 +170,11 @@ internal static class MasterDataModel
             entity.Property(e => e.ReorderQuantity).HasColumnName("reorder_quantity").HasColumnType("numeric(20,6)");
             entity.Property(e => e.SafetyStock).HasColumnName("safety_stock").HasColumnType("numeric(20,6)");
             entity.Property(e => e.LeadTimeDays).HasColumnName("lead_time_days");
+            entity.Property(e => e.PreferredSupplierRoleId).HasColumnName("preferred_supplier_role_id");
+            // Company scope (D-88): the preferred supplier is a PartyRole of the row's own company; its type and status are the commands' checks.
+            entity.HasIndex(e => new { e.PreferredSupplierRoleId, e.CompanyId }).HasDatabaseName("ix_item_company_preferred_supplier_role");
+            entity.HasOne<PartyRole>().WithMany().HasForeignKey(e => new { e.PreferredSupplierRoleId, e.CompanyId }).HasPrincipalKey(r => new { r.Id, r.CompanyId })
+                .HasConstraintName("fk_item_company_preferred_supplier").OnDelete(DeleteBehavior.Restrict);
             // D-86: a default purchase unit is an ItemUnit of the row's own item; empty means the base unit. Its purpose is the commands' check.
             entity.HasIndex(e => new { e.ItemId, e.DefaultPurchaseUnit }).HasDatabaseName("ix_item_company_item_default_purchase_unit");
             entity.HasOne<ItemUnit>().WithMany().HasForeignKey(e => new { e.ItemId, e.DefaultPurchaseUnit }).HasPrincipalKey(u => new { u.ItemId, u.UnitCode })

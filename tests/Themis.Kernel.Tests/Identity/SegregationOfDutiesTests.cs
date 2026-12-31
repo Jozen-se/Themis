@@ -130,7 +130,7 @@ public sealed class SegregationOfDutiesTests
         // Milestone 2 step 3: the organisation administrator holds the organisation commands and reads and nothing else (since step 5 the
         // item posting group and posting profile rule commands too, D-71, and since step 6 the fiscal year, period and number series
         // commands, and since step 7a the warehouse, company and ITEM_COMPANY lifecycle commands and ITEM_COMPANY.READ, P7-10, and since step 7b
-        // ITEM.UPDATE, ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE, and since step 8b the eight party permissions without PARTY.OVERRIDE_DUPLICATE, and since step 12 the five lot permissions, P12-2, and since milestone 3 step 2 the six payment terms and exchange rate permissions, P32-7, and the three item unit permissions, P32-16, and since step 3 the ten address and contact permissions, D-88); the
+        // ITEM.UPDATE, ITEM_COMPANY.CREATE and ITEM_COMPANY.UPDATE, and since step 8b the eight party permissions without PARTY.OVERRIDE_DUPLICATE, and since step 12 the five lot permissions, P12-2, and since milestone 3 step 2 the six payment terms and exchange rate permissions, P32-7, and the three item unit permissions, P32-16, and since step 3 the ten address and contact permissions and the seven party role permissions, D-88); the
         // clerk holds none of them.
         HashSet<string> organisationAdministrator = [.. fixture.Assignments.Where(a => a.UserId == Milestone1IdentityFixture.OrganisationAdministratorId).SelectMany(a => roles[a.RoleId].Permissions)];
         Assert.Equal(
@@ -139,7 +139,7 @@ public sealed class SegregationOfDutiesTests
                 "EXCHANGE_RATE.CREATE", "EXCHANGE_RATE.READ", "EXCHANGE_RATE.UPDATE", "FISCAL_PERIOD.CLOSE", "FISCAL_PERIOD.REOPEN", "FISCAL_PERIOD.SOFT_CLOSE", "FISCAL_YEAR.CREATE", "FISCAL_YEAR.READ", "INSTALLATION_NUMBER_SERIES.READ", "INSTALLATION_NUMBER_SERIES.UPDATE",
                 "ITEM.UPDATE", "ITEM_COMPANY.BLOCK", "ITEM_COMPANY.CREATE", "ITEM_COMPANY.DEACTIVATE", "ITEM_COMPANY.REACTIVATE", "ITEM_COMPANY.READ", "ITEM_COMPANY.UNBLOCK", "ITEM_COMPANY.UPDATE",
                 "ITEM_POSTING_GROUP.CREATE", "ITEM_POSTING_GROUP.READ", "ITEM_POSTING_GROUP.UPDATE", "ITEM_UNIT.CREATE", "ITEM_UNIT.READ", "ITEM_UNIT.UPDATE", "LOT.BLOCK_LOT", "LOT.CREATE", "LOT.READ", "LOT.RELEASE_LOT", "LOT.UPDATE", "NUMBER_SERIES.CREATE", "NUMBER_SERIES.READ", "NUMBER_SERIES.UPDATE",
-                "PARTY.ANONYMISE", "PARTY.BLOCK", "PARTY.CREATE", "PARTY.DEACTIVATE", "PARTY.REACTIVATE", "PARTY.READ", "PARTY.UNBLOCK", "PARTY.UPDATE", "PAYMENT_TERMS.CREATE", "PAYMENT_TERMS.READ", "PAYMENT_TERMS.UPDATE",
+                "PARTY.ANONYMISE", "PARTY.BLOCK", "PARTY.CREATE", "PARTY.DEACTIVATE", "PARTY.REACTIVATE", "PARTY.READ", "PARTY.UNBLOCK", "PARTY.UPDATE", "PARTY_ROLE.BLOCK", "PARTY_ROLE.CREATE", "PARTY_ROLE.DEACTIVATE", "PARTY_ROLE.REACTIVATE", "PARTY_ROLE.READ", "PARTY_ROLE.UNBLOCK", "PARTY_ROLE.UPDATE", "PAYMENT_TERMS.CREATE", "PAYMENT_TERMS.READ", "PAYMENT_TERMS.UPDATE",
                 "POSTING_PROFILE_RULE.CREATE", "POSTING_PROFILE_RULE.END", "POSTING_PROFILE_RULE.READ", "POSTING_PROFILE_RULE.UPDATE",
                 "SITE.CREATE", "SITE.READ", "SITE.UPDATE", "WAREHOUSE.BLOCK", "WAREHOUSE.CREATE", "WAREHOUSE.DEACTIVATE", "WAREHOUSE.REACTIVATE", "WAREHOUSE.READ", "WAREHOUSE.UNBLOCK", "WAREHOUSE.UPDATE"],
             organisationAdministrator.Order(StringComparer.Ordinal));

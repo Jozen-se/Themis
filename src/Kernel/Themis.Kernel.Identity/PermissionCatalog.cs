@@ -123,6 +123,13 @@ internal static class PermissionCatalog
     public const string ContactReactivate = "CONTACT.REACTIVATE";
     public const string ContactAnonymise = "CONTACT.ANONYMISE";
     public const string ContactRead = "CONTACT.READ";
+    public const string PartyRoleCreate = "PARTY_ROLE.CREATE";
+    public const string PartyRoleUpdate = "PARTY_ROLE.UPDATE";
+    public const string PartyRoleBlock = "PARTY_ROLE.BLOCK";
+    public const string PartyRoleUnblock = "PARTY_ROLE.UNBLOCK";
+    public const string PartyRoleDeactivate = "PARTY_ROLE.DEACTIVATE";
+    public const string PartyRoleReactivate = "PARTY_ROLE.REACTIVATE";
+    public const string PartyRoleRead = "PARTY_ROLE.READ";
 
     // Milestone 2 step 13 (D-78, P13-5 to P13-12): the user, role, role assignment, conflict pair and master data domain commands with their reads, and the audit trail query.
     public const string UserCreate = "USER.CREATE";
@@ -293,6 +300,14 @@ internal static class PermissionCatalog
             new(ContactReactivate, PermissionRiskLevel.Normal, InstallationScope: true),
             new(ContactAnonymise, PermissionRiskLevel.Sensitive, InstallationScope: true),
             new(ContactRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            // A party role is company-scope, as ITEM_COMPANY; all Normal, no conflict pair.
+            new(PartyRoleCreate, PermissionRiskLevel.Normal),
+            new(PartyRoleUpdate, PermissionRiskLevel.Normal),
+            new(PartyRoleBlock, PermissionRiskLevel.Normal),
+            new(PartyRoleUnblock, PermissionRiskLevel.Normal),
+            new(PartyRoleDeactivate, PermissionRiskLevel.Normal),
+            new(PartyRoleReactivate, PermissionRiskLevel.Normal),
+            new(PartyRoleRead, PermissionRiskLevel.Normal),
             // Step 13 brief (milestone 2; D-78, P13-5 to P13-7): every command on users, roles and role assignments is Sensitive and
             // every read Normal, all installation-scope; ROLE.SET_PERMISSIONS and ROLE_ASSIGNMENT.ASSIGN are each in one conflict pair below (release 13-3).
             new(UserCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),

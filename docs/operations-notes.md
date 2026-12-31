@@ -28,6 +28,7 @@ one, can do the same.
 | `20261229220427_DocumentTypeStatuses` | `kernel.document` |
 | `20261230075105_ItemUnitAndReplenishment` | `kernel.item_company` |
 | `20261230221747_AddressAndContact` | `kernel.site` |
+| `20261231122819_PartyRole` | `kernel.item_company`, `kernel.address` |
 
 The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
 `log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
@@ -125,6 +126,39 @@ What to know about the duplicate check and about erasures:
   Active becomes Inactive, and its audit event says so.
 - As with a party, the stored answer of an earlier request can hold the erased text until it expires, and a backup made before
   the erasure still holds it.
+
+## Supplier roles: permissions, and what changes for parties, addresses and item rows
+
+Milestone 3, release 3-2 adds the roles of a party in a company with seven permissions, and an empty column on `kernel.item_company` for the
+preferred supplier. No bootstrap script is needed before the migrator. The migration blocks reads and writes of `kernel.item_company` and
+`kernel.address`, and changes to `kernel.party`, `kernel.company`, `kernel.currency` and `kernel.payment_terms`, until it commits; it reads
+`kernel.item_company` twice and `kernel.address` once and changes no row. In a trial on tables of the same shape with 1,000,000 rows each, the
+index and the foreign key of `kernel.item_company` took 0.2 s and 0.1 s and the unique key of `kernel.address` 0.4 s. That was one run on one
+machine with synthetic rows, so time your own copy as described above.
+
+As with the payment terms above, an installation that was set up **before** the release must add the permissions to its role with ROLE.SET_PERMISSIONS,
+which takes the **whole** list of the role's permissions:
+
+| Role | Permissions to add |
+|---|---|
+| `PARTY_OWNER` | `PARTY_ROLE.CREATE`, `PARTY_ROLE.UPDATE`, `PARTY_ROLE.BLOCK`, `PARTY_ROLE.UNBLOCK`, `PARTY_ROLE.DEACTIVATE`, `PARTY_ROLE.REACTIVATE`, `PARTY_ROLE.READ` |
+
+These permissions count per company, unlike those on the party itself. A user who has `PARTY_OWNER` in one company maintains the roles of that
+company, and needs the role for the whole installation to maintain the party, its addresses and its contacts.
+
+A client that sends `ITEM_COMPANY.UPDATE` restates the whole row, so one that was written before this release clears the row's preferred supplier each
+time it is used. Update such a client before the values are entered.
+
+What to know:
+
+- `PARTY.DEACTIVATE` is refused while the party has an Active or Blocked role in any company. The answer names up to ten of them; deactivate the roles first.
+- `PARTY_ROLE.DEACTIVATE` does not look for open documents, since no document names a role yet, nor for item rows that name the role as preferred supplier.
+- A default address that ends, or loses its purpose, stays on the role. Nothing reads it for a supplier yet.
+- `ADDRESS.ANONYMISE` is refused while a role names the address, an Inactive role too. Send `PARTY_ROLE.UPDATE` without the address first. An Inactive role
+  takes no update, so reactivate it, change it and deactivate it again; that needs the party Active.
+- `PARTY.ANONYMISE` erases the reasons given when the party's roles were blocked and their incoterm places, in every company. A role that
+  held a place gets a new version; the other terms stay. The place is free text, so it is personal data for a sole trader: a client reads it with
+  `PARTY_ROLE.READ`, and no event carries it.
 
 ## A time zone stored in another letter case
 

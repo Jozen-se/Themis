@@ -354,7 +354,11 @@ internal sealed class UnblockPartyHandler : ICommandHandler<UnblockParty, PartyV
     }
 }
 
-/// <summary>PARTY.DEACTIVATE (milestone 2 step 8b; P8-11, P8-12): Active or Blocked to Inactive; no further guard in Phase 0 but the own-party guard.</summary>
+/// <summary>
+/// PARTY.DEACTIVATE (milestone 2 step 8b; P8-11, P8-12): Active or Blocked to Inactive; not a company's own party and, since milestone 3 step 3
+/// (P33-8, D-88), not while a role of the party is Active or Blocked in any company. The roles are read in a statement after the party's
+/// versioned update, and every role command reads the party FOR SHARE first, so none becomes Active or Blocked after that read.
+/// </summary>
 internal sealed class DeactivatePartyHandler : ICommandHandler<DeactivateParty, PartyView>
 {
     private readonly IPartySeam _seam;
@@ -369,7 +373,22 @@ internal sealed class DeactivatePartyHandler : ICommandHandler<DeactivateParty, 
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(context);
         return PartyLifecycle.TransitionAsync(command.Id, command.ExpectedVersion, PartyCommandNames.Deactivate, [MasterDataStatus.Active, MasterDataStatus.Blocked], MasterDataStatus.Inactive, _seam, context,
-            (party, ct) => PartyLifecycle.NotCompanyPartyAsync(context.UnitOfWork, party, PartyCommandNames.Deactivate, ct), reason: null, cancellationToken);
+            GuardsAsync, reason: null, cancellationToken);
+
+        async Task<IReadOnlyList<Error>> GuardsAsync(PartyRow party, CancellationToken ct)
+        {
+            IReadOnlyList<Error> own = await PartyLifecycle.NotCompanyPartyAsync(context.UnitOfWork, party, PartyCommandNames.Deactivate, ct);
+            if (own.Count > 0)
+            {
+                return own;
+            }
+
+            IReadOnlyList<string> roles = await PartyRoleStore.ActiveOrBlockedAsync(context.UnitOfWork, party.Id, ct);
+            return roles.Count == 0
+                ? []
+                : [Error.Rule(OrganisationErrors.RuleGuard, PartyRoles.PartyHasActiveRoles, $"PARTY.DEACTIVATE is not allowed on party {party.PartyNumber}: it is Active or Blocked as {PartyRoles.Named(roles)}; PARTY_ROLE.DEACTIVATE comes first.",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["roles"] = string.Join(",", roles.Take(Addresses.MaxNamed)) })];
+        }
     }
 }
 
@@ -408,7 +427,8 @@ internal sealed class ReactivatePartyHandler : ICommandHandler<ReactivateParty, 
 /// every PersonalDataValue row of the party erased by one statement that sets value to null and erased_at together. Its audit
 /// event holds anonymisedAt, the version and erasedFields, none registered, so it writes no value rows. Since milestone 3
 /// step 3 (D-88) it empties the postal key and erases the party's addresses and then its contacts, each in id order, each with
-/// its own audit event and event (lock order row 1). It touches no idempotency record (P8-16).
+/// its own audit event and event (lock order row 1), and then the value rows of its roles, and empties the
+/// incoterm place of each role that holds one, with its own audit event and event. It touches no idempotency record (P8-16).
 /// </summary>
 internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, PartyView>
 {
@@ -504,6 +524,14 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
         foreach (ContactView contact in await ContactStore.ToEraseAsync(unitOfWork, current.Id, cancellationToken))
         {
             _ = await Contacts.EraseAsync(context, contact, cancellationToken) ?? throw new InvalidOperationException($"Contact {contact.Id} changed under its party's row lock (D-88).");
+        }
+
+        // D-88: the roles of the party in every company, last, as a role command takes its address before its role: the values of their block
+        // reasons and incoterm places, and the place itself on each role that holds one. The other roles do not change.
+        await PartyRoleStore.EraseValuesAsync(unitOfWork, current.Id, context.Now, cancellationToken);
+        foreach (PartyRoleView role in await PartyRoleStore.ToEraseAsync(unitOfWork, current.Id, cancellationToken))
+        {
+            _ = await PartyRoles.EraseAsync(context, role, cancellationToken) ?? throw new InvalidOperationException($"Party role {role.Id} changed under its party's row lock (D-88).");
         }
 
         return after.ToView();
