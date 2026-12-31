@@ -91,6 +91,9 @@ public static partial class SettingKeys
     /// <summary>How many days older than the rate date a Daily exchange rate may be (R-MON-03, D-82, D-86); read by the exchange rate lookup (P32-5), which nothing calls yet.</summary>
     public const string DocumentExchangeRateMaxAgeDays = "document.exchange_rate_max_age_days";
 
+    /// <summary>The largest content of one attachment in MB (R-ATT-01, D-89); nothing reads it before release 4-1 of milestone 3 step 4.</summary>
+    public const string AttachmentMaxSizeMb = "attachment.max_size_mb";
+
     /// <summary>Whether a warehouse may go below zero on hand (R-INV-03, D-09); locked until a costing rule for negative quantities exists.</summary>
     public const string InventoryNegativeStockAllowed = "inventory.negative_stock_allowed";
 
