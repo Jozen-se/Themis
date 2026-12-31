@@ -27,6 +27,8 @@ internal static class KernelPrivilegeMatrix
         // Organisation master data (milestone 1 step 3): SELECT, INSERT, UPDATE; never DELETE (R-MD-03).
         TableGrant.Mutable(Kernel, "installation", KernelRole),
         TableGrant.Mutable(Kernel, "party", KernelRole),
+        TableGrant.Mutable(Kernel, "address", KernelRole),
+        TableGrant.Mutable(Kernel, "contact", KernelRole),
         TableGrant.Mutable(Kernel, "chart_of_accounts", KernelRole),
         TableGrant.Mutable(Kernel, "company", KernelRole),
         TableGrant.Mutable(Kernel, "site", KernelRole),

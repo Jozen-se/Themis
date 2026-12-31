@@ -81,6 +81,10 @@ public sealed class PermissionCatalogTests
         SystemRoleDefinition item = Assert.Single(owners, role => role.Permissions.Contains("ITEM.CREATE"));
         Assert.Equal(["ITEM_UNIT.CREATE", "ITEM_UNIT.READ", "ITEM_UNIT.UPDATE"], item.Permissions.Where(code => code.StartsWith("ITEM_UNIT.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Equal(3, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("ITEM_UNIT.", StringComparison.Ordinal)));
+        // Milestone 3 step 3 (D-88): the party owner keeps the addresses and contacts without the two ANONYMISE, and no other owner role does.
+        string[] details = ["ADDRESS.CREATE", "ADDRESS.READ", "ADDRESS.UPDATE", "CONTACT.CREATE", "CONTACT.DEACTIVATE", "CONTACT.REACTIVATE", "CONTACT.READ", "CONTACT.UPDATE"];
+        Assert.Equal(details, party.Permissions.Where(code => code.StartsWith("ADDRESS.", StringComparison.Ordinal) || code.StartsWith("CONTACT.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Equal(details.Length, owners.SelectMany(role => role.Permissions).Count(code => code.StartsWith("ADDRESS.", StringComparison.Ordinal) || code.StartsWith("CONTACT.", StringComparison.Ordinal)));
         // No owner role takes the fiscal calendar or the settings; the number series are the organisation owner's.
         Assert.DoesNotContain(owners.SelectMany(role => role.Permissions), code => code.StartsWith("FISCAL_", StringComparison.Ordinal) || code.StartsWith("SETTING.", StringComparison.Ordinal));
     }
@@ -127,6 +131,8 @@ public sealed class PermissionCatalogTests
             "AUDIT.READ_PERSONAL_DATA",
             // Milestone 2 step 8b (P8-12, P8-14): PARTY.ANONYMISE and the handler-checked PARTY.OVERRIDE_DUPLICATE.
             "PARTY.ANONYMISE", "PARTY.OVERRIDE_DUPLICATE",
+            // Milestone 3 step 3 (D-88): the erasure of one address and of one contact.
+            "ADDRESS.ANONYMISE", "CONTACT.ANONYMISE",
             // Milestone 2 step 9 (P9-9, D-74): INVENTORY_ADJUSTMENT.REVERSE, company scope and in no conflict pair.
             "INVENTORY_ADJUSTMENT.REVERSE",
             // Milestone 2 step 11 (P11-2, D-75): MANUAL_JOURNAL.POST and REVERSE; POST is in five conflict pairs since milestone 2 step 4.
@@ -164,6 +170,8 @@ public sealed class PermissionCatalogTests
             "PAYMENT_TERMS.CREATE", "PAYMENT_TERMS.UPDATE", "PAYMENT_TERMS.READ", "EXCHANGE_RATE.CREATE", "EXCHANGE_RATE.UPDATE", "EXCHANGE_RATE.READ",
             // Milestone 3 step 2 (D-86, P32-16): item units, installation-wide as their item.
             "ITEM_UNIT.CREATE", "ITEM_UNIT.UPDATE", "ITEM_UNIT.READ",
+            // Milestone 3 step 3 (D-88): addresses and contacts, installation-wide as their party.
+            "ADDRESS.CREATE", "ADDRESS.UPDATE", "ADDRESS.ANONYMISE", "ADDRESS.READ", "CONTACT.CREATE", "CONTACT.UPDATE", "CONTACT.DEACTIVATE", "CONTACT.REACTIVATE", "CONTACT.ANONYMISE", "CONTACT.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

@@ -289,6 +289,23 @@ internal sealed class TestPartySeam : IPartySeam
 }
 
 /// <summary>
+/// Milestone 3 step 3 (D-88): the test implementation of the address, contact and site address seam; runs whatever a test set right after
+/// the party row is held FOR SHARE and right after a command's last lock and write. Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestPartyDetailSeam : IPartyDetailSeam
+{
+    public Func<string, CancellationToken, Task>? AfterPartyLock { get; set; }
+
+    public Func<string, CancellationToken, Task>? AfterWrites { get; set; }
+
+    public Task AfterPartyLockAsync(string command, CancellationToken cancellationToken) =>
+        AfterPartyLock?.Invoke(command, cancellationToken) ?? Task.CompletedTask;
+
+    public Task AfterWritesAsync(string command, CancellationToken cancellationToken) =>
+        AfterWrites?.Invoke(command, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>
 /// Milestone 2 step 13 (P13-5 to P13-7): the test implementation of the identity seam; runs whatever a test set after the check for a
 /// taken subject or role code, right after the access control lock (Lock order class 0b) and right after the versioned update of a user
 /// or role row. Nothing set means nothing happens.

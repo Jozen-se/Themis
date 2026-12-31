@@ -107,6 +107,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>Milestone 2 step 8b: the party seam of the race tests (P8-8).</summary>
     public TestPartySeam PartySeam => Services.GetRequiredService<TestPartySeam>();
 
+    /// <summary>Milestone 3 step 3: the seam of the address, contact and site address race tests (D-88).</summary>
+    public TestPartyDetailSeam PartyDetailSeam => Services.GetRequiredService<TestPartyDetailSeam>();
+
     /// <summary>Milestone 2 step 13: the identity seam (docs/development/test-seams.md).</summary>
     public TestIdentitySeam IdentitySeam => Services.GetRequiredService<TestIdentitySeam>();
 
@@ -202,6 +205,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         // Milestone 2 step 8b (P8-8): the party seam after the class 0 lock and after the party's versioned update.
         builder.Services.AddSingleton<TestPartySeam>();
         builder.Services.AddSingleton<IPartySeam>(provider => provider.GetRequiredService<TestPartySeam>());
+        // Milestone 3 step 3 (D-88): the seam after an address or contact command's party lock and after its last write.
+        builder.Services.AddSingleton<TestPartyDetailSeam>();
+        builder.Services.AddSingleton<IPartyDetailSeam>(provider => provider.GetRequiredService<TestPartyDetailSeam>());
         // Milestone 2 step 13 (P13-5 to P13-7): the identity seam of the unique key, lock class 0b and ANONYMISE races.
         builder.Services.AddSingleton<TestIdentitySeam>();
         builder.Services.AddSingleton<IIdentitySeam>(provider => provider.GetRequiredService<TestIdentitySeam>());
@@ -245,6 +251,13 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapCommandRoutes(PartyRoutes.Commands);
         app.MapQuery<GetParty, PartyView>(PartyRoutes.Party);
         app.MapQuery<ListParties, IReadOnlyList<PartyView>>(PartyRoutes.Parties);
+        // Milestone 3 step 3 (D-88): the address and contact commands and reads, as the host maps them.
+        app.MapCommandRoutes(AddressRoutes.Commands);
+        app.MapQuery<GetAddress, AddressView>(AddressRoutes.Address);
+        app.MapQuery<ListAddresses, IReadOnlyList<AddressView>>(AddressRoutes.Addresses);
+        app.MapCommandRoutes(ContactRoutes.Commands);
+        app.MapQuery<GetContact, ContactView>(ContactRoutes.Contact);
+        app.MapQuery<ListContacts, IReadOnlyList<ContactView>>(ContactRoutes.Contacts);
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
@@ -360,7 +373,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
     /// site and warehouse routes, since step 4 the account routes, since step 5 the item posting group and posting profile rule routes and since
     /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, since
-    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company, since step 8b the party routes, since step 12 the lot routes, since milestone 3 step 2 the payment terms, exchange rate and item unit routes) to
+    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company, since step 8b the party routes, since step 12 the lot routes, since milestone 3 step 2 the payment terms, exchange rate and item unit routes, since milestone 3 step 3 the address and contact routes) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
     /// </summary>
@@ -389,6 +402,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
             || (route.StartsWith("/v1/kernel/items/", StringComparison.Ordinal) && route.EndsWith("/update", StringComparison.Ordinal))
             // Milestone 2 step 8b: the party commands and reads.
             || route.StartsWith("/v1/kernel/parties", StringComparison.Ordinal)
+            // Milestone 3 step 3: the address and contact commands and reads.
+            || route.StartsWith("/v1/kernel/addresses", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/contacts", StringComparison.Ordinal)
             // Milestone 2 step 12: the lot commands and reads.
             || route.StartsWith("/v1/kernel/lots", StringComparison.Ordinal)
             // Milestone 3 step 2: the payment terms, exchange rate and item unit commands and reads.

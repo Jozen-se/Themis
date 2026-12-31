@@ -25,6 +25,9 @@ internal sealed class Party : MasterDataRow
 
     public string? DuplicateKeyName { get; set; }
 
+    /// <summary>D-88: derived from the Legal address with the latest valid_from; only the address commands and ANONYMISE write it.</summary>
+    public string? DuplicateKeyPostal { get; set; }
+
     public bool IsSoleTrader { get; set; }
 
     public DateTimeOffset? AnonymisedAt { get; set; }

@@ -43,6 +43,8 @@ internal static class OrganisationModel
             entity.Property(e => e.DuplicateKeyOrganisation).HasColumnName("duplicate_key_organisation").HasMaxLength(260);
             entity.Property(e => e.DuplicateKeyVat).HasColumnName("duplicate_key_vat").HasMaxLength(260);
             entity.Property(e => e.DuplicateKeyName).HasColumnName("duplicate_key_name").HasMaxLength(260);
+            // D-88 (milestone 3 step 3): no index, since a match on the postal key always has a name key, whose index finds the rows.
+            entity.Property(e => e.DuplicateKeyPostal).HasColumnName("duplicate_key_postal").HasMaxLength(20);
             entity.Property(e => e.IsSoleTrader).HasColumnName("is_sole_trader");
             entity.Property(e => e.AnonymisedAt).HasColumnName("anonymised_at");
             entity.HasIndex(e => e.PartyNumber).IsUnique().HasDatabaseName("ux_party_party_number");
@@ -55,6 +57,57 @@ internal static class OrganisationModel
                 table.HasCheckConstraint("ck_party_status", "status IN ('Active', 'Blocked', 'Inactive')");
                 // D-73 (milestone 2 step 8a): is_sole_trader marks an Organisation party only; a Person party is personal data as a whole.
                 table.HasCheckConstraint("ck_party_sole_trader", "party_type = 'Organisation' OR NOT is_sole_trader");
+            });
+        });
+
+        // Milestone 3 step 3 (D-88). ex_address_legal_no_overlap (R-MD-02) is written in the migration: the model has no exclusion constraint.
+        modelBuilder.Entity<Address>(entity =>
+        {
+            Common(entity, "address");
+            entity.Property(e => e.PartyId).HasColumnName("party_id");
+            entity.Property(e => e.IsLegal).HasColumnName("is_legal");
+            entity.Property(e => e.IsBillTo).HasColumnName("is_bill_to");
+            entity.Property(e => e.IsShipTo).HasColumnName("is_ship_to");
+            entity.Property(e => e.Attention).HasColumnName("attention").HasMaxLength(NameLength);
+            entity.Property(e => e.Line1).HasColumnName("line1").HasMaxLength(NameLength);
+            entity.Property(e => e.Line2).HasColumnName("line2").HasMaxLength(NameLength);
+            entity.Property(e => e.PostalCode).HasColumnName("postal_code").HasMaxLength(20);
+            entity.Property(e => e.City).HasColumnName("city").HasMaxLength(100);
+            entity.Property(e => e.Region).HasColumnName("region").HasMaxLength(100);
+            entity.Property(e => e.CountryCode).HasColumnName("country_code").HasMaxLength(2);
+            entity.Property(e => e.ValidFrom).HasColumnName("valid_from");
+            entity.Property(e => e.ValidTo).HasColumnName("valid_to");
+            entity.Property(e => e.IsAnonymised).HasColumnName("is_anonymised").HasDefaultValue(false);
+            entity.HasIndex(e => e.PartyId).HasDatabaseName("ix_address_party_id");
+            entity.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).HasConstraintName("fk_address_party").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_address_purposes", "is_legal OR is_bill_to OR is_ship_to");
+                table.HasCheckConstraint("ck_address_validity", "isfinite(valid_from) AND (valid_to IS NULL OR (isfinite(valid_to) AND valid_to > valid_from))");
+                table.HasCheckConstraint("ck_address_anonymised", "NOT is_anonymised OR (line1 = 'Anonymised' AND postal_code = 'Anonymised' AND city = 'Anonymised' AND attention IS NULL AND line2 IS NULL AND region IS NULL)");
+            });
+        });
+
+        modelBuilder.Entity<Contact>(entity =>
+        {
+            Common(entity, "contact");
+            entity.Property(e => e.PartyId).HasColumnName("party_id");
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(NameLength);
+            entity.Property(e => e.Email).HasColumnName("email").HasMaxLength(254);
+            entity.Property(e => e.Phone).HasColumnName("phone").HasMaxLength(50);
+            entity.Property(e => e.JobTitle).HasColumnName("job_title").HasMaxLength(100);
+            entity.Property(e => e.ForOrdering).HasColumnName("for_ordering");
+            entity.Property(e => e.ForInvoicing).HasColumnName("for_invoicing");
+            entity.Property(e => e.ForDelivery).HasColumnName("for_delivery");
+            entity.Property(e => e.ForCertificates).HasColumnName("for_certificates");
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
+            entity.Property(e => e.IsAnonymised).HasColumnName("is_anonymised").HasDefaultValue(false);
+            entity.HasIndex(e => e.PartyId).HasDatabaseName("ix_contact_party_id");
+            entity.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).HasConstraintName("fk_contact_party").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_contact_status", "status IN ('Active', 'Inactive')");
+                table.HasCheckConstraint("ck_contact_anonymised", "NOT is_anonymised OR (status = 'Inactive' AND name = 'Anonymised contact' AND email IS NULL AND phone IS NULL AND job_title IS NULL)");
             });
         });
 
@@ -114,6 +167,9 @@ internal static class OrganisationModel
             // Company scope: (id, company_id) is the target of the warehouse's composite foreign key.
             entity.HasAlternateKey(e => new { e.Id, e.CompanyId }).HasName("ak_site_id_company_id");
             entity.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).HasConstraintName("fk_site_company").OnDelete(DeleteBehavior.Restrict);
+            // D-88: the address exists; that it belongs to the company's own party is checked by the SITE commands.
+            entity.HasIndex(e => e.AddressId).HasDatabaseName("ix_site_address_id");
+            entity.HasOne<Address>().WithMany().HasForeignKey(e => e.AddressId).HasConstraintName("fk_site_address").OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Warehouse>(entity =>

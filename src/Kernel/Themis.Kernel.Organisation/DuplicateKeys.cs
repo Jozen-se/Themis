@@ -15,12 +15,15 @@ internal sealed record DuplicateKeySet(string? Organisation, string? Vat, string
 /// case, letters and digits only, so all whitespace and punctuation go ("Jan Erik" and "Janerik" give the same key). The
 /// same function normalises the company's organisation number of R-MD-05, so the company key and the party keys stay
 /// identical (RR-130). The active keys and the check itself are the setting and the service of step 8b; this is the
-/// normalisation only. The postal code joins the name key with Address in Phase 1 (D-55).
+/// normalisation only. Since milestone 3 step 3 the name key is compared together with a postal key (D-55, D-88).
 /// </summary>
 internal static class DuplicateKeys
 {
     public static DuplicateKeySet ForParty(CountryCode countryCode, string? organisationNumber, string? vatNumber, string? name) =>
         new(WithCountry(countryCode, organisationNumber), NullWhenEmpty(Normalise(vatNumber)), WithCountry(countryCode, name));
+
+    /// <summary>The postal key of a party (R-MD-01, D-88): the normalised postal code of its Legal address, without a country; null without an address and when nothing is left of the code.</summary>
+    public static string? PostalKey(string? postalCode) => NullWhenEmpty(Normalise(postalCode));
 
     public static string Normalise(string? value)
     {

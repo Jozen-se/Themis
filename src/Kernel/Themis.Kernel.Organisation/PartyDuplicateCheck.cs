@@ -37,7 +37,10 @@ internal sealed record DuplicateCheckOutcome(string? MatchedPartyNumbers, string
 /// installation setting master_data.duplicate_check_fields; a party matches when it is not anonymised, whatever its status,
 /// and shares one active key that is not null. A match is 422 duplicate_party naming up to 10 matches, unless the command
 /// carries an override and the caller holds PARTY.OVERRIDE_DUPLICATE at installation scope (D-70), which is checked only
-/// when a match is found; without it the answer is 403 override_not_permitted (R-SEC-01).
+/// when a match is found; without it the answer is 403 override_not_permitted (R-SEC-01). Since milestone 3 step 3 (D-88) a
+/// match on the name also needs equal postal keys, or a party without one on either side. The party's own postal key is read
+/// here for every caller, after the class 0 lock: an address command writes it without raising the party's version, so a key
+/// from the caller's first read could be stale and no 412 would say so.
 /// </summary>
 internal sealed class PartyDuplicateCheck
 {
@@ -78,7 +81,9 @@ internal sealed class PartyDuplicateCheck
             Compared(active.Contains(DuplicateCheckFields.VatNumber), keys.Vat, previous?.Vat, previous is not null),
             Compared(active.Contains(DuplicateCheckFields.Name), keys.Name, previous?.Name, previous is not null));
 
-        IReadOnlyList<(Guid Id, string PartyNumber)> matches = await PartyStore.MatchesAsync(unitOfWork, compared, exceptPartyId, MaxMatches, cancellationToken);
+        // D-88: a party that is being created has no address yet, so no postal key.
+        string? postalKey = compared.Name is not null && exceptPartyId is { } own ? await PartyStore.PostalKeyAsync(unitOfWork, own, cancellationToken) : null;
+        IReadOnlyList<(Guid Id, string PartyNumber)> matches = await PartyStore.MatchesAsync(unitOfWork, compared, postalKey, exceptPartyId, MaxMatches, cancellationToken);
         if (matches.Count == 0)
         {
             return DuplicateCheckOutcome.None;
@@ -104,6 +109,15 @@ internal sealed class PartyDuplicateCheck
 
         return new DuplicateCheckOutcome(numbers, request.OverrideReason!.Trim());
     }
+
+    /// <summary>
+    /// The check of an address command (D-88), after the class 0 lock: when the party's postal key changed, its name key alone is compared
+    /// again, with the new postal key; a postal key that did not change needs no check and no override.
+    /// </summary>
+    public async Task<Result<DuplicateCheckOutcome>> RunForPostalKeyAsync(ICommandContext context, LockedParty party, bool postalKeyChanged, IDuplicateOverrideRequest request, CancellationToken cancellationToken) =>
+        postalKeyChanged
+            ? await RunAsync(context, new DuplicateKeySet(null, null, party.NameKey), previous: null, exceptPartyId: party.Id, request, cancellationToken)
+            : DuplicateCheckOutcome.None;
 
     private static string? Compared(bool active, string? key, string? previous, bool onlyChanged) =>
         !active || key is null || (onlyChanged && string.Equals(key, previous, StringComparison.Ordinal)) ? null : key;

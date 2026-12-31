@@ -170,11 +170,13 @@ public sealed class PostgresFixture : IAsyncLifetime
                 $"DELETE FROM kernel.fiscal_year WHERE company_id <> '{company}'; " +
                 $"DELETE FROM kernel.warehouse WHERE id <> '{warehouse}'; " +
                 $"DELETE FROM kernel.site WHERE id <> '{site}'; " +
+                // Milestone 3 step 3 (D-88): no fixture address or contact exists, so all go, before the parties they name.
+                "UPDATE kernel.site SET address_id = NULL WHERE address_id IS NOT NULL; DELETE FROM kernel.address; DELETE FROM kernel.contact; " +
                 $"DELETE FROM kernel.company WHERE id <> '{company}'; " +
                 $"DELETE FROM kernel.party WHERE id <> '{party}'; " +
                 $"DELETE FROM kernel.chart_of_accounts WHERE id <> '{chart}'; " +
                 $"UPDATE kernel.company SET legal_name = '{legalName}', organisation_number = '{organisationNumber}', organisation_number_normalised = '{normalised}', vat_number = '{vatNumber}', country_code = 'SE', base_currency = 'SEK', time_zone = 'Europe/Stockholm', fiscal_year_start_month = 1, chart_of_accounts_id = '{chart}', rounding_mode = 'HalfAwayFromZero', tax_rounding_level = 'Line', status = 'Active', version = 1 WHERE id = '{company}'; " +
-                $"UPDATE kernel.party SET name = '{legalName}', organisation_number = '{organisationNumber}', vat_number = '{vatNumber}', country_code = 'SE', duplicate_key_organisation = '{fixtureParty.DuplicateKeyOrganisation}', duplicate_key_vat = '{fixtureParty.DuplicateKeyVat}', duplicate_key_name = '{fixtureParty.DuplicateKeyName}', is_sole_trader = false, language = {language}, anonymised_at = NULL, status = 'Active', version = 1 WHERE id = '{party}'; " +
+                $"UPDATE kernel.party SET name = '{legalName}', organisation_number = '{organisationNumber}', vat_number = '{vatNumber}', country_code = 'SE', duplicate_key_organisation = '{fixtureParty.DuplicateKeyOrganisation}', duplicate_key_vat = '{fixtureParty.DuplicateKeyVat}', duplicate_key_name = '{fixtureParty.DuplicateKeyName}', duplicate_key_postal = NULL, is_sole_trader = false, language = {language}, anonymised_at = NULL, status = 'Active', version = 1 WHERE id = '{party}'; " +
                 $"UPDATE kernel.site SET name = 'Main site', time_zone = NULL, version = 1 WHERE id = '{site}'; " +
                 $"UPDATE kernel.warehouse SET name = 'Main warehouse', is_default = true, status = 'Active', version = 1 WHERE id = '{warehouse}'; " +
                 $"UPDATE kernel.chart_of_accounts SET name = 'BAS-kontoplan', template = 'BAS 2026', version = 1 WHERE id = '{chart}'; ";

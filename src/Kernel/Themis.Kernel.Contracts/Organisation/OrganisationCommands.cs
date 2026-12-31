@@ -118,27 +118,32 @@ public sealed record UpdateCompany(
 /// <summary>
 /// SITE.CREATE (step 3 brief, item 6): a site of the company in the body, which is the command's scope (R-SEC-01).
 /// The code is unique per company (R-MD-05) and never changes (R-MD-06); the time zone is optional and must be an
-/// IANA name (empty means the company's). A site has no status; its address waits for Address (D-55).
+/// IANA name (empty means the company's). A site has no status. addressId is optional and names an address of the company's own
+/// party (400, address_unknown, address_other_party) that is not anonymised (R-DOC-01, address_anonymised); any purpose and
+/// any validity will do (milestone 3 step 3, D-88).
 /// </summary>
-[CommandRules("R-MD-05", "R-SEC-01")]
+[CommandRules("D-88", "R-DOC-01", "R-LED-08", "R-MD-05", "R-SEC-01")]
 [CommandAudits("Site")]
 [CommandEvents("SITE_CREATED")]
-[CommandErrors("company_required", "code_required", "name_required", "name_too_long", "time_zone_invalid", "company_unknown", "site_code_duplicate")]
+[CommandErrors("company_required", "code_required", "name_required", "name_too_long", "time_zone_invalid", "company_unknown", "site_code_duplicate", "address_unknown", "address_other_party", "address_anonymised")]
 [Command("SITE.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
-public sealed record CreateSite(Guid CompanyId, Code Code, string Name, string? TimeZone = null) : ICommand<SiteInfo>, IScopedRequest
+public sealed record CreateSite(Guid CompanyId, Code Code, string Name, string? TimeZone = null, Guid? AddressId = null) : ICommand<SiteInfo>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
 }
 
-/// <summary>SITE.UPDATE (step 3 brief, item 6): name and time zone on the current version; the code never changes (R-MD-06).</summary>
-[CommandRules("R-API-02", "R-MD-06")]
+/// <summary>
+/// SITE.UPDATE (step 3 brief, item 6): name, time zone and address on the current version; the code never changes (R-MD-06). A full
+/// replace: a request without addressId clears the site's address (milestone 3 step 3, D-88), which has the checks of SITE.CREATE.
+/// </summary>
+[CommandRules("D-88", "R-API-02", "R-DOC-01", "R-LED-08", "R-MD-06")]
 [CommandAudits("Site")]
 [CommandEvents("SITE_UPDATED")]
-[CommandErrors("name_required", "name_too_long", "time_zone_invalid", "site_not_found", "version_stale", "site_code_fixed")]
+[CommandErrors("name_required", "name_too_long", "time_zone_invalid", "site_not_found", "version_stale", "site_code_fixed", "address_unknown", "address_other_party", "address_anonymised")]
 [Command("SITE.UPDATE")]
 [ScopeKinds(ScopeKind.Company)]
-public sealed record UpdateSite(Guid Id, string Name, long ExpectedVersion, string? TimeZone = null, Code? Code = null) : ICommand<SiteInfo>, IVersionedCommand;
+public sealed record UpdateSite(Guid Id, string Name, long ExpectedVersion, string? TimeZone = null, Code? Code = null, Guid? AddressId = null) : ICommand<SiteInfo>, IVersionedCommand;
 
 /// <summary>
 /// WAREHOUSE.CREATE (step 3 brief, item 7): a warehouse of the site in the body, in the company the body names. The

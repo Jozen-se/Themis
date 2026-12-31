@@ -40,11 +40,11 @@ public sealed class SharedFixtureCleanupTests : IClassFixture<SeededDatabase>
         },
         {
             "party",
-            "name = 'X ZPD8', organisation_number = 'X', vat_number = 'X', country_code = 'NO', language = 'nl', status = 'Blocked', anonymised_at = now(), duplicate_key_name = 'X', duplicate_key_organisation = 'X', duplicate_key_vat = 'X', is_sole_trader = true, version = 9",
+            "name = 'X ZPD8', organisation_number = 'X', vat_number = 'X', country_code = 'NO', language = 'nl', status = 'Blocked', anonymised_at = now(), duplicate_key_name = 'X', duplicate_key_organisation = 'X', duplicate_key_vat = 'X', duplicate_key_postal = 'X', is_sole_trader = true, version = 9",
             """{"party_number": "P-ADDED"}""",
             "extension,id,party_number,party_type"
         },
-        { "site", "name = 'X', time_zone = 'UTC', version = 9", """{"code": "ADDED"}""", "address_id,code,company_id,extension,id" },
+        { "site", "name = 'X', time_zone = 'UTC', address_id = gen_random_uuid(), version = 9", """{"code": "ADDED"}""", "code,company_id,extension,id" },
         { "warehouse", "name = 'X', is_default = false, status = 'Inactive', version = 9", """{"code": "ADDED"}""", "code,company_id,extension,id,site_id" },
         { "chart_of_accounts", "name = 'X', template = 'X', version = 9", """{"code": "ADDED"}""", "code,extension,id" },
         { "account", "chart_id = gen_random_uuid(), account_number = 'X' || account_number, name = 'X', account_type = 'Equity', is_control = NOT is_control, status = 'Blocked', version = 9", """{"account_number": "ADDED"}""", "extension,id" },

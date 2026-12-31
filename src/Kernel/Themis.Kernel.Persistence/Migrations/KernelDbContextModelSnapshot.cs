@@ -2260,6 +2260,127 @@ namespace Themis.Kernel.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Address", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Attention")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("attention");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("city");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country_code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<bool>("IsAnonymised")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_anonymised");
+
+                    b.Property<bool>("IsBillTo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_bill_to");
+
+                    b.Property<bool>("IsLegal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_legal");
+
+                    b.Property<bool>("IsShipTo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_ship_to");
+
+                    b.Property<string>("Line1")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("line1");
+
+                    b.Property<string>("Line2")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("line2");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<string>("PostalCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("postal_code");
+
+                    b.Property<string>("Region")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("region");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_to");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_address");
+
+                    b.HasIndex("PartyId")
+                        .HasDatabaseName("ix_address_party_id");
+
+                    b.ToTable("address", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_address_anonymised", "NOT is_anonymised OR (line1 = 'Anonymised' AND postal_code = 'Anonymised' AND city = 'Anonymised' AND attention IS NULL AND line2 IS NULL AND region IS NULL)");
+
+                            t.HasCheckConstraint("ck_address_purposes", "is_legal OR is_bill_to OR is_ship_to");
+
+                            t.HasCheckConstraint("ck_address_validity", "isfinite(valid_from) AND (valid_to IS NULL OR (isfinite(valid_to) AND valid_to > valid_from))");
+                        });
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.ChartOfAccounts", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2471,6 +2592,109 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_company_status", "status IN ('Active', 'Inactive')");
 
                             t.HasCheckConstraint("ck_company_tax_rounding_level", "tax_rounding_level IN ('Line', 'Document')");
+                        });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Contact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<bool>("ForCertificates")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_certificates");
+
+                    b.Property<bool>("ForDelivery")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_delivery");
+
+                    b.Property<bool>("ForInvoicing")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_invoicing");
+
+                    b.Property<bool>("ForOrdering")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_ordering");
+
+                    b.Property<bool>("IsAnonymised")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_anonymised");
+
+                    b.Property<string>("JobTitle")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("job_title");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_contact");
+
+                    b.HasIndex("PartyId")
+                        .HasDatabaseName("ix_contact_party_id");
+
+                    b.ToTable("contact", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_contact_anonymised", "NOT is_anonymised OR (status = 'Inactive' AND name = 'Anonymised contact' AND email IS NULL AND phone IS NULL AND job_title IS NULL)");
+
+                            t.HasCheckConstraint("ck_contact_status", "status IN ('Active', 'Inactive')");
                         });
                 });
 
@@ -2744,6 +2968,11 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(260)")
                         .HasColumnName("duplicate_key_organisation");
 
+                    b.Property<string>("DuplicateKeyPostal")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("duplicate_key_postal");
+
                     b.Property<string>("DuplicateKeyVat")
                         .HasMaxLength(260)
                         .HasColumnType("character varying(260)")
@@ -2905,6 +3134,9 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "CompanyId")
                         .HasName("ak_site_id_company_id");
+
+                    b.HasIndex("AddressId")
+                        .HasDatabaseName("ix_site_address_id");
 
                     b.HasIndex("CompanyId", "Code")
                         .IsUnique()
@@ -4392,6 +4624,16 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasConstraintName("fk_lot_item");
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Address", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_address_party");
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Company", b =>
                 {
                     b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Currency", null)
@@ -4417,6 +4659,16 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasConstraintName("fk_company_party");
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Contact", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_contact_party");
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.FiscalPeriod", b =>
                 {
                     b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.FiscalYear", null)
@@ -4440,6 +4692,12 @@ namespace Themis.Kernel.Persistence.Migrations
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Site", b =>
                 {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Address", null)
+                        .WithMany()
+                        .HasForeignKey("AddressId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_site_address");
+
                     b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Company", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")

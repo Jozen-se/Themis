@@ -4275,6 +4275,1298 @@
         }
       }
     },
+    "/v1/kernel/addresses": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ADDRESS.CREATE",
+        "operationId": "CreateAddress",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAddress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ADDRESS.READ",
+        "operationId": "ListAddresses",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AddressView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/addresses/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ADDRESS.UPDATE",
+        "operationId": "UpdateAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAddress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/addresses/{id}/anonymise": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ADDRESS.ANONYMISE",
+        "operationId": "AnonymiseAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnonymiseAddress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/addresses/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ADDRESS.READ",
+        "operationId": "GetAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/contacts": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "CONTACT.CREATE",
+        "operationId": "CreateContact",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateContact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "CONTACT.READ",
+        "operationId": "ListContacts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/contacts/{id}/update": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "CONTACT.UPDATE",
+        "operationId": "UpdateContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/contacts/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "CONTACT.DEACTIVATE",
+        "operationId": "DeactivateContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivateContact"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/contacts/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "CONTACT.REACTIVATE",
+        "operationId": "ReactivateContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivateContact"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/contacts/{id}/anonymise": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "CONTACT.ANONYMISE",
+        "operationId": "AnonymiseContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnonymiseContact"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/contacts/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "CONTACT.READ",
+        "operationId": "GetContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/items": {
       "post": {
         "tags": [
@@ -14423,9 +15715,111 @@
         },
         "description": "An account as the commands and queries return it: its chart, number, name, type, control flag, status and version (R-API-02)."
       },
+      "AddressPurpose": {
+        "enum": [
+          "Legal",
+          "BillTo",
+          "ShipTo"
+        ],
+        "description": "Phase 0 Specification, Address: what an address of a party is used for."
+      },
+      "AddressView": {
+        "required": [
+          "id",
+          "partyId",
+          "purposes",
+          "attention",
+          "line1",
+          "line2",
+          "postalCode",
+          "city",
+          "region",
+          "countryCode",
+          "validFrom",
+          "validTo",
+          "isAnonymised",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressPurpose"
+            }
+          },
+          "attention": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "countryCode": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "validFrom": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "validTo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessDate"
+              }
+            ]
+          },
+          "isAnonymised": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "An address as the commands and queries return it (Specification, Address): valid from validFrom to the day before validTo; isAnonymised marks an erased one."
+      },
+      "AnonymiseAddress": {
+        "type": "object",
+        "description": "ADDRESS.ANONYMISE (milestone 3 step 3, D-88): erases the personal data of one address of any party, a company's own party included. This\ncannot be undone. Sensitive, and held by no owner role. The address has a validTo, which may lie in the future (otherwise\naddress_not_ended), is not anonymised yet (address_anonymised) and is named by no site (address_in_use, naming up to 10 sites), each 422\nunder R-DOC-01. line1, postalCode and city become the fixed text \"Anonymised\", attention, line2 and region are emptied, and every\nPersonalDataValue row of the address is erased. The purposes, the country and the validity stay, so a Legal address keeps its period.\nA Legal address takes the duplicate check lock first and the party's postal key is written again from the Legal addresses left; the name\ncheck does not run, because a match must not stop an erasure. A stored command response keeps the fields until it expires (P8-16)."
+      },
+      "AnonymiseContact": {
+        "type": "object",
+        "description": "CONTACT.ANONYMISE (milestone 3 step 3, D-88): erases the personal data of one Inactive contact of any party. This cannot be undone.\nSensitive, and held by no owner role. The name becomes the fixed text \"Anonymised contact\", the e-mail address, the phone number and\nthe job title are emptied, and every PersonalDataValue row of the contact is erased. A stored command response keeps the fields until\nit expires (P8-16)."
+      },
       "AnonymiseParty": {
         "type": "object",
-        "description": "PARTY.ANONYMISE (milestone 2 step 8b; D-66, D-73, P8-13): erases a party's personal data. This cannot be undone. Sensitive.\nAllowed for a Person party and for an Organisation party marked as a sole trader (otherwise 422 under R-MD-03,\nparty_not_erasable), when the party is Inactive (transition_not_allowed), not yet anonymised (party_anonymised) and not\na company's own party (party_is_company_party). In one transaction the name becomes the fixed text \"Anonymised party\",\nthe organisation number, the VAT number and the three duplicate keys are emptied, anonymised_at is set, and every\nPersonalDataValue row of the party loses its value and gets erased_at. It takes no reason, writes no value rows, and\nleaves the insert-only audit trail as it is; a stored command response keeps the party's fields until it expires (P8-16)."
+        "description": "PARTY.ANONYMISE (milestone 2 step 8b; D-66, D-73, P8-13): erases a party's personal data. This cannot be undone. Sensitive.\nAllowed for a Person party and for an Organisation party marked as a sole trader (otherwise 422 under R-MD-03,\nparty_not_erasable), when the party is Inactive (transition_not_allowed), not yet anonymised (party_anonymised) and not\na company's own party (party_is_company_party). In one transaction the name becomes the fixed text \"Anonymised party\",\nthe organisation number, the VAT number and the duplicate keys are emptied, anonymised_at is set, and every\nPersonalDataValue row of the party loses its value and gets erased_at. Every address and every contact of the party is\nerased with it, as ADDRESS.ANONYMISE and CONTACT.ANONYMISE erase one, whatever its validity or status (milestone 3 step 3,\nD-88), each with its own audit event and event. It takes no reason, writes no value rows, and\nleaves the insert-only audit trail as it is; a stored command response keeps the party's fields until it expires (P8-16)."
       },
       "AnonymiseUser": {
         "required": [
@@ -14851,6 +16245,85 @@
         ],
         "description": "Company and Contact use only Active and Inactive (State machines, part 1)."
       },
+      "ContactPurpose": {
+        "enum": [
+          "Ordering",
+          "Invoicing",
+          "Delivery",
+          "Certificates"
+        ],
+        "description": "Phase 0 Specification, Contact: what a contact person of a party is asked about."
+      },
+      "ContactStatus": {
+        "enum": [
+          "Active",
+          "Inactive"
+        ],
+        "description": "Phase 0 Specification, Contact: the two states of a contact."
+      },
+      "ContactView": {
+        "required": [
+          "id",
+          "partyId",
+          "name",
+          "email",
+          "phone",
+          "jobTitle",
+          "purposes",
+          "status",
+          "isAnonymised",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactPurpose"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/ContactStatus"
+          },
+          "isAnonymised": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A contact as the commands and queries return it (Specification, Contact); isAnonymised marks an erased one."
+      },
       "CostingMethod": {
         "enum": [
           "MovingAverage"
@@ -14896,6 +16369,80 @@
           }
         },
         "description": "ACCOUNT.CREATE (milestone 2 step 4 brief, item 1; D-69): an account in a chart. The number is a Code, unique per\nchart (R-MD-05), and with the chart fixed from creation (R-MD-06); the type and the control flag are fixed from the\naccount's first journal line or first posting profile rule in any company. Status Active at create. Installation\nscope and Sensitive, because a chart may serve several companies (D-69, RR-52)."
+      },
+      "CreateAddress": {
+        "required": [
+          "partyId",
+          "purposes",
+          "line1",
+          "postalCode",
+          "city",
+          "countryCode",
+          "validFrom"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressPurpose"
+            }
+          },
+          "line1": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "countryCode": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "validFrom": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "validTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attention": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "line2": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "overrideDuplicate": {
+            "type": "boolean",
+            "default": false
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "ADDRESS.CREATE (milestone 3 step 3, D-88): an address of a party with one or more purposes, valid from validFrom (inclusive) to validTo\n(exclusive; empty is open-ended). A party has at most one Legal address at a time (R-MD-02, legal_address_overlap). An Inactive or\nanonymised party takes none (R-DOC-01). A Legal address takes the party duplicate check lock first (Lock order, class 0); when it\nchanges the party's stored postal key, the name check of R-MD-01 runs again, with the override of PARTY.CREATE. The address lines, the\npostal code, the city, the region and the attention line are personal data (D-66). Installation scope and Normal."
       },
       "CreateChartOfAccounts": {
         "required": [
@@ -15011,6 +16558,50 @@
           }
         },
         "description": "COMPANY.CREATE (step 3 brief, item 3; D-64, D-65): every attribute of the Specification's Company except\npayment_tolerance (Phase 2). The rounding mode defaults to the company.rounding_mode setting definition when\nleft out; the VAT rounding level is required while D-10 is open. The command also creates the company's own\nparty from the legal name, organisation number, VAT number and country, numbered from the installation-level\nPARTY series (D-64). Installation scope (D-47, RR-52).\nSince milestone 2 step 8c (D-73, P8-8, P8-10, P8-15): the command takes the party duplicate check lock first (Lock order,\nclass 0), runs the R-MD-05 checks and then the R-MD-01 duplicate check on every active key, with the same override as\nPARTY.CREATE (overrideDuplicate, overrideReason; PARTY.OVERRIDE_DUPLICATE checked at installation scope only on a match).\nWith partyId and partyVersion it links an existing party in place of creating one: an Organisation, Active, not\nanonymised, whose country and normalised organisation number equal the command's (otherwise 422 under R-DOC-01,\nparty_not_linkable, with the reason in the details), and not another company's own party (R-MD-05,\nparty_already_company_party). The party's name, organisation number as written and VAT number then follow the command by\na versioned update (412 when partyVersion is stale) with PARTY_UPDATED; no party number is taken, and the check leaves the\nlinked party out."
+      },
+      "CreateContact": {
+        "required": [
+          "partyId",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purposes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContactPurpose"
+            }
+          }
+        },
+        "description": "CONTACT.CREATE (milestone 3 step 3, D-88): a contact person of a party, Active, with any of four purposes or none. An Inactive or\nanonymised party takes none (R-DOC-01); a company's own party takes contacts as any other. The name, the e-mail address, the phone\nnumber and the job title are personal data (D-66). The e-mail address is checked by shape only: one @ with text on both sides and no\nspace. Installation scope and Normal."
       },
       "CreateExchangeRate": {
         "required": [
@@ -15779,9 +17370,16 @@
               "null",
               "string"
             ]
+          },
+          "addressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "SITE.CREATE (step 3 brief, item 6): a site of the company in the body, which is the command's scope (R-SEC-01).\nThe code is unique per company (R-MD-05) and never changes (R-MD-06); the time zone is optional and must be an\nIANA name (empty means the company's). A site has no status; its address waits for Address (D-55)."
+        "description": "SITE.CREATE (step 3 brief, item 6): a site of the company in the body, which is the command's scope (R-SEC-01).\nThe code is unique per company (R-MD-05) and never changes (R-MD-06); the time zone is optional and must be an\nIANA name (empty means the company's). A site has no status. addressId is optional and names an address of the company's own\nparty (400, address_unknown, address_other_party) that is not anonymised (R-DOC-01, address_anonymised); any purpose and\nany validity will do (milestone 3 step 3, D-88)."
       },
       "CreateSodConflict": {
         "required": [
@@ -15921,6 +17519,10 @@
       "DeactivateCompany": {
         "type": "object",
         "description": "COMPANY.DEACTIVATE (milestone 2 step 7a; P7-5, P7-7): Active to Inactive on the current version. The versioned update of\nthe company row waits behind a posting's FOR SHARE, then the guards run, each under R-DOC-01 and read after it: no stock\non hand or reserved in the company in any status and lot (stock_on_hand), and no Draft document of any type in the\ncompany (open_documents); each names at most 10 rows. The only effect is the status: the company's posting profile\nrules, fiscal years, periods, number series, items, warehouses and role assignments stay as they are (R-MD-03). While\nthe company is Inactive, postings and document creation are refused (company_not_active); configuration commands stay\nallowed, and every posting profile change still runs the R-PP-05 check."
+      },
+      "DeactivateContact": {
+        "type": "object",
+        "description": "CONTACT.DEACTIVATE (milestone 3 step 3, D-88): Active to Inactive on the current version, whatever the status of the party."
       },
       "DeactivateItemCompany": {
         "type": "object",
@@ -17975,6 +19577,10 @@
         "type": "object",
         "description": "COMPANY.REACTIVATE (milestone 2 step 7a, P7-7): Inactive to Active on the current version, with no guard: nothing ended\nwhen the company was deactivated, so reactivation restores it exactly."
       },
+      "ReactivateContact": {
+        "type": "object",
+        "description": "CONTACT.REACTIVATE (milestone 3 step 3, D-88): Inactive to Active on the current version; an anonymised contact stays Inactive (R-DOC-01, contact_anonymised)."
+      },
       "ReactivateItemCompany": {
         "type": "object",
         "description": "ITEM_COMPANY.REACTIVATE (milestone 2 step 7a; P7-2, RR-145): Inactive to Active on the current version, with the same\ncompleteness check as UNBLOCK after the company row FOR SHARE (R-PP-05, D-71)."
@@ -18582,6 +20188,7 @@
           "code",
           "name",
           "timeZone",
+          "addressId",
           "version"
         ],
         "type": "object",
@@ -18606,12 +20213,19 @@
               "string"
             ]
           },
+          "addressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
           "version": {
             "type": "integer",
             "format": "int64"
           }
         },
-        "description": "A site as the reader, SITE.CREATE, SITE.UPDATE and the site queries return it; the ETag is the version (R-API-02)."
+        "description": "A site as the reader, SITE.CREATE, SITE.UPDATE and the site queries return it; addressId is an address of the company's own party, or empty (D-88); the ETag is the version (R-API-02)."
       },
       "SodConflictView": {
         "required": [
@@ -19050,6 +20664,82 @@
         },
         "description": "ACCOUNT.UPDATE (step 4 brief, items 1 and 3; D-69, R-MD-06): name, type and control flag on the current version\n(R-API-02), in Active or Blocked. The command takes no chart: a chart or number in the body that differs from the\nstored one is rejected under R-MD-06 (account_chart_fixed, account_number_fixed), an equal one ignored. The type and\nthe control flag are required, so an omitted flag is 400 is_control_required, never false. A type or control flag\nchange after the account's first journal line or first posting profile rule, in any company, is\nrejected under R-MD-06 with the attribute's code."
       },
+      "UpdateAddress": {
+        "required": [
+          "purposes",
+          "line1",
+          "postalCode",
+          "city",
+          "countryCode",
+          "validFrom"
+        ],
+        "type": "object",
+        "properties": {
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressPurpose"
+            }
+          },
+          "line1": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "countryCode": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "validFrom": {
+            "$ref": "#/components/schemas/BusinessDate"
+          },
+          "validTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attention": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "line2": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "overrideDuplicate": {
+            "type": "boolean",
+            "default": false
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "ADDRESS.UPDATE (milestone 3 step 3, D-88): the whole address on the current version (R-API-02), corrected in place and audited; an\noptional field left out is cleared. A move is a validTo on the old address and a new address, two commands. The party is fixed from\ncreation: a request carrying one is invalid input (400, address_party_fixed). When the address is Legal before or after the command,\nit takes the locks and runs the checks of ADDRESS.CREATE. An anonymised address and an address of an Inactive party are refused\n(R-DOC-01)."
+      },
       "UpdateChartOfAccounts": {
         "required": [
           "name"
@@ -19155,6 +20845,52 @@
           }
         },
         "description": "COMPANY.UPDATE (step 3 brief, item 4; D-65, R-MD-06): the whole set of changeable attributes on the current\nversion (R-API-02). An attribute R-MD-06 has fixed is rejected with 422 and a code naming it; the code never\nchanges (a differing code in the body is rejected under R-MD-06, an equal one ignored). The company's own party\nfollows the legal name, organisation number, VAT number and country (D-64). The status changes only through\nCOMPANY.DEACTIVATE and COMPANY.REACTIVATE (milestone 2 step 7a); an Inactive company is refused (R-DOC-01,\ntransition_not_allowed, Specification, Changing master data).\nSince milestone 2 step 8c (D-73, P8-8, P8-9, P8-15): a change of the legal name, organisation number, VAT number or country\ntakes the party duplicate check lock first (Lock order, class 0) and runs the R-MD-01 check on the party keys whose value\nchanges, leaving out the company's own party, with the same override as PARTY.UPDATE.\nSince milestone 2 step 13, release 13-4 (R-SEC-02, D-78): a change of the time zone takes the access control lock (Lock order,\nclass 0b) and is refused with segregation_of_duties_conflict when, with the new zone, a user who has an assignment in the\ncompany that has not ended would hold a conflict pair, also one they hold already for another reason."
+      },
+      "UpdateContact": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purposes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContactPurpose"
+            }
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "CONTACT.UPDATE (milestone 3 step 3, D-88): the whole Active contact on the current version (R-API-02); an optional field left out is\ncleared. The party is fixed from creation: a request carrying one is invalid input (400, contact_party_fixed). An Inactive contact, an\nanonymised one and a contact of an Inactive party are refused (R-DOC-01)."
       },
       "UpdateExchangeRate": {
         "required": [
@@ -19839,9 +21575,16 @@
               "null",
               "string"
             ]
+          },
+          "addressId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "SITE.UPDATE (step 3 brief, item 6): name and time zone on the current version; the code never changes (R-MD-06)."
+        "description": "SITE.UPDATE (step 3 brief, item 6): name, time zone and address on the current version; the code never changes (R-MD-06). A full\nreplace: a request without addressId clears the site's address (milestone 3 step 3, D-88), which has the checks of SITE.CREATE."
       },
       "UpdateStockStatusChange": {
         "required": [

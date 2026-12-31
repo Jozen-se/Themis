@@ -406,8 +406,9 @@ internal sealed class ReactivatePartyHandler : ICommandHandler<ReactivateParty, 
 /// a sole trader Organisation (R-MD-03, party_not_erasable), not yet anonymised (party_anonymised), not a company's own party
 /// (party_is_company_party). Then the effects in the same transaction: the fixed name, no numbers and keys, anonymised_at, and
 /// every PersonalDataValue row of the party erased by one statement that sets value to null and erased_at together. Its audit
-/// event holds anonymisedAt, the version and erasedFields, none registered, so it writes no value rows. It touches no
-/// idempotency record (P8-16).
+/// event holds anonymisedAt, the version and erasedFields, none registered, so it writes no value rows. Since milestone 3
+/// step 3 (D-88) it empties the postal key and erases the party's addresses and then its contacts, each in id order, each with
+/// its own audit event and event (lock order row 1). It touches no idempotency record (P8-16).
 /// </summary>
 internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, PartyView>
 {
@@ -469,7 +470,7 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
 
         // D-73, P8-13: the effects, in the same transaction.
         await PartyStore.AnonymiseAsync(unitOfWork, current.Id, context.Now, cancellationToken);
-        await PartyStore.EraseValuesAsync(unitOfWork, current.Id, context.Now, cancellationToken);
+        await PartyStore.EraseValuesAsync(unitOfWork, OrganisationAudit.PartyEntity, current.Id, context.Now, cancellationToken);
         PartyRow after = current with { Name = PartyStore.AnonymisedName, OrganisationNumber = null, VatNumber = null, Keys = new DuplicateKeySet(null, null, null), AnonymisedAt = context.Now };
 
         // R-AUD-01 (P8-13): anonymisedAt, the version and the cleared fields by name; no registered field, so no value row.
@@ -492,6 +493,19 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
         };
         context.Audit.Record(OrganisationAudit.PartyEntity, after.Id, changes);
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, PartyCommandNames.Anonymise), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, after.Id, companyId: null, PartyEventPayload.From(after));
+
+        // D-88: every address and then every contact, in id order. The party row is held exclusively, and every command on them reads it
+        // FOR SHARE first, so none is added or changed after these reads.
+        foreach (AddressView address in await AddressStore.ToEraseAsync(unitOfWork, current.Id, cancellationToken))
+        {
+            _ = await Addresses.EraseAsync(context, address, cancellationToken) ?? throw new InvalidOperationException($"Address {address.Id} changed under its party's row lock (D-88).");
+        }
+
+        foreach (ContactView contact in await ContactStore.ToEraseAsync(unitOfWork, current.Id, cancellationToken))
+        {
+            _ = await Contacts.EraseAsync(context, contact, cancellationToken) ?? throw new InvalidOperationException($"Contact {contact.Id} changed under its party's row lock (D-88).");
+        }
+
         return after.ToView();
     }
 }

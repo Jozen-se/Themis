@@ -111,6 +111,13 @@ public sealed class Program
         app.MapCommandRoutes(PartyRoutes.Commands);
         app.MapQuery<GetParty, PartyView>(PartyRoutes.Party);
         app.MapQuery<ListParties, IReadOnlyList<PartyView>>(PartyRoutes.Parties);
+        // Milestone 3 step 3 (D-88): the address and contact commands and their reads.
+        app.MapCommandRoutes(AddressRoutes.Commands);
+        app.MapQuery<GetAddress, AddressView>(AddressRoutes.Address);
+        app.MapQuery<ListAddresses, IReadOnlyList<AddressView>>(AddressRoutes.Addresses);
+        app.MapCommandRoutes(ContactRoutes.Commands);
+        app.MapQuery<GetContact, ContactView>(ContactRoutes.Contact);
+        app.MapQuery<ListContacts, IReadOnlyList<ContactView>>(ContactRoutes.Contacts);
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);
