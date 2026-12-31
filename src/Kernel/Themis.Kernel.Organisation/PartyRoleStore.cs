@@ -57,12 +57,16 @@ internal static class PartyRoleStore
     public static Task<IReadOnlyList<string>> NamingAddressAsync(IUnitOfWork unitOfWork, Guid addressId, CancellationToken cancellationToken) =>
         NamedAsync(unitOfWork, "(r.default_bill_to_address_id = @id OR r.default_ship_to_address_id = @id)", addressId, cancellationToken);
 
-    /// <summary>D-66, D-88 (PARTY.ANONYMISE): every PersonalDataValue row of the party's roles loses its value and gets erased_at. The roles themselves do not change.</summary>
+    /// <summary>D-66, D-88 (PARTY.ANONYMISE): every PersonalDataValue row of the party's roles loses its value and gets erased_at: the block reasons and the incoterm places.</summary>
     public static Task<int> EraseValuesAsync(IUnitOfWork unitOfWork, Guid partyId, DateTimeOffset now, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             "UPDATE kernel.personal_data_value SET value = NULL, erased_at = @now WHERE entity_type = @entityType AND entity_id IN (SELECT id FROM kernel.party_role WHERE party_id = @party) AND erased_at IS NULL",
             new Dictionary<string, object?> { ["party"] = partyId, ["entityType"] = PersonalDataRegistry.PartyRoleEntity, ["now"] = now },
             cancellationToken);
+
+    /// <summary>D-88 (PARTY.ANONYMISE): the roles of the party, in any company, that hold an incoterm place, in id order. Read in installation context by the command that holds the party row exclusively (lock order row 1).</summary>
+    public static Task<IReadOnlyList<PartyRoleView>> ToEraseAsync(IUnitOfWork unitOfWork, Guid partyId, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel, $"SELECT {Columns} FROM kernel.party_role r WHERE r.party_id = @party AND r.incoterm_place IS NOT NULL ORDER BY r.id", new Dictionary<string, object?> { ["party"] = partyId }, Read, cancellationToken);
 
     public static Task InsertAsync(IUnitOfWork unitOfWork, PartyRoleView role, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,

@@ -894,7 +894,10 @@ narrows to one party, with `PARTY_ROLE.READ`. They show ids and never the party'
 - **The company.** CREATE needs it Active (`company_not_active`); the other commands do not look at it.
 - **The default addresses** are addresses of the role's own party with the purpose BillTo or ShipTo, and not anonymised. They are checked when a command
   changes them, so an address that ends or loses its purpose later stays named. ADDRESS.ANONYMISE is refused while a role of any status names
-  the address. PARTY.ANONYMISE erases the block reasons of the party's roles and changes no role.
+  the address.
+- **Personal data.** `incotermPlace` is free text and can hold a sole trader's home address, so it is classified as the reason of a BLOCK is (D-66): the audit
+  event holds a reference and no outbox event has it. PARTY.ANONYMISE erases the stored values of both in every company, and empties the place
+  on each role that holds one, with a new version, an audit event and the event `PARTY_ROLE_ANONYMISED`. Other roles do not change.
 - `incoterm` is one of the eleven Incoterms 2020 codes (`incoterm_unknown`).
 - `overDeliveryTolerancePct` is a `Percent`: a decimal string with at most four decimals, never rounded, here from 0 to 100.
 - **The preferred supplier.** `preferredSupplierRoleId` on `ITEM.CREATE`, `ITEM_COMPANY.CREATE` and `ITEM_COMPANY.UPDATE` names a role of the row's company:
@@ -904,7 +907,7 @@ narrows to one party, with `PARTY_ROLE.READ`. They show ids and never the party'
 - Locks (R-LED-08): every role command but READ holds the party row FOR SHARE before its own row; then the default addresses it newly names, FOR
   SHARE in id order. CREATE reads the company **without** a lock: COMPANY.UPDATE locks its company before its party, and a role command
   that held the party and then waited for a company would take the two in the other order. PARTY.DEACTIVATE and ADDRESS.ANONYMISE read
-  the roles in a statement after their own update.
+  the roles in a statement after their own update. PARTY.ANONYMISE writes the roles last, after the addresses and contacts, in id order.
 
 ### Payment terms and exchange rates
 

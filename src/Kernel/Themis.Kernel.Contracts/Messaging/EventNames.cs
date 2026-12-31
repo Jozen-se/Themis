@@ -110,6 +110,8 @@ public static partial class EventNames
             Generated("PARTY_ROLE", "UNBLOCK"),
             Generated("PARTY_ROLE", "DEACTIVATE"),
             Generated("PARTY_ROLE", "REACTIVATE"),
+            // Written by PARTY.ANONYMISE for a role whose incoterm place it empties; no command of its own.
+            Generated("PARTY_ROLE", "ANONYMISE"),
             // Milestone 2 step 13 (D-44, D-78): users, roles and role assignments, and the installation of the operator tool.
             Generated("USER", "CREATE"),
             Generated("USER", "UPDATE"),

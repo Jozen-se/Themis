@@ -427,7 +427,8 @@ internal sealed class ReactivatePartyHandler : ICommandHandler<ReactivateParty, 
 /// every PersonalDataValue row of the party erased by one statement that sets value to null and erased_at together. Its audit
 /// event holds anonymisedAt, the version and erasedFields, none registered, so it writes no value rows. Since milestone 3
 /// step 3 (D-88) it empties the postal key and erases the party's addresses and then its contacts, each in id order, each with
-/// its own audit event and event (lock order row 1), and erases the value rows of its roles, which do not change themselves. It touches no idempotency record (P8-16).
+/// its own audit event and event (lock order row 1), and then the value rows of its roles, and empties the
+/// incoterm place of each role that holds one, with its own audit event and event. It touches no idempotency record (P8-16).
 /// </summary>
 internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, PartyView>
 {
@@ -513,9 +514,6 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
         context.Audit.Record(OrganisationAudit.PartyEntity, after.Id, changes);
         context.Outbox.Publish(EventNames.Generated(OrganisationAudit.PartyType, PartyCommandNames.Anonymise), EventNames.DefaultSchemaVersion, OrganisationAudit.PartyType, after.Id, companyId: null, PartyEventPayload.From(after));
 
-        // D-88: the reasons given for blocking a role of the party, in any company. The role keeps its version, since no field of it changes.
-        await PartyRoleStore.EraseValuesAsync(unitOfWork, current.Id, context.Now, cancellationToken);
-
         // D-88: every address and then every contact, in id order. The party row is held exclusively, and every command on them reads it
         // FOR SHARE first, so none is added or changed after these reads.
         foreach (AddressView address in await AddressStore.ToEraseAsync(unitOfWork, current.Id, cancellationToken))
@@ -526,6 +524,14 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
         foreach (ContactView contact in await ContactStore.ToEraseAsync(unitOfWork, current.Id, cancellationToken))
         {
             _ = await Contacts.EraseAsync(context, contact, cancellationToken) ?? throw new InvalidOperationException($"Contact {contact.Id} changed under its party's row lock (D-88).");
+        }
+
+        // D-88: the roles of the party in every company, last, as a role command takes its address before its role: the values of their block
+        // reasons and incoterm places, and the place itself on each role that holds one. The other roles do not change.
+        await PartyRoleStore.EraseValuesAsync(unitOfWork, current.Id, context.Now, cancellationToken);
+        foreach (PartyRoleView role in await PartyRoleStore.ToEraseAsync(unitOfWork, current.Id, cancellationToken))
+        {
+            _ = await PartyRoles.EraseAsync(context, role, cancellationToken) ?? throw new InvalidOperationException($"Party role {role.Id} changed under its party's row lock (D-88).");
         }
 
         return after.ToView();

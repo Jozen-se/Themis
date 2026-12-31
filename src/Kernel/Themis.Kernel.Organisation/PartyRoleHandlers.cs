@@ -207,9 +207,31 @@ internal static class PartyRoles
     /// <summary>D-44, D-50: one event with the role's company in its envelope.</summary>
     public static void Publish(ICommandContext context, string verb, PartyRoleView role) =>
         context.Outbox.Publish(EventNames.Generated(AggregateType, verb), EventNames.DefaultSchemaVersion, AggregateType, role.Id, role.CompanyId, PartyRoleEventPayload.From(role));
+
+    /// <summary>
+    /// D-66, D-88 (PARTY.ANONYMISE): empties the incoterm place of one role, free text that can hold a sole trader's home address, with its own
+    /// audit event and event. Null when the role changed. The caller erases the value rows of all the party's roles.
+    /// </summary>
+    public static async Task<PartyRoleView?> EraseAsync(ICommandContext context, PartyRoleView before, CancellationToken cancellationToken)
+    {
+        PartyRoleView after = before with { IncotermPlace = null, Version = before.Version + 1 };
+        if (await PartyRoleStore.UpdateAsync(context.UnitOfWork, after, before.Version, context.Now, context.Principal.UserId, cancellationToken) != 1)
+        {
+            return null;
+        }
+
+        // R-AUD-01: the erased field by name, as for an address; no registered field, so no value row.
+        context.Audit.Record(Entity, before.Id, new Dictionary<string, FieldChange>(StringComparer.Ordinal)
+        {
+            [PartyCommandNames.ErasedFieldsField] = new FieldChange(null, "incotermPlace"),
+            ["version"] = new FieldChange(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture)),
+        });
+        Publish(context, PartyCommandNames.Anonymise, after);
+        return after;
+    }
 }
 
-/// <summary>The payload of every PARTY_ROLE event (D-66, P33-7): an explicit record without a classified field, so without the reason of a BLOCK. Schema version 1.</summary>
+/// <summary>The payload of every PARTY_ROLE event (D-66, P33-7): an explicit record without a classified field, so without the incoterm place and the reason of a BLOCK. Schema version 1.</summary>
 internal sealed record PartyRoleEventPayload(
     Guid Id,
     Guid PartyId,

@@ -115,12 +115,13 @@ public sealed record ReactivateParty(Guid Id, long ExpectedVersion) : ICommand<P
 /// the organisation number, the VAT number and the duplicate keys are emptied, anonymised_at is set, and every
 /// PersonalDataValue row of the party loses its value and gets erased_at. Every address and every contact of the party is
 /// erased with it, as ADDRESS.ANONYMISE and CONTACT.ANONYMISE erase one, whatever its validity or status (milestone 3 step 3,
-/// D-88), each with its own audit event and event, and the stored reasons of its roles' BLOCK are erased. It takes no reason, writes no value rows, and
+/// D-88), each with its own audit event and event. The stored block reasons and incoterm places of its roles in every company are erased, and each role
+/// that holds an incoterm place loses it, with its own audit event and event. It takes no reason, writes no value rows, and
 /// leaves the insert-only audit trail as it is; a stored command response keeps the party's fields until it expires (P8-16).
 /// </summary>
 [CommandRules("D-66", "D-73", "D-88", "R-API-02", "R-DOC-01", "R-MD-03")]
-[CommandAudits("Party", "Address", "Contact")]
-[CommandEvents("PARTY_ANONYMISED", "ADDRESS_ANONYMISED", "CONTACT_ANONYMISED")]
+[CommandAudits("Party", "Address", "Contact", "PartyRole")]
+[CommandEvents("PARTY_ANONYMISED", "ADDRESS_ANONYMISED", "CONTACT_ANONYMISED", "PARTY_ROLE_ANONYMISED")]
 [CommandErrors("party_not_found", "version_stale", "transition_not_allowed", "party_not_erasable", "party_anonymised", "party_is_company_party")]
 [Command("PARTY.ANONYMISE")]
 [ScopeKinds(ScopeKind.Installation)]

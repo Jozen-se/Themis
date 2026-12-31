@@ -18,6 +18,9 @@ public sealed class PartyRoleCommandTests : IAsyncLifetime
     private static readonly string[] BillAndShip = ["BillTo", "ShipTo"];
     private static readonly string[] BillTo = ["BillTo"];
 
+    /// <summary>Free text, so classified (D-88): it carries the sentinel.</summary>
+    private static readonly string Place = TestPersonalData.Name("Port of Oslo");
+
     private readonly PostgresFixture _db;
     private PipelineTestHost _host = null!;
 
@@ -60,7 +63,7 @@ public sealed class PartyRoleCommandTests : IAsyncLifetime
         Guid terms = await PartyRoleBodies.TermsAsync(_host, Ct);
         Guid party = await PartyRoleBodies.PartyAsync(_host, "Full Supplier", Ct);
         Guid address = await AddressAsync(party, BillAndShip, "address");
-        Dictionary<string, object?> body = PartyRoleBodies.Create(party, terms).With("currency", "EUR").With("partyPostingGroup", "EU").With("vatStatus", "NotRegistered").With("incoterm", "DAP").With("incotermPlace", "  Port of Oslo ")
+        Dictionary<string, object?> body = PartyRoleBodies.Create(party, terms).With("currency", "EUR").With("partyPostingGroup", "EU").With("vatStatus", "NotRegistered").With("incoterm", "DAP").With("incotermPlace", $"  {Place} ")
             .With("defaultBillToAddressId", address).With("defaultShipToAddressId", address).With("overDeliveryTolerancePct", "12.5000").With("validTo", "2027-01-01");
 
         CommandReply created = await CreateAsync(body, "create");
@@ -79,7 +82,7 @@ public sealed class PartyRoleCommandTests : IAsyncLifetime
             ["partyPostingGroup"] = "EU",
             ["vatStatus"] = "NotRegistered",
             ["incoterm"] = "DAP",
-            ["incotermPlace"] = "Port of Oslo",
+            ["incotermPlace"] = Place,
             ["defaultBillToAddressId"] = address.ToString(),
             ["defaultShipToAddressId"] = address.ToString(),
             ["completeDeliveryOnly"] = "false",
@@ -100,8 +103,10 @@ public sealed class PartyRoleCommandTests : IAsyncLifetime
 
         JsonObject changes = JsonNode.Parse((string)(await _host.ScalarAsync("SELECT changes::text FROM kernel.audit_event WHERE command_name = 'PARTY_ROLE.CREATE' AND entity_type = 'PartyRole' AND entity_id = @id", Ct, ("id", id)))!)!.AsObject();
         Assert.Equal(expected.Keys.Where(field => field != "id").Order(StringComparer.Ordinal), changes.Select(change => change.Key).Order(StringComparer.Ordinal));
-        Assert.All(changes.Where(change => change.Key != "completeDeliveryOnly"), change => Assert.Equal(expected[change.Key], change.Value!["after"]!.ToString()));
+        Assert.All(changes.Where(change => change.Key is not ("completeDeliveryOnly" or "incotermPlace")), change => Assert.Equal(expected[change.Key], change.Value!["after"]!.ToString()));
         Assert.Equal("False", changes["completeDeliveryOnly"]!["after"]!.ToString());
+        // D-66: the place is a reference.
+        Assert.Equal(Place, await PartyBodies.ReferencedAsync(_host, "PARTY_ROLE.CREATE", id, "incotermPlace", "after", Ct));
     }
 
     [Fact]
@@ -274,7 +279,7 @@ public sealed class PartyRoleCommandTests : IAsyncLifetime
         Guid address = await AddressAsync(supplier.Party, BillAndShip, "address");
         Dictionary<string, object?> body = PartyRoleBodies.Fields(supplier.Terms);
 
-        CommandReply filled = await CommandAsync(supplier.Role, "update", 1, "fill", body.With("incoterm", "FCA").With("incotermPlace", "Malmo").With("defaultBillToAddressId", address).With("defaultShipToAddressId", address).With("overDeliveryTolerancePct", "5").With("validTo", "2028-01-01"));
+        CommandReply filled = await CommandAsync(supplier.Role, "update", 1, "fill", body.With("incoterm", "FCA").With("incotermPlace", Place).With("defaultBillToAddressId", address).With("defaultShipToAddressId", address).With("overDeliveryTolerancePct", "5").With("validTo", "2028-01-01"));
         CommandReply cleared = await CommandAsync(supplier.Role, "update", 2, "clear", body);
         CommandReply party = await CommandAsync(supplier.Role, "update", 3, "party", body.With("partyId", supplier.Party));
         CommandReply company = await CommandAsync(supplier.Role, "update", 3, "company", body.With("companyId", Se01));
@@ -386,34 +391,58 @@ public sealed class PartyRoleCommandTests : IAsyncLifetime
         Assert.True(none.Status == 200, none.Body);
     }
 
+    /// <summary>Roles in three companies: two hold an incoterm place, one does not. The command runs in installation context and writes the roles of every company.</summary>
     [Fact]
-    public async Task R_MD_03_D_66_D_88_PARTY_ANONYMISE_erases_the_reasons_of_its_roles_in_every_company_and_changes_no_role()
+    public async Task R_MD_03_D_66_D_79_D_88_PARTY_ANONYMISE_erases_the_reasons_and_the_places_of_its_roles_in_every_company()
     {
         TestSupplier supplier = await SupplierAsync("Erased Supplier", "Person");
-        Guid kept = (await SupplierAsync("Kept Supplier", "Person")).Role;
         Guid address = await AddressAsync(supplier.Party, BillAndShip, "address");
         Guid company = (await PartyBodies.CreateCompanyAsync(_host, "ROL7", "770000-0007", Ct)).Company;
-        Guid other = await IdAsync(CreateAsync(PartyRoleBodies.Create(supplier.Party, supplier.Terms, company).With("defaultBillToAddressId", address), "other"));
-        foreach (Guid role in new[] { supplier.Role, other, kept })
+        Guid third = (await PartyBodies.CreateCompanyAsync(_host, "ROL9", "770000-0009", Ct)).Company;
+        Assert.Equal(200, (await CommandAsync(supplier.Role, "update", 1, "place", PartyRoleBodies.Fields(supplier.Terms).With("incoterm", "DAP").With("incotermPlace", Place))).Status);
+        Guid other = await IdAsync(CreateAsync(PartyRoleBodies.Create(supplier.Party, supplier.Terms, company).With("incotermPlace", Place).With("defaultBillToAddressId", address), "other"));
+        Guid without = await IdAsync(CreateAsync(PartyRoleBodies.Create(supplier.Party, supplier.Terms, third), "without"));
+        TestSupplier keptSupplier = await SupplierAsync("Kept Supplier", "Person");
+        Guid kept = keptSupplier.Role;
+        Assert.Equal(200, (await CommandAsync(kept, "update", 1, "kept-place", PartyRoleBodies.Fields(keptSupplier.Terms).With("incotermPlace", Place))).Status);
+        foreach ((Guid role, long version) in new[] { (supplier.Role, 2L), (other, 1L), (without, 1L), (kept, 2L) })
         {
-            Assert.Equal(200, (await CommandAsync(role, "block", 1, $"block-{role}")).Status);
+            Assert.Equal(200, (await CommandAsync(role, "block", version, $"block-{role}")).Status);
         }
 
-        Assert.Equal(200, (await CommandAsync(supplier.Role, "deactivate", 2, "deactivate")).Status);
-        Assert.Equal(200, (await CommandAsync(other, "deactivate", 2, "deactivate-other")).Status);
+        foreach ((Guid role, long version) in new[] { (supplier.Role, 3L), (other, 2L), (without, 2L) })
+        {
+            Assert.Equal(200, (await CommandAsync(role, "deactivate", version, $"deactivate-{role}")).Status);
+        }
+
         Assert.Equal(200, (await PartyBodies.CommandAsync(_host, supplier.Party, "deactivate", 1, "party-deactivate", Ct)).Status);
-        long events = (long)(await _host.ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE entity_type = 'PartyRole'", Ct))!;
+        long untouched = (long)(await _host.ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE entity_id IN (@without, @kept)", Ct, ("without", without), ("kept", kept)))!;
 
         CommandReply erased = await PartyBodies.CommandAsync(_host, supplier.Party, "anonymise", 2, "anonymise", Ct);
 
         Assert.True(erased.Status == 200, erased.Body);
-        Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.personal_data_value WHERE entity_type = 'PartyRole' AND entity_id IN (@first, @second) AND value IS NULL AND erased_at IS NOT NULL", Ct, ("first", supplier.Role), ("second", other)));
-        Assert.Equal(PartyBodies.BlockReason, await PartyBodies.ReferencedAsync(_host, "PARTY_ROLE.BLOCK", kept, "reason", "after", Ct));
-        // The roles keep their version and the link to the erased address, and no role has a new audit event.
-        Assert.Equal(2L, await _host.ScalarAsync("SELECT count(*) FROM kernel.party_role WHERE party_id = @party AND version = 3 AND status = 'Inactive'", Ct, ("party", supplier.Party)));
+        const string OfTheParty = "entity_type = 'PartyRole' AND entity_id IN (SELECT id FROM kernel.party_role WHERE party_id = @party)";
+        Assert.Equal(0L, await _host.ScalarAsync($"SELECT count(*) FROM kernel.personal_data_value WHERE {OfTheParty} AND (value IS NOT NULL OR erased_at IS NULL)", Ct, ("party", supplier.Party)));
+        Assert.Equal("incotermPlace:2,reason:3", await _host.ScalarAsync($"SELECT string_agg(field || ':' || n, ',' ORDER BY field) FROM (SELECT field, count(*) n FROM kernel.personal_data_value WHERE {OfTheParty} GROUP BY field) f", Ct, ("party", supplier.Party)));
+        foreach ((Guid role, Guid of, long version) in new[] { (supplier.Role, Se01, 5L), (other, company, 4L) })
+        {
+            CommandReply read = await _host.GetAsync(PartyRoleBodies.Read(of, role), cancellationToken: Ct);
+            Assert.Equal(("Inactive", null, version), (Text(read.Json!["status"]), read.Json["incotermPlace"], read.Json["version"]!.GetValue<long>()));
+            Assert.Equal($$$"""{"version": {"after": "{{{version}}}", "before": "{{{version - 1}}}"}, "erasedFields": {"after": "incotermPlace", "before": null}}""",
+                await _host.ScalarAsync("SELECT changes::text FROM kernel.audit_event WHERE command_name = 'PARTY.ANONYMISE' AND entity_type = 'PartyRole' AND entity_id = @id", Ct, ("id", role)));
+            // D-50: the event carries the role's own company, and no place.
+            Assert.Equal(of, await _host.ScalarAsync("SELECT company_id FROM kernel.outbox_event WHERE event_type = 'PARTY_ROLE_ANONYMISED' AND aggregate_id = @id", Ct, ("id", role)));
+            Assert.DoesNotContain("incotermPlace", (await PartyBodies.PayloadAsync(_host, "PARTY_ROLE_ANONYMISED", role, Ct)).ToJsonString(), StringComparison.Ordinal);
+        }
+
+        // The terms and the link to the erased address stay, and so does the role without a place and the role of another party.
         Assert.Equal(address, await _host.ScalarAsync("SELECT default_bill_to_address_id FROM kernel.party_role WHERE id = @id", Ct, ("id", other)));
-        Assert.Equal(events, await _host.ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE entity_type = 'PartyRole'", Ct));
-        AssertRule(await CommandAsync(supplier.Role, "reactivate", 3, "reactivate"), "party_anonymised");
+        Assert.Equal("DAP", await _host.ScalarAsync("SELECT incoterm FROM kernel.party_role WHERE id = @id", Ct, ("id", supplier.Role)));
+        Assert.Equal(3L, await _host.ScalarAsync("SELECT version FROM kernel.party_role WHERE id = @id", Ct, ("id", without)));
+        Assert.Equal(Place, await _host.ScalarAsync("SELECT incoterm_place FROM kernel.party_role WHERE id = @id", Ct, ("id", kept)));
+        Assert.Equal(PartyBodies.BlockReason, await PartyBodies.ReferencedAsync(_host, "PARTY_ROLE.BLOCK", kept, "reason", "after", Ct));
+        Assert.Equal(untouched, await _host.ScalarAsync("SELECT count(*) FROM kernel.audit_event WHERE entity_id IN (@without, @kept)", Ct, ("without", without), ("kept", kept)));
+        AssertRule(await CommandAsync(supplier.Role, "reactivate", 5, "reactivate"), "party_anonymised");
         AssertRule(await CreateAsync(PartyRoleBodies.Create(supplier.Party, supplier.Terms), "create"), "party_anonymised");
     }
 

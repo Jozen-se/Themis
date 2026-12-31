@@ -156,7 +156,9 @@ What to know:
 - A default address that ends, or loses its purpose, stays on the role. Nothing reads it for a supplier yet.
 - `ADDRESS.ANONYMISE` is refused while a role names the address, an Inactive role too. Send `PARTY_ROLE.UPDATE` without the address first. An Inactive role
   takes no update, so reactivate it, change it and deactivate it again; that needs the party Active.
-- `PARTY.ANONYMISE` erases the reasons given when the party's roles were blocked, in every company. The roles stay as they are, with their terms.
+- `PARTY.ANONYMISE` erases the reasons given when the party's roles were blocked and their incoterm places, in every company. A role that
+  held a place gets a new version; the other terms stay. The place is free text, so it is personal data for a sole trader: a client reads it with
+  `PARTY_ROLE.READ`, and no event carries it.
 
 ## A time zone stored in another letter case
 

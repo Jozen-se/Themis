@@ -783,8 +783,8 @@ permission covers every read of its type; each other one is checked by the comma
 | Permission | `PARTY.ANONYMISE` |
 | If-Match | required |
 | Rules | D-66, D-73, D-88, R-API-02, R-DOC-01, R-MD-03 |
-| Audits | Party, Address, Contact |
-| Events | `PARTY_ANONYMISED`, `ADDRESS_ANONYMISED`, `CONTACT_ANONYMISED` |
+| Audits | Party, Address, Contact, PartyRole |
+| Events | `PARTY_ANONYMISED`, `ADDRESS_ANONYMISED`, `CONTACT_ANONYMISED`, `PARTY_ROLE_ANONYMISED` |
 | Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_not_erasable`, `party_anonymised`, `party_is_company_party` |
 
 ## PARTY.BLOCK
