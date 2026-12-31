@@ -369,8 +369,14 @@ internal sealed class AnonymiseAddressHandler : ICommandHandler<AnonymiseAddress
         IReadOnlyList<string> sites = await AddressStore.SitesNamingAsync(unitOfWork, before.Id, cancellationToken);
         if (sites.Count > 0)
         {
-            string named = string.Join(", ", sites.Take(Addresses.MaxNamed)) + (sites.Count > Addresses.MaxNamed ? " and more" : string.Empty);
-            return Error.Rule(OrganisationErrors.RuleGuard, Addresses.InUse, $"Address {before.Id} is the address of site {named}; SITE.UPDATE changes that first.", new Dictionary<string, string>(StringComparer.Ordinal) { ["sites"] = string.Join(",", sites.Take(Addresses.MaxNamed)) });
+            return Error.Rule(OrganisationErrors.RuleGuard, Addresses.InUse, $"Address {before.Id} is the address of site {PartyRoles.Named(sites)}; SITE.UPDATE changes that first.", new Dictionary<string, string>(StringComparer.Ordinal) { ["sites"] = string.Join(",", sites.Take(Addresses.MaxNamed)) });
+        }
+
+        // R-DOC-01 (D-88): nor may a role, whatever its status, name it as a default address. A role command holds the address FOR SHARE.
+        IReadOnlyList<string> roles = await PartyRoleStore.NamingAddressAsync(unitOfWork, before.Id, cancellationToken);
+        if (roles.Count > 0)
+        {
+            return Error.Rule(OrganisationErrors.RuleGuard, Addresses.InUse, $"Address {before.Id} is a default address of role {PartyRoles.Named(roles)}; PARTY_ROLE.UPDATE changes that first.", new Dictionary<string, string>(StringComparer.Ordinal) { ["roles"] = string.Join(",", roles.Take(Addresses.MaxNamed)) });
         }
 
         return after;

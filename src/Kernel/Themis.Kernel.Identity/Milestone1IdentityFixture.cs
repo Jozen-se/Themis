@@ -214,6 +214,14 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.ContactReactivate,
                 PermissionCatalog.ContactAnonymise,
                 PermissionCatalog.ContactRead,
+                // Milestone 3 step 3, release 3-2 (D-88): the seven party role permissions.
+                PermissionCatalog.PartyRoleCreate,
+                PermissionCatalog.PartyRoleUpdate,
+                PermissionCatalog.PartyRoleBlock,
+                PermissionCatalog.PartyRoleUnblock,
+                PermissionCatalog.PartyRoleDeactivate,
+                PermissionCatalog.PartyRoleReactivate,
+                PermissionCatalog.PartyRoleRead,
                 // Milestone 2 step 12 (P12-2): the five LOT permissions, held where ITEM.UPDATE is.
                 PermissionCatalog.LotCreate,
                 PermissionCatalog.LotUpdate,

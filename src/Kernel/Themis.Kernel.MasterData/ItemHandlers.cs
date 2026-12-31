@@ -104,6 +104,11 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             }
         }
 
+        if (command.PreferredSupplierRoleId is { } supplierId && await ItemCompanyChecks.PreferredSupplierAsync(unitOfWork, supplierId, command.CompanyId, cancellationToken) is { } supplierError)
+        {
+            return supplierError;
+        }
+
         // Lock class 1b (R-LED-08, D-71, P5-19): the company row FOR SHARE, held until commit, before the completeness check reads the
         // profile, so no rule change (FOR UPDATE) can cross this activation; the check's reads run in statements that start after it.
         if (!await ItemStore.LockCompanyForShareAsync(unitOfWork, command.CompanyId, cancellationToken))
@@ -136,6 +141,7 @@ internal sealed class CreateItemHandler : ICommandHandler<CreateItem, ItemView>
             ItemCompanyChecks.AtUnit(command.ReorderQuantity, unitDecimals.Value),
             ItemCompanyChecks.AtUnit(command.SafetyStock, unitDecimals.Value),
             command.LeadTimeDays,
+            command.PreferredSupplierRoleId,
             Version: 1);
         // Quantities in the base unit are shown at the unit's decimals and the net weight without trailing zeros, on
         // create and on read alike (D-37, R-INV-02); the owner chose this over the storage scale of numeric(20,6).
@@ -336,6 +342,7 @@ internal static class ItemAudit
         ["reorderQuantity"] = new(null, Text(row.ReorderQuantity)),
         ["safetyStock"] = new(null, Text(row.SafetyStock)),
         ["leadTimeDays"] = new(null, row.LeadTimeDays?.ToString(CultureInfo.InvariantCulture)),
+        ["preferredSupplierRoleId"] = new(null, row.PreferredSupplierRoleId?.ToString()),
     };
 
     /// <summary>The changed fields of an ItemCompany lifecycle command (milestone 2 step 7a): the status and the version.</summary>
@@ -382,6 +389,7 @@ internal static class ItemAudit
         Add("reorderQuantity", Text(before.ReorderQuantity), Text(after.ReorderQuantity));
         Add("safetyStock", Text(before.SafetyStock), Text(after.SafetyStock));
         Add("leadTimeDays", before.LeadTimeDays?.ToString(CultureInfo.InvariantCulture), after.LeadTimeDays?.ToString(CultureInfo.InvariantCulture));
+        Add("preferredSupplierRoleId", before.PreferredSupplierRoleId?.ToString(), after.PreferredSupplierRoleId?.ToString());
         changes["version"] = new(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture));
         return changes;
 

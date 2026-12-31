@@ -118,6 +118,9 @@ public sealed class Program
         app.MapCommandRoutes(ContactRoutes.Commands);
         app.MapQuery<GetContact, ContactView>(ContactRoutes.Contact);
         app.MapQuery<ListContacts, IReadOnlyList<ContactView>>(ContactRoutes.Contacts);
+        app.MapCommandRoutes(PartyRoleRoutes.Commands);
+        app.MapQuery<GetPartyRole, PartyRoleView>(PartyRoleRoutes.PartyRole);
+        app.MapQuery<ListPartyRoles, IReadOnlyList<PartyRoleView>>(PartyRoleRoutes.CompanyPartyRoles);
         app.MapCommandRoutes(MasterDataRoutes.Commands);
         app.MapQuery<GetItem, ItemView>(MasterDataRoutes.Item);
         app.MapQuery<GetItemByNumber, ItemView>(MasterDataRoutes.ItemByNumber);

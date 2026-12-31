@@ -102,6 +102,13 @@ internal static class AccessRoles
             PermissionCatalog.ContactDeactivate,
             PermissionCatalog.ContactReactivate,
             PermissionCatalog.ContactRead,
+            PermissionCatalog.PartyRoleCreate,
+            PermissionCatalog.PartyRoleUpdate,
+            PermissionCatalog.PartyRoleBlock,
+            PermissionCatalog.PartyRoleUnblock,
+            PermissionCatalog.PartyRoleDeactivate,
+            PermissionCatalog.PartyRoleReactivate,
+            PermissionCatalog.PartyRoleRead,
             // Milestone 3 step 2 (D-86, P32-7).
             PermissionCatalog.PaymentTermsCreate,
             PermissionCatalog.PaymentTermsUpdate,

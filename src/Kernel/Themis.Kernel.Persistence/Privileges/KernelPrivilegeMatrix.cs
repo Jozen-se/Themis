@@ -29,6 +29,7 @@ internal static class KernelPrivilegeMatrix
         TableGrant.Mutable(Kernel, "party", KernelRole),
         TableGrant.Mutable(Kernel, "address", KernelRole),
         TableGrant.Mutable(Kernel, "contact", KernelRole),
+        TableGrant.Mutable(Kernel, "party_role", KernelRole),
         TableGrant.Mutable(Kernel, "chart_of_accounts", KernelRole),
         TableGrant.Mutable(Kernel, "company", KernelRole),
         TableGrant.Mutable(Kernel, "site", KernelRole),

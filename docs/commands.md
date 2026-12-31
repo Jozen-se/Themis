@@ -45,6 +45,7 @@ permission covers every read of its type; each other one is checked by the comma
 | `NUMBER_SERIES.READ` | company | Normal | its reads |
 | `PARTY.OVERRIDE_DUPLICATE` | installation | Sensitive | `PARTY.CREATE`, `PARTY.UPDATE`, `COMPANY.CREATE`, `COMPANY.UPDATE`, `ADDRESS.CREATE`, `ADDRESS.UPDATE` |
 | `PARTY.READ` | installation | Normal | its reads |
+| `PARTY_ROLE.READ` | company | Normal | its reads |
 | `PAYMENT_TERMS.READ` | installation | Normal | its reads |
 | `POSTING_PROFILE_RULE.READ` | company | Normal | its reads |
 | `ROLE.READ` | installation | Normal | its reads |
@@ -488,10 +489,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `CreateItem` |
 | Permission | `ITEM.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, D-86, R-LED-08, R-DOC-01 |
+| Rules | R-MD-05, R-INV-02, RR-45, R-PP-05, D-71, D-86, D-88, R-LED-08, R-DOC-01 |
 | Audits | Item, ItemCompany |
 | Events | `ITEM_CREATED`, `ITEM_COMPANY_CREATED` |
-| Errors | `item_number_required`, `base_unit_required`, `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_type_required`, `lot_tracking_required`, `tax_class_required`, `costing_method_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `default_purchase_unit_invalid`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `lead_time_days_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active` |
+| Errors | `item_number_required`, `base_unit_required`, `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_type_required`, `lot_tracking_required`, `tax_class_required`, `costing_method_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `default_purchase_unit_invalid`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `lead_time_days_out_of_range`, `base_unit_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `item_number_duplicate`, `quantity_precision`, `company_unknown`, `posting_profile_incomplete`, `warehouse_not_active`, `preferred_supplier_unknown`, `preferred_supplier_not_supplier`, `preferred_supplier_inactive` |
 
 ## ITEM.UPDATE
 
@@ -524,10 +525,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `CreateItemCompany` |
 | Permission | `ITEM_COMPANY.CREATE` |
 | If-Match | no |
-| Rules | R-MD-05, RR-45, R-PP-05, D-71, D-72, D-86, R-INV-02, R-MD-06, RR-145, R-LED-08, R-DOC-01, D-43, R-SEC-01 |
+| Rules | R-MD-05, RR-45, R-PP-05, D-71, D-72, D-86, D-88, R-INV-02, R-MD-06, RR-145, R-LED-08, R-DOC-01, D-43, R-SEC-01 |
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_CREATED` |
-| Errors | `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_required`, `tax_class_required`, `costing_method_required`, `default_unit_not_supported`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `value_out_of_range`, `lead_time_days_out_of_range`, `default_purchase_unit_invalid`, `quantity_precision`, `item_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `company_unknown`, `item_company_duplicate`, `posting_profile_incomplete` |
+| Errors | `item_posting_group_required`, `sales_allowed_required`, `purchase_allowed_required`, `company_required`, `item_required`, `tax_class_required`, `costing_method_required`, `default_unit_not_supported`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `value_out_of_range`, `lead_time_days_out_of_range`, `default_purchase_unit_invalid`, `quantity_precision`, `item_unknown`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `company_unknown`, `item_company_duplicate`, `posting_profile_incomplete`, `preferred_supplier_unknown`, `preferred_supplier_not_supplier`, `preferred_supplier_inactive` |
 
 ## ITEM_COMPANY.DEACTIVATE
 
@@ -572,10 +573,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `UpdateItemCompany` |
 | Permission | `ITEM_COMPANY.UPDATE` |
 | If-Match | required |
-| Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, D-86, R-INV-02, R-MD-06, R-LED-08, D-43, R-SEC-01 |
+| Rules | R-API-02, R-DOC-01, R-PP-05, D-71, RR-145, D-86, D-88, R-INV-02, R-MD-06, R-LED-08, D-43, R-SEC-01 |
 | Audits | ItemCompany |
 | Events | `ITEM_COMPANY_UPDATED` |
-| Errors | `item_posting_group_required`, `tax_class_required`, `sales_allowed_required`, `purchase_allowed_required`, `default_unit_not_supported`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `value_out_of_range`, `lead_time_days_out_of_range`, `default_purchase_unit_invalid`, `quantity_precision`, `item_company_not_found`, `version_stale`, `transition_not_allowed`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `posting_profile_incomplete` |
+| Errors | `item_posting_group_required`, `tax_class_required`, `sales_allowed_required`, `purchase_allowed_required`, `default_unit_not_supported`, `reorder_point_negative`, `reorder_quantity_negative`, `safety_stock_negative`, `value_out_of_range`, `lead_time_days_out_of_range`, `default_purchase_unit_invalid`, `quantity_precision`, `item_company_not_found`, `version_stale`, `transition_not_allowed`, `item_posting_group_unknown`, `default_warehouse_unknown`, `default_warehouse_other_company`, `warehouse_not_active`, `posting_profile_incomplete`, `preferred_supplier_unknown`, `preferred_supplier_not_supplier`, `preferred_supplier_inactive` |
 
 ## ITEM_POSTING_GROUP.CREATE
 
@@ -817,10 +818,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `DeactivateParty` |
 | Permission | `PARTY.DEACTIVATE` |
 | If-Match | required |
-| Rules | D-64, R-API-02, R-DOC-01, R-MD-03 |
+| Rules | D-64, D-88, R-API-02, R-DOC-01, R-MD-03 |
 | Audits | Party |
 | Events | `PARTY_DEACTIVATED` |
-| Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_is_company_party` |
+| Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_is_company_party`, `party_has_active_roles` |
 
 ## PARTY.REACTIVATE
 
@@ -857,6 +858,78 @@ permission covers every read of its type; each other one is checked by the comma
 | Audits | Party |
 | Events | `PARTY_UPDATED` |
 | Errors | `name_required`, `name_too_long`, `country_code_required`, `organisation_number_too_long`, `vat_number_too_long`, `language_too_long`, `is_sole_trader_required`, `sole_trader_not_applicable`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `party_not_found`, `version_stale`, `transition_not_allowed`, `party_field_owned_by_company`, `duplicate_party`, `override_not_permitted` |
+
+## PARTY_ROLE.BLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `BlockPartyRole` |
+| Permission | `PARTY_ROLE.BLOCK` |
+| If-Match | required |
+| Rules | D-66, D-88, R-API-02, R-DOC-01, R-LED-08, R-SEC-01 |
+| Audits | PartyRole |
+| Events | `PARTY_ROLE_BLOCKED` |
+| Errors | `reason_required`, `reason_too_long`, `party_role_not_found`, `version_stale`, `transition_not_allowed` |
+
+## PARTY_ROLE.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreatePartyRole` |
+| Permission | `PARTY_ROLE.CREATE` |
+| If-Match | no |
+| Rules | D-88, R-DOC-01, R-MD-05, RR-45, R-MON-01, R-LED-08, R-SEC-01 |
+| Audits | PartyRole |
+| Events | `PARTY_ROLE_CREATED` |
+| Errors | `party_required`, `company_required`, `role_type_required`, `role_type_not_supported`, `currency_required`, `payment_terms_required`, `party_posting_group_required`, `vat_status_required`, `incoterm_unknown`, `incoterm_place_too_long`, `complete_delivery_not_supported`, `over_delivery_tolerance_out_of_range`, `value_out_of_range`, `valid_from_required`, `valid_to_not_after_valid_from`, `date_out_of_range`, `party_unknown`, `company_unknown`, `currency_unknown`, `payment_terms_unknown`, `default_bill_to_address_unknown`, `default_bill_to_address_purpose`, `default_ship_to_address_unknown`, `default_ship_to_address_purpose`, `address_anonymised`, `party_anonymised`, `party_inactive`, `party_blocked`, `party_own_company`, `company_not_active`, `party_role_duplicate` |
+
+## PARTY_ROLE.DEACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `DeactivatePartyRole` |
+| Permission | `PARTY_ROLE.DEACTIVATE` |
+| If-Match | required |
+| Rules | D-88, R-API-02, R-DOC-01, R-MD-03, R-LED-08, R-SEC-01 |
+| Audits | PartyRole |
+| Events | `PARTY_ROLE_DEACTIVATED` |
+| Errors | `party_role_not_found`, `version_stale`, `transition_not_allowed` |
+
+## PARTY_ROLE.REACTIVATE
+
+| Field | Value |
+|---|---|
+| Command type | `ReactivatePartyRole` |
+| Permission | `PARTY_ROLE.REACTIVATE` |
+| If-Match | required |
+| Rules | D-88, R-API-02, R-DOC-01, R-MD-03, R-LED-08, R-SEC-01 |
+| Audits | PartyRole |
+| Events | `PARTY_ROLE_REACTIVATED` |
+| Errors | `party_role_not_found`, `version_stale`, `transition_not_allowed`, `party_anonymised`, `party_inactive`, `party_blocked` |
+
+## PARTY_ROLE.UNBLOCK
+
+| Field | Value |
+|---|---|
+| Command type | `UnblockPartyRole` |
+| Permission | `PARTY_ROLE.UNBLOCK` |
+| If-Match | required |
+| Rules | D-88, R-API-02, R-DOC-01, R-LED-08, R-SEC-01 |
+| Audits | PartyRole |
+| Events | `PARTY_ROLE_UNBLOCKED` |
+| Errors | `party_role_not_found`, `version_stale`, `transition_not_allowed`, `party_blocked` |
+
+## PARTY_ROLE.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdatePartyRole` |
+| Permission | `PARTY_ROLE.UPDATE` |
+| If-Match | required |
+| Rules | D-88, R-API-02, R-DOC-01, R-MON-01, R-LED-08, R-SEC-01 |
+| Audits | PartyRole |
+| Events | `PARTY_ROLE_UPDATED` |
+| Errors | `party_role_party_fixed`, `party_role_company_fixed`, `party_role_type_fixed`, `currency_required`, `payment_terms_required`, `party_posting_group_required`, `vat_status_required`, `incoterm_unknown`, `incoterm_place_too_long`, `complete_delivery_not_supported`, `over_delivery_tolerance_out_of_range`, `value_out_of_range`, `valid_from_required`, `valid_to_not_after_valid_from`, `date_out_of_range`, `party_role_not_found`, `version_stale`, `transition_not_allowed`, `currency_unknown`, `payment_terms_unknown`, `default_bill_to_address_unknown`, `default_bill_to_address_purpose`, `default_ship_to_address_unknown`, `default_ship_to_address_purpose`, `address_anonymised` |
 
 ## PAYMENT_TERMS.CREATE
 

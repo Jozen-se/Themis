@@ -9,7 +9,7 @@ namespace Themis.Kernel.Contracts.Persistence;
 /// for the rows the organisation fixture seeder seeds, so no handler marks a field and none can forget one. The party's
 /// duplicate keys are classified too, but they are never audited (P8-3). Field names are the audit changes' names.
 /// The user's external subject, display name, email and the reason of its commands joined with step 13, the fields of
-/// an address and of a contact with milestone 3 step 3 (D-88); bank accounts join when they are built.
+/// an address and of a contact and the reason of a role's BLOCK with milestone 3 step 3 (D-88); bank accounts join when they are built.
 /// </summary>
 public static class PersonalDataRegistry
 {
@@ -18,6 +18,7 @@ public static class PersonalDataRegistry
     public const string UserEntity = "User";
     public const string AddressEntity = "Address";
     public const string ContactEntity = "Contact";
+    public const string PartyRoleEntity = "PartyRole";
 
     /// <summary>The registered fields of each entity type, compared ordinally.</summary>
     public static IReadOnlyDictionary<string, IReadOnlySet<string>> Fields { get; } = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
@@ -27,6 +28,7 @@ public static class PersonalDataRegistry
         [UserEntity] = new HashSet<string>(StringComparer.Ordinal) { "externalSubject", "displayName", "email", "reason" },
         [AddressEntity] = new HashSet<string>(StringComparer.Ordinal) { "attention", "line1", "line2", "postalCode", "city", "region", "duplicateOverrideReason" },
         [ContactEntity] = new HashSet<string>(StringComparer.Ordinal) { "name", "email", "phone", "jobTitle" },
+        [PartyRoleEntity] = new HashSet<string>(StringComparer.Ordinal) { "reason" },
     };
 
     public static bool IsRegistered(string entityType, string field) =>

@@ -163,6 +163,26 @@ internal static class KernelOrganisationServices
         services.AddSingleton<ICommandValidator<UpdateContact>, UpdateContactValidator>();
         services.AddScoped<IQueryHandler<GetContact, ContactView>, GetContactHandler>();
         services.AddScoped<IQueryHandler<ListContacts, IReadOnlyList<ContactView>>, ListContactsHandler>();
+        // Milestone 3 step 3, release 3-2 (D-88): the party role commands and reads; ak_party_role_party_company_role_type is the backstop of the
+        // R-MD-05 check for two concurrent creates (RR-45). They share the seam of the address and contact commands.
+        services.AddScoped<ICommandHandler<CreatePartyRole, PartyRoleView>, CreatePartyRoleHandler>();
+        services.AddScoped<ICommandHandler<UpdatePartyRole, PartyRoleView>, UpdatePartyRoleHandler>();
+        services.AddScoped<ICommandHandler<BlockPartyRole, PartyRoleView>, BlockPartyRoleHandler>();
+        services.AddScoped<ICommandHandler<UnblockPartyRole, PartyRoleView>, UnblockPartyRoleHandler>();
+        services.AddScoped<ICommandHandler<DeactivatePartyRole, PartyRoleView>, DeactivatePartyRoleHandler>();
+        services.AddScoped<ICommandHandler<ReactivatePartyRole, PartyRoleView>, ReactivatePartyRoleHandler>();
+        services.AddSingleton<ICommandValidator<CreatePartyRole>, CreatePartyRoleValidator>();
+        services.AddSingleton<ICommandValidator<UpdatePartyRole>, UpdatePartyRoleValidator>();
+        services.AddSingleton<ICommandValidator<BlockPartyRole>, BlockPartyRoleValidator>();
+        services.AddSingleton(new UniqueConstraintRule(PartyRoles.UniqueKey, OrganisationErrors.RuleUnique, PartyRoles.Duplicate, "The party already has this role in the company."));
+        services.AddSingleton<PartyRoleScopeResolver>();
+        services.AddSingleton<IScopeResolver<UpdatePartyRole>>(provider => provider.GetRequiredService<PartyRoleScopeResolver>());
+        services.AddSingleton<IScopeResolver<BlockPartyRole>>(provider => provider.GetRequiredService<PartyRoleScopeResolver>());
+        services.AddSingleton<IScopeResolver<UnblockPartyRole>>(provider => provider.GetRequiredService<PartyRoleScopeResolver>());
+        services.AddSingleton<IScopeResolver<DeactivatePartyRole>>(provider => provider.GetRequiredService<PartyRoleScopeResolver>());
+        services.AddSingleton<IScopeResolver<ReactivatePartyRole>>(provider => provider.GetRequiredService<PartyRoleScopeResolver>());
+        services.AddScoped<IQueryHandler<GetPartyRole, PartyRoleView>, GetPartyRoleHandler>();
+        services.AddScoped<IQueryHandler<ListPartyRoles, IReadOnlyList<PartyRoleView>>, ListPartyRolesHandler>();
         // Milestone 2 step 6: the fiscal year and period seams (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<IFiscalYearSeam, NoFiscalYearSeam>();
         services.TryAddSingleton<IFiscalPeriodSeam, NoFiscalPeriodSeam>();

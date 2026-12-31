@@ -15,12 +15,13 @@ namespace Themis.Kernel.Contracts.MasterData;
 /// milestone 2 step 7b (owner approval 2026-12-19) an omitted item type or tax class, or an undefined value of any enum member,
 /// is 400 (item_type_required, tax_class_required, lot_tracking_required, costing_method_required), never a default or a 500. Since
 /// milestone 3 step 2 (D-86, P32-12, P32-13) it also takes the replenishment parameters of the company row; a new item has no ItemUnit,
-/// so any default purchase unit is 400 (default_purchase_unit_invalid) and an empty one means the base unit.
+/// so any default purchase unit is 400 (default_purchase_unit_invalid) and an empty one means the base unit. Since step 3 (D-88, P33-9)
+/// it takes the preferred supplier of the company row, checked as in ITEM_COMPANY.CREATE.
 /// </summary>
-[CommandRules("R-MD-05", "R-INV-02", "RR-45", "R-PP-05", "D-71", "D-86", "R-LED-08", "R-DOC-01")]
+[CommandRules("R-MD-05", "R-INV-02", "RR-45", "R-PP-05", "D-71", "D-86", "D-88", "R-LED-08", "R-DOC-01")]
 [CommandAudits("Item", "ItemCompany")]
 [CommandEvents("ITEM_CREATED", "ITEM_COMPANY_CREATED")]
-[CommandErrors("item_number_required", "base_unit_required", "item_posting_group_required", "sales_allowed_required", "purchase_allowed_required", "company_required", "item_type_required", "lot_tracking_required", "tax_class_required", "costing_method_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "default_purchase_unit_invalid", "reorder_point_negative", "reorder_quantity_negative", "safety_stock_negative", "lead_time_days_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active")]
+[CommandErrors("item_number_required", "base_unit_required", "item_posting_group_required", "sales_allowed_required", "purchase_allowed_required", "company_required", "item_type_required", "lot_tracking_required", "tax_class_required", "costing_method_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "default_purchase_unit_invalid", "reorder_point_negative", "reorder_quantity_negative", "safety_stock_negative", "lead_time_days_out_of_range", "base_unit_unknown", "item_posting_group_unknown", "default_warehouse_unknown", "default_warehouse_other_company", "item_number_duplicate", "quantity_precision", "company_unknown", "posting_profile_incomplete", "warehouse_not_active", "preferred_supplier_unknown", "preferred_supplier_not_supplier", "preferred_supplier_inactive")]
 [Command("ITEM.CREATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CreateItem(
@@ -43,7 +44,8 @@ public sealed record CreateItem(
     decimal? ReorderPoint = null,
     decimal? ReorderQuantity = null,
     decimal? SafetyStock = null,
-    int? LeadTimeDays = null) : ICommand<ItemView>, IScopedRequest
+    int? LeadTimeDays = null,
+    Guid? PreferredSupplierRoleId = null) : ICommand<ItemView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.ForCompany(CompanyId);
 }
@@ -113,6 +115,7 @@ public sealed record ItemCompanyView(
     decimal? ReorderQuantity,
     decimal? SafetyStock,
     int? LeadTimeDays,
+    Guid? PreferredSupplierRoleId,
     long Version);
 
 /// <summary>An item with the row of the company it was read or created in; decimals travel as strings (D-37).</summary>

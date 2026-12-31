@@ -58,9 +58,10 @@ internal static class PrimitiveJsonConverters
         new StringPrimitiveConverter<DocumentStatusCode>(DocumentStatusCode.From, status => status.Value),
         new StringPrimitiveConverter<BusinessDate>(BusinessDate.Parse, date => date.ToString()),
         new StringPrimitiveConverter<Rate>(Rate.Parse, rate => rate.ToString()),
+        new StringPrimitiveConverter<Percent>(Percent.Parse, percent => percent.ToString()),
         new StringPrimitiveConverter<CorrelationId>(CorrelationId.From, id => id.Value),
         new StringPrimitiveConverter<IdempotencyKey>(IdempotencyKey.From, key => key.Value),
     ];
 
-    public static IReadOnlyList<Type> Types { get; } = [typeof(Code), typeof(CurrencyCode), typeof(CountryCode), typeof(UnitCode), typeof(DocumentStatusCode), typeof(BusinessDate), typeof(Rate), typeof(CorrelationId), typeof(IdempotencyKey)];
+    public static IReadOnlyList<Type> Types { get; } = [typeof(Code), typeof(CurrencyCode), typeof(CountryCode), typeof(UnitCode), typeof(DocumentStatusCode), typeof(BusinessDate), typeof(Rate), typeof(Percent), typeof(CorrelationId), typeof(IdempotencyKey)];
 }

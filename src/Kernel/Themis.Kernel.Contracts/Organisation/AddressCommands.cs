@@ -80,8 +80,8 @@ public sealed record UpdateAddress(
 /// <summary>
 /// ADDRESS.ANONYMISE (milestone 3 step 3, D-88): erases the personal data of one address of any party, a company's own party included. This
 /// cannot be undone. Sensitive, and held by no owner role. The address has a validTo, which may lie in the future (otherwise
-/// address_not_ended), is not anonymised yet (address_anonymised) and is named by no site (address_in_use, naming up to 10 sites), each 422
-/// under R-DOC-01. line1, postalCode and city become the fixed text "Anonymised", attention, line2 and region are emptied, and every
+/// address_not_ended), is not anonymised yet (address_anonymised) and is named by no site and by no party role of any status
+/// (address_in_use, naming up to 10 of them), each 422 under R-DOC-01. line1, postalCode and city become the fixed text "Anonymised", attention, line2 and region are emptied, and every
 /// PersonalDataValue row of the address is erased. The purposes, the country and the validity stay, so a Legal address keeps its period.
 /// A Legal address takes the duplicate check lock first and the party's postal key is written again from the Legal addresses left; the name
 /// check does not run, because a match must not stop an erasure. A stored command response keeps the fields until it expires (P8-16).

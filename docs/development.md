@@ -846,7 +846,7 @@ company and no row-level security. No document uses them yet.
 |---|---|---|
 | `ADDRESS.CREATE` | `POST /v1/kernel/addresses` | `partyId`, `purposes` (Legal, BillTo, ShipTo, at least one), `line1`, `postalCode`, `city`, `countryCode`, `validFrom`; optional `attention`, `line2`, `region`, `validTo` |
 | `ADDRESS.UPDATE` | `POST /v1/kernel/addresses/{id}/update` | restates the address in place; the party is fixed (`address_party_fixed`) |
-| `ADDRESS.ANONYMISE` | `POST /v1/kernel/addresses/{id}/anonymise` | erases one address that has a `validTo` and that no site names (`address_not_ended`, `address_in_use`) |
+| `ADDRESS.ANONYMISE` | `POST /v1/kernel/addresses/{id}/anonymise` | erases one address that has a `validTo` and that no site and no party role names (`address_not_ended`, `address_in_use`) |
 | `CONTACT.CREATE`, `CONTACT.UPDATE` | `POST /v1/kernel/contacts`, `.../{id}/update` | `name`; optional `email`, `phone`, `jobTitle`, `purposes` (Ordering, Invoicing, Delivery, Certificates) |
 | `CONTACT.DEACTIVATE`, `CONTACT.REACTIVATE` | `.../{id}/deactivate`, `.../{id}/reactivate` | between Active and Inactive |
 | `CONTACT.ANONYMISE` | `POST /v1/kernel/contacts/{id}/anonymise` | erases one Inactive contact |
@@ -871,6 +871,40 @@ installation-scope, the two ANONYMISE Sensitive and the others Normal.
 - Locks (R-LED-08): class 0 when the address is Legal, then the party row FOR SHARE, then its postal key, then the address or contact row. The party is
   written **before** the address on purpose: a command on the same address that is not Legal holds the party FOR SHARE and still has to write
   the address, so the other order lets the two wait for each other. A SITE command holds the address row FOR SHARE.
+
+### Party roles and the preferred supplier
+
+Milestone 3 step 3, release 3-2 adds `kernel.party_role` (D-88): the terms on which one company deals with a party. There is one role per party,
+company and role type (R-MD-05, `party_role_duplicate`). A role has a company, so its permissions are company-scope and row-level security hides
+the roles of other companies (D-79). Only the role type Supplier is accepted yet (`role_type_not_supported`), and no document reads a role yet.
+
+| Command | Route | What it does |
+|---|---|---|
+| `PARTY_ROLE.CREATE` | `POST /v1/kernel/party-roles` | `partyId`, `companyId`, `roleType`, `currency`, `paymentTermsId`, `partyPostingGroup` (Domestic, EU, NonEU), `vatStatus` (Registered, NotRegistered), `validFrom`; optional `incoterm`, `incotermPlace`, `defaultBillToAddressId`, `defaultShipToAddressId`, `completeDeliveryOnly`, `overDeliveryTolerancePct`, `validTo` |
+| `PARTY_ROLE.UPDATE` | `POST /v1/kernel/party-roles/{id}/update` | restates the role in place, Active or Blocked; the party, the company and the role type are fixed (`party_role_party_fixed`, `party_role_company_fixed`, `party_role_type_fixed`) |
+| `PARTY_ROLE.BLOCK`, `PARTY_ROLE.UNBLOCK` | `.../{id}/block`, `.../{id}/unblock` | between Active and Blocked; BLOCK takes a `reason`, which is classified (D-66) and in no event |
+| `PARTY_ROLE.DEACTIVATE`, `PARTY_ROLE.REACTIVATE` | `.../{id}/deactivate`, `.../{id}/reactivate` | from Active or Blocked to Inactive, and back to Active |
+
+The reads are `GET /v1/kernel/companies/{companyId}/party-roles/{id}` and `GET /v1/kernel/companies/{companyId}/party-roles`, which `partyId`
+narrows to one party, with `PARTY_ROLE.READ`. They show ids and never the party's name.
+
+- **The party (R-DOC-01).** CREATE, UNBLOCK and REACTIVATE need it Active and not anonymised. PARTY.BLOCK leaves the roles as they are.
+  PARTY.DEACTIVATE is refused while a role of the party is Active or Blocked in any company (`party_has_active_roles`, which names up to ten).
+  A company's own party is never a supplier of that company (`party_own_company`), and may be one of another.
+- **The company.** CREATE needs it Active (`company_not_active`); the other commands do not look at it.
+- **The default addresses** are addresses of the role's own party with the purpose BillTo or ShipTo, and not anonymised. They are checked when a command
+  changes them, so an address that ends or loses its purpose later stays named. ADDRESS.ANONYMISE is refused while a role of any status names
+  the address. PARTY.ANONYMISE erases the block reasons of the party's roles and changes no role.
+- `incoterm` is one of the eleven Incoterms 2020 codes (`incoterm_unknown`).
+- `overDeliveryTolerancePct` is a `Percent`: a decimal string with at most four decimals, never rounded, here from 0 to 100.
+- **The preferred supplier.** `preferredSupplierRoleId` on `ITEM.CREATE`, `ITEM_COMPANY.CREATE` and `ITEM_COMPANY.UPDATE` names a role of the row's company:
+  400 `preferred_supplier_unknown` when it does not exist or belongs to another company, `preferred_supplier_not_supplier` for another role
+  type, 422 `preferred_supplier_inactive` for an Inactive role. A Blocked role is accepted, an unchanged value is not checked again, and
+  `ITEM_COMPANY.UPDATE` without the member clears it. PARTY_ROLE.DEACTIVATE does not look for these rows.
+- Locks (R-LED-08): every role command but READ holds the party row FOR SHARE before its own row; then the default addresses it newly names, FOR
+  SHARE in id order. CREATE reads the company **without** a lock: COMPANY.UPDATE locks its company before its party, and a role command
+  that held the party and then waited for a company would take the two in the other order. PARTY.DEACTIVATE and ADDRESS.ANONYMISE read
+  the roles in a statement after their own update.
 
 ### Payment terms and exchange rates
 

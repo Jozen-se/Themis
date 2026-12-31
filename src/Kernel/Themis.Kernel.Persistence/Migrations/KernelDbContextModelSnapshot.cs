@@ -1822,6 +1822,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("lead_time_days");
 
+                    b.Property<Guid?>("PreferredSupplierRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("preferred_supplier_role_id");
+
                     b.Property<bool>("PurchaseAllowed")
                         .HasColumnType("boolean")
                         .HasColumnName("purchase_allowed");
@@ -1882,6 +1886,9 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("ItemId", "DefaultPurchaseUnit")
                         .HasDatabaseName("ix_item_company_item_default_purchase_unit");
+
+                    b.HasIndex("PreferredSupplierRoleId", "CompanyId")
+                        .HasDatabaseName("ix_item_company_preferred_supplier_role");
 
                     b.ToTable("item_company", "kernel", t =>
                         {
@@ -2367,6 +2374,9 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_address");
+
+                    b.HasAlternateKey("Id", "PartyId")
+                        .HasName("ak_address_id_party_id");
 
                     b.HasIndex("PartyId")
                         .HasDatabaseName("ix_address_party_id");
@@ -3065,6 +3075,164 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_party_sole_trader", "party_type = 'Organisation' OR NOT is_sole_trader");
 
                             t.HasCheckConstraint("ck_party_status", "status IN ('Active', 'Blocked', 'Inactive')");
+                        });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.PartyRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<bool>("CompleteDeliveryOnly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("complete_delivery_only");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid?>("DefaultBillToAddressId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_bill_to_address_id");
+
+                    b.Property<Guid?>("DefaultShipToAddressId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_ship_to_address_id");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("Incoterm")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("incoterm");
+
+                    b.Property<string>("IncotermPlace")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("incoterm_place");
+
+                    b.Property<decimal>("OverDeliveryTolerancePct")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(7,4)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("over_delivery_tolerance_pct");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<string>("PartyPostingGroup")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("party_posting_group");
+
+                    b.Property<Guid>("PaymentTermsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_terms_id");
+
+                    b.Property<string>("RoleType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role_type");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_to");
+
+                    b.Property<string>("VatStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("vat_status");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_party_role");
+
+                    b.HasAlternateKey("Id", "CompanyId")
+                        .HasName("ak_party_role_id_company_id");
+
+                    b.HasAlternateKey("PartyId", "CompanyId", "RoleType")
+                        .HasName("ak_party_role_party_company_role_type");
+
+                    b.HasIndex("CompanyId")
+                        .HasDatabaseName("ix_party_role_company_id");
+
+                    b.HasIndex("Currency")
+                        .HasDatabaseName("ix_party_role_currency");
+
+                    b.HasIndex("PaymentTermsId")
+                        .HasDatabaseName("ix_party_role_payment_terms_id");
+
+                    b.HasIndex("DefaultBillToAddressId", "PartyId")
+                        .HasDatabaseName("ix_party_role_default_bill_to_address");
+
+                    b.HasIndex("DefaultShipToAddressId", "PartyId")
+                        .HasDatabaseName("ix_party_role_default_ship_to_address");
+
+                    b.ToTable("party_role", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_party_role_incoterm", "incoterm IS NULL OR incoterm IN ('EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF')");
+
+                            t.HasCheckConstraint("ck_party_role_over_delivery_tolerance_pct", "over_delivery_tolerance_pct BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("ck_party_role_party_posting_group", "party_posting_group IN ('Domestic', 'EU', 'NonEU')");
+
+                            t.HasCheckConstraint("ck_party_role_role_type", "role_type IN ('Customer', 'Supplier', 'Carrier')");
+
+                            t.HasCheckConstraint("ck_party_role_status", "status IN ('Active', 'Blocked', 'Inactive')");
+
+                            t.HasCheckConstraint("ck_party_role_validity", "isfinite(valid_from) AND (valid_to IS NULL OR (isfinite(valid_to) AND valid_to > valid_from))");
+
+                            t.HasCheckConstraint("ck_party_role_vat_status", "vat_status IN ('Registered', 'NotRegistered')");
                         });
                 });
 
@@ -4602,6 +4770,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasPrincipalKey("ItemId", "UnitCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_item_company_default_purchase_unit");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.PartyRole", null)
+                        .WithMany()
+                        .HasForeignKey("PreferredSupplierRoleId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_item_company_preferred_supplier");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.ItemUnit", b =>
@@ -4688,6 +4863,52 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_fiscal_year_company");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.PartyRole", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_role_company");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Currency", null)
+                        .WithMany()
+                        .HasForeignKey("Currency")
+                        .HasPrincipalKey("Code")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_role_currency");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_role_party");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.PaymentTerms", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentTermsId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_role_payment_terms");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Address", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultBillToAddressId", "PartyId")
+                        .HasPrincipalKey("Id", "PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_party_role_default_bill_to_address");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Address", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultShipToAddressId", "PartyId")
+                        .HasPrincipalKey("Id", "PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_party_role_default_ship_to_address");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Organisation.Site", b =>
