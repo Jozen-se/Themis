@@ -260,6 +260,18 @@ internal sealed class TestLotCreateSeam : ILotCreateSeam
 }
 
 /// <summary>
+/// Milestone 3 step 4: the attachment bind seam of the race tests (R-ATT-01, D-89): runs whatever a test set while a lot command holds the
+/// attachment row it has just bound, before the commit. Nothing set means nothing happens.
+/// </summary>
+internal sealed class TestAttachmentBindSeam : IAttachmentBindSeam
+{
+    public Func<Guid, Guid, CancellationToken, Task>? AfterBind { get; set; }
+
+    public Task AfterBindAsync(Guid attachmentId, Guid ownerId, CancellationToken cancellationToken) =>
+        AfterBind?.Invoke(attachmentId, ownerId, cancellationToken) ?? Task.CompletedTask;
+}
+
+/// <summary>
 /// Milestone 3 step 2: the item unit seam of the race tests (P32-11, P32-13, D-86): runs whatever a test set while ITEM_UNIT.CREATE holds the item
 /// row FOR SHARE, before its insert, or while ITEM_UNIT.UPDATE holds its own row, after its guards. Nothing set means nothing happens.
 /// </summary>

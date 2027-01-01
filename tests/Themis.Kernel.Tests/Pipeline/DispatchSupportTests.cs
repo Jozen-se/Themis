@@ -1,5 +1,8 @@
+using System.Text.Json;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Pipeline.Dispatch;
+using Themis.Kernel.Pipeline.Json;
 using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Tests.Pipeline;
@@ -56,6 +59,21 @@ public sealed class DispatchSupportTests
         Assert.NotEqual(first, other);
         Assert.Equal(first, RequestHash.Compute(new CreateItem("A-1", 1.5m), null));
         Assert.NotEqual(RequestHash.Compute(new UpdateItem(Guid.Empty, 1, "A-1"), 1), RequestHash.Compute(new CreateItem("A-1", 1.5m), null));
+    }
+
+    [Fact]
+    public void R_API_04_D_89_the_content_of_a_file_counts_by_its_bytes_and_a_text_that_is_not_base64_as_one_value()
+    {
+        string first = RequestHash.Compute(Attachment("JVBERi0xLjcK"), null);
+
+        Assert.Equal(first, RequestHash.Compute(Attachment("JVBE\\r\\n Ri0xLjcK"), null));
+        Assert.Equal(first, RequestHash.Compute(Attachment("\\u004AVBERi0xLjcK"), null));
+        Assert.NotEqual(first, RequestHash.Compute(Attachment("JVBERi0xLjYK"), null));
+        Assert.NotEqual(first, RequestHash.Compute(Attachment("JVBERi0xLjcK=x"), null));
+        Assert.Equal(RequestHash.Compute(Attachment("x"), null), RequestHash.Compute(Attachment("y"), null));
+
+        static CreateAttachment Attachment(string content) =>
+            JsonSerializer.Deserialize<CreateAttachment>($$"""{"ownerType": "Lot", "fileName": "a.pdf", "mediaType": "application/pdf", "classification": "Internal", "content": "{{content}}"}""", ThemisJson.Options)!;
     }
 
     [Fact]

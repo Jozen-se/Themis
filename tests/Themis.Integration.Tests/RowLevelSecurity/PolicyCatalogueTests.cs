@@ -1,4 +1,5 @@
 using Npgsql;
+using Themis.Integration.Tests.Documents;
 using Themis.Integration.Tests.Invariants;
 using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
@@ -10,7 +11,7 @@ namespace Themis.Integration.Tests.RowLevelSecurity;
 
 /// <summary>
 /// The row-level security policies, generated from the database catalogue (milestone 2 step 13a, P13a-2, P13a-8, D-79). The
-/// database holds rows of SE01 in all 22 tables with a company, written through the HTTP pipeline, plus a row with no company
+/// database holds rows of SE01 in all 24 tables with a company, written through the HTTP pipeline or, where no command gives a row a company yet, planted, plus a row with no company
 /// in each table whose company column admits one. As themis_kernel in the context of another company, A, every statement
 /// kind is run against one SE01 row and one null-company row, each addressed by the ctid a superuser read, and the outcome
 /// is compared with what P13a-2 states. A statement kind the kernel role is not granted is reported as not granted (the
@@ -20,10 +21,10 @@ namespace Themis.Integration.Tests.RowLevelSecurity;
 [Trait("Category", "Integration")]
 public sealed class PolicyCatalogueTests : IAsyncLifetime
 {
-    /// <summary>P13a-2: the 20 tables with a company_id column of step 13a, since milestone 2 step 14 invariant_finding (P14-5) and since milestone 3 step 3 party_role (D-88).</summary>
+    /// <summary>P13a-2: the 20 tables with a company_id column of step 13a, since milestone 2 step 14 invariant_finding (P14-5) since milestone 3 step 3 party_role (D-88) and since step 4 the two attachment tables (D-89).</summary>
     private static readonly string[] GuardedTables =
     [
-        "document", "document_line", "fiscal_period", "fiscal_year", "invariant_finding", "inventory_adjustment", "inventory_entry", "item_company", "item_cost_state",
+        "attachment", "attachment_content", "document", "document_line", "fiscal_period", "fiscal_year", "invariant_finding", "inventory_adjustment", "inventory_entry", "item_company", "item_cost_state",
         "journal_entry", "journal_line", "manual_journal", "number_series", "outbox_event", "party_role", "posting_profile_rule", "role_assignment", "setting_value",
         "site", "stock_balance", "stock_status_change", "warehouse",
     ];
@@ -93,7 +94,7 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
         Assert.Equal(guarded.Prepend(ExemptTable), companyTables);
 
         // Every relation of any kind (table, partition, view, materialized view, foreign table) in any of these schemas with a column
-        // named like a company is one of the kernel's 22 tables, a listed module table or the exempt one, each with exactly company_id, or one of the two reporting views, which run with
+        // named like a company is one of the kernel's 24 tables, a listed module table or the exempt one, each with exactly company_id, or one of the two reporting views, which run with
         // their owner's rights and so read through the allow-all policy (the BI role sees every company, a known limit): a company
         // kept under another column name, a module table, or a third view that shows a company fails here (P13a-12).
         string[] reportingViews = ["reporting.stock_by_lot", "reporting.stock_by_warehouse"];
@@ -209,10 +210,10 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
 
         await transaction.RollbackAsync(Ct);
         Assert.Equal(expected, actual);
-        // The data really reached every case: four nullable tables, and every kind but DELETE was granted on at least one table.
-        // themis_kernel holds DELETE on none of the 22 tables today (the privilege matrix holds that), so the DELETE policy guards
+        // The data really reached every case: six nullable tables, and every kind but DELETE was granted on at least one table.
+        // themis_kernel holds DELETE on none of the 24 tables today (the privilege matrix holds that), so the DELETE policy guards
         // a grant that does not exist yet; the catalogue test proves it is there.
-        Assert.Equal(4, actual.Count(line => line.Contains("SELECT null row", StringComparison.Ordinal)));
+        Assert.Equal(6, actual.Count(line => line.Contains("SELECT null row", StringComparison.Ordinal)));
         Assert.All(actual.Where(line => line.Contains(" DELETE ", StringComparison.Ordinal)), line => Assert.EndsWith("not granted", line, StringComparison.Ordinal));
         foreach (string kind in new[] { "SELECT SE01 row", "UPDATE SE01 row", "INSERT for SE01", "SELECT null row", "UPDATE null row" })
         {
@@ -411,9 +412,10 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     // ---- data ----------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// SE01 rows in all 22 tables through the pipeline (an adjustment and a stock status change posted, a manual journal drafted, a supplier;
+    /// SE01 rows in all 24 tables through the pipeline (an adjustment and a stock status change posted, a manual journal drafted, a supplier;
     /// the fixture holds the organisation, number series, rules and assignments, the truncate the company settings), a null-company
-    /// setting and outbox event planted as the owner beside the fixture's PARTY series, and company A. Returns A.
+    /// setting and outbox event planted as the owner beside the fixture's PARTY series, an attachment with its content of SE01 and one of no company planted, since no command gives one a company yet
+    /// (D-89), and company A. Returns A.
     /// </summary>
     private async Task<Guid> DataAsync()
     {
@@ -431,6 +433,8 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             $"VALUES (gen_random_uuid(), 'idempotency.retention_days', 'Installation', NULL, 'Set', '30', 1, now(), '{WellKnownUsers.System.Value}', gen_random_uuid()); " +
             "INSERT INTO kernel.outbox_event SELECT (jsonb_populate_record(NULL::kernel.outbox_event, to_jsonb(o) || jsonb_build_object('id', gen_random_uuid(), 'company_id', NULL))).* " +
             $"FROM kernel.outbox_event o WHERE o.company_id = '{Se01}' LIMIT 1", Ct);
+        await AttachmentTestData.PlantAsync(_db, Se01, Ct);
+        await AttachmentTestData.PlantAsync(_db, null, Ct);
         await InvariantRunData.PlantAsync(_db, TimeProvider.System.GetUtcNow(), Ct, ("I-01", Se01), ("I-02", null));
 
         await using NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);

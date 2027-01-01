@@ -67,7 +67,8 @@ public sealed class GrantSqlTests
         // Column-level UPDATE: the outbox delivery columns, and since milestone 2 step 8a the erasure columns of the personal data values (D-73, P8-4).
         Assert.Equal(
             // and since step 13 the owner role of a master data domain (D-78, P13-11).
-            [("master_data_domain", "owner_role_id,version,updated_at,updated_by"), ("outbox_event", "published_at,attempts"), ("personal_data_value", "value,erased_at")],
+            // and since milestone 3 step 4 the bind of an attachment (R-ATT-01, D-60).
+            [("attachment", "owner_id,bound_at,bound_by"), ("master_data_domain", "owner_role_id,version,updated_at,updated_by"), ("outbox_event", "published_at,attempts"), ("personal_data_value", "value,erased_at")],
             KernelPrivilegeMatrix.Declared.Where(grant => grant.UpdateColumns is not null).Select(grant => (grant.Table, string.Join(',', grant.UpdateColumns!))).OrderBy(pair => pair.Table, StringComparer.Ordinal));
 
         TableGrant audit = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "audit_event");

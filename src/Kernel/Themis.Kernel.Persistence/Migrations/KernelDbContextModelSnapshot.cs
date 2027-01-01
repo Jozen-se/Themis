@@ -88,6 +88,130 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.ToTable("audit_event", "kernel");
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.Attachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("BoundAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bound_at");
+
+                    b.Property<Guid?>("BoundBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bound_by");
+
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("classification");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("media_type");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("OwnerType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("owner_type");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("storage_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_attachment");
+
+                    b.HasAlternateKey("StorageKey")
+                        .HasName("ak_attachment_storage_key");
+
+                    b.HasIndex("CompanyId")
+                        .HasDatabaseName("ix_attachment_company_id");
+
+                    b.HasIndex("OwnerType", "OwnerId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_attachment_owner");
+
+                    b.ToTable("attachment", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_attachment_bound", "(owner_id IS NULL) = (bound_at IS NULL) AND (owner_id IS NULL) = (bound_by IS NULL)");
+
+                            t.HasCheckConstraint("ck_attachment_classification", "classification IN ('Internal', 'Customer')");
+
+                            t.HasCheckConstraint("ck_attachment_file_name", "btrim(file_name) <> ''");
+
+                            t.HasCheckConstraint("ck_attachment_media_type", "media_type IN ('application/pdf', 'image/png', 'image/jpeg', 'image/tiff')");
+
+                            t.HasCheckConstraint("ck_attachment_owner_type", "owner_type IN ('Lot')");
+
+                            t.HasCheckConstraint("ck_attachment_sha256", "sha256 ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_attachment_size_bytes", "size_bytes > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.AttachmentContentRow", b =>
+                {
+                    b.Property<Guid>("AttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attachment_id");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.HasKey("AttachmentId")
+                        .HasName("pk_attachment_content");
+
+                    b.HasIndex("CompanyId")
+                        .HasDatabaseName("ix_attachment_content_company_id");
+
+                    b.ToTable("attachment_content", "kernel");
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.Document", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2044,6 +2168,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("CertificateAttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("certificate_attachment_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -2112,6 +2240,9 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasAlternateKey("Id", "ItemId")
                         .HasName("ak_lot_id_item_id");
+
+                    b.HasIndex("CertificateAttachmentId")
+                        .HasDatabaseName("ix_lot_certificate_attachment_id");
 
                     b.HasIndex("ItemId", "LotNumber")
                         .IsUnique()
@@ -4437,6 +4568,31 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasConstraintName("fk_audit_event_user");
                 });
 
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.Attachment", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_attachment_company");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.AttachmentContentRow", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.Attachment", null)
+                        .WithOne()
+                        .HasForeignKey("Themis.Kernel.Persistence.Entities.Documents.AttachmentContentRow", "AttachmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attachment_content_attachment");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_attachment_content_company");
+                });
+
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.Document", b =>
                 {
                     b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Company", null)
@@ -4791,6 +4947,12 @@ namespace Themis.Kernel.Persistence.Migrations
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.MasterData.Lot", b =>
                 {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.Attachment", null)
+                        .WithMany()
+                        .HasForeignKey("CertificateAttachmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_lot_certificate_attachment");
+
                     b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.Item", null)
                         .WithMany()
                         .HasForeignKey("ItemId")

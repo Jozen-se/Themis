@@ -982,7 +982,7 @@ the rule id for the journal line's explainability. Step 8 calls it; nothing post
 Step 7 brings the document framework into the kernel (D-39, D-40): the registry tables `document_type`,
 `document_type_status` (since milestone 3 step 1) and `document_transition`, the shared tables `document` and `document_line`, the INVENTORY_ADJUSTMENT extension
 `inventory_adjustment` (one row per document, keyed by the document id, holding `reason_code`) and `number_series`.
-`document_link` and `attachment` wait for Phase 1. The registry is a catalogue in code (`DocumentTypes` in
+`document_link` waits for the first process module; `attachment` came with milestone 3 step 4 (see Attachments below). The registry is a catalogue in code (`DocumentTypes` in
 `Themis.Kernel.Contracts`) that `Themis.Migrator` writes to these tables on every run under `SYSTEM.SEED_CATALOGUE`,
 inserting what is missing and aligning what differs, never removing: INVENTORY_ADJUSTMENT (number on post, not
 gapless, posts inventory and the general ledger), and since milestone 2 step 10 STOCK_STATUS_CHANGE (see Stock status change below) and since step 11 MANUAL_JOURNAL (see Manual journals below), with the transitions CREATE, UPDATE, DISCARD and POST and their event
@@ -1323,6 +1323,7 @@ is unique per item, optional heat and supplier lot numbers, manufacturing and ex
 
 `GET /v1/kernel/lots/{id}` and `GET /v1/kernel/lots?itemId=` need `LOT.READ`. All five permissions are installation-scope.
 
+- Both commands take the optional `certificateAttachmentId` since milestone 3 step 4 (C-23): the file that is the lot's certificate, see Attachments below.
 - The lot's status and the stock status are two things. In Phase 0 a Blocked lot stops nothing: its stock can be adjusted, moved
   and reversed. `expires_on` is recorded and has no effect.
 - Draft (P12-7): a line of INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE takes an optional `lotId`. An unknown lot is 400
@@ -1336,6 +1337,39 @@ is unique per item, optional heat and supplier lot numbers, manufacturing and ex
   LOT.CREATE locks the item row FOR SHARE, so of two at once the second sees the first.
 - Database: the foreign keys `fk_document_line_lot_item`, `fk_inventory_entry_lot_item` and `fk_stock_balance_lot_item` hold a lot to
   its item, and I-18 reports a lot-tracked item's entry or balance without a lot and another item's with one.
+
+### Attachments
+
+Milestone 3 step 4 adds the attachment (D-89, R-ATT-01): a file with its metadata in `kernel.attachment` and its bytes in `kernel.attachment_content`.
+A lot is the only owner type so far, and its certificate the only use.
+
+| Command or read | Route | What it does |
+|---|---|---|
+| `ATTACHMENT.CREATE` | `POST /v1/kernel/attachments` | JSON with the file as base64 in `content`; PDF, PNG, JPEG or TIFF, whose first bytes must fit; the server computes `sizeBytes` and `sha256`, and a `sha256` the request sends must match |
+| `ATTACHMENT.READ` | `GET /v1/kernel/attachments/{id}`, `?ownerType=Lot&ownerId=` | the metadata of one, or of the files bound to one owner |
+| `ATTACHMENT_CONTENT.READ` | `GET /v1/kernel/attachments/{id}/content` | the file as a download, only when its bytes still have the stored sha256; otherwise 500 and a log line |
+
+- **Bound once.** A new attachment has no owner. LOT.CREATE or LOT.UPDATE that names it as `certificateAttachmentId` binds it with one statement that matches
+  only an unbound row (`WHERE ... owner_id IS NULL`), so of two lot commands at once one wins and the other is 422 under R-ATT-01
+  (`certificate_attachment_bound`) and leaves nothing (`AttachmentRaceTests`). An attachment the lot already owns is taken without a new bind, so a lot can
+  return to an earlier certificate. Clearing or replacing the certificate unbinds nothing.
+- **Never changed.** The trigger of `kernel.attachment` lets the one bind pass, and an update that changes no column; the trigger of
+  `kernel.attachment_content` refuses every update. Neither table takes a DELETE or a TRUNCATE (D-60, `AttachmentImmutabilityTests`).
+- **A later owner type needs a migration.** The checks `ck_attachment_owner_type` and `ck_attachment_classification` hold the lists the command accepts: the owner
+  type Lot, and the classifications Internal and Customer. Extend the table and `AttachmentOwnerTypes` together. An owner that belongs to a company must also give the
+  attachment its company; both tables have `company_id` and row-level security, and it is empty for a lot.
+- **The file store** is `IAttachmentContentStore`, with one implementation that writes to PostgreSQL. The metadata row keeps a `storage_key`.
+- **The file name is personal data** (D-66): the audit event holds a reference, the outbox event and the log do not have it.
+- **The request.** The content is decoded once, when the request is bound (`AttachmentContent`), and counts in the request fingerprint by its sha256, so the same
+  bytes in another base64 text replay the key. Its text is left out of the scan for a NUL character, which every other member passes.
+
+Two additions to the pipeline came with it, and another request type can use them:
+
+- `[RequestBodyLimit(bytes)]` on a command gives its route a request body limit of its own. A body above the limit of its route is 400 `request_body_too_large`, on every
+  route. When the declared length is at most 64 MiB, the server takes the body and throws it away for up to a few seconds, so that a client that sends everything first
+  still reads the answer. Above 64 MiB it answers and closes the connection at once. The in-memory test server has no limits, so `RequestBodyLimitTests` starts a real one.
+- A query whose result is `FileContent`, with `[AnswersFile(media types)]`, answers with a file in place of JSON, after the same sign-in, scope and permission checks.
+  The answer is `Content-Disposition: attachment`, with `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ## Outbox relay
 

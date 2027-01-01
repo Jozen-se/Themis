@@ -130,6 +130,9 @@ internal static class PermissionCatalog
     public const string PartyRoleDeactivate = "PARTY_ROLE.DEACTIVATE";
     public const string PartyRoleReactivate = "PARTY_ROLE.REACTIVATE";
     public const string PartyRoleRead = "PARTY_ROLE.READ";
+    public const string AttachmentCreate = "ATTACHMENT.CREATE";
+    public const string AttachmentRead = "ATTACHMENT.READ";
+    public const string AttachmentContentRead = "ATTACHMENT_CONTENT.READ";
 
     // Milestone 2 step 13 (D-78, P13-5 to P13-12): the user, role, role assignment, conflict pair and master data domain commands with their reads, and the audit trail query.
     public const string UserCreate = "USER.CREATE";
@@ -308,6 +311,11 @@ internal static class PermissionCatalog
             new(PartyRoleDeactivate, PermissionRiskLevel.Normal),
             new(PartyRoleReactivate, PermissionRiskLevel.Normal),
             new(PartyRoleRead, PermissionRiskLevel.Normal),
+            // Milestone 3 step 4 (D-89): ATTACHMENT.CREATE, the metadata reads and the read of the file, a resource type of its own (D-47). All Normal
+            // and installation-scope while only a lot owns attachments; no conflict pair.
+            new(AttachmentCreate, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(AttachmentRead, PermissionRiskLevel.Normal, InstallationScope: true),
+            new(AttachmentContentRead, PermissionRiskLevel.Normal, InstallationScope: true),
             // Step 13 brief (milestone 2; D-78, P13-5 to P13-7): every command on users, roles and role assignments is Sensitive and
             // every read Normal, all installation-scope; ROLE.SET_PERMISSIONS and ROLE_ASSIGNMENT.ASSIGN are each in one conflict pair below (release 13-3).
             new(UserCreate, PermissionRiskLevel.Sensitive, InstallationScope: true),

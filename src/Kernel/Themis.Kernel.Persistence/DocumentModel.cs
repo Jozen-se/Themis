@@ -15,7 +15,7 @@ namespace Themis.Kernel.Persistence;
 /// STOCK_STATUS_CHANGE and MANUAL_JOURNAL extensions, and number_series with the Specification's rules as constraints: the fiscal year exactly when the
 /// scope is PerFiscalYear and of the series' company, one series per company, type and fiscal year, gapless where
 /// the type requires it (through the stored type_requires_gapless and its composite foreign key to the registry),
-/// JOURNAL_ENTRY series always gapless and PerFiscalYear.
+/// JOURNAL_ENTRY series always gapless and PerFiscalYear. Since milestone 3 step 4 also attachment and attachment_content (D-89, R-ATT-01).
 /// </summary>
 internal static class DocumentModel
 {
@@ -205,6 +205,53 @@ internal static class DocumentModel
             // D-16, D-75 (P11-1): as stock_status_change, a one-to-one extension keyed by the document id with its company.
             entity.HasOne<Document>().WithOne().HasForeignKey<ManualJournal>(e => new { e.Id, e.CompanyId }).HasPrincipalKey<Document>(d => new { d.Id, d.CompanyId })
                 .HasConstraintName("fk_manual_journal_document_company").OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Attachment>(entity =>
+        {
+            entity.ToTable("attachment");
+            entity.HasKey(e => e.Id).HasName("pk_attachment");
+            entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(e => e.OwnerType).HasColumnName("owner_type").HasMaxLength(CodeLength);
+            entity.Property(e => e.OwnerId).HasColumnName("owner_id");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.FileName).HasColumnName("file_name").HasMaxLength(NameLength);
+            entity.Property(e => e.MediaType).HasColumnName("media_type").HasMaxLength(100);
+            entity.Property(e => e.SizeBytes).HasColumnName("size_bytes");
+            entity.Property(e => e.Sha256).HasColumnName("sha256").HasMaxLength(64);
+            entity.Property(e => e.StorageKey).HasColumnName("storage_key").HasMaxLength(200);
+            entity.Property(e => e.Classification).HasColumnName("classification").HasMaxLength(20);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.BoundAt).HasColumnName("bound_at");
+            entity.Property(e => e.BoundBy).HasColumnName("bound_by");
+            entity.HasAlternateKey(e => e.StorageKey).HasName("ak_attachment_storage_key");
+            entity.HasIndex(e => new { e.OwnerType, e.OwnerId, e.CreatedAt, e.Id }).HasDatabaseName("ix_attachment_owner");
+            entity.HasIndex(e => e.CompanyId).HasDatabaseName("ix_attachment_company_id");
+            entity.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).HasConstraintName("fk_attachment_company").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                // D-89, R-ATT-01: the lists of milestone 3 step 4; a later owner type or media type needs a migration. PersonalData is refused, because a file cannot be erased.
+                table.HasCheckConstraint("ck_attachment_owner_type", "owner_type IN ('Lot')");
+                table.HasCheckConstraint("ck_attachment_media_type", "media_type IN ('application/pdf', 'image/png', 'image/jpeg', 'image/tiff')");
+                table.HasCheckConstraint("ck_attachment_classification", "classification IN ('Internal', 'Customer')");
+                table.HasCheckConstraint("ck_attachment_size_bytes", "size_bytes > 0");
+                table.HasCheckConstraint("ck_attachment_sha256", "sha256 ~ '^[0-9a-f]{64}$'");
+                table.HasCheckConstraint("ck_attachment_file_name", "btrim(file_name) <> ''");
+                table.HasCheckConstraint("ck_attachment_bound", "(owner_id IS NULL) = (bound_at IS NULL) AND (owner_id IS NULL) = (bound_by IS NULL)");
+            });
+        });
+
+        modelBuilder.Entity<AttachmentContentRow>(entity =>
+        {
+            entity.ToTable("attachment_content");
+            entity.HasKey(e => e.AttachmentId).HasName("pk_attachment_content");
+            entity.Property(e => e.AttachmentId).HasColumnName("attachment_id").ValueGeneratedNever();
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.Content).HasColumnName("content");
+            entity.HasIndex(e => e.CompanyId).HasDatabaseName("ix_attachment_content_company_id");
+            entity.HasOne<Attachment>().WithOne().HasForeignKey<AttachmentContentRow>(e => e.AttachmentId).HasConstraintName("fk_attachment_content_attachment").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Company>().WithMany().HasForeignKey(e => e.CompanyId).HasConstraintName("fk_attachment_content_company").OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<NumberSeries>(entity =>

@@ -138,6 +138,12 @@ internal sealed partial class QueryDispatcher : IQueryDispatcher
                     return ProblemDetailsBody.ToResponse(result.Errors, correlation);
                 }
 
+                // D-89: a file goes out as it is, through the same sign-in, scope, permission and read-only transaction.
+                if (result.Value is FileContent file)
+                {
+                    return new CommandResponse(StatusCodes.Status200OK, file.MediaType, string.Empty, Replayed: false, File: file);
+                }
+
                 return new CommandResponse(StatusCodes.Status200OK, CommandResponse.JsonContentType, JsonSerializer.Serialize(result.Value, ThemisJson.Options), Replayed: false, (result.Value as IVersionedResult)?.Version);
             }
             catch (Exception exception) when (LogUnexpected(exception, permission, cancellationToken))

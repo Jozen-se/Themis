@@ -173,6 +173,8 @@ public sealed class PermissionCatalogTests
             "ITEM_UNIT.CREATE", "ITEM_UNIT.UPDATE", "ITEM_UNIT.READ",
             // Milestone 3 step 3 (D-88): addresses and contacts, installation-wide as their party.
             "ADDRESS.CREATE", "ADDRESS.UPDATE", "ADDRESS.ANONYMISE", "ADDRESS.READ", "CONTACT.CREATE", "CONTACT.UPDATE", "CONTACT.DEACTIVATE", "CONTACT.REACTIVATE", "CONTACT.ANONYMISE", "CONTACT.READ",
+            // Milestone 3 step 4 (D-89): attachments, installation-wide while only a lot owns them.
+            "ATTACHMENT.CREATE", "ATTACHMENT.READ", "ATTACHMENT_CONTENT.READ",
         ];
         Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 

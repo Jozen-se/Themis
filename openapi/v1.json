@@ -14028,6 +14028,341 @@
         }
       }
     },
+    "/v1/kernel/attachments": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ATTACHMENT.CREATE",
+        "operationId": "CreateAttachment",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAttachment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ATTACHMENT.READ",
+        "operationId": "ListAttachments",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/attachments/{id}": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ATTACHMENT.READ",
+        "operationId": "GetAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kernel/attachments/{id}/content": {
+      "get": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "ATTACHMENT_CONTENT.READ",
+        "operationId": "GetAttachmentContent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContent"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContent"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContent"
+                }
+              },
+              "image/tiff": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/kernel/users": {
       "post": {
         "tags": [
@@ -16807,6 +17142,91 @@
         },
         "description": "ROLE_ASSIGNMENT.ASSIGN (milestone 2 step 13; D-70, D-78, P13-7): a role for a user in a company, narrowed to one of its\nsites when siteId is given, from validFrom (inclusive) to validTo (exclusive, open when left out) on the company's\nbusiness date. Installation scope and Sensitive, because a new company has no assignment that could authorise its first\none. The user is Active, not anonymised and not the system user (R-SEC-01, user_not_active), the company is not Inactive\n(company_not_active) and validFrom is not before the company's business date (400). For every day from validFrom on the\nuser may hold no conflict pair in one company, and none anywhere in the installation when the pair has an\ninstallation-scope permission (R-SEC-02, segregation_of_duties_conflict). A user may assign a role to themself. Locks:\nthe access control lock (Lock order, class 0b), the user row, the role row, the company row, the last three FOR SHARE."
       },
+      "AttachmentClassification": {
+        "enum": [
+          "Internal",
+          "Customer",
+          "PersonalData"
+        ],
+        "description": "Phase 0 Specification, Attachment: who a file may be shown to (D-89). PersonalData is refused, because a stored file cannot be erased; nothing reads the value yet."
+      },
+      "AttachmentContent": {
+        "type": "string",
+        "description": "The content member of ATTACHMENT.CREATE (D-89): a base64 text in the request, decoded once when the request is bound, with the sha256 of\nthe decoded bytes, which stands for the content in the request fingerprint (R-API-04). A text that is not base64 is kept as that state, for\nthe validator to answer. White space inside the base64 is accepted. The text is left out of the pipeline's scan for the NUL character (D-77).",
+        "format": "byte"
+      },
+      "AttachmentView": {
+        "required": [
+          "id",
+          "ownerType",
+          "ownerId",
+          "companyId",
+          "fileName",
+          "mediaType",
+          "sizeBytes",
+          "sha256",
+          "classification",
+          "createdAt",
+          "createdBy",
+          "boundAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerType": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "classification": {
+            "$ref": "#/components/schemas/AttachmentClassification"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "boundAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "An attachment's metadata as the command and the queries return it (D-89). The storage key is never shown; there is no version, because nothing but the one bind changes the row (R-ATT-01)."
+      },
       "AuditChangeView": {
         "required": [
           "before",
@@ -17389,6 +17809,40 @@
           }
         },
         "description": "ADDRESS.CREATE (milestone 3 step 3, D-88): an address of a party with one or more purposes, valid from validFrom (inclusive) to validTo\n(exclusive; empty is open-ended). A party has at most one Legal address at a time (R-MD-02, legal_address_overlap). An Inactive or\nanonymised party takes none (R-DOC-01). A Legal address takes the party duplicate check lock first (Lock order, class 0); when it\nchanges the party's stored postal key, the name check of R-MD-01 runs again, with the override of PARTY.CREATE. The address lines, the\npostal code, the city, the region and the attention line are personal data (D-66). Installation scope and Normal."
+      },
+      "CreateAttachment": {
+        "required": [
+          "ownerType",
+          "fileName",
+          "mediaType",
+          "classification",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "ownerType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "classification": {
+            "$ref": "#/components/schemas/AttachmentClassification"
+          },
+          "content": {
+            "$ref": "#/components/schemas/AttachmentContent"
+          },
+          "sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "ATTACHMENT.CREATE (milestone 3 step 4; D-89, R-ATT-01): stores a file with its metadata, unbound until a command of its owner binds it. The\nserver computes the sha256 and the size; a sha256 the request sends must match. The media type is one of a fixed list and the first bytes of\nthe content must fit it, which is no check of the content itself. The decoded content holds at most attachment.max_size_mb times 2^20 bytes.\nThe request body holds at most 33,554,432 bytes on this route: 20 MiB of content is 27,962,028 characters of base64, and an encoder that\nwrites + as an escape needs more than the host's own limit. Normal, installation scope."
       },
       "CreateChartOfAccounts": {
         "required": [
@@ -18024,9 +18478,16 @@
               "null",
               "string"
             ]
+          },
+          "certificateAttachmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "LOT.CREATE (milestone 2 step 12; D-76, P12-3, P12-4): a Released lot of a lot-tracked item, installation-wide like the\nitem (D-43). The lot number is unique for the item (R-MD-05, 422 also under a race, RR-45). The item row is read FOR SHARE\nbefore the insert (R-LED-08, class 1) and must have lot tracking Required (R-DOC-01, item_not_lot_tracked), so an ITEM.UPDATE\nthat switches it off cannot cross the command (R-MD-06). Heat number and supplier lot number hold at most 100 characters\nafter trimming, and an empty one is stored as none; the expiry date is not before the manufacturing date and is recorded\nonly. Installation scope."
+        "description": "LOT.CREATE (milestone 2 step 12; D-76, P12-3, P12-4): a Released lot of a lot-tracked item, installation-wide like the\nitem (D-43). The lot number is unique for the item (R-MD-05, 422 also under a race, RR-45). The item row is read FOR SHARE\nbefore the insert (R-LED-08, class 1) and must have lot tracking Required (R-DOC-01, item_not_lot_tracked), so an ITEM.UPDATE\nthat switches it off cannot cross the command (R-MD-06). Heat number and supplier lot number hold at most 100 characters\nafter trimming, and an empty one is stored as none; the expiry date is not before the manufacturing date and is recorded\nonly. The certificate is an attachment of owner type Lot that no other lot has; the command binds it to the lot (R-ATT-01, D-89).\nInstallation scope."
       },
       "CreateManualJournal": {
         "required": [
@@ -18798,6 +19259,11 @@
           }
         },
         "description": "An exchange rate as the commands and queries return it (Specification, ExchangeRate)."
+      },
+      "FileContent": {
+        "type": "string",
+        "description": "The result of a query that answers with a file instead of JSON (D-89): the whole content in memory, its media type and its name. It goes\nthrough the same dispatcher, scope, permission and read-only transaction as every query. The endpoint sends it as an attachment, with\nX-Content-Type-Options nosniff and Cache-Control no-store.",
+        "format": "binary"
       },
       "FiscalPeriodStatus": {
         "enum": [
@@ -19843,6 +20309,13 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "certificateAttachmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "description": "A lot as the commands and queries return it (Specification, Lot; D-76)."
@@ -22482,9 +22955,16 @@
               "null",
               "string"
             ]
+          },
+          "certificateAttachmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
-        "description": "LOT.UPDATE (milestone 2 step 12; D-76, P12-5): a full replace of heat number, supplier lot number, manufacturing date and\nexpiry date on the current version (R-API-02), in both statuses, with the checks of LOT.CREATE; an omitted value is\ncleared. The item and the lot number are fixed from creation and not part of the command. Installation scope."
+        "description": "LOT.UPDATE (milestone 2 step 12; D-76, P12-5): a full replace of heat number, supplier lot number, manufacturing date,\nexpiry date and certificate on the current version (R-API-02), in both statuses, with the checks of LOT.CREATE; an omitted value is\ncleared. An earlier certificate stays bound to the lot and readable (R-ATT-01, D-89). The item and the lot number are fixed from creation\nand not part of the command. Installation scope."
       },
       "UpdateManualJournal": {
         "required": [

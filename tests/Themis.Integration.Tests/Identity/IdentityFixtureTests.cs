@@ -62,7 +62,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         // organisation administrator holds the five lot permissions since step 12 (P12-2).
         // The shipped role holds 19 permissions, five of them since release 13-2 and one since step 14 (P14-8), and the five owner roles 59 together (step 13, P13-2, P13-4), 68 since milestone 3 step 2 and 83 since step 3.
         // Milestone 3 step 2 (P32-7): the six payment terms and exchange rate permissions, held by the organisation administrator and by two owner roles, three each, and (P32-16) the three item unit permissions, held by the organisation administrator and the item owner.
-        Assert.Equal(115L + 19L + 83L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
+        Assert.Equal(118L + 19L + 86L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_permission WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
         Assert.Equal("ACCESS_ADMINISTRATOR", await ScalarAsync(connection, "SELECT string_agg(code, ',') FROM kernel.role WHERE is_system"));
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.master_data_domain d JOIN kernel.role r ON r.id = d.owner_role_id AND r.code IN ('ORGANISATION_OWNER', 'CHART_OWNER', 'PARTY_OWNER', 'ITEM_OWNER', 'POSTING_PROFILE_OWNER')"));
         Assert.Equal(9L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.role_assignment WHERE role_id <> @fixture", ("fixture", FixtureSchema.TouchRoleId)));
@@ -130,10 +130,10 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         // milestone 2 step 3), 7 roles (JOURNAL_PREPARER and JOURNAL_POSTER since step 11), 89 role permissions (the seven account permissions since step 4, the seven item posting group
         // and rule permissions since step 5, the ten fiscal year, period and number series permissions since step 6, the eleven
         // lifecycle permissions since step 7a, 3 more since step 7b, the eight party permissions since step 8b, INVENTORY_ADJUSTMENT.REVERSE since step 9,
-        // the six stock status change permissions since step 10, the seven of the two journal roles since step 11, the five lot permissions since step 12, the six of P32-7 and the three of P32-16 since milestone 3 step 2, the ten address and contact and the seven party role permissions since step 3: 115), 9 assignments;
+        // the six stock status change permissions since step 10, the seven of the two journal roles since step 11, the five lot permissions since step 12, the six of P32-7 and the three of P32-16 since milestone 3 step 2, the ten address and contact and the seven party role permissions since step 3, the three attachment permissions since step 4: 118), 9 assignments;
         // and since step 13 (D-78) the five owner roles with their permissions (59, 68 since milestone 3 step 2 and 83 since step 3) and the five master data domains.
-        Assert.Equal(4L + 7L + 115L + 9L + 5L + 83L + 5L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
-        Assert.Equal(228L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
+        Assert.Equal(4L + 7L + 118L + 9L + 5L + 86L + 5L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
+        Assert.Equal(234L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
         // SYSTEM.SEED_CATALOGUE also covers the document type registry since step 7 (D-40): one event per type and per transition, and since milestone 3 step 1 one per status of a type (C-17).
         // The PARTY type is written by the OrganisationCommands migration (milestone 2 step 3, SYSTEM.MIGRATE), not by the catalogue seeder.
         long registryRows = DocumentTypes.All.Count(type => type.Code != DocumentTypes.Party) + DocumentTypes.All.Sum(type => type.Statuses.Count + type.Transitions.Count);
@@ -146,7 +146,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
 
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", _db.ConnectionStringFor("themis_migrator"), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
 
-        Assert.Equal(228L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
+        Assert.Equal(234L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.user_account"));
         Assert.Equal((long)PermissionCatalog.Definition.Permissions.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.permission WHERE code NOT LIKE 'FIXTURE.%'"));
     }

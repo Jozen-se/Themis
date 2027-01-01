@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Themis.Kernel.Persistence.Entities.Documents;
 using Themis.Kernel.Persistence.Entities.MasterData;
 using Themis.Kernel.Persistence.Entities.Organisation;
 
@@ -88,11 +89,15 @@ internal static class MasterDataModel
             entity.Property(e => e.ManufacturedOn).HasColumnName("manufactured_on");
             entity.Property(e => e.ExpiresOn).HasColumnName("expires_on");
             entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
+            entity.Property(e => e.CertificateAttachmentId).HasColumnName("certificate_attachment_id");
             // D-76 (P12-1): (id, item_id) is the target of the foreign keys that keep a line, an entry and a balance on a lot of their own item.
             entity.HasAlternateKey(e => new { e.Id, e.ItemId }).HasName("ak_lot_id_item_id");
             // R-MD-05: the lot number is unique for the item.
             entity.HasIndex(e => new { e.ItemId, e.LotNumber }).IsUnique().HasDatabaseName("ux_lot_item_lot_number");
             entity.HasOne<Item>().WithMany().HasForeignKey(e => e.ItemId).HasConstraintName("fk_lot_item").OnDelete(DeleteBehavior.Restrict);
+            // D-89: that the attachment belongs to this lot is held by the one-time bind (R-ATT-01), not by this key.
+            entity.HasIndex(e => e.CertificateAttachmentId).HasDatabaseName("ix_lot_certificate_attachment_id");
+            entity.HasOne<Attachment>().WithMany().HasForeignKey(e => e.CertificateAttachmentId).HasConstraintName("fk_lot_certificate_attachment").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table => table.HasCheckConstraint("ck_lot_status", "status IN ('Released', 'Blocked')"));
         });
 

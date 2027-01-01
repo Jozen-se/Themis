@@ -40,7 +40,7 @@ internal static class TestPersonalData
 /// before it wipes and by the fixture's disposal: no audit event's changes and no outbox event's payload, as text, may hold
 /// the sentinel or the milestone 1 fixture's legal name, organisation number or VAT number, raw or normalised (also in a normalised copy of the text, so other spaces or hyphens do not hide it), and every
 /// party and company row that is not the fixture's (or the fixture's under its own legal name), and since step 8b not an anonymised
-/// party under the fixed name, must carry the sentinel in its name, and since milestone 3 step 3 every address in its first line and every contact in its name and every incoterm place of a party role, so a test that forgets it fails; and every registered field of a Party, Company or, since step 13, User audit entry is a reference or null.
+/// party under the fixed name, must carry the sentinel in its name, and since milestone 3 step 3 every address in its first line and every contact in its name and every incoterm place of a party role, and since step 4 every file name of an attachment, so a test that forgets it fails; and every registered field of a Party, Company or, since step 13, User audit entry is a reference or null.
 /// It does not cover stored command responses (P8-16) or log output.
 /// </summary>
 internal static class PersonalDataLeakGuard
@@ -121,7 +121,9 @@ internal static class PersonalDataLeakGuard
             "UNION ALL SELECT 'kernel.address', id::text, line1 FROM kernel.address WHERE strpos(line1, @sentinel) = 0 AND NOT (is_anonymised AND line1 = @anonymisedAddress) " +
             "UNION ALL SELECT 'kernel.contact', id::text, name FROM kernel.contact WHERE strpos(name, @sentinel) = 0 AND NOT (is_anonymised AND name = @anonymisedContact) " +
             // Release 3-2: an incoterm place is free text; an erased one is empty.
-            "UNION ALL SELECT 'kernel.party_role', id::text, incoterm_place FROM kernel.party_role WHERE strpos(incoterm_place, @sentinel) = 0",
+            "UNION ALL SELECT 'kernel.party_role', id::text, incoterm_place FROM kernel.party_role WHERE strpos(incoterm_place, @sentinel) = 0 " +
+            // Milestone 3 step 4 (D-89): the file name of every attachment.
+            "UNION ALL SELECT 'kernel.attachment', id::text, file_name FROM kernel.attachment WHERE strpos(file_name, @sentinel) = 0",
             connection))
         {
             coverage.Parameters.AddWithValue("party", Milestone1OrganisationFixture.CompanyPartyId);

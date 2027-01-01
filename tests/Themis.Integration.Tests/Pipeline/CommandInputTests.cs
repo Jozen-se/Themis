@@ -160,8 +160,10 @@ public sealed class CommandInputTests : IAsyncLifetime
         ["EXCHANGE_RATE.UPDATE"] = Of("""{"rate": "11.25", "source": "X", "fromCurrency": null, "toCurrency": null, "rateDate": null, "rateType": null}""", "rate:rate_required", "source fromCurrency toCurrency rateDate rateType"),
         ["ITEM_UNIT.CREATE"] = Of($$"""{"itemId": "{{Id}}", "unitCode": "BOX", "factorToBase": "100", "purposes": ["Sales", "Purchase"]}""", "itemId:item_required unitCode:unit_code_required factorToBase:factor_to_base_required purposes:purposes_required", string.Empty),
         ["ITEM_UNIT.UPDATE"] = Of("""{"factorToBase": "100", "purposes": ["Purchase"], "itemId": null, "unitCode": null}""", "factorToBase:factor_to_base_required purposes:purposes_required", "itemId unitCode"),
-        ["LOT.CREATE"] = Of($$"""{"itemId": "{{Id}}", "lotNumber": "L1", "heatNumber": "H1", "supplierLotNumber": "S1", "manufacturedOn": "2026-01-01", "expiresOn": "2027-01-01"}""", "itemId:item_required lotNumber:lot_number_required", "heatNumber supplierLotNumber manufacturedOn expiresOn"),
-        ["LOT.UPDATE"] = Of("""{"heatNumber": "H1", "supplierLotNumber": "S1", "manufacturedOn": "2026-01-01", "expiresOn": "2027-01-01"}""", string.Empty, "heatNumber supplierLotNumber manufacturedOn expiresOn"),
+        ["ATTACHMENT.CREATE"] = Of($$"""{"ownerType": "Lot", "fileName": "{{TestPersonalData.Name("Input")}}.pdf", "mediaType": "application/pdf", "classification": "Internal", "content": "JVBERi0xLjcK", "sha256": null}""",
+            "ownerType:owner_type_required fileName:file_name_required mediaType:media_type_required classification:classification_required content:content_required", "sha256"),
+        ["LOT.CREATE"] = Of($$"""{"itemId": "{{Id}}", "lotNumber": "L1", "heatNumber": "H1", "supplierLotNumber": "S1", "manufacturedOn": "2026-01-01", "expiresOn": "2027-01-01", "certificateAttachmentId": null}""", "itemId:item_required lotNumber:lot_number_required", "heatNumber supplierLotNumber manufacturedOn expiresOn certificateAttachmentId"),
+        ["LOT.UPDATE"] = Of("""{"heatNumber": "H1", "supplierLotNumber": "S1", "manufacturedOn": "2026-01-01", "expiresOn": "2027-01-01", "certificateAttachmentId": null}""", string.Empty, "heatNumber supplierLotNumber manufacturedOn expiresOn certificateAttachmentId"),
         ["LOT.BLOCK_LOT"] = Reason,
         ["LOT.RELEASE_LOT"] = Reason,
         // Milestone 2 step 13 (P13-5 to P13-7, D-78): the operator commands have no route and are proved with the operator tool.

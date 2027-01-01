@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
@@ -24,7 +25,7 @@ namespace Themis.Kernel.Pipeline.Http;
 /// dropped, RR-73), binds the command and hands it to the dispatcher. Every outcome, replay included, is written as
 /// the dispatcher produced it (R-API-03). Malformed input is a 400 request_body_invalid, never a 500 (D-77): the text
 /// checks of <see cref="RequestText"/> and the converters of <see cref="ThemisJson"/> report it as a JsonException, the
-/// one exception type caught here.
+/// one exception type caught here, beside the server's own refusal of a body above its limit (400 request_body_too_large, D-89).
 /// </summary>
 internal static class CommandEndpoints
 {
@@ -51,7 +52,7 @@ internal static class CommandEndpoints
         // A service the command's handler needs from another capability, as its module declares it: missing, the host fails to start.
         RequireDeclaredServices(typeof(TCommand), routes.ServiceProvider);
         // Endpoint names are global and a permission can be shared (the fixture module's commands stand in with the real ones' permissions), so the command type names the endpoint.
-        return routes.MapPost(pattern, (HttpContext http, CancellationToken cancellationToken) => HandleAsync<TCommand, TResult>(http, metadata, cancellationToken))
+        RouteHandlerBuilder endpoint = routes.MapPost(pattern, (HttpContext http, CancellationToken cancellationToken) => HandleAsync<TCommand, TResult>(http, metadata, cancellationToken))
             .WithName(typeof(TCommand).Name)
             .WithSummary(metadata.Name)
             .WithMetadata(metadata)
@@ -63,6 +64,18 @@ internal static class CommandEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        if (typeof(TCommand).GetCustomAttribute<RequestBodyLimitAttribute>() is { } limit)
+        {
+            endpoint.WithMetadata(new RequestBodyLimit(limit.Bytes));
+        }
+
+        return endpoint;
+    }
+
+    /// <summary>The members of a command that hold a file's content (D-89), worked out once per command type.</summary>
+    private static class ContentMembers<TCommand>
+    {
+        public static readonly IReadOnlySet<string> Names = RequestText.ContentMembersOf(typeof(TCommand));
     }
 
     /// <summary>D-58: a host that maps commands registers the settings reader, which stamps every idempotency record; checked at mapping time, like the scope (D-47).</summary>
@@ -151,7 +164,16 @@ internal static class CommandEndpoints
         JsonObject body;
         try
         {
-            body = await ReadBodyAsync(http.Request, cancellationToken);
+            if (RequestBodyLimit.Refuse(http, correlationId) is { } tooLarge)
+            {
+                return tooLarge;
+            }
+
+            body = await ReadBodyAsync(http.Request, ContentMembers<TCommand>.Names, cancellationToken);
+        }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return RequestBodyLimit.Refusal(correlationId);
         }
         catch (JsonException exception)
         {
@@ -240,7 +262,7 @@ internal static class CommandEndpoints
         return string.Equals(text, routeValue, StringComparison.Ordinal);
     }
 
-    private static async Task<JsonObject> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)
+    private static async Task<JsonObject> ReadBodyAsync(HttpRequest request, IReadOnlySet<string> contentMembers, CancellationToken cancellationToken)
     {
         if (request.ContentLength == 0 || (!request.HasJsonContentType() && request.ContentLength is null))
         {
@@ -252,7 +274,7 @@ internal static class CommandEndpoints
             throw new JsonException($"The request body must be {CommandResponse.JsonContentType}.");
         }
 
-        return await RequestText.ReadObjectAsync(request.Body, cancellationToken);
+        return await RequestText.ReadObjectAsync(request.Body, contentMembers, cancellationToken);
     }
 
     private static bool TryHeader(HttpContext http, string name, out string? value)

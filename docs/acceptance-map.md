@@ -14,7 +14,7 @@ do not cover all of it has a note in `tests/Themis.Architecture.Tests/partly-tes
 
 | | IDs | With a test | Without a test |
 |---|---|---|---|
-| Rules | 73 | 54 | 19 |
+| Rules | 73 | 55 | 18 |
 | Invariants | 19 | 16 | 3 |
 | Scenarios | 10 | 10 | 0 |
 
@@ -147,7 +147,9 @@ Phase 0 part only: a manual journal line on a control account is refused, and I-
 ### R-API-04
 
 - `AccountCommandTests.R_API_01_R_API_02_R_API_04_UPDATE_and_every_lifecycle_command_needs_If_Match_428_a_stale_one_is_412_a_replay_returns_the_first_result_and_a_concurrent_duplicate_is_409`
+- `AttachmentCommandTests.R_API_04_D_89_the_same_bytes_written_another_way_replay_the_command_and_other_bytes_under_the_key_are_refused`
 - `CommandPipelineTests.R_API_04_the_same_key_with_a_different_body_is_rejected_and_the_first_result_kept`
+- `DispatchSupportTests.R_API_04_D_89_the_content_of_a_file_counts_by_its_bytes_and_a_text_that_is_not_base64_as_one_value`
 - `DispatchSupportTests.R_API_04_the_request_hash_depends_on_the_values_and_the_command_type_only`
 - `DispatchSupportTests.R_API_04_the_request_hash_includes_the_If_Match_version`
 - `InventoryAdjustmentCommandTests.R_API_04_the_fingerprint_includes_If_Match_and_R_API_01_keys_are_scoped_per_user_and_the_body_cannot_override_the_route_id_or_the_version`
@@ -166,7 +168,22 @@ Phase 0 part only: a manual journal line on a control account is refused, and I-
 
 ### R-ATT-01
 
-No test: Attachments come with milestone 3 step 4, release 4-1 (D-89).
+- `AttachmentCommandTests.R_ATT_01_C_23_LOT_UPDATE_binds_moves_and_clears_the_certificate_restating_it_writes_no_bind_and_every_bound_attachment_stays_readable`
+- `AttachmentCommandTests.R_ATT_01_D_66_D_89_CREATE_computes_size_and_sha256_trims_the_name_and_records_one_audit_event_with_a_reference_and_one_event_without_the_name`
+- `AttachmentCommandTests.R_ATT_01_D_89_CREATE_refuses_a_wrong_member_with_400_and_its_code_without_a_rule_and_stores_nothing`
+- `AttachmentCommandTests.R_ATT_01_D_89_an_attachment_of_one_lot_is_422_for_another_lot_and_an_unknown_one_400_and_neither_command_leaves_a_trace_on_the_lot`
+- `AttachmentCommandTests.R_ATT_01_R_SET_01_the_content_holds_at_most_the_setting_times_2_20_bytes_and_a_refusal_is_the_stored_answer_of_its_key`
+- `AttachmentCommandTests.R_ATT_01_a_stored_content_that_no_longer_has_its_sha256_is_a_500_without_a_code_and_a_log_line_that_names_the_attachment_and_not_the_file`
+- `AttachmentCommandTests.R_ATT_01_the_first_bytes_of_the_content_fit_the_media_type`
+- `AttachmentCommandTests.SC_19_step_3_C_23_R_ATT_01_an_attachment_is_created_LOT_CREATE_takes_it_as_the_certificate_and_LOT_READ_and_the_attachment_reads_show_it`
+- `AttachmentImmutabilityTests.R_ATT_01_D_60_an_attachment_is_bound_whole_and_once_and_an_update_that_changes_no_column_passes_on_a_bound_and_an_unbound_one`
+- `AttachmentImmutabilityTests.R_ATT_01_D_60_no_metadata_column_changes_alone_or_together_with_the_bind`
+- `AttachmentImmutabilityTests.R_ATT_01_D_60_the_content_never_changes_not_even_by_an_update_that_changes_no_column_and_neither_table_is_deleted_from_or_truncated`
+- `AttachmentImmutabilityTests.R_ATT_01_D_89_the_table_refuses_a_value_outside_the_lists_and_a_half_bound_row`
+- `AttachmentRaceTests.R_ATT_01_D_89_a_LOT_CREATE_waits_for_a_LOT_UPDATE_that_has_bound_its_attachment_and_is_422_and_leaves_no_lot`
+- `AttachmentRaceTests.R_ATT_01_D_89_a_LOT_UPDATE_waits_for_a_LOT_CREATE_that_has_bound_its_attachment_and_is_422_and_changes_nothing`
+- `AttachmentRaceTests.R_ATT_01_D_89_of_two_LOT_CREATE_that_name_one_attachment_the_second_waits_for_the_first_and_is_422_and_leaves_no_lot`
+- `AttachmentRaceTests.R_ATT_01_D_89_when_the_first_command_fails_after_its_bind_the_waiting_one_binds_the_attachment`
 
 ### R-AUD-01
 
@@ -1070,6 +1087,8 @@ No test: Open items and settlements come with Phase 2 (D-55).
 - `AssignmentRulesTests.R_SEC_01_a_company_wide_assignment_covers_the_company_and_every_site_of_it`
 - `AssignmentRulesTests.R_SEC_01_an_expired_assignment_counts_as_missing_and_a_valid_one_elsewhere_as_out_of_scope`
 - `AssignmentRulesTests.R_SEC_01_no_assignment_carrying_the_permission_is_permission_missing_not_out_of_scope`
+- `AttachmentCommandTests.R_SEC_01_D_79_D_89_the_reads_by_id_take_their_scope_from_the_row_so_an_attachment_of_another_company_is_refused`
+- `AttachmentCommandTests.R_SEC_01_D_89_a_user_without_the_permissions_is_refused_the_command_and_every_read`
 - `AuditTrailQueryTests.R_SEC_01_RR_157_reading_needs_AUDIT_READ_and_writes_no_audit_event`
 - `ChartOfAccountsCommandTests.R_SEC_01_RR_52_the_installation_scope_is_satisfied_by_a_company_wide_assignment_not_by_a_site_limited_one_and_the_permission_is_checked_first`
 - `CommandPipelineTests.R_SEC_01_D_78_a_host_without_the_operator_principal_refuses_an_operator_command_to_any_user_and_cannot_give_it_a_route`
@@ -1188,6 +1207,7 @@ No test: Open items and settlements come with Phase 2 (D-55).
 
 ### R-SET-01
 
+- `AttachmentCommandTests.R_ATT_01_R_SET_01_the_content_holds_at_most_the_setting_times_2_20_bytes_and_a_refusal_is_the_stored_answer_of_its_key`
 - `FiscalPeriodInvariantCheckTests.R_SET_01_D_80_P14_7_the_setting_takes_0_and_8760_hours_and_refuses_minus_1_and_8761_and_a_company_level`
 - `SettingCommandTests.R_SET_01_a_locked_definition_a_level_not_allowed_and_a_Column_backed_definition_are_422_and_stored_as_the_keys_result`
 

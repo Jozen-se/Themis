@@ -10,6 +10,7 @@ using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Posting;
+using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Settings;
 using Themis.Kernel.Documents;
 using Themis.Kernel.Identity;
@@ -163,6 +164,11 @@ public sealed class Program
         app.MapCommandRoutes(PartyRoleRoutes.Commands);
         app.MapQuery<GetPartyRole, PartyRoleView>(PartyRoleRoutes.PartyRole);
         app.MapQuery<ListPartyRoles, IReadOnlyList<PartyRoleView>>(PartyRoleRoutes.CompanyPartyRoles);
+        // Milestone 3 step 4 (D-89): attachments, the files behind a lot's certificate.
+        app.MapCommandRoutes(AttachmentRoutes.Commands);
+        app.MapQuery<ListAttachments, IReadOnlyList<AttachmentView>>(AttachmentRoutes.Attachments);
+        app.MapQuery<GetAttachment, AttachmentView>(AttachmentRoutes.Attachment);
+        app.MapQuery<GetAttachmentContent, FileContent>(AttachmentRoutes.Content);
         // Milestone 2 step 13 (D-78): the user, role and role assignment commands and reads, after the document routes for the same reason: the
         // end of an assignment is an optional date. The operator commands have no route.
         app.MapCommandRoutes(UserRoutes.Commands);

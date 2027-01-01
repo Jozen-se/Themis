@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
@@ -76,6 +77,7 @@ internal static class Lots
         Add(changes, "manufacturedOn", before?.ManufacturedOn?.ToString(), after.ManufacturedOn?.ToString());
         Add(changes, "expiresOn", before?.ExpiresOn?.ToString(), after.ExpiresOn?.ToString());
         Add(changes, "status", before?.Status.ToString(), after.Status.ToString());
+        Add(changes, "certificateAttachmentId", before?.CertificateAttachmentId?.ToString(), after.CertificateAttachmentId?.ToString());
         Add(changes, "version", before?.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture));
         return changes;
     }
@@ -124,6 +126,29 @@ internal static class Lots
         return after;
     }
 
+    /// <summary>
+    /// The attachment a request names as the lot's certificate (D-89), read without a lock: null without one in the request, and a 400 when
+    /// it does not exist or has another owner type. Attachments are never deleted, so the id this returns cannot fail the foreign key.
+    /// </summary>
+    public static async Task<Result<AttachmentReference?>> FindCertificateAsync(IAttachmentBinding attachments, IUnitOfWork unitOfWork, Guid? attachmentId, CancellationToken cancellationToken)
+    {
+        if (attachmentId is not { } id)
+        {
+            return Result<AttachmentReference?>.Success(null);
+        }
+
+        AttachmentReference? attachment = await attachments.FindAsync(unitOfWork, id, cancellationToken);
+        return attachment?.OwnerType == AttachmentOwnerTypes.Lot
+            ? attachment
+            : Error.Validation("certificate_attachment_unknown", $"Attachment {id} does not exist or is not one for a lot.", details: Field("certificateAttachmentId"));
+    }
+
+    /// <summary>R-ATT-01 (D-89): binds the certificate to the lot this command has just written; the refusal rolls the lot's row back. Null when it is bound to this lot, or there is none.</summary>
+    public static async Task<Error?> BindCertificateAsync(IAttachmentBinding attachments, ICommandContext context, AttachmentReference? certificate, LotView lot, CancellationToken cancellationToken) =>
+        certificate is null || await attachments.BindAsync(context, certificate, lot.Id, cancellationToken)
+            ? null
+            : Error.Rule("R-ATT-01", "certificate_attachment_bound", $"Attachment {certificate.Id} is the certificate of another lot; an attachment is bound once.", Field("certificateAttachmentId"));
+
     /// <summary>R-AUD-01, D-44, D-50: one audit event and one event of an installation-scope aggregate, with no company in its envelope.</summary>
     public static void Record(ICommandContext context, LotView after, IReadOnlyDictionary<string, FieldChange> changes, string eventVerb)
     {
@@ -135,15 +160,17 @@ internal static class Lots
 /// <summary>
 /// LOT.CREATE (milestone 2 step 12; D-76, P12-3, P12-4): the item row FOR SHARE first (R-LED-08, class 1), its lot tracking read
 /// from that locked row, then the number (R-MD-05; the unique index ux_lot_item_lot_number catches a race, RR-45), then the
-/// insert of a Released lot. No company row is locked: a lot is installation-wide.
+/// insert of a Released lot, and last the bind of its certificate (R-ATT-01, D-89). No company row is locked: a lot is installation-wide.
 /// </summary>
 internal sealed class CreateLotHandler : ICommandHandler<CreateLot, LotView>
 {
     private readonly ILotCreateSeam _seam;
+    private readonly IAttachmentBinding _attachments;
 
-    public CreateLotHandler(ILotCreateSeam seam)
+    public CreateLotHandler(ILotCreateSeam seam, IAttachmentBinding attachments)
     {
         _seam = seam;
+        _attachments = attachments;
     }
 
     public async Task<Result<LotView>> HandleAsync(CreateLot command, ICommandContext context, CancellationToken cancellationToken)
@@ -171,18 +198,36 @@ internal sealed class CreateLotHandler : ICommandHandler<CreateLot, LotView>
             return Error.Rule("R-MD-05", Lots.Duplicate, $"The item already has lot {command.LotNumber}.", Lots.Field("lotNumber"));
         }
 
+        Result<AttachmentReference?> certificate = await Lots.FindCertificateAsync(_attachments, unitOfWork, command.CertificateAttachmentId, cancellationToken);
+        if (certificate.IsFailure)
+        {
+            return certificate.Errors[0];
+        }
+
         await _seam.AfterChecksAsync(command.LotNumber, cancellationToken);
 
-        LotView lot = new(EntityId.New(), command.ItemId, command.LotNumber, Lots.Text(command.HeatNumber), Lots.Text(command.SupplierLotNumber), command.ManufacturedOn, command.ExpiresOn, LotStatus.Released, Version: 1);
+        LotView lot = new(EntityId.New(), command.ItemId, command.LotNumber, Lots.Text(command.HeatNumber), Lots.Text(command.SupplierLotNumber), command.ManufacturedOn, command.ExpiresOn, LotStatus.Released, Version: 1, command.CertificateAttachmentId);
         await LotStore.InsertAsync(unitOfWork, lot, context.Now, context.Principal.UserId, cancellationToken);
+        if (await Lots.BindCertificateAsync(_attachments, context, certificate.Value, lot, cancellationToken) is { } bound)
+        {
+            return bound;
+        }
+
         Lots.Record(context, lot, Lots.Changes(null, lot), "CREATE");
         return lot;
     }
 }
 
-/// <summary>LOT.UPDATE (P12-5, P12-11): a full replace of the four changeable fields by one plain versioned UPDATE (R-API-02; R-LED-08, class 1), in both statuses.</summary>
+/// <summary>LOT.UPDATE (P12-5, P12-11): a full replace of the five changeable fields by one plain versioned UPDATE (R-API-02; R-LED-08, class 1), in both statuses, and then the bind of a certificate the lot did not have before (R-ATT-01, D-89).</summary>
 internal sealed class UpdateLotHandler : ICommandHandler<UpdateLot, LotView>
 {
+    private readonly IAttachmentBinding _attachments;
+
+    public UpdateLotHandler(IAttachmentBinding attachments)
+    {
+        _attachments = attachments;
+    }
+
     public async Task<Result<LotView>> HandleAsync(UpdateLot command, ICommandContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -199,17 +244,29 @@ internal sealed class UpdateLotHandler : ICommandHandler<UpdateLot, LotView>
             return Error.PreconditionFailed(Lots.VersionStale, $"Lot {command.Id} is at version {before.Version}, not {command.ExpectedVersion}.");
         }
 
+        Result<AttachmentReference?> certificate = await Lots.FindCertificateAsync(_attachments, unitOfWork, command.CertificateAttachmentId, cancellationToken);
+        if (certificate.IsFailure)
+        {
+            return certificate.Errors[0];
+        }
+
         LotView after = before with
         {
             HeatNumber = Lots.Text(command.HeatNumber),
             SupplierLotNumber = Lots.Text(command.SupplierLotNumber),
             ManufacturedOn = command.ManufacturedOn,
             ExpiresOn = command.ExpiresOn,
+            CertificateAttachmentId = command.CertificateAttachmentId,
             Version = before.Version + 1,
         };
         if (await LotStore.UpdateAsync(unitOfWork, after, command.ExpectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(Lots.VersionStale, $"Lot {command.Id} changed since version {command.ExpectedVersion} was read.");
+        }
+
+        if (await Lots.BindCertificateAsync(_attachments, context, certificate.Value, after, cancellationToken) is { } bound)
+        {
+            return bound;
         }
 
         Lots.Record(context, after, Lots.Changes(before, after), "UPDATE");
@@ -320,7 +377,7 @@ internal sealed class ListLotsHandler : IQueryHandler<ListLots, IReadOnlyList<Lo
 /// <summary>Raw SQL on the command's unit of work as themis_kernel (R-DB-01) for the lot commands and queries. Nothing here deletes a row (R-MD-03, D-76).</summary>
 internal static class LotStore
 {
-    private const string Columns = "id, item_id, lot_number, heat_number, supplier_lot_number, manufactured_on, expires_on, status, version";
+    private const string Columns = "id, item_id, lot_number, heat_number, supplier_lot_number, manufactured_on, expires_on, status, version, certificate_attachment_id";
 
     /// <summary>
     /// Lock class 1 of LOT.CREATE (P12-4, D-76): the item row FOR SHARE before the insert, returning the lot tracking of the locked
@@ -361,8 +418,8 @@ internal static class LotStore
     public static Task InsertAsync(IUnitOfWork unitOfWork, LotView lot, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.lot (id, item_id, lot_number, heat_number, supplier_lot_number, manufactured_on, expires_on, status, created_at, created_by, updated_at, updated_by, version)
-            VALUES (@id, @item, @number, @heat::text, @supplier::text, @manufactured::date, @expires::date, @status, @now, @by, @now, @by, @version)
+            INSERT INTO kernel.lot (id, item_id, lot_number, heat_number, supplier_lot_number, manufactured_on, expires_on, status, created_at, created_by, updated_at, updated_by, version, certificate_attachment_id)
+            VALUES (@id, @item, @number, @heat::text, @supplier::text, @manufactured::date, @expires::date, @status, @now, @by, @now, @by, @version, @certificate::uuid)
             """,
             new Dictionary<string, object?>
             {
@@ -377,15 +434,17 @@ internal static class LotStore
                 ["now"] = now,
                 ["by"] = by.Value,
                 ["version"] = lot.Version,
+                ["certificate"] = lot.CertificateAttachmentId,
             },
             cancellationToken);
 
-    /// <summary>Lock class 1 (R-LED-08, P12-11): the plain versioned UPDATE of the four changeable fields, no column of a key; 0 rows means the version is stale (R-API-02).</summary>
+    /// <summary>Lock class 1 (R-LED-08, P12-11): the plain versioned UPDATE of the five changeable fields, no column of a key; 0 rows means the version is stale (R-API-02).</summary>
     public static Task<int> UpdateAsync(IUnitOfWork unitOfWork, LotView after, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             UPDATE kernel.lot
             SET heat_number = @heat::text, supplier_lot_number = @supplier::text, manufactured_on = @manufactured::date, expires_on = @expires::date,
+                certificate_attachment_id = @certificate::uuid,
                 updated_at = @now, updated_by = @by, version = @version
             WHERE id = @id AND version = @expected
             """,
@@ -396,6 +455,7 @@ internal static class LotStore
                 ["supplier"] = after.SupplierLotNumber,
                 ["manufactured"] = after.ManufacturedOn?.Value,
                 ["expires"] = after.ExpiresOn?.Value,
+                ["certificate"] = after.CertificateAttachmentId,
                 ["now"] = now,
                 ["by"] = by.Value,
                 ["version"] = after.Version,
@@ -419,5 +479,6 @@ internal static class LotStore
         reader.IsDBNull(5) ? null : new BusinessDate(reader.GetFieldValue<DateOnly>(5)),
         reader.IsDBNull(6) ? null : new BusinessDate(reader.GetFieldValue<DateOnly>(6)),
         Enum.Parse<LotStatus>(reader.GetString(7)),
-        reader.GetInt64(8));
+        reader.GetInt64(8),
+        reader.IsDBNull(9) ? null : reader.GetGuid(9));
 }

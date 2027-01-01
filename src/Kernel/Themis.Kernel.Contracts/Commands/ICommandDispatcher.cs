@@ -30,7 +30,8 @@ public sealed record CommandEnvelope(IdempotencyKey? IdempotencyKey, Correlation
 /// <param name="Body">The JSON body.</param>
 /// <param name="Replayed">True when the response came from the idempotency store.</param>
 /// <param name="Version">The record's new version on every success, rendered as the ETag header (R-API-02); a replay carries the stored one.</param>
-public sealed record CommandResponse(int StatusCode, string ContentType, string Body, bool Replayed, long? Version = null)
+/// <param name="File">The file of a query that answers with one (D-89); the body is then empty and the content type the file's.</param>
+public sealed record CommandResponse(int StatusCode, string ContentType, string Body, bool Replayed, long? Version = null, Queries.FileContent? File = null)
 {
     public const string JsonContentType = "application/json";
     public const string ProblemContentType = "application/problem+json";

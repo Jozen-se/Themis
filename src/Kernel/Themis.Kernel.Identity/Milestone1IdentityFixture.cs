@@ -228,6 +228,10 @@ internal static class Milestone1IdentityFixture
                 PermissionCatalog.LotBlock,
                 PermissionCatalog.LotRelease,
                 PermissionCatalog.LotRead,
+                // Milestone 3 step 4 (D-89): the three attachment permissions.
+                PermissionCatalog.AttachmentCreate,
+                PermissionCatalog.AttachmentRead,
+                PermissionCatalog.AttachmentContentRead,
                 // Milestone 3 step 2 (P32-7): payment terms and exchange rates.
                 PermissionCatalog.PaymentTermsCreate,
                 PermissionCatalog.PaymentTermsUpdate,
