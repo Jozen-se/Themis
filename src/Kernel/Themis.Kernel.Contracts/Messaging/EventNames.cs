@@ -6,11 +6,14 @@ namespace Themis.Kernel.Contracts.Messaging;
 /// Event naming (D-44): TYPE plus the command verb in past tense, upper snake case, schema version 1, for example
 /// ITEM_CREATED or INVENTORY_ADJUSTMENT_DISCARDED. Where the document type registry gives a business name for a
 /// transition (GOODS_ISSUED, INVENTORY_ADJUSTED), code reads it from the registry instead; master data commands
-/// always use the generated name.
+/// always use the generated name, but for the one literal <see cref="AttachmentBound"/>.
 /// </summary>
 public static partial class EventNames
 {
     public const int DefaultSchemaVersion = 1;
+
+    /// <summary>The one listed name that is no generated one (D-89): written by the command that binds an attachment to its owner.</summary>
+    public const string AttachmentBound = "ATTACHMENT_BOUND";
 
     /// <summary>
     /// Every event type name the kernel publishes (D-44; RR-07): the generated names of the master data commands, listed
@@ -112,6 +115,9 @@ public static partial class EventNames
             Generated("PARTY_ROLE", "REACTIVATE"),
             // Written by PARTY.ANONYMISE for a role whose incoterm place it empties; no command of its own.
             Generated("PARTY_ROLE", "ANONYMISE"),
+            // Milestone 3 step 4 (D-44, D-89). The bind has no command of its own, and the generated past tense would be ATTACHMENT_BINDED.
+            Generated("ATTACHMENT", "CREATE"),
+            AttachmentBound,
             // Milestone 2 step 13 (D-44, D-78): users, roles and role assignments, and the installation of the operator tool.
             Generated("USER", "CREATE"),
             Generated("USER", "UPDATE"),

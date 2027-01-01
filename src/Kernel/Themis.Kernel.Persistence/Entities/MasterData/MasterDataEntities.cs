@@ -54,7 +54,7 @@ internal sealed class Item : MasterDataRow
     public decimal? MinOrderQty { get; set; }
 }
 
-/// <summary>Phase 0 Specification, Lot (milestone 2 step 12, D-76): a lot of a lot-tracked item, installation-wide; the number unique per item (R-MD-05). The certificate reference arrives with Attachment in Phase 1 (D-55).</summary>
+/// <summary>Phase 0 Specification, Lot (milestone 2 step 12, D-76): a lot of a lot-tracked item, installation-wide; the number unique per item (R-MD-05). The certificate is an attachment bound to the lot (milestone 3 step 4, D-89).</summary>
 internal sealed class Lot : MasterDataRow
 {
     public required Guid ItemId { get; set; }
@@ -70,6 +70,8 @@ internal sealed class Lot : MasterDataRow
     public DateOnly? ExpiresOn { get; set; }
 
     public required string Status { get; set; }
+
+    public Guid? CertificateAttachmentId { get; set; }
 }
 
 /// <summary>Phase 0 Specification, ItemCompany: one row per item and company (D-43), unique pair (R-MD-05).</summary>

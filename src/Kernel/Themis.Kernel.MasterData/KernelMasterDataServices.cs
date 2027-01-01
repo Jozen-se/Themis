@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
@@ -64,6 +65,9 @@ internal static class KernelMasterDataServices
         services.AddSingleton(new UniqueConstraintRule(Lots.NumberIndex, "R-MD-05", Lots.Duplicate, "The item already has a lot with this number."));
         services.AddScoped<ICommandHandler<UpdateLot, LotView>, UpdateLotHandler>();
         services.AddSingleton<ICommandValidator<UpdateLot>, UpdateLotValidator>();
+        // Milestone 3 step 4 (D-89): both commands bind a certificate through the document framework's contract.
+        services.AddSingleton(new CommandServiceRequirement(typeof(CreateLot), typeof(IAttachmentBinding), "AddKernelDocuments()"));
+        services.AddSingleton(new CommandServiceRequirement(typeof(UpdateLot), typeof(IAttachmentBinding), "AddKernelDocuments()"));
         services.AddScoped<ICommandHandler<BlockLot, LotView>, BlockLotHandler>();
         services.AddSingleton<ICommandValidator<BlockLot>, BlockLotValidator>();
         services.AddScoped<ICommandHandler<ReleaseLot, LotView>, ReleaseLotHandler>();

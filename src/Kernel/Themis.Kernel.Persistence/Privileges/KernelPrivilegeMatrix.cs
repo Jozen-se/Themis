@@ -7,7 +7,7 @@ namespace Themis.Kernel.Persistence.Privileges;
 /// The rules the entries follow: ledger and audit tables are append-only (R-LED-06, R-AUD-01); DELETE exists only on
 /// kernel.idempotency_record (table-level; the expiry condition belongs to the purge code) and, since milestone 2 step 13, on
 /// kernel.role_permission, whose rows ROLE.SET_PERMISSIONS replaces (D-78); UPDATE on
-/// kernel.outbox_event covers published_at and attempts only, and on kernel.personal_data_value value and erased_at only (D-73); themis_reporting holds SELECT on reporting views and
+/// kernel.outbox_event covers published_at and attempts only, and on kernel.personal_data_value value and erased_at only (D-73), and on kernel.attachment the columns of the bind only (R-ATT-01); themis_reporting holds SELECT on reporting views and
 /// nothing in kernel; themis_invariant holds what <see cref="InvariantCheck"/> lists (D-80).
 /// </summary>
 internal static class KernelPrivilegeMatrix
@@ -82,6 +82,11 @@ internal static class KernelPrivilegeMatrix
         TableGrant.Mutable(Kernel, "stock_status_change", KernelRole),
         TableGrant.Mutable(Kernel, "manual_journal", KernelRole),
         TableGrant.Mutable(Kernel, "number_series", KernelRole),
+
+        // Attachments (milestone 3 step 4; D-89, R-ATT-01): the metadata and the bytes are inserted and read; UPDATE covers the three columns of
+        // the one-time bind only, and the triggers refuse every other change.
+        new(Kernel, "attachment", KernelRole, new HashSet<TablePrivilege> { TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update }, ["owner_id", "bound_at", "bound_by"]),
+        TableGrant.AppendOnly(Kernel, "attachment_content", KernelRole),
 
         // Ledgers and caches (milestone 1 step 8): the entries are append-only (R-LED-01, R-LED-06, I-11); the caches
         // are rebuilt from them and updated in place, never deleted.

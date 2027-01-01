@@ -11,12 +11,13 @@ namespace Themis.Kernel.Contracts.MasterData;
 /// before the insert (R-LED-08, class 1) and must have lot tracking Required (R-DOC-01, item_not_lot_tracked), so an ITEM.UPDATE
 /// that switches it off cannot cross the command (R-MD-06). Heat number and supplier lot number hold at most 100 characters
 /// after trimming, and an empty one is stored as none; the expiry date is not before the manufacturing date and is recorded
-/// only. Installation scope.
+/// only. The certificate is an attachment of owner type Lot that no other lot has; the command binds it to the lot (R-ATT-01, D-89).
+/// Installation scope.
 /// </summary>
-[CommandRules("D-76", "R-DOC-01", "R-MD-05", "RR-45", "R-MD-06", "R-LED-08", "D-43")]
-[CommandAudits("Lot")]
-[CommandEvents("LOT_CREATED")]
-[CommandErrors("date_out_of_range", "item_required", "lot_number_required", "heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "item_unknown", "item_not_lot_tracked", "lot_number_duplicate")]
+[CommandRules("D-76", "R-DOC-01", "R-MD-05", "RR-45", "R-MD-06", "R-LED-08", "D-43", "R-ATT-01", "D-89")]
+[CommandAudits("Lot", "Attachment")]
+[CommandEvents("LOT_CREATED", "ATTACHMENT_BOUND")]
+[CommandErrors("date_out_of_range", "item_required", "lot_number_required", "heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "item_unknown", "item_not_lot_tracked", "lot_number_duplicate", "certificate_attachment_unknown", "certificate_attachment_bound")]
 [Command("LOT.CREATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record CreateLot(
@@ -25,20 +26,22 @@ public sealed record CreateLot(
     string? HeatNumber = null,
     string? SupplierLotNumber = null,
     BusinessDate? ManufacturedOn = null,
-    BusinessDate? ExpiresOn = null) : ICommand<LotView>, IScopedRequest
+    BusinessDate? ExpiresOn = null,
+    Guid? CertificateAttachmentId = null) : ICommand<LotView>, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
 }
 
 /// <summary>
-/// LOT.UPDATE (milestone 2 step 12; D-76, P12-5): a full replace of heat number, supplier lot number, manufacturing date and
-/// expiry date on the current version (R-API-02), in both statuses, with the checks of LOT.CREATE; an omitted value is
-/// cleared. The item and the lot number are fixed from creation and not part of the command. Installation scope.
+/// LOT.UPDATE (milestone 2 step 12; D-76, P12-5): a full replace of heat number, supplier lot number, manufacturing date,
+/// expiry date and certificate on the current version (R-API-02), in both statuses, with the checks of LOT.CREATE; an omitted value is
+/// cleared. An earlier certificate stays bound to the lot and readable (R-ATT-01, D-89). The item and the lot number are fixed from creation
+/// and not part of the command. Installation scope.
 /// </summary>
-[CommandRules("D-76", "R-API-02", "R-LED-08")]
-[CommandAudits("Lot")]
-[CommandEvents("LOT_UPDATED")]
-[CommandErrors("date_out_of_range", "heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "lot_not_found", "version_stale")]
+[CommandRules("D-76", "R-API-02", "R-LED-08", "R-ATT-01", "D-89")]
+[CommandAudits("Lot", "Attachment")]
+[CommandEvents("LOT_UPDATED", "ATTACHMENT_BOUND")]
+[CommandErrors("date_out_of_range", "heat_number_too_long", "supplier_lot_number_too_long", "lot_dates_invalid", "lot_not_found", "version_stale", "certificate_attachment_unknown", "certificate_attachment_bound")]
 [Command("LOT.UPDATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record UpdateLot(
@@ -47,7 +50,8 @@ public sealed record UpdateLot(
     string? HeatNumber = null,
     string? SupplierLotNumber = null,
     BusinessDate? ManufacturedOn = null,
-    BusinessDate? ExpiresOn = null) : ICommand<LotView>, IVersionedCommand, IScopedRequest
+    BusinessDate? ExpiresOn = null,
+    Guid? CertificateAttachmentId = null) : ICommand<LotView>, IVersionedCommand, IScopedRequest
 {
     public RequestScope Scope => RequestScope.Installation;
 }
@@ -93,7 +97,8 @@ public sealed record LotView(
     BusinessDate? ManufacturedOn,
     BusinessDate? ExpiresOn,
     LotStatus Status,
-    long Version) : IVersionedResult;
+    long Version,
+    Guid? CertificateAttachmentId = null) : IVersionedResult;
 
 /// <summary>GET /v1/kernel/lots/{id} (LOT.READ): installation scope; a missing lot is 404 (lot_not_found).</summary>
 [Query("LOT.READ")]

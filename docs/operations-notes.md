@@ -160,6 +160,57 @@ What to know:
   held a place gets a new version; the other terms stay. The place is free text, so it is personal data for a sole trader: a client reads it with
   `PARTY_ROLE.READ`, and no event carries it.
 
+## Attachments and lot certificates: permissions, body limit and storage
+
+Milestone 3, release 4-1 adds files (attachments), the certificate of a lot and three permissions. No bootstrap script is needed before the
+migrator. The migration blocks reads and writes of `kernel.lot`, and changes to `kernel.company`, until it commits; it gives every lot an empty
+column, reads the table for an index and a foreign key, and changes no row.
+
+As with the payment terms above, an installation that was set up **before** the release must add the permissions to its role with ROLE.SET_PERMISSIONS,
+which takes the **whole** list of the role's permissions:
+
+| Role | Permissions to add |
+|---|---|
+| `ITEM_OWNER` | `ATTACHMENT.CREATE`, `ATTACHMENT.READ`, `ATTACHMENT_CONTENT.READ` |
+
+`ATTACHMENT.READ` shows the metadata, the file name included; `ATTACHMENT_CONTENT.READ` gives the file itself. A role can have the first without the second.
+
+A client that sends `LOT.UPDATE` restates the whole lot, so one that was written before this release clears the lot's certificate each time it is used.
+The file stays stored, and the lot can name it again. Update such a client before certificates are entered.
+
+`LOT.CREATE` and `LOT.UPDATE` have one more member, which changes the fingerprint stored with an `Idempotency-Key`. A client that sent one of them before the
+upgrade and repeats it with the same key after it gets 422 under R-API-04 instead of the stored answer, and nothing is written. First read whether the lot has the
+change; if it does not, send the command again with a new key.
+
+**Body limit.** `POST /v1/kernel/attachments` accepts a request body of at most 33,554,432 bytes (32 MiB); every other route keeps the server's own limit of
+30,000,000 bytes. A reverse proxy in front of the host needs a limit of at least 32 MiB for this one route, and can have a much lower one for all
+others. A body above the limit is answered with 400 `request_body_too_large`. A client that sends the whole body before it reads the answer gets it
+while the body it declares is at most 64 MiB and arrives within a few seconds; otherwise the server closes the connection, and the
+client may see a broken connection instead of the answer.
+
+The size of the file itself is limited by the setting `attachment.max_size_mb`. A file above it is answered with 400 `content_too_large`, and that answer
+is stored with the request's `Idempotency-Key`. After the setting is raised, the client sends the file again with a **new** key.
+
+**Storage.** The files are in the database, in `kernel.attachment_content`. The database, its write-ahead log, its backups and any replica grow
+with every file, and no setting or command limits the total or removes a file. Watch the size:
+
+```sql
+SELECT count(*) AS files, pg_size_pretty(pg_total_relation_size('kernel.attachment_content')) AS stored FROM kernel.attachment_content;
+```
+
+**Statement logs.** PostgreSQL settings that write the parameters of statements to the log, such as `log_statement = 'all'` or a `log_min_duration_statement`
+that an upload passes, write the bytes of the file there too, unless `log_parameter_max_length` limits them. Set that limit before you use them.
+
+What to know:
+
+- The first bytes of a file are compared with its media type, and nothing else. Themis does **not** scan a file for malware. The file is sent as a
+  download, never shown in the browser by the server, but whoever opens it needs a scanner of their own.
+- A file can be neither changed nor deleted, also by `PARTY.ANONYMISE`. Do not upload a file that holds personal data: the classification `PersonalData` is
+  refused, but Themis cannot see what a file holds.
+- A file that was uploaded and never named by a lot stays stored. `SELECT id, created_at FROM kernel.attachment WHERE owner_id IS NULL` lists them.
+- An answer 500 on `GET /v1/kernel/attachments/{id}/content`, with a log line that names R-ATT-01, means that the stored file is missing or no longer has the
+  checksum from its upload. Restore the database from a backup and compare.
+
 ## A time zone stored in another letter case
 
 Since fix release TZ-1 (D-87) a time zone name is accepted only in its official IANA spelling, such as `Europe/Stockholm`. Before it, a name in

@@ -19,7 +19,11 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
     /// </summary>
     internal static readonly string[] InstallationScopeRequests =
     [
+        "Themis.Kernel.Contracts.Documents.CreateAttachment",
+        "Themis.Kernel.Contracts.Documents.GetAttachment",
+        "Themis.Kernel.Contracts.Documents.GetAttachmentContent",
         "Themis.Kernel.Contracts.Documents.GetInstallationNumberSeries",
+        "Themis.Kernel.Contracts.Documents.ListAttachments",
         "Themis.Kernel.Contracts.Documents.ListInstallationNumberSeries",
         "Themis.Kernel.Contracts.Documents.UpdateInstallationNumberSeries",
         "Themis.Kernel.Contracts.Identity.AnonymiseUser",
@@ -184,7 +188,7 @@ public sealed class CompanyContextTests : IClassFixture<ArchitectureFixture>
             .Order(StringComparer.Ordinal)];
 
         Assert.Equal(InstallationScopeRequests, actual);
-        Assert.Equal(90, actual.Length);
+        Assert.Equal(94, actual.Length);
     }
 
     /// <summary>The source files under src whose text matches the pattern, case-insensitive.</summary>

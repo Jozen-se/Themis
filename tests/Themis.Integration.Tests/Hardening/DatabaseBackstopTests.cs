@@ -138,8 +138,8 @@ public sealed class DatabaseBackstopTests : IAsyncLifetime
         }
 
         // The RR-47 balance check, the D-60 immutability trigger function and the P8-4 personal data value trigger function, the two
-        // row-level security functions of step 13a (D-79), and nothing else outside extensions: a third function of any kind fails here.
-        Assert.Equal(["kernel.company_visible", "kernel.company_writable", "kernel.journal_entry_balance_check", "kernel.ledger_row_immutable", "kernel.personal_data_value_immutable"], rows.Select(row => row.Name));
+        // row-level security functions of step 13a (D-79), the two attachment trigger functions (R-ATT-01, D-89), and nothing else outside extensions: another function of any kind fails here.
+        Assert.Equal(["kernel.attachment_bind_only", "kernel.attachment_content_company", "kernel.company_visible", "kernel.company_writable", "kernel.journal_entry_balance_check", "kernel.ledger_row_immutable", "kernel.personal_data_value_immutable"], rows.Select(row => row.Name));
         foreach ((string name, string owner, bool securityDefiner, string? config, string acl, string signature) in rows)
         {
             if (RowLevelSecurityFunctions.Contains(name))

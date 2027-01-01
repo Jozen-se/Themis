@@ -1,9 +1,11 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
@@ -31,11 +33,18 @@ internal static class QueryEndpoints
         // D-47: a query that names no scope cannot be mapped; the host fails to start instead of allowing it.
         ScopeSources.RequireDeclared(typeof(TQuery), routes.ServiceProvider);
         // Endpoint names are global; several queries share one TYPE.READ permission (D-47), so the query type names the endpoint.
+        // D-89: a file answers with the media types the query names, everything else with JSON.
+        string[] mediaTypes = typeof(TResult) == typeof(FileContent) ? [.. typeof(TQuery).GetCustomAttribute<AnswersFileAttribute>()?.MediaTypes ?? []] : [CommandResponse.JsonContentType];
+        if (mediaTypes.Length == 0)
+        {
+            throw new InvalidOperationException($"{typeof(TQuery).Name} answers with a file but names no media type: add [AnswersFile].");
+        }
+
         return routes.MapGet(pattern, (HttpContext http, CancellationToken cancellationToken) => HandleAsync<TQuery, TResult>(http, cancellationToken))
             .WithName(typeof(TQuery).Name)
             .WithSummary(permission)
             .WithMetadata(new QueryMetadata(permission))
-            .Produces<TResult>(StatusCodes.Status200OK, CommandResponse.JsonContentType)
+            .Produces<TResult>(StatusCodes.Status200OK, mediaTypes[0], mediaTypes[1..])
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -63,6 +72,12 @@ internal static class QueryEndpoints
         }
 
         http.Response.StatusCode = response.StatusCode;
+        if (response.File is { } file)
+        {
+            await WriteFileAsync(http.Response, file, cancellationToken);
+            return;
+        }
+
         http.Response.ContentType = response.ContentType + "; charset=utf-8";
         if (response.Version is { } version)
         {
@@ -70,6 +85,19 @@ internal static class QueryEndpoints
         }
 
         await http.Response.WriteAsync(response.Body, cancellationToken);
+    }
+
+    /// <summary>A file (D-89): always offered as a download, never shown or guessed at by a browser, and never cached. The name has an ASCII form and, for other characters, the encoded one (RFC 6266).</summary>
+    private static async Task WriteFileAsync(HttpResponse response, FileContent file, CancellationToken cancellationToken)
+    {
+        ContentDispositionHeaderValue disposition = new("attachment");
+        disposition.SetHttpFileName(file.FileName);
+        response.ContentType = file.MediaType;
+        response.ContentLength = file.Bytes.Length;
+        response.Headers.ContentDisposition = disposition.ToString();
+        response.Headers.XContentTypeOptions = "nosniff";
+        response.Headers.CacheControl = "no-store";
+        await response.Body.WriteAsync(file.Bytes, cancellationToken);
     }
 
     private static async Task<CommandResponse> BindAndDispatchAsync<TQuery, TResult>(HttpContext http, CorrelationId correlationId, CancellationToken cancellationToken)

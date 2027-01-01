@@ -38,6 +38,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
         typeof(IModuleDocuments),
         // Milestone 3 step 2 (R-MON-03, P32-5): the exchange rate lookup, internal so that no module can call it.
         typeof(IExchangeRateLookup),
+        // Milestone 3 step 4 (R-ATT-01, D-89): the bind of an attachment to its owner, internal for the same reason.
+        typeof(IAttachmentBinding),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>
@@ -89,6 +91,7 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
     public void R_MON_03_P32_5_the_exchange_rate_lookup_is_not_visible_to_a_module_and_the_contracts_open_their_internals_to_the_kernel_and_its_tests_only()
     {
         Assert.DoesNotContain(typeof(IExchangeRateLookup), typeof(IUnitOfWork).Assembly.GetExportedTypes());
+        Assert.DoesNotContain(typeof(IAttachmentBinding), typeof(IUnitOfWork).Assembly.GetExportedTypes());
         string[] friends = [.. typeof(IUnitOfWork).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(friend => friend.AssemblyName)];
         Assert.NotEmpty(friends);
         Assert.All(friends, friend => Assert.True(friend.StartsWith("Themis.Kernel.", StringComparison.Ordinal) || friend is "Themis.Architecture.Tests" or "Themis.Integration.Tests", friend));

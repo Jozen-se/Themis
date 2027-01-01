@@ -177,3 +177,49 @@ internal sealed class NumberSeries : MasterDataRow
     /// <summary>The registry's gapless flag for the type, tied to it by a composite foreign key, so the check "gapless cannot be switched off where the type requires it" holds in the database.</summary>
     public required bool TypeRequiresGapless { get; set; }
 }
+
+/// <summary>Phase 0 Specification, Attachment (milestone 3 step 4; D-89, R-ATT-01): the metadata of a stored file. It has the created fields and no version or updated fields: after the insert only the bind sets owner_id, bound_at and bound_by, once, which a trigger holds.</summary>
+internal sealed class Attachment
+{
+    public required Guid Id { get; init; }
+
+    public required string OwnerType { get; init; }
+
+    /// <summary>Empty until a command of the owner binds the attachment.</summary>
+    public Guid? OwnerId { get; set; }
+
+    /// <summary>Empty for an attachment of an installation-wide owner such as a lot (D-79).</summary>
+    public Guid? CompanyId { get; init; }
+
+    /// <summary>Classified as personal data (D-66).</summary>
+    public required string FileName { get; init; }
+
+    public required string MediaType { get; init; }
+
+    public required long SizeBytes { get; init; }
+
+    public required string Sha256 { get; init; }
+
+    /// <summary>Where the content store keeps the bytes; never shown.</summary>
+    public required string StorageKey { get; init; }
+
+    public required string Classification { get; init; }
+
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    public required Guid CreatedBy { get; init; }
+
+    public DateTimeOffset? BoundAt { get; set; }
+
+    public Guid? BoundBy { get; set; }
+}
+
+/// <summary>The bytes of an attachment in the PostgreSQL content store (D-89), with the attachment's company; insert-only, which a trigger holds (D-60, R-ATT-01).</summary>
+internal sealed class AttachmentContentRow
+{
+    public required Guid AttachmentId { get; init; }
+
+    public Guid? CompanyId { get; init; }
+
+    public required byte[] Content { get; init; }
+}

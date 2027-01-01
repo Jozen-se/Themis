@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Themis.Kernel.Contracts.Documents;
 
 namespace Themis.Kernel.Pipeline.Json;
 
@@ -13,11 +15,18 @@ namespace Themis.Kernel.Pipeline.Json;
 /// </summary>
 internal static class RequestText
 {
-    /// <summary>Reads and checks a request body; a null body has no members.</summary>
-    public static async Task<JsonObject> ReadObjectAsync(Stream body, CancellationToken cancellationToken)
+    /// <summary>Reads and checks a body without a file's content in it, as the operator tool's.</summary>
+    public static Task<JsonObject> ReadObjectAsync(Stream body, CancellationToken cancellationToken) =>
+        ReadObjectAsync(body, new HashSet<string>(StringComparer.OrdinalIgnoreCase), cancellationToken);
+
+    /// <summary>
+    /// Reads and checks a request body; a null body has no members. The text of a root member in <paramref name="contentMembers"/> is not
+    /// scanned (D-89): it is the base64 of a file, which its converter decodes or refuses. Its name is checked like every other.
+    /// </summary>
+    public static async Task<JsonObject> ReadObjectAsync(Stream body, IReadOnlySet<string> contentMembers, CancellationToken cancellationToken)
     {
         using JsonDocument document = await JsonDocument.ParseAsync(body, cancellationToken: cancellationToken);
-        Check(document.RootElement);
+        Check(document.RootElement, contentMembers);
         return document.RootElement.ValueKind switch
         {
             JsonValueKind.Null => [],
@@ -35,7 +44,23 @@ internal static class RequestText
         }
     }
 
-    private static void Check(JsonElement element)
+    /// <summary>The members of a request type that hold a file's content, compared as the binder compares names, without regard to letter case.</summary>
+    public static IReadOnlySet<string> ContentMembersOf(Type request) =>
+        request.GetProperties().Where(member => member.PropertyType == typeof(AttachmentContent)).Select(member => member.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A text without an escaped surrogate, which no base64 has: a lone one breaks the binder (D-77), so such a text is scanned like any other.</summary>
+    private static bool IsFileText(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> raw = JsonMarshal.GetRawUtf8Value(value);
+        return raw.IndexOf("\\ud"u8) < 0 && raw.IndexOf("\\uD"u8) < 0;
+    }
+
+    private static void Check(JsonElement element, IReadOnlySet<string>? contentMembers = null)
     {
         switch (element.ValueKind)
         {
@@ -65,7 +90,10 @@ internal static class RequestText
                         throw new JsonException($"The member '{name}' appears more than once.");
                     }
 
-                    Check(member.Value);
+                    if (contentMembers?.Contains(name) != true || !IsFileText(member.Value))
+                    {
+                        Check(member.Value);
+                    }
                 }
 
                 break;

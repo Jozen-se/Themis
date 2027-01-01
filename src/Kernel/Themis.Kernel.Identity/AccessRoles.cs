@@ -131,6 +131,10 @@ internal static class AccessRoles
             PermissionCatalog.LotBlock,
             PermissionCatalog.LotRelease,
             PermissionCatalog.LotRead,
+            // Milestone 3 step 4 (D-89): the certificates of lots.
+            PermissionCatalog.AttachmentCreate,
+            PermissionCatalog.AttachmentRead,
+            PermissionCatalog.AttachmentContentRead,
             // Milestone 3 step 2 (D-86, P32-16).
             PermissionCatalog.ItemUnitCreate,
             PermissionCatalog.ItemUnitUpdate,

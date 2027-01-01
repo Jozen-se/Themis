@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Npgsql;
+using Themis.Integration.Tests.Documents;
 using Themis.Integration.Tests.Organisation;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Commands;
@@ -123,7 +124,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     [Fact]
     public async Task RR_150_P5_14_every_request_types_declared_scope_kinds_are_exactly_the_kinds_its_resolver_or_own_scope_gives_on_the_registry_samples()
     {
-        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync(), await ManualJournalDraftAsync(), (Guid)(await _host.ScalarAsync("SELECT min(id::text)::uuid FROM kernel.role_assignment", Ct))!);
+        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync(), await ManualJournalDraftAsync(), (Guid)(await _host.ScalarAsync("SELECT min(id::text)::uuid FROM kernel.role_assignment", Ct))!, await AttachmentTestData.PlantAsync(_db, null, Ct), await AttachmentTestData.PlantAsync(_db, Company, Ct));
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.Empty(requests.Where(type => !Registry.ContainsKey(type)).Select(type => type.Name));
         Assert.Empty(Registry.Keys.Where(type => !requests.Contains(type)).Select(type => type.Name));
@@ -289,6 +290,11 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(UpdateLot)] = _ => [Sample<UpdateLot>()],
         [typeof(BlockLot)] = _ => [Sample<BlockLot>()],
         [typeof(ReleaseLot)] = _ => [Sample<ReleaseLot>()],
+        [typeof(CreateAttachment)] = _ => [Sample<CreateAttachment>()],
+        // Milestone 3 step 4 (D-79, D-89): the reads by id take the company of the row; no command gives an attachment one yet, so that row is planted.
+        [typeof(GetAttachment)] = drafts => [new GetAttachment(drafts.Attachment), new GetAttachment(drafts.CompanyAttachment)],
+        [typeof(ListAttachments)] = _ => [Sample<ListAttachments>()],
+        [typeof(GetAttachmentContent)] = drafts => [new GetAttachmentContent(drafts.Attachment), new GetAttachmentContent(drafts.CompanyAttachment)],
         [typeof(GetLot)] = _ => [Sample<GetLot>()],
         [typeof(ListLots)] = _ => [Sample<ListLots>()],
         [typeof(CreateItemCompany)] = _ => [Sample<CreateItemCompany>(("CompanyId", Company))],
@@ -396,7 +402,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     private static Guid SamplePartyRole { get; set; }
 
     /// <summary>One draft of each document type, whose ids the samples of its commands name.</summary>
-    private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal, Guid RoleAssignment);
+    private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal, Guid RoleAssignment, Guid Attachment, Guid CompanyAttachment);
 
     private async Task<Guid> StatusChangeDraftAsync()
     {

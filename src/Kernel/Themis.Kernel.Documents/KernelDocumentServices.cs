@@ -7,7 +7,7 @@ using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Documents;
 
-/// <summary>Registers the state machine engine, the inventory adjustment, stock status change and manual journal commands (drafts, POST and REVERSE) and reads, and the numbering service. Called by the composition root only.</summary>
+/// <summary>Registers the state machine engine, the inventory adjustment, stock status change and manual journal commands (drafts, POST and REVERSE) and reads, the numbering service, and since milestone 3 step 4 the attachments with their store. Called by the composition root only.</summary>
 internal static class KernelDocumentServices
 {
     public static IServiceCollection AddKernelDocuments(this IServiceCollection services)
@@ -62,6 +62,17 @@ internal static class KernelDocumentServices
         services.AddSingleton<IScopeResolver<PostManualJournal>, ManualJournalScopeResolver>();
         services.AddSingleton<IScopeResolver<ReverseManualJournal>, ManualJournalScopeResolver>();
         services.AddScoped<IQueryHandler<GetManualJournal, ManualJournalView>, GetManualJournalHandler>();
+        // Milestone 3 step 4 (D-89, R-ATT-01): ATTACHMENT.CREATE, the reads, the content store and the bind the commands of an owner use.
+        services.AddScoped<ICommandHandler<CreateAttachment, AttachmentView>, CreateAttachmentHandler>();
+        services.AddSingleton<ICommandValidator<CreateAttachment>, CreateAttachmentValidator>();
+        services.AddSingleton<IAttachmentContentStore, PostgresAttachmentContentStore>();
+        services.AddSingleton<IScopeResolver<GetAttachment>, AttachmentScopeResolver>();
+        services.AddSingleton<IScopeResolver<GetAttachmentContent>, AttachmentScopeResolver>();
+        services.AddScoped<IQueryHandler<GetAttachment, AttachmentView>, GetAttachmentHandler>();
+        services.AddScoped<IQueryHandler<ListAttachments, IReadOnlyList<AttachmentView>>, ListAttachmentsHandler>();
+        services.AddScoped<IQueryHandler<GetAttachmentContent, FileContent>, GetAttachmentContentHandler>();
+        services.TryAddSingleton<IAttachmentBindSeam, NoAttachmentBindSeam>();
+        services.AddSingleton<IAttachmentBinding, AttachmentBinding>();
         // Milestone 2 step 6: the number series command seam (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<INumberSeriesCommandSeam, NoNumberSeriesCommandSeam>();
         // Milestone 2 step 6 (P6-2, P6-6): the number series commands and reads.

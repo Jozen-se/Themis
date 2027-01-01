@@ -24,6 +24,8 @@ permission covers every read of its type; each other one is checked by the comma
 |---|---|---|---|
 | `ACCOUNT.READ` | installation | Normal | its reads |
 | `ADDRESS.READ` | installation | Normal | its reads |
+| `ATTACHMENT.READ` | installation | Normal | its reads |
+| `ATTACHMENT_CONTENT.READ` | installation | Normal | its reads |
 | `AUDIT.READ` | installation | Sensitive | its reads |
 | `AUDIT.READ_PERSONAL_DATA` | installation | Sensitive | `AUDIT.READ` |
 | `CHART_OF_ACCOUNTS.READ` | installation | Normal | its reads |
@@ -164,6 +166,18 @@ permission covers every read of its type; each other one is checked by the comma
 | Audits | Address |
 | Events | `ADDRESS_UPDATED` |
 | Errors | `address_party_fixed`, `purposes_required`, `line1_required`, `line1_too_long`, `line2_too_long`, `attention_too_long`, `postal_code_required`, `postal_code_too_long`, `city_required`, `city_too_long`, `region_too_long`, `country_code_required`, `valid_from_required`, `date_out_of_range`, `valid_to_not_after_valid_from`, `reason_required`, `reason_too_long`, `override_reason_without_override`, `address_not_found`, `version_stale`, `address_anonymised`, `party_inactive`, `party_anonymised`, `legal_address_overlap`, `duplicate_party`, `override_not_permitted` |
+
+## ATTACHMENT.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreateAttachment` |
+| Permission | `ATTACHMENT.CREATE` |
+| If-Match | no |
+| Rules | R-ATT-01, D-89, D-66 |
+| Audits | Attachment |
+| Events | `ATTACHMENT_CREATED` |
+| Errors | `owner_type_required`, `owner_type_not_supported`, `file_name_required`, `file_name_too_long`, `file_name_invalid`, `media_type_required`, `media_type_not_supported`, `classification_required`, `classification_not_supported`, `content_required`, `content_invalid`, `content_media_type_mismatch`, `sha256_invalid`, `sha256_mismatch`, `content_too_large` |
 
 ## CHART_OF_ACCOUNTS.CREATE
 
@@ -645,10 +659,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `CreateLot` |
 | Permission | `LOT.CREATE` |
 | If-Match | no |
-| Rules | D-76, R-DOC-01, R-MD-05, RR-45, R-MD-06, R-LED-08, D-43 |
-| Audits | Lot |
-| Events | `LOT_CREATED` |
-| Errors | `date_out_of_range`, `item_required`, `lot_number_required`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `item_unknown`, `item_not_lot_tracked`, `lot_number_duplicate` |
+| Rules | D-76, R-DOC-01, R-MD-05, RR-45, R-MD-06, R-LED-08, D-43, R-ATT-01, D-89 |
+| Audits | Lot, Attachment |
+| Events | `LOT_CREATED`, `ATTACHMENT_BOUND` |
+| Errors | `date_out_of_range`, `item_required`, `lot_number_required`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `item_unknown`, `item_not_lot_tracked`, `lot_number_duplicate`, `certificate_attachment_unknown`, `certificate_attachment_bound` |
 
 ## LOT.RELEASE_LOT
 
@@ -669,10 +683,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `UpdateLot` |
 | Permission | `LOT.UPDATE` |
 | If-Match | required |
-| Rules | D-76, R-API-02, R-LED-08 |
-| Audits | Lot |
-| Events | `LOT_UPDATED` |
-| Errors | `date_out_of_range`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `lot_not_found`, `version_stale` |
+| Rules | D-76, R-API-02, R-LED-08, R-ATT-01, D-89 |
+| Audits | Lot, Attachment |
+| Events | `LOT_UPDATED`, `ATTACHMENT_BOUND` |
+| Errors | `date_out_of_range`, `heat_number_too_long`, `supplier_lot_number_too_long`, `lot_dates_invalid`, `lot_not_found`, `version_stale`, `certificate_attachment_unknown`, `certificate_attachment_bound` |
 
 ## MANUAL_JOURNAL.CREATE
 

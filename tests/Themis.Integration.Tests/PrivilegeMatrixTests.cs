@@ -38,7 +38,7 @@ public sealed class PrivilegeMatrixTests
     public void The_declared_matrix_covers_the_tables_and_views_of_the_nine_migrations_and_the_kernel_role_never_deletes_a_document_or_changes_a_ledger_entry_or_a_setting_value()
     {
         Assert.Equal(
-            ["account", "address", "audit_event", "chart_of_accounts", "company", "contact", "currency", "document", "document_line", "document_transition", "document_type", "document_type_status", "exchange_rate", "fiscal_period", "fiscal_year", "idempotency_record", "installation", "invariant_finding", "invariant_run", "inventory_adjustment", "inventory_entry", "item", "item_company", "item_cost_state", "item_posting_group", "item_unit", "journal_entry", "journal_line", "lot", "manual_journal", "master_data_domain", "number_series", "outbox_event", "party", "party_role", "payment_terms", "permission", "personal_data_value", "posting_profile_rule", "role", "role_assignment", "role_permission", "setting_definition", "setting_value", "site", "sod_conflict", "stock_balance", "stock_by_lot", "stock_by_warehouse", "stock_status_change", "unit_of_measure", "user_account", "warehouse"],
+            ["account", "address", "attachment", "attachment_content", "audit_event", "chart_of_accounts", "company", "contact", "currency", "document", "document_line", "document_transition", "document_type", "document_type_status", "exchange_rate", "fiscal_period", "fiscal_year", "idempotency_record", "installation", "invariant_finding", "invariant_run", "inventory_adjustment", "inventory_entry", "item", "item_company", "item_cost_state", "item_posting_group", "item_unit", "journal_entry", "journal_line", "lot", "manual_journal", "master_data_domain", "number_series", "outbox_event", "party", "party_role", "payment_terms", "permission", "personal_data_value", "posting_profile_rule", "role", "role_assignment", "role_permission", "setting_definition", "setting_value", "site", "sod_conflict", "stock_balance", "stock_by_lot", "stock_by_warehouse", "stock_status_change", "unit_of_measure", "user_account", "warehouse"],
             KernelPrivilegeMatrix.Declared.Select(grant => grant.Table).Order(StringComparer.Ordinal));
         // Step 10 (D-54) and milestone 2 step 12 (D-76): the two reporting views are the entries for themis_reporting, SELECT only; everything else belongs to the kernel role.
         Assert.All(KernelPrivilegeMatrix.Declared.Where(grant => grant.Schema == "kernel"), grant => Assert.Equal("themis_kernel", grant.Role));
@@ -47,6 +47,11 @@ public sealed class PrivilegeMatrixTests
         Assert.All(reporting, grant => Assert.Equal([TablePrivilege.Select], grant.Privileges.Order()));
         // D-76, R-MD-03: a lot is created, changed and blocked, and never deleted.
         Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "lot").Privileges.Order());
+        // R-ATT-01 (D-89): an attachment is inserted and bound, its bytes are inserted, and neither is deleted.
+        TableGrant attachment = Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "attachment");
+        Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert, TablePrivilege.Update], attachment.Privileges.Order());
+        Assert.Equal(["owner_id", "bound_at", "bound_by"], attachment.UpdateColumns);
+        Assert.Equal([TablePrivilege.Select, TablePrivilege.Insert], Assert.Single(KernelPrivilegeMatrix.Declared, grant => grant.Table == "attachment_content").Privileges.Order());
         // I-14 and R-DOC-06: the document tables are never deleted from; the registry is read-only for the kernel role (D-40).
         Assert.All(KernelPrivilegeMatrix.Declared.Where(grant => KernelPrivilegeMatrix.DocumentTables.Contains(grant.Table)), grant => Assert.DoesNotContain(TablePrivilege.Delete, grant.Privileges));
         Assert.All(KernelPrivilegeMatrix.Declared.Where(grant => grant.Table is "document_type" or "document_type_status" or "document_transition"), grant => Assert.Equal([TablePrivilege.Select], grant.Privileges.Order()));

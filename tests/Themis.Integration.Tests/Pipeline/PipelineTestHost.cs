@@ -130,6 +130,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// <summary>Milestone 2 step 12: the LOT.CREATE seam (docs/development/test-seams.md).</summary>
     public TestLotCreateSeam LotCreateSeam => Services.GetRequiredService<TestLotCreateSeam>();
 
+    /// <summary>Milestone 3 step 4: the attachment bind seam (docs/development/test-seams.md).</summary>
+    public TestAttachmentBindSeam AttachmentBindSeam => Services.GetRequiredService<TestAttachmentBindSeam>();
+
     /// <summary>Milestone 3 step 2: the ITEM_UNIT.CREATE and UPDATE seam (docs/development/test-seams.md).</summary>
     public TestItemUnitSeam ItemUnitSeam => Services.GetRequiredService<TestItemUnitSeam>();
 
@@ -192,6 +195,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IItemUpdateSeam>(provider => provider.GetRequiredService<TestItemUpdateSeam>());
         builder.Services.AddSingleton<TestLotCreateSeam>();
         builder.Services.AddSingleton<ILotCreateSeam>(provider => provider.GetRequiredService<TestLotCreateSeam>());
+        builder.Services.AddSingleton<TestAttachmentBindSeam>();
+        builder.Services.AddSingleton<IAttachmentBindSeam>(provider => provider.GetRequiredService<TestAttachmentBindSeam>());
         builder.Services.AddSingleton<TestItemUnitSeam>();
         builder.Services.AddSingleton<IItemUnitSeam>(provider => provider.GetRequiredService<TestItemUnitSeam>());
         builder.Services.AddSingleton<TestNumberSeriesCommandSeam>();
@@ -274,6 +279,10 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapCommandRoutes(LotRoutes.Commands);
         app.MapQuery<GetLot, LotView>(LotRoutes.Lot);
         app.MapQuery<ListLots, IReadOnlyList<LotView>>(LotRoutes.Lots);
+        app.MapCommandRoutes(AttachmentRoutes.Commands);
+        app.MapQuery<ListAttachments, IReadOnlyList<AttachmentView>>(AttachmentRoutes.Attachments);
+        app.MapQuery<GetAttachment, AttachmentView>(AttachmentRoutes.Attachment);
+        app.MapQuery<GetAttachmentContent, FileContent>(AttachmentRoutes.Content);
         app.MapCommandRoutes(ItemUnitRoutes.Commands);
         app.MapQuery<GetItemUnit, ItemUnitView>(ItemUnitRoutes.ItemUnit);
         app.MapQuery<ListItemUnits, IReadOnlyList<ItemUnitView>>(ItemUnitRoutes.ItemUnits);
@@ -376,7 +385,7 @@ internal sealed class PipelineTestHost : IAsyncDisposable
     /// since the clerk no longer does (RR-101); the organisation routes of milestone 2 step 3 (the chart of accounts,
     /// site and warehouse routes, since step 4 the account routes, since step 5 the item posting group and posting profile rule routes and since
     /// step 6 the fiscal year, fiscal period, number series and installation number series routes and VALIDATE_POSTING_PROFILE, since
-    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company, since step 8b the party routes, since step 12 the lot routes, since milestone 3 step 2 the payment terms, exchange rate and item unit routes, since milestone 3 step 3 the address, contact and party role routes) to
+    /// step 7a the ITEM_COMPANY routes and the company lifecycle commands, since step 7b ITEM.UPDATE, the company create and update, and the site, warehouse and posting profile rule reads under a company, since step 8b the party routes, since step 12 the lot routes, since milestone 3 step 2 the payment terms, exchange rate and item unit routes, since milestone 3 step 3 the address, contact and party role routes, since step 4 the attachment routes) to
     /// the organisation administrator, who holds ORGANISATION_ADMINISTRATOR; every other route, the company read and
     /// the item routes under a company among them, defaults to the clerk. A test that names a subject gets it.
     /// </summary>
@@ -410,6 +419,8 @@ internal sealed class PipelineTestHost : IAsyncDisposable
             || route.StartsWith("/v1/kernel/party-roles", StringComparison.Ordinal)
             // Milestone 2 step 12: the lot commands and reads.
             || route.StartsWith("/v1/kernel/lots", StringComparison.Ordinal)
+            // Milestone 3 step 4: the attachment command and reads.
+            || route.StartsWith("/v1/kernel/attachments", StringComparison.Ordinal)
             // Milestone 3 step 2: the payment terms, exchange rate and item unit commands and reads.
             || route.StartsWith("/v1/kernel/item-units", StringComparison.Ordinal)
             || route.StartsWith("/v1/kernel/payment-terms", StringComparison.Ordinal) || route.StartsWith("/v1/kernel/exchange-rates", StringComparison.Ordinal))
