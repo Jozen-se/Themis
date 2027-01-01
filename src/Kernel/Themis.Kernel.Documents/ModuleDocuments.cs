@@ -469,19 +469,19 @@ internal sealed class ModuleDocuments : IModuleDocuments
         }
 
         List<SnapshotDraft> snapshots = [];
+        List<string> emptied = [];
         foreach ((string name, DocumentAddressSource? source) in new[] { (DocumentSnapshots.PartyAddress, derived?.PartyAddress), (DocumentSnapshots.BillTo, derived?.BillTo), (DocumentSnapshots.ShipTo, derived?.ShipTo) })
         {
             if (source is not null)
             {
                 SnapshotDraft draft = await DocumentValues.DraftAsync(unitOfWork, _organisation, name, source, cancellationToken);
                 snapshots.Add(draft);
-                string json = DocumentValues.ToJson(draft.Snapshot);
-                after = name switch
-                {
-                    DocumentSnapshots.PartyAddress => after with { PartyAddressSnapshot = json },
-                    DocumentSnapshots.BillTo => after with { BillToSnapshot = json },
-                    _ => after with { ShipToSnapshot = json },
-                };
+                after = WithSnapshot(after, name, DocumentValues.ToJson(draft.Snapshot));
+            }
+            else if (derived is { AllSnapshots: true } && Snapshot(before, name) is not null)
+            {
+                emptied.Add(name);
+                after = WithSnapshot(after, name, null);
             }
         }
 
@@ -494,8 +494,12 @@ internal sealed class ModuleDocuments : IModuleDocuments
         foreach (SnapshotDraft draft in snapshots)
         {
             await DocumentValues.InsertAsync(context, before.Id, draft, cancellationToken);
-            string? stored = draft.Name switch { DocumentSnapshots.PartyAddress => before.PartyAddressSnapshot, DocumentSnapshots.BillTo => before.BillToSnapshot, _ => before.ShipToSnapshot };
-            await DocumentValues.AddChangesAsync(unitOfWork, before.Id, stored, draft, changes, cancellationToken);
+            await DocumentValues.AddChangesAsync(unitOfWork, before.Id, Snapshot(before, draft.Name), draft.Name, draft, changes, cancellationToken);
+        }
+
+        foreach (string name in emptied)
+        {
+            await DocumentValues.AddChangesAsync(unitOfWork, before.Id, Snapshot(before, name), name, after: null, changes, cancellationToken);
         }
 
         List<DocumentLineEvent> lineEvents = [];
@@ -510,9 +514,29 @@ internal sealed class ModuleDocuments : IModuleDocuments
         return View(after, lines);
     }
 
+    private static string? Snapshot(DocumentRow document, string name) => name switch
+    {
+        DocumentSnapshots.PartyAddress => document.PartyAddressSnapshot,
+        DocumentSnapshots.BillTo => document.BillToSnapshot,
+        _ => document.ShipToSnapshot,
+    };
+
+    private static DocumentRow WithSnapshot(DocumentRow document, string name, string? json) => name switch
+    {
+        DocumentSnapshots.PartyAddress => document with { PartyAddressSnapshot = json },
+        DocumentSnapshots.BillTo => document with { BillToSnapshot = json },
+        _ => document with { ShipToSnapshot = json },
+    };
+
     /// <summary>The line with what the transition derived, or null when nothing differs. An amount too large for its column is the caller's input (400); a finer one, or a negative open quantity, is a defect of the handler.</summary>
     private static Result<DocumentLineRow?> Derive(DocumentLineRow line, ModuleDocumentLineDerived derived)
     {
+        // R-INV-02: the whole line is open, and an ITEM.UPDATE has since given the item a base unit with fewer decimals than the stored base quantity has.
+        if (derived.OpenQuantityBase is { } whole && whole == line.QuantityBase && !Quantity.FitsUnit(whole, line.UnitDecimals))
+        {
+            return Error.Rule("R-INV-02", Quantity.PrecisionCode, $"Line {line.LineNumber}: base quantity {whole} has more decimals than the item's base unit allows ({line.UnitDecimals}).", InventoryAdjustmentValidation.LineDetails(line.LineNumber, "quantity"));
+        }
+
         if (derived.OpenQuantityBase is < 0
             || (derived.LineNetAmount is { } net && decimal.Round(net, InventoryAdjustmentValidation.AmountScale) != net)
             || (derived.OpenQuantityBase is { } quantity && !Quantity.FitsUnit(quantity, line.UnitDecimals)))

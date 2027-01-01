@@ -1019,6 +1019,7 @@ permission covers every read of its type; each other one is checked by the comma
 | Events | `PURCHASE_ORDER_CANCELLED` |
 | Errors | `reason_required`, `reason_too_long`, `document_not_found`, `version_stale`, `transition_not_allowed` |
 | Transition | PURCHASE_ORDER: Draft to Cancelled |
+| Transition | PURCHASE_ORDER: Released to Cancelled |
 
 ## PURCHASE_ORDER.CREATE
 
@@ -1032,6 +1033,32 @@ permission covers every read of its type; each other one is checked by the comma
 | Events | `PURCHASE_ORDER_CREATED` |
 | Errors | `company_required`, `party_role_required`, `document_date_required`, `date_out_of_range`, `external_reference_too_long`, `incoterm_unknown`, `incoterm_place_too_long`, `line_number_required`, `line_quantity_required`, `line_quantity_not_positive`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `supplier_item_number_invalid`, `value_out_of_range`, `unit_price_negative`, `price_unit_qty_invalid`, `discount_out_of_range`, `line_limit_exceeded`, `company_unknown`, `company_not_active`, `party_role_unknown`, `party_role_not_active`, `currency_unknown`, `payment_terms_unknown`, `supplier_address_unknown`, `warehouse_unknown`, `warehouse_other_company`, `warehouse_not_active`, `line_item_unknown`, `item_not_active`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_unit_not_allowed`, `quantity_precision`, `number_series_missing`, `number_already_issued` |
 | Transition | PURCHASE_ORDER: no status to Draft |
+
+## PURCHASE_ORDER.RELEASE
+
+| Field | Value |
+|---|---|
+| Command type | `ReleasePurchaseOrder` |
+| Permission | `PURCHASE_ORDER.RELEASE` |
+| If-Match | required |
+| Rules | D-90, D-73, R-DOC-01, R-DOC-05, R-API-02, R-INV-02, R-LED-08, R-MON-02, R-UOM-01 |
+| Audits | Document, DocumentLine, PurchaseOrder, PurchaseOrderLine |
+| Events | `PURCHASE_ORDER_RELEASED` |
+| Errors | `document_not_found`, `version_stale`, `transition_not_allowed`, `company_not_active`, `party_role_not_active`, `header_warehouse_required`, `warehouse_not_active`, `no_open_lines`, `item_not_stocked`, `item_not_active`, `item_purchase_not_allowed`, `line_unit_not_allowed`, `unit_price_required`, `line_base_quantity_stale`, `supplier_address_not_valid`, `supplier_address_missing`, `value_out_of_range`, `quantity_precision` |
+| Transition | PURCHASE_ORDER: Draft to Released |
+
+## PURCHASE_ORDER.REOPEN
+
+| Field | Value |
+|---|---|
+| Command type | `ReopenPurchaseOrder` |
+| Permission | `PURCHASE_ORDER.REOPEN` |
+| If-Match | required |
+| Rules | D-90, R-DOC-01, R-API-02 |
+| Audits | Document |
+| Events | `PURCHASE_ORDER_REOPENED` |
+| Errors | `document_not_found`, `version_stale`, `transition_not_allowed` |
+| Transition | PURCHASE_ORDER: Released to Draft |
 
 ## PURCHASE_ORDER.UPDATE
 

@@ -81,12 +81,40 @@ public sealed record UpdatePurchaseOrder(
     string? IncotermPlace = null,
     IReadOnlyList<PurchaseOrderLineInput>? Lines = null) : ICommand<PurchaseOrderView>, IVersionedCommand, IPurchaseOrderFields;
 
-/// <summary>PURCHASE_ORDER.CANCEL (S5-6, D-90): Draft to Cancelled on the current version, with a reason of 1 to 500 characters after trimming, kept in plain text; the order stays and is never changed again.</summary>
+/// <summary>
+/// PURCHASE_ORDER.RELEASE (S5-8, S5-10, S5-13, D-90): Draft to Released on the current version. The company and the supplier role are Active, the order has
+/// a header warehouse and at least one open line, and every line can be bought as it stands. It stores the net amount and the open quantity of each line,
+/// the supplier's over-receipt tolerance, and the supplier's, the bill-to and the ship-to name and address as they are now. No exchange rate is stored.
+/// </summary>
+[CommandRules("D-90", "D-73", "R-DOC-01", "R-DOC-05", "R-API-02", "R-INV-02", "R-LED-08", "R-MON-02", "R-UOM-01")]
+[CommandAudits("Document", "DocumentLine", "PurchaseOrder", "PurchaseOrderLine")]
+[CommandEvents("PURCHASE_ORDER_RELEASED")]
+[CommandErrors("document_not_found", "version_stale", "transition_not_allowed", "company_not_active", "party_role_not_active", "header_warehouse_required", "warehouse_not_active", "no_open_lines", "item_not_stocked", "item_not_active", "item_purchase_not_allowed", "line_unit_not_allowed", "unit_price_required", "line_base_quantity_stale", "supplier_address_not_valid", "supplier_address_missing", "value_out_of_range", "quantity_precision")]
+[CommandTransition("PURCHASE_ORDER", "Draft", "Released")]
+[Command(PurchasingPermissions.PurchaseOrderRelease)]
+[ScopeKinds(ScopeKind.Company)]
+public sealed record ReleasePurchaseOrder(Guid Id, long ExpectedVersion) : ICommand<PurchaseOrderView>, IVersionedCommand;
+
+/// <summary>
+/// PURCHASE_ORDER.REOPEN (S5-6, D-90): Released to Draft on the current version, so that the order can be changed. What the release stored stays until the
+/// next one writes it again; a line that an UPDATE changes loses its net amount and its open quantity.
+/// </summary>
+[CommandRules("D-90", "R-DOC-01", "R-API-02")]
+[CommandAudits("Document")]
+[CommandEvents("PURCHASE_ORDER_REOPENED")]
+[CommandErrors("document_not_found", "version_stale", "transition_not_allowed")]
+[CommandTransition("PURCHASE_ORDER", "Released", "Draft")]
+[Command(PurchasingPermissions.PurchaseOrderReopen)]
+[ScopeKinds(ScopeKind.Company)]
+public sealed record ReopenPurchaseOrder(Guid Id, long ExpectedVersion) : ICommand<PurchaseOrderView>, IVersionedCommand;
+
+/// <summary>PURCHASE_ORDER.CANCEL (S5-6, D-90): Draft or Released to Cancelled on the current version, with a reason of 1 to 500 characters after trimming, kept in plain text; the order stays and is never changed again.</summary>
 [CommandRules("D-90", "R-DOC-01", "R-API-02")]
 [CommandAudits("Document")]
 [CommandEvents("PURCHASE_ORDER_CANCELLED")]
 [CommandErrors("reason_required", "reason_too_long", "document_not_found", "version_stale", "transition_not_allowed")]
 [CommandTransition("PURCHASE_ORDER", "Draft", "Cancelled")]
+[CommandTransition("PURCHASE_ORDER", "Released", "Cancelled")]
 [Command(PurchasingPermissions.PurchaseOrderCancel)]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record CancelPurchaseOrder(Guid Id, string? Reason, long ExpectedVersion) : ICommand<PurchaseOrderView>, IVersionedCommand;
@@ -113,7 +141,7 @@ public interface IPurchaseOrderFields
     IReadOnlyList<PurchaseOrderLineInput>? Lines { get; }
 }
 
-/// <summary>A line of a purchase order as the API returns it; quantities and prices travel as strings (D-37). The base quantity is the quantity times the unit's factor.</summary>
+/// <summary>A line of a purchase order as the API returns it; quantities and prices travel as strings (D-37). The base quantity is the quantity times the unit's factor. The net amount, the open quantity in the base unit and the over-receipt tolerance are empty until a RELEASE; in a Draft that was reopened they are those of the last one.</summary>
 public sealed record PurchaseOrderLineView(
     Guid Id,
     int LineNumber,
@@ -128,11 +156,28 @@ public sealed record PurchaseOrderLineView(
     Percent DiscountPct,
     Guid WarehouseId,
     BusinessDate? ExpectedDate,
-    string? SupplierItemNumber);
+    string? SupplierItemNumber,
+    decimal? LineNetAmount,
+    decimal? OpenQuantityBase,
+    Percent? OverReceiptTolerancePct);
+
+/// <summary>A name and an address as the order's last RELEASE stored them (S5-7). All but the address id and the country are personal data (D-73): once erased they are empty and erased is true.</summary>
+public sealed record PurchaseOrderAddressView(
+    Guid AddressId,
+    CountryCode CountryCode,
+    string? PartyName,
+    string? Attention,
+    string? Line1,
+    string? Line2,
+    string? PostalCode,
+    string? City,
+    string? Region,
+    bool Erased);
 
 /// <summary>
 /// A purchase order with its non-Cancelled lines, as every command and the read return it. incotermPlace is personal data (D-73): once erased it
-/// is empty and incotermPlaceErased is true. The reason is the one of CANCEL; the version is the ETag (R-API-02).
+/// is empty and incotermPlaceErased is true. releasedAt and the three addresses are those of the last RELEASE, a reopened Draft's included; supplierAddressId
+/// is the address the order names, supplierAddress the one the release took. The reason is the one of CANCEL; the version is the ETag (R-API-02).
 /// </summary>
 public sealed record PurchaseOrderView(
     Guid Id,
@@ -152,6 +197,10 @@ public sealed record PurchaseOrderView(
     string? IncotermPlace,
     bool IncotermPlaceErased,
     string? Reason,
+    DateTimeOffset? ReleasedAt,
+    PurchaseOrderAddressView? SupplierAddress,
+    PurchaseOrderAddressView? BillTo,
+    PurchaseOrderAddressView? ShipTo,
     long Version,
     IReadOnlyList<PurchaseOrderLineView> Lines) : IVersionedResult;
 
@@ -195,6 +244,8 @@ public static class PurchaseOrderRoutes
 {
     public const string PurchaseOrders = "/v1/purchasing/purchase-orders";
     public const string Update = "/v1/purchasing/purchase-orders/{id}/update";
+    public const string Release = "/v1/purchasing/purchase-orders/{id}/release";
+    public const string Reopen = "/v1/purchasing/purchase-orders/{id}/reopen";
     public const string Cancel = "/v1/purchasing/purchase-orders/{id}/cancel";
     public const string PurchaseOrder = "/v1/purchasing/companies/{companyId}/purchase-orders/{id}";
     public const string CompanyPurchaseOrders = "/v1/purchasing/companies/{companyId}/purchase-orders";
@@ -204,6 +255,8 @@ public static class PurchaseOrderRoutes
     [
         new CommandRoute<CreatePurchaseOrder, PurchaseOrderView>(PurchaseOrders),
         new CommandRoute<UpdatePurchaseOrder, PurchaseOrderView>(Update),
+        new CommandRoute<ReleasePurchaseOrder, PurchaseOrderView>(Release),
+        new CommandRoute<ReopenPurchaseOrder, PurchaseOrderView>(Reopen),
         new CommandRoute<CancelPurchaseOrder, PurchaseOrderView>(Cancel),
     ];
 }

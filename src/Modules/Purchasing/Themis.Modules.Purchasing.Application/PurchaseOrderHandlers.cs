@@ -84,7 +84,7 @@ internal sealed class CreatePurchaseOrderHandler : ICommandHandler<CreatePurchas
         desired = desired with { Id = document.Id, IncotermPlace = await StorePlaceAsync(_documents, context, document.Id, place, cancellationToken) };
         (PurchaseOrder order, IReadOnlyDictionary<Guid, PurchaseOrderLine> lines) =
             await _rows.SaveAsync(context, document, before: null, desired, place is null ? null : new FieldChange(null, place), new Dictionary<Guid, PurchaseOrderLine>(), command, cancellationToken);
-        return PurchaseOrderRows.View(document, order, new IncotermPlaceValue(place, Erased: false), lines);
+        return await _rows.ViewAsync(unitOfWork, document, order, lines, cancellationToken);
     }
 
     /// <summary>S5-7: the value goes to the kernel's erasable table and the module keeps the id of its row.</summary>
@@ -172,7 +172,7 @@ internal sealed class UpdatePurchaseOrderHandler : ICommandHandler<UpdatePurchas
         }
 
         (PurchaseOrder order, IReadOnlyDictionary<Guid, PurchaseOrderLine> lines) = await _rows.SaveAsync(context, replaced.Value, before, desired, placeChange, storedLines, command, cancellationToken);
-        return PurchaseOrderRows.View(replaced.Value, order, new IncotermPlaceValue(place, Erased: false), lines);
+        return await _rows.ViewAsync(unitOfWork, replaced.Value, order, lines, cancellationToken);
     }
 
     /// <summary>S5-6: company, supplier role and currency do not change after CREATE; each may be sent back as it is.</summary>
@@ -194,7 +194,7 @@ internal sealed class UpdatePurchaseOrderHandler : ICommandHandler<UpdatePurchas
     }
 }
 
-/// <summary>PURCHASE_ORDER.CANCEL (S5-6, D-90): the declared transition with its reason; the module's rows stay as they are.</summary>
+/// <summary>PURCHASE_ORDER.CANCEL (S5-6, D-90): the declared transition from Draft or Released with its reason; the module's rows, and what a release stored, stay as they are.</summary>
 internal sealed class CancelPurchaseOrderHandler : ICommandHandler<CancelPurchaseOrder, PurchaseOrderView>
 {
     private readonly IModuleDocuments _documents;
@@ -218,8 +218,8 @@ internal sealed class CancelPurchaseOrderHandler : ICommandHandler<CancelPurchas
     }
 }
 
-/// <summary>UPDATE and CANCEL take their scope from the order (Build Brief, Authorisation); an unknown one is 404 before the permission is checked, as for every kernel document.</summary>
-internal sealed class PurchaseOrderScopeResolver : IScopeResolver<UpdatePurchaseOrder>, IScopeResolver<CancelPurchaseOrder>
+/// <summary>Every command on an existing order takes its scope from it (Build Brief, Authorisation); an unknown one is 404 before the permission is checked, as for every kernel document.</summary>
+internal sealed class PurchaseOrderScopeResolver : IScopeResolver<UpdatePurchaseOrder>, IScopeResolver<ReleasePurchaseOrder>, IScopeResolver<ReopenPurchaseOrder>, IScopeResolver<CancelPurchaseOrder>
 {
     private readonly IModuleDocuments _documents;
 
@@ -229,6 +229,18 @@ internal sealed class PurchaseOrderScopeResolver : IScopeResolver<UpdatePurchase
     }
 
     public Task<Result<RequestScope>> ResolveAsync(UpdatePurchaseOrder request, IUnitOfWork unitOfWork, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ResolveAsync(request.Id, unitOfWork, cancellationToken);
+    }
+
+    public Task<Result<RequestScope>> ResolveAsync(ReleasePurchaseOrder request, IUnitOfWork unitOfWork, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ResolveAsync(request.Id, unitOfWork, cancellationToken);
+    }
+
+    public Task<Result<RequestScope>> ResolveAsync(ReopenPurchaseOrder request, IUnitOfWork unitOfWork, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ResolveAsync(request.Id, unitOfWork, cancellationToken);

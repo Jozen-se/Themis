@@ -11,8 +11,8 @@ using Themis.Kernel.Documents;
 namespace Themis.Integration.Tests.Purchasing;
 
 /// <summary>
-/// Purchase orders through their commands (milestone 3 step 5, release 5-2; D-90), on a class's own seeded database: a number series, a buyer whose role holds the
-/// four permissions, given with ROLE.SET_PERMISSIONS as an administrator does, and a supplier and an item for each test. Every Incoterm place
+/// Purchase orders through their commands (milestone 3 step 5, releases 5-2 and 5-3; D-90), on a class's own seeded database: a number series, a buyer whose role holds the
+/// six permissions, given with ROLE.SET_PERMISSIONS as an administrator does, and a supplier and an item for each test. Every Incoterm place
 /// carries the D-66 sentinel.
 /// </summary>
 internal sealed class PurchaseOrderTestData : IAsyncDisposable
@@ -40,7 +40,7 @@ internal sealed class PurchaseOrderTestData : IAsyncDisposable
 
     public LifecycleTestData Lifecycle => new(Host, _ct);
 
-    /// <summary>The subject of a user who holds the four permissions in SE01 and no other.</summary>
+    /// <summary>The subject of a user who holds the six permissions in SE01 and no other.</summary>
     public string Buyer { get; private set; } = string.Empty;
 
     public Guid BuyerId { get; private set; }
@@ -67,7 +67,7 @@ internal sealed class PurchaseOrderTestData : IAsyncDisposable
         PurchaseOrderTestData data = new(access, hold, cancellationToken);
         await data.SeriesAsync(LifecycleTestData.Se01);
         (data.BuyerId, data.Buyer) = await access.CreateUserAsync();
-        (data.BuyerRole, _) = await access.CreateRoleAsync("PURCHASE_ORDER.CANCEL", "PURCHASE_ORDER.CREATE", "PURCHASE_ORDER.READ", "PURCHASE_ORDER.UPDATE");
+        (data.BuyerRole, _) = await access.CreateRoleAsync("PURCHASE_ORDER.CANCEL", "PURCHASE_ORDER.CREATE", "PURCHASE_ORDER.READ", "PURCHASE_ORDER.RELEASE", "PURCHASE_ORDER.REOPEN", "PURCHASE_ORDER.UPDATE");
         await access.AssignAsync(data.BuyerId, data.BuyerRole);
         data.Item = (await data.Lifecycle.ItemAsync($"PO-{Guid.NewGuid():N}"[..20].ToUpperInvariant())).Item;
         data.Terms = await data.TermsAsync("ROLE30");
@@ -115,6 +115,22 @@ internal sealed class PurchaseOrderTestData : IAsyncDisposable
     public Task<Guid> AddressAsync(Guid party, string validFrom = "2026-01-01", string? validTo = null) =>
         PartyDetailBodies.IdAsync(PartyDetailBodies.CreateAddressAsync(Host, PartyDetailBodies.Address(party, PartyDetailBodies.ShipTo, validFrom: validFrom, validTo: validTo), NewKey(), _ct));
 
+    /// <summary>An address with all seven texts, each with the sentinel; <paramref name="line1"/> tells it from another.</summary>
+    public Task<Guid> FullAddressAsync(Guid party, string line1, string purpose, string validFrom = "2026-01-01", string? validTo = null) =>
+        PartyDetailBodies.IdAsync(PartyDetailBodies.CreateAddressAsync(Host, PartyDetailBodies.Address(party, [purpose], validFrom: validFrom, validTo: validTo).With("line1", TestPersonalData.Name(line1)).With("line2", TestPersonalData.Name("Port 3"))
+            .With("attention", TestPersonalData.Name("Goods in")).With("region", TestPersonalData.Name("Uppland")).With("postalCode", TestPersonalData.Name("75320")), NewKey(), _ct));
+
+    /// <summary>An order that can be released: a Legal address of the supplier, which a test makes once, and a price on every line.</summary>
+    public async Task<Guid> ReleasableAsync(params Dictionary<string, object?>[] lines)
+    {
+        if (await CountAsync("SELECT count(*) FROM kernel.address WHERE party_id = @id AND NOT is_anonymised", ("id", Party)) == 0)
+        {
+            await FullAddressAsync(Party, "Supplier street 1", "Legal");
+        }
+
+        return Id(await CreateAsync(Body(lines.Length == 0 ? [Line().With("unitPrice", "2.5")] : lines)));
+    }
+
     /// <summary>The members CREATE requires, with the header warehouse and one line of 10.</summary>
     public Dictionary<string, object?> Body(params Dictionary<string, object?>[] lines) => new(StringComparer.Ordinal)
     {
@@ -142,6 +158,10 @@ internal sealed class PurchaseOrderTestData : IAsyncDisposable
     public Task<CommandReply> UpdateAsync(Guid id, long version, Dictionary<string, object?> body, string? subject = null) => Host.PostAsync(Command(id, "update"), body, NewKey(), $"\"{version}\"", subject ?? Buyer, cancellationToken: _ct);
 
     public Task<CommandReply> CancelAsync(Guid id, long version, string? reason = "Ordered twice", string? subject = null) => Host.PostAsync(Command(id, "cancel"), new { reason }, NewKey(), $"\"{version}\"", subject ?? Buyer, cancellationToken: _ct);
+
+    public Task<CommandReply> ReleaseAsync(Guid id, long version, string? subject = null, string? key = null) => Host.PostAsync(Command(id, "release"), null, key ?? NewKey(), $"\"{version}\"", subject ?? Buyer, cancellationToken: _ct);
+
+    public Task<CommandReply> ReopenAsync(Guid id, long version, string? subject = null) => Host.PostAsync(Command(id, "reopen"), null, NewKey(), $"\"{version}\"", subject ?? Buyer, cancellationToken: _ct);
 
     public Task<CommandReply> ReadAsync(Guid id, Guid? company = null, string? subject = null) => Host.GetAsync(ReadPath(company ?? LifecycleTestData.Se01, id), subject ?? Buyer, cancellationToken: _ct);
 

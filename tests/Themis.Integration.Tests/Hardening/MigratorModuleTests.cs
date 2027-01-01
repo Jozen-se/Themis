@@ -89,9 +89,43 @@ public sealed class MigratorModuleTests : IAsyncLifetime
     public async Task S5_17_D_90_the_migrator_writes_the_permissions_of_the_modules_beside_the_kernel_s()
     {
         Assert.Equal(0, (await RunAsync()).ExitCode);
-        Assert.Equal("PURCHASE_ORDER.CANCEL, PURCHASE_ORDER.CREATE, PURCHASE_ORDER.READ, PURCHASE_ORDER.UPDATE", await ScalarAsync("SELECT string_agg(code, ', ' ORDER BY code) FROM kernel.permission WHERE code LIKE 'PURCHASE_ORDER.%'"));
+        Assert.Equal("PURCHASE_ORDER.CANCEL, PURCHASE_ORDER.CREATE, PURCHASE_ORDER.READ, PURCHASE_ORDER.RELEASE, PURCHASE_ORDER.REOPEN, PURCHASE_ORDER.UPDATE", await ScalarAsync("SELECT string_agg(code, ', ' ORDER BY code) FROM kernel.permission WHERE code LIKE 'PURCHASE_ORDER.%'"));
         Assert.Equal(0L, await ScalarAsync($"SELECT count(*) FROM kernel.role_permission WHERE permission_code = '{PurchasingPermissions.PurchaseOrderCreate}'"));
     }
+
+    /// <summary>An installation of release 5-2 has the order in Draft and Cancelled only; the next run adds what release 5-3 declares, with an audit event each, and touches no row that was there.</summary>
+    [Fact]
+    public async Task D_90_S5_9_an_installed_registry_of_release_5_2_gains_Released_its_transitions_and_permissions_and_a_second_run_writes_nothing()
+    {
+        Assert.Equal(0, (await RunAsync()).ExitCode);
+        string current = (string)(await ScalarAsync(Registry))!;
+        await ExecuteAsync(
+            """
+            DELETE FROM kernel.document_transition WHERE document_type = 'PURCHASE_ORDER' AND (command IN ('RELEASE', 'REOPEN') OR from_status = 'Released');
+            DELETE FROM kernel.document_type_status WHERE document_type = 'PURCHASE_ORDER' AND status = 'Released';
+            DELETE FROM kernel.permission WHERE code IN ('PURCHASE_ORDER.RELEASE', 'PURCHASE_ORDER.REOPEN');
+            """);
+        Assert.Equal("Cancelled false, Draft true; CANCEL Draft, CREATE -, UPDATE Draft; CANCEL, CREATE, READ, UPDATE", await ScalarAsync(Registry));
+        string rows = (string)(await ScalarAsync(Rows))!;
+        long audits = (long)(await ScalarAsync("SELECT count(*) FROM kernel.audit_event"))!;
+
+        Assert.Equal(0, (await RunAsync()).ExitCode);
+        Assert.Equal(current, await ScalarAsync(Registry));
+        Assert.Equal("Cancelled false, Draft true, Released true; CANCEL Draft, CANCEL Released, CREATE -, RELEASE Draft, REOPEN Released, UPDATE Draft; CANCEL, CREATE, READ, RELEASE, REOPEN, UPDATE", current);
+        Assert.All(rows.Split('|'), row => Assert.Contains(row, (string)ScalarAsync(Rows).GetAwaiter().GetResult()!, StringComparison.Ordinal));
+        // One status, three transitions, two permissions.
+        Assert.Equal(audits + 6, await ScalarAsync("SELECT count(*) FROM kernel.audit_event"));
+
+        Assert.Equal(0, (await RunAsync()).ExitCode);
+        Assert.Equal(audits + 6, await ScalarAsync("SELECT count(*) FROM kernel.audit_event"));
+    }
+
+    private const string Registry =
+        "SELECT (SELECT string_agg(status || ' ' || open, ', ' ORDER BY status) FROM kernel.document_type_status WHERE document_type = 'PURCHASE_ORDER') || '; ' || " +
+        "(SELECT string_agg(command || ' ' || coalesce(from_status, '-'), ', ' ORDER BY command, from_status) FROM kernel.document_transition WHERE document_type = 'PURCHASE_ORDER') || '; ' || " +
+        "(SELECT string_agg(split_part(code, '.', 2), ', ' ORDER BY code) FROM kernel.permission WHERE code LIKE 'PURCHASE_ORDER.%')";
+
+    private const string Rows = "SELECT string_agg(row, '|' ORDER BY row) FROM (SELECT to_jsonb(s)::text || s.xmin AS row FROM kernel.document_type_status s UNION ALL SELECT to_jsonb(t)::text || t.xmin FROM kernel.document_transition t) r";
 
     private Task<(int ExitCode, string Error)> RunAsync() => CapturedAsync(() => Themis.Migrator.Program.RunAsync(["--connection", Migrator], PostgresFixture.MigratorEnvironment));
 

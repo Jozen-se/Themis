@@ -100,14 +100,18 @@ public sealed record DocumentAddressSource(Guid PartyId, Guid AddressId);
 /// <summary>What a transition derived for one line; null leaves the stored value.</summary>
 public sealed record ModuleDocumentLineDerived(Guid LineId, decimal? LineNetAmount = null, decimal? OpenQuantityBase = null);
 
-/// <summary>What a transition derived and stores with the new status, in the same change of the document (S5-4); null leaves the stored value.</summary>
+/// <summary>
+/// What a transition derived and stores with the new status, in the same change of the document (S5-4); null leaves the stored value. With
+/// <see cref="AllSnapshots"/> the three snapshots are the whole set: one that is null empties what an earlier transition stored (S5-8).
+/// </summary>
 public sealed record ModuleDocumentDerived(
     string? Reason = null,
     Rate? ExchangeRate = null,
     DocumentAddressSource? PartyAddress = null,
     DocumentAddressSource? BillTo = null,
     DocumentAddressSource? ShipTo = null,
-    IReadOnlyList<ModuleDocumentLineDerived>? Lines = null);
+    IReadOnlyList<ModuleDocumentLineDerived>? Lines = null,
+    bool AllSnapshots = false);
 
 /// <summary>How one document line relates to another (Phase 0 Specification, DocumentLink).</summary>
 public enum DocumentLinkType
@@ -171,7 +175,8 @@ public interface IModuleDocuments
     /// The same with what the transition derived (S5-4): the status, the reason, the exchange rate, the snapshots and the line fields are one change of
     /// the document. The kernel reads the names and addresses at this moment and stores the values as rows the document refers to (S5-7); nothing is
     /// stored for the name of an anonymised party or the fields of an anonymised address. A line that is not one of the document's, or an address
-    /// that is not the party's, is a defect that throws.
+    /// that is not the party's, is a defect that throws. An open quantity that is the line's own base quantity, and finer than the item's present base
+    /// unit allows, is refused (422, R-INV-02): the base unit changed after the line was written.
     /// </summary>
     Task<Result<ModuleDocument>> TransitionAsync(ICommandContext context, string documentType, Guid id, string verb, long expectedVersion, ModuleDocumentDerived derived, IReadOnlyDictionary<string, FieldChange>? extensionChanges, CancellationToken cancellationToken);
 

@@ -61,6 +61,18 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
     }
 
     [Fact]
+    public void R_DOC_01_D_90_the_check_compares_the_whole_set_of_from_statuses_with_the_registry()
+    {
+        HashSet<string> tests = new(StringComparer.Ordinal) { "D_90_a_synthetic_test" };
+
+        Assert.Empty(Check([typeof(BothTransitionsCommand)], tests));
+        Assert.Contains(Check([typeof(OneOfTwoTransitionsCommand)], tests), problem => problem.Contains("(PURCHASE_ORDER Draft to Cancelled) are not the registry's (PURCHASE_ORDER Draft to Cancelled; PURCHASE_ORDER Released to Cancelled)", StringComparison.Ordinal));
+        Assert.Contains(Check([typeof(OneTooManyTransitionsCommand)], tests), problem => problem.Contains("are not the registry's (PURCHASE_ORDER Released to Draft)", StringComparison.Ordinal));
+        string rendered = Render([typeof(BothTransitionsCommand)]);
+        Assert.Contains("| Transition | PURCHASE_ORDER: Draft to Cancelled |\n| Transition | PURCHASE_ORDER: Released to Cancelled |\n", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RR_07_the_committed_docs_commands_md_equals_the_catalogue_rendered_from_code()
     {
         string path = Path.Combine(RepositoryRoot(), "docs", "commands.md");
@@ -240,26 +252,28 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
             }
 
             // R-DOC-01: a command on a document type with transitions declares its own, as the registry holds it.
-            CommandTransitionAttribute? transition = type.GetCustomAttribute<CommandTransitionAttribute>(inherit: false);
+            // D-90: one attribute for each from status, and together all the registry holds for the verb.
+            CommandTransitionAttribute[] transitions = [.. type.GetCustomAttributes<CommandTransitionAttribute>(inherit: false)];
             DocumentTypeDefinition? documentType = DocumentTypeRegistry.Find(command.TypeCode);
             if (documentType is { Transitions.Count: > 0 })
             {
-                DocumentTransition? registered = documentType.Transitions.FirstOrDefault(t => string.Equals(t.Command, command.Verb, StringComparison.Ordinal));
-                if (transition is null)
+                DocumentTransition[] registered = [.. documentType.Transitions.Where(t => string.Equals(t.Command, command.Verb, StringComparison.Ordinal))];
+                string[] declared = [.. transitions.Select(t => $"{t.DocumentType} {t.From} to {t.To}").Order(StringComparer.Ordinal)];
+                string[] expected = [.. registered.Select(t => $"{documentType.Code} {t.From} to {t.To}").Order(StringComparer.Ordinal)];
+                if (transitions.Length == 0)
                 {
                     problems.Add($"{name} is a document command and declares no [CommandTransition].");
                 }
-                else if (registered is null || !string.Equals(transition.DocumentType, documentType.Code, StringComparison.Ordinal)
-                    || !string.Equals(transition.From, registered.From.ToString(), StringComparison.Ordinal) || !string.Equals(transition.To, registered.To.ToString(), StringComparison.Ordinal))
+                else if (!declared.SequenceEqual(expected, StringComparer.Ordinal))
                 {
-                    problems.Add($"{name}: the declared transition {transition.DocumentType} {transition.From} to {transition.To} is not the registry's.");
+                    problems.Add($"{name}: the declared transitions ({string.Join("; ", declared)}) are not the registry's ({string.Join("; ", expected)}).");
                 }
-                else if (events is not null && !events.EventNames.Contains(registered.EventName))
+                else if (events is not null)
                 {
-                    problems.Add($"{name}: the transition's event {registered.EventName} is not declared.");
+                    problems.AddRange(registered.Select(t => t.EventName).Distinct().Where(e => !events.EventNames.Contains(e)).Select(e => $"{name}: the transition's event {e} is not declared."));
                 }
             }
-            else if (transition is not null)
+            else if (transitions.Length > 0)
             {
                 problems.Add($"{name} declares a transition but {command.TypeCode} is not a document type with transitions.");
             }
@@ -315,7 +329,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
                 .Append("| Audits | ").Append(Join(type.GetCustomAttribute<CommandAuditsAttribute>(inherit: false)?.EntityTypes)).Append(" |\n")
                 .Append("| Events | ").Append(Join(type.GetCustomAttribute<CommandEventsAttribute>(inherit: false)?.EventNames, code: true)).Append(" |\n")
                 .Append("| Errors | ").Append(Join(type.GetCustomAttribute<CommandErrorsAttribute>(inherit: false)?.Codes, code: true)).Append(" |\n");
-            if (type.GetCustomAttribute<CommandTransitionAttribute>(inherit: false) is { } transition)
+            foreach (CommandTransitionAttribute transition in type.GetCustomAttributes<CommandTransitionAttribute>(inherit: false))
             {
                 text.Append("| Transition | ").Append(transition.DocumentType).Append(": ").Append(transition.From.Length == 0 ? "no status" : transition.From).Append(" to ").Append(transition.To).Append(" |\n");
             }
@@ -386,6 +400,32 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
     [CommandEvents("ACCOUNT_CREATED")]
     [CommandErrors("synthetic_code")]
     private sealed record CompleteCommand;
+
+    [Command("PURCHASE_ORDER.CANCEL")]
+    [CommandRules("D-90")]
+    [CommandAudits("Synthetic")]
+    [CommandEvents("PURCHASE_ORDER_CANCELLED")]
+    [CommandErrors("synthetic_code")]
+    [CommandTransition("PURCHASE_ORDER", "Draft", "Cancelled")]
+    [CommandTransition("PURCHASE_ORDER", "Released", "Cancelled")]
+    private sealed record BothTransitionsCommand;
+
+    [Command("PURCHASE_ORDER.CANCEL")]
+    [CommandRules("D-90")]
+    [CommandAudits("Synthetic")]
+    [CommandEvents("PURCHASE_ORDER_CANCELLED")]
+    [CommandErrors("synthetic_code")]
+    [CommandTransition("PURCHASE_ORDER", "Draft", "Cancelled")]
+    private sealed record OneOfTwoTransitionsCommand;
+
+    [Command("PURCHASE_ORDER.REOPEN")]
+    [CommandRules("D-90")]
+    [CommandAudits("Synthetic")]
+    [CommandEvents("PURCHASE_ORDER_REOPENED")]
+    [CommandErrors("synthetic_code")]
+    [CommandTransition("PURCHASE_ORDER", "Draft", "Draft")]
+    [CommandTransition("PURCHASE_ORDER", "Released", "Draft")]
+    private sealed record OneTooManyTransitionsCommand;
 
     [Command("SYNTHETIC.CREATE")]
     private sealed record NoEntryCommand;

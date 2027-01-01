@@ -110,18 +110,18 @@ internal static class DocumentValues
 
     /// <summary>
     /// The audit changes of a snapshot (R-AUD-01), compared by value: the same address written again changes nothing. The audit store replaces the
-    /// classified ones with references of its own (D-73); an erased value reads as none.
+    /// classified ones with references of its own (D-73); an erased value reads as none. Without <paramref name="after"/> the snapshot was emptied.
     /// </summary>
-    public static async Task AddChangesAsync(IUnitOfWork unitOfWork, Guid documentId, string? beforeJson, SnapshotDraft after, Dictionary<string, FieldChange> changes, CancellationToken cancellationToken)
+    public static async Task AddChangesAsync(IUnitOfWork unitOfWork, Guid documentId, string? beforeJson, string name, SnapshotDraft? after, Dictionary<string, FieldChange> changes, CancellationToken cancellationToken)
     {
         DocumentAddressSnapshot? before = FromJson(beforeJson);
         IReadOnlyDictionary<Guid, PersonalDataResolution> values = before is null ? new Dictionary<Guid, PersonalDataResolution>() : await ReadAsync(unitOfWork, documentId, [.. before.Values.Values], cancellationToken);
-        DocumentAudit.Add(changes, DocumentSnapshots.Field(after.Name, AddressIdKey), before?.AddressId.ToString(), after.Snapshot.AddressId.ToString());
-        DocumentAudit.Add(changes, DocumentSnapshots.Field(after.Name, CountryCodeKey), before?.CountryCode.Value, after.Snapshot.CountryCode.Value);
+        DocumentAudit.Add(changes, DocumentSnapshots.Field(name, AddressIdKey), before?.AddressId.ToString(), after?.Snapshot.AddressId.ToString());
+        DocumentAudit.Add(changes, DocumentSnapshots.Field(name, CountryCodeKey), before?.CountryCode.Value, after?.Snapshot.CountryCode.Value);
         foreach (string field in DocumentSnapshots.AddressFields)
         {
             string? old = before is not null && before.Values.TryGetValue(field, out Guid id) ? values.GetValueOrDefault(id)?.Value : null;
-            DocumentAudit.Add(changes, DocumentSnapshots.Field(after.Name, field), old, after.Values.GetValueOrDefault(field));
+            DocumentAudit.Add(changes, DocumentSnapshots.Field(name, field), old, after?.Values.GetValueOrDefault(field));
         }
     }
 }

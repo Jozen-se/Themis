@@ -232,8 +232,24 @@ What to know:
 - **PURCHASE_ORDER.UPDATE replaces the whole draft.** A member the request leaves out becomes empty: the payment terms, the incoterm, its place, the supplier's address, the requested
   date and the reference. Only CREATE copies terms from the supplier role. A client therefore reads the order first and sends everything back, the changed members included.
 - The Incoterm place is free text and counts as personal data. A client reads it with `PURCHASE_ORDER.READ`; no event carries it. Erasing it from an order is not built yet.
-- An order cannot be released, received or invoiced in this release. A draft can be changed or cancelled, and a cancelled one stays as it is.
+- An order cannot be received or invoiced yet. A draft can be changed, released or cancelled, a released one reopened or cancelled (below), and a cancelled one stays as it is.
 - COMPANY.DEACTIVATE is refused while the company has a draft order; cancel it first. PARTY_ROLE.BLOCK is not refused, and WAREHOUSE.DEACTIVATE does not look for orders.
+
+### Releasing and reopening an order (release 5-3)
+
+There is no migration. Run Themis.Migrator before the new host all the same: it adds the status Released, its transitions and two permissions, and a host that finds them missing refuses to
+start. Then give a role `PURCHASE_ORDER.RELEASE` and `PURCHASE_ORDER.REOPEN` with ROLE.SET_PERMISSIONS, which takes the **whole** list. No shipped role holds them.
+
+What to know:
+
+- **RELEASE needs more than a draft does**: an Active supplier role, a header warehouse, a price on every line (zero is allowed), items that are Stocked, Active and allowed for purchase, Active warehouses, and an
+  address of the supplier that is valid on the order date: the one the order names, or its Legal one. The answer names the first thing that is missing, with the line number for a line.
+- `line_base_quantity_stale` means that the contents of a pack unit changed after the draft was written. Send the draft again with PURCHASE_ORDER.UPDATE, which calculates the quantity, and release it.
+- To correct a released order, reopen it, update it and release it again. The reopened draft shows the amounts and addresses of its last release until the next one replaces them.
+- **Until release 5-4, no command that deactivates something looks for released orders.** COMPANY.DEACTIVATE, WAREHOUSE.DEACTIVATE, ITEM_COMPANY.DEACTIVATE and PARTY_ROLE.DEACTIVATE succeed while released orders
+  depend on them, and a RELEASE takes an order out of the drafts that COMPANY.DEACTIVATE counts. ITEM.UPDATE does not look for them either. Look for released orders yourself first.
+- A released order holds the supplier's and the company's names and addresses as they were. Erasing them from an order is not built yet, and PARTY.ANONYMISE does not reach them.
+- Whoever may release an order sees these addresses in the answer, also without `PURCHASE_ORDER.READ`. The stored answer keeps them until it expires, 7 days unless the setting `idempotency.retention_days` says otherwise.
 
 ## A time zone stored in another letter case
 

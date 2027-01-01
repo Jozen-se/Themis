@@ -119,6 +119,42 @@ public sealed class PurchaseTransitionContractTests : PurchaseDocumentTestBase, 
         Assert.Equal((long)first.BillTo.Values.Count, await Host.ScalarAsync("SELECT count(*) FROM kernel.personal_data_value WHERE id = ANY(@ids) AND entity_type = 'Document' AND entity_id = @id", Ct, ("ids", first.BillTo.Values.Values.ToArray()), ("id", first.Id)));
     }
 
+    /// <summary>S5-8: with the whole set named, a snapshot the transition leaves out is emptied, and the audit trail says so; without that, it stays as before.</summary>
+    [Fact]
+    public async Task S5_8_R_AUD_01_a_transition_that_names_all_snapshots_empties_the_ones_it_leaves_out_and_one_that_does_not_keeps_them()
+    {
+        ModuleDocument first = await Data.ReleasedAsync(await Data.DraftAsync(Data.Line()));
+        await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, first.Id, "REOPEN", 2, null, Ct));
+        DocumentAddressSource source = new(Data.Party, Data.Address);
+        ModuleDocument kept = await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, first.Id, "RELEASE", 3, new ModuleDocumentDerived(PartyAddress: source), null, Ct));
+        Assert.Equal(first.BillTo!.Values, kept.BillTo!.Values);
+        Assert.Equal(first.ShipTo!.Values, kept.ShipTo!.Values);
+        await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, first.Id, "REOPEN", 4, null, Ct));
+
+        ModuleDocument emptied = await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, first.Id, "RELEASE", 5, new ModuleDocumentDerived(PartyAddress: source, BillTo: source, AllSnapshots: true), null, Ct));
+
+        Assert.Equal((true, true, false), (emptied.PartyAddress is not null, emptied.BillTo is not null, emptied.ShipTo is not null));
+        Assert.Equal(1L, await Host.ScalarAsync("SELECT count(*) FROM kernel.document WHERE id = @id AND ship_to_snapshot IS NULL AND bill_to_snapshot IS NOT NULL", Ct, ("id", first.Id)));
+        JsonObject audit = await Data.AuditAsync(first.Id);
+        Assert.Equal((Data.Address.ToString(), true), (audit["shipTo.addressId"]!["before"]!.GetValue<string>(), audit["shipTo.addressId"]!["after"] is null));
+        Assert.True(audit["shipTo.line1"]!["before"]!["ref"] is not null && audit["shipTo.line1"]!["after"] is null);
+        Assert.DoesNotContain(audit, change => change.Key.StartsWith("billTo.", StringComparison.Ordinal));
+    }
+
+    /// <summary>R-INV-02: the item went from kilograms to pieces while the line of 1.5 kg was a draft. Another value that is too fine stays a defect (the test above).</summary>
+    [Fact]
+    public async Task R_INV_02_S5_10_an_open_quantity_that_is_the_line_s_own_base_quantity_and_too_fine_for_the_new_base_unit_is_refused()
+    {
+        LifecycleTestData lifecycle = new(Host, Ct);
+        Assert.Equal(200, (await lifecycle.UpdateItemAsync(Data.Item, 1, ModuleDocumentTestData.NewKey(), baseUnit: "KGM")).Status);
+        ModuleDocument draft = await Data.DraftAsync(Data.Line(quantity: 1.5m));
+        Assert.Equal(200, (await lifecycle.UpdateItemAsync(Data.Item, 2, ModuleDocumentTestData.NewKey(), baseUnit: "H87")).Status);
+        // With this unit the line is one of the new base unit's, whose decimals then bind the open quantity.
+        await lifecycle.ItemUnitAsync(Data.Item, "KGM", ModuleDocumentTestData.NewKey(), "1");
+
+        Assert.Equal("422 R-INV-02 quantity_precision", await TransitionRefusalAsync(draft, "RELEASE", 1, new ModuleDocumentDerived(Lines: [new(draft.Lines[0].Id, 30m, 1.5m)])));
+    }
+
     [Fact]
     public async Task R_MD_03_S5_7_an_anonymised_party_and_address_leave_no_value_in_the_snapshot_and_not_their_placeholder_texts()
     {

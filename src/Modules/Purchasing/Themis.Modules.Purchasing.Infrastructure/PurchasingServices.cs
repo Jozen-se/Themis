@@ -16,12 +16,16 @@ internal static class PurchasingServices
         services.AddScoped<PurchaseOrderRows>();
         services.AddScoped<ICommandHandler<CreatePurchaseOrder, PurchaseOrderView>, CreatePurchaseOrderHandler>();
         services.AddScoped<ICommandHandler<UpdatePurchaseOrder, PurchaseOrderView>, UpdatePurchaseOrderHandler>();
+        services.AddScoped<ICommandHandler<ReleasePurchaseOrder, PurchaseOrderView>, ReleasePurchaseOrderHandler>();
+        services.AddScoped<ICommandHandler<ReopenPurchaseOrder, PurchaseOrderView>, ReopenPurchaseOrderHandler>();
         services.AddScoped<ICommandHandler<CancelPurchaseOrder, PurchaseOrderView>, CancelPurchaseOrderHandler>();
         services.AddSingleton<ICommandValidator<CreatePurchaseOrder>, CreatePurchaseOrderValidator>();
         services.AddSingleton<ICommandValidator<UpdatePurchaseOrder>, UpdatePurchaseOrderValidator>();
         services.AddSingleton<ICommandValidator<CancelPurchaseOrder>, CancelPurchaseOrderValidator>();
         // Build Brief, Authorisation: a command on an existing record takes its scope from the record.
         services.AddSingleton<IScopeResolver<UpdatePurchaseOrder>, PurchaseOrderScopeResolver>();
+        services.AddSingleton<IScopeResolver<ReleasePurchaseOrder>, PurchaseOrderScopeResolver>();
+        services.AddSingleton<IScopeResolver<ReopenPurchaseOrder>, PurchaseOrderScopeResolver>();
         services.AddSingleton<IScopeResolver<CancelPurchaseOrder>, PurchaseOrderScopeResolver>();
         services.AddScoped<IQueryHandler<GetPurchaseOrder, PurchaseOrderView>, GetPurchaseOrderHandler>();
         services.AddScoped<IQueryHandler<ListPurchaseOrders, PurchaseOrderPage>, ListPurchaseOrdersHandler>();
