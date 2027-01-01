@@ -174,6 +174,8 @@ The organisation reads (`IOrganisationReader` in Contracts, implemented in `Them
 company, the warehouse with its site and company, the business date of a UTC instant in the company's time zone
 (R-TIME-01) and the fiscal period of a business date, rejected with R-LED-04 outside every fiscal year. The company
 is also served by `GET /v1/kernel/companies/{id}` (permission `COMPANY.READ`), the first query of the pipeline.
+Since milestone 3 step 5 it also gives a party role, a party's name without the fixed text of an anonymised one, and a party's addresses; `IMasterDataReader`
+(`Themis.Kernel.MasterData`) gives an item in a company, its units, payment terms and currencies, for the guards of a process module.
 Since milestone 2 step 3 the organisation is also written through the API: see Organisation commands below.
 
 Migrations live in `src/Kernel/Themis.Kernel.Persistence/Migrations` and are generated with the pinned tool:
@@ -982,7 +984,7 @@ the rule id for the journal line's explainability. Step 8 calls it; nothing post
 Step 7 brings the document framework into the kernel (D-39, D-40): the registry tables `document_type`,
 `document_type_status` (since milestone 3 step 1) and `document_transition`, the shared tables `document` and `document_line`, the INVENTORY_ADJUSTMENT extension
 `inventory_adjustment` (one row per document, keyed by the document id, holding `reason_code`) and `number_series`.
-`document_link` waits for the first process module; `attachment` came with milestone 3 step 4 (see Attachments below). The registry is a catalogue in code (`DocumentTypes` in
+`document_link` came with milestone 3 step 5 (see the document contract below); `attachment` came with milestone 3 step 4 (see Attachments below). The registry is a catalogue in code (`DocumentTypes` in
 `Themis.Kernel.Contracts`) that `Themis.Migrator` writes to these tables on every run under `SYSTEM.SEED_CATALOGUE`,
 inserting what is missing and aligning what differs, never removing: INVENTORY_ADJUSTMENT (number on post, not
 gapless, posts inventory and the general ledger), and since milestone 2 step 10 STOCK_STATUS_CHANGE (see Stock status change below) and since step 11 MANUAL_JOURNAL (see Manual journals below), with the transitions CREATE, UPDATE, DISCARD and POST and their event
@@ -1006,6 +1008,9 @@ architecture test holds the event names a command declares to it; nothing checks
 The posting service, the reversal and the posting profile check still read the kernel's list only. A module type that reverses
 must call that status `Reversed`. An event name belongs to one document type only, and to no master data command (D-85); the catalogue check refuses it otherwise.
 
+Each status of a type carries a flag `open` in the registry (`DocumentTypeDefinition.OpenStatuses`, milestone 3 step 5, S5-9, D-90): Draft for the kernel's three
+types. The seeder aligns it and the registry check compares it. Nothing reads it yet: the DEACTIVATE guards still look for Drafts, as before.
+
 **The host checks its document types when it starts** (`DocumentTypeStartupCheck`, P31-6). It builds the catalogue, so a list that breaks a
 registry rule stops the host at start and not at the first command. It then compares the catalogue with the registry in one read-only
 transaction and refuses to start when the registry lacks a type, status or transition, or holds a type's flags differently: run the
@@ -1024,11 +1029,20 @@ draft: an Active company, the line limit, Active items and warehouses.
 
 | Call | What it does | Lock order (R-LED-08) |
 |---|---|---|
-| `ReplaceDraftAsync`, `TransitionAsync` | Change the command's own document under its version | class 1, first |
+| `LockOwnAsync` | Locks the command's own document and reads it, for a command that needs other locks before its write | class 1, first |
+| `ReplaceDraftAsync`, `TransitionAsync` | Change the command's own document under its version | class 1, first; or later, until a document is created, when the command already holds that document |
 | `LockSourceAsync` | Locks one source document, then the claimed lines in id order, and reads both after the locks | class 1a, after the own document |
 | `SystemTransitionAsync` | Moves the source by a system verb, once `LockSourceAsync` has succeeded | holds the lock already |
-| `CreateAsync` | Creates a Draft, with its number when the type is numbered on create | after the source; the number is the last lock |
-| `FindAsync` | Reads a document with its lines | none |
+| `LockCompanyAsync` | Locks the company row FOR SHARE and reads it after the lock | class 1b, after the source |
+| `LockPartyRoleAsync` | Locks one party role row FOR SHARE and reads it after the lock; the company must be locked first | after the company |
+| `LockItemUnitsAsync` | Locks item unit rows FOR SHARE in one statement in id order, and returns them as locked | after the party role |
+| `CreateAsync` | Creates a Draft, with its number when the type is numbered on create | after all of these; the number is the last lock |
+| `CreateLinkAsync` | Links two lines of documents the command holds or created | holds the locks already |
+| `StoreValuesAsync` | Stores personal values of the module's own row | holds the lock already |
+| `FindAsync`, `ListAsync`, `LinksAsync`, `ReadValuesAsync` | Read a document with its lines, a page of headers, links, personal values | none |
+
+`LockOwnAsync` is the class 1 lock of a module command that needs other locks before its write (`SELECT ... FOR UPDATE`), such as the RELEASE of a purchase order: a second
+command on the document waits there and then finds the new version (412). A command that has nothing to lock in between needs no such call; its versioned update is the lock.
 
 The contract throws (500, nothing kept) when a command calls it out of that order. It keeps the order for its own calls only: a module's own
 statements are the module's to place, and a row they lock after a `CreateAsync` that took a number is locked after the last lock class. It also
@@ -1038,8 +1052,30 @@ throws for a document type no module declares, for a transition to `Posted` or `
 A **system verb** starts with `SYSTEM_` (`DocumentTypes.IsSystemVerb`), creates no document and has one target status. No command and no permission carries
 one (`SystemVerbTests`), so no request can ask for it; its audit and outbox events name the command that ran and its user.
 
+**A document with a party** (milestone 3 step 5, release 5-1, S5-3, S5-4, D-90). A type that names a party role (`Supplier`) needs `PartyRoleId` in the header, a role of that
+type in the document's company; any other type has none. Company, currency and party role do not change after CREATE. A line may be in a pack unit: an `ItemUnit` of the item
+with the purpose Purchase on a type with a supplier and Sales on one with a customer; a type without a party is in base units only. `quantity_base` is the exact product of
+quantity and factor (`DecimalBounds.TryMultiplyExact`, in whole numbers, since `decimal` rounds a long product without a sign of it). A product the base unit cannot hold is
+422 `quantity_precision`, never rounded. That helper, called from `DocumentDrafts`, is the only place that decides it for a pack line. An UPDATE writes `quantity_base` again when a factor changed
+since.
+
+A transition may carry what it derived (`ModuleDocumentDerived`): the reason, the exchange rate, three address snapshots, and per line the net amount and the open quantity. All of it
+and the status are one change of the document, one version and one outbox event. A line that changes afterwards loses its two derived fields, and so does a cancelled one; the header keeps its own until the
+next transition replaces them.
+
+**Personal values of a document** (S5-7, C-18, D-66, D-73). The party's name and address in a snapshot are rows of `personal_data_value` under the document's id; the column holds the address id, the
+country and `{"ref": "<row id>"}` per value. The module passes only the ids of the party and the address, and the kernel reads the texts at the transition. Nothing is stored for the name of an
+anonymised party or the fields of an anonymised address: the snapshot then has no such field, and the fixed text that stands in the master data is not copied. Writing a snapshot again makes new rows; the old ones stay until an erasure.
+A module keeps personal values of its own extension row the same way: it registers the fields per entity type and document type (`ModuleClassifiedFields`, in its Contracts project, registered by `Themis.Host`
+and named in `ModuleFields` of `Themis.Migrator`; a test compares the two), calls `StoreValuesAsync` and keeps the ids. `PersonalDataCatalogue` joins these with the kernel's `PersonalDataRegistry`. The audit store
+then writes references for them, the migrator refuses a plain value (exit code 10), and a registered field among the changes passed for the outbox event throws.
+
 Its limits, which reviews look for:
 
+- `ReadValuesAsync` answers for a document id and cannot check that the caller may read that document. A query reads the document under its own READ permission first. It does not ask for
+  AUDIT.READ_PERSONAL_DATA.
+- That the unit of a line exists is held by the commands, not by a constraint: `fk_document_line_unit` went, since a pack code need not be a unit of measure.
+- The status of a locked company, party role or unit is the module's to judge; the contract answers what is stored.
 - The contract does not know which module calls it, so a module could name another module's document type.
 - It does not compare the verb with the command that runs, so a handler could make a declared transition that belongs to another command and its permission.
 - A draft line accepts a negative quantity (zero is a 400). Of the kernel's own drafts an inventory adjustment does too, where it removes stock; a stock status
@@ -1048,7 +1084,8 @@ Its limits, which reviews look for:
   COMPANY.DEACTIVATE counts a Draft of any type.
 
 The fixture module's order and receipt are the pattern (`OrderHandlers`, `ReceiptHandlers`); `ModuleDocumentTests`, `ModuleDocumentRaceTests` and
-`ModuleDocumentContractTests` prove the contract with them on a database of their own. No process module uses it yet.
+`ModuleDocumentContractTests` prove the contract with them on a database of their own. The type `PROBE_PURCHASE` of the tests stands in for the purchase order: `PurchaseDraftContractTests`,
+`PurchaseTransitionContractTests`, `DocumentListAndLinkTests`, `DocumentValueStoreTests` and `PurchaseLockRaceTests`. No process module uses it yet.
 
 The state machine engine (`DocumentStateMachine`, `Themis.Kernel.Documents`) allows a command only if
 `document_transition` lists it for the document's type and current status, else 422 with ruleId `R-DOC-01` and code

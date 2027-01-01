@@ -1,5 +1,6 @@
 using System.Text;
 using Npgsql;
+using Themis.Integration.Tests.Documents;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Organisation;
@@ -96,8 +97,8 @@ internal static class PersonalDataLeakGuard
             }
         }
 
-        // D-66, registry (P8-3): after every test class's commands, every registered field of a Party or Company audit entry is a reference object or null.
-        foreach ((string entityType, IReadOnlySet<string> fields) in PersonalDataRegistry.Fields)
+        // D-66, registry (P8-3): after every test class's commands, every registered field of a Party or Company audit entry is a reference object or null; since milestone 3 step 5 the fields the fixture module classifies too (S5-7).
+        foreach ((string entityType, IReadOnlySet<string> fields) in new PersonalDataCatalogue(ModuleDocumentsDatabase.ModuleFields).Fields)
         {
             await using NpgsqlCommand registry = new(
                 "SELECT a.command_name || ' ' || a.entity_type || ' ' || a.entity_id, c.key FROM kernel.audit_event a CROSS JOIN LATERAL jsonb_each(a.changes) c " +

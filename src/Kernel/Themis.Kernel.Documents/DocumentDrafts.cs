@@ -1,6 +1,7 @@
 using System.Globalization;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
@@ -9,19 +10,24 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Documents;
 
-/// <summary>A line of a draft request, whatever its document type: a stock status change names a to status, an inventory adjustment may name an entered unit cost, and both may name a lot (D-76).</summary>
-internal sealed record DraftLine(int LineNumber, Guid ItemId, decimal Quantity, Guid? WarehouseId, StockStatus StockStatus, StockStatus? ToStockStatus, decimal? EnteredUnitCost, Guid? LotId);
+/// <summary>A line of a draft request, whatever its document type: a stock status change names a to status, an inventory adjustment may name an entered unit cost, and both may name a lot (D-76). A module's line may also name a unit and has price fields (S5-3, S5-4).</summary>
+internal sealed record DraftLine(int LineNumber, Guid ItemId, decimal Quantity, Guid? WarehouseId, StockStatus StockStatus, StockStatus? ToStockStatus, decimal? EnteredUnitCost, Guid? LotId, UnitCode? UnitCode = null, decimal? UnitPrice = null, decimal? PriceUnitQty = null, decimal? DiscountPct = null);
 
 /// <summary>
 /// What the draft commands of the stock document types share (milestone 1 step 7; moved out of the inventory adjustment handlers
 /// unchanged in milestone 2 step 10): resolving the header's warehouse and every line against the company, and matching an
 /// UPDATE's lines by number. Unknown references and references to another company are 400s with their own code and no ruleId, found
 /// inside the transaction and therefore stored as the key's result; the database constraints are the second line of defence (Build
-/// Brief, Errors). A quantity finer than the item's base unit allows is R-INV-02 (422, code quantity_precision).
+/// Brief, Errors). A quantity finer than its unit allows, or a base quantity finer than the base unit allows, is R-INV-02 (422, code
+/// quantity_precision).
 /// </summary>
 internal static class DocumentDrafts
 {
     public const string LineLimitExceeded = "line_limit_exceeded";
+    public const string LineUnitNotAllowed = "line_unit_not_allowed";
+
+    /// <summary>The most decimals a quantity has in a pack unit whose code is no unit of measure: those of the column, numeric(20,6) (S5-3).</summary>
+    public const int PackUnitDecimals = InventoryAdjustmentValidation.QuantityScale;
 
     /// <summary>
     /// RR-54: more lines than the effective document.max_lines at the installation or the company is a 400, read inside the
@@ -58,8 +64,11 @@ internal static class DocumentDrafts
             : Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Warehouse {warehouse} is {found.Status}; a draft names only an Active warehouse.");
     }
 
-    /// <summary>The lines as they will be stored: item snapshot, base unit, quantity at the unit's decimals, warehouse from the line or the header.</summary>
-    public static async Task<Result<IReadOnlyList<DocumentLineRow>>> ResolveLinesAsync(IUnitOfWork unitOfWork, Guid documentId, Guid companyId, Guid? headerWarehouse, IReadOnlyList<DraftLine> inputs, CancellationToken cancellationToken)
+    /// <summary>
+    /// The lines as they will be stored: item snapshot, unit, quantity at the unit's decimals, base quantity, warehouse from the line or the
+    /// header. A line may be in a pack unit only when the caller names the purpose the pack unit must have; the kernel's own types name none.
+    /// </summary>
+    public static async Task<Result<IReadOnlyList<DocumentLineRow>>> ResolveLinesAsync(IUnitOfWork unitOfWork, Guid documentId, Guid companyId, Guid? headerWarehouse, IReadOnlyList<DraftLine> inputs, ItemUnitPurpose? packPurpose, CancellationToken cancellationToken)
     {
         List<DocumentLineRow> lines = [];
         foreach (DraftLine input in inputs)
@@ -73,10 +82,10 @@ internal static class DocumentDrafts
                 return Error.Validation("line_item_unknown", $"Line {input.LineNumber}: item {input.ItemId} is not set up in company {companyId}.", details: With(details, "itemId"));
             }
 
-            // R-INV-02: a quantity in the base unit carries at most the unit's decimals; a finer value is a rule violation (422).
-            if (!Quantity.FitsUnit(input.Quantity, item.UnitDecimals))
+            Result<LineQuantity> quantity = await ResolveQuantityAsync(unitOfWork, input, item, packPurpose, details, cancellationToken);
+            if (quantity.IsFailure)
             {
-                return Error.Rule("R-INV-02", Quantity.PrecisionCode, $"Line {input.LineNumber}: quantity {input.Quantity} has more decimals than unit {item.BaseUnit} allows ({item.UnitDecimals}).", With(details, "quantity"));
+                return Result<IReadOnlyList<DocumentLineRow>>.Failure(quantity.Errors);
             }
 
             // R-DOC-01 (milestone 2 step 7, P7-6): a plain check on the item's row in the company; POST decides after the company row lock.
@@ -125,13 +134,51 @@ internal static class DocumentDrafts
                 }
             }
 
-            // Milestone 1: the base unit only, so the base quantity is the quantity (factor 1); costs are set at posting (step 8).
-            decimal quantity = DecimalRounding.AtScale(input.Quantity, item.UnitDecimals);
-            lines.Add(new DocumentLineRow(EntityId.New(), documentId, input.LineNumber, LineStatus.Open, input.ItemId, item.Description, quantity, item.BaseUnit, quantity, warehouse, input.StockStatus,
-                input.EnteredUnitCost is { } cost ? DecimalRounding.Trim(cost) : null, UnitCost: null, CostAmount: null, Version: 1, item.UnitDecimals, input.ToStockStatus, input.LotId));
+            // Costs are set at posting (step 8), the line net amount and the open quantity by a transition of a module's document.
+            lines.Add(new DocumentLineRow(EntityId.New(), documentId, input.LineNumber, LineStatus.Open, input.ItemId, item.Description, quantity.Value.Entered, quantity.Value.Unit, quantity.Value.Base, warehouse, input.StockStatus,
+                Trimmed(input.EnteredUnitCost), UnitCost: null, CostAmount: null, Version: 1, item.UnitDecimals, input.ToStockStatus, input.LotId, Trimmed(input.UnitPrice), Trimmed(input.PriceUnitQty), Trimmed(input.DiscountPct)));
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// The quantity of a line in its unit and in the base unit (R-INV-02, S5-3). Without a unit, or in the base unit, both are the same. Every
+    /// decision on the decimals of a line's quantity is made here; the product with the factor is exact, never rounded.
+    /// </summary>
+    private static async Task<Result<LineQuantity>> ResolveQuantityAsync(IUnitOfWork unitOfWork, DraftLine input, ItemSnapshot item, ItemUnitPurpose? packPurpose, Dictionary<string, string> details, CancellationToken cancellationToken)
+    {
+        string unit = input.UnitCode?.Value ?? item.BaseUnit;
+        PackUnit? pack = null;
+        if (unit != item.BaseUnit)
+        {
+            pack = packPurpose is { } purpose ? await DocumentStore.PackUnitAsync(unitOfWork, input.ItemId, UnitCode.From(unit), purpose, cancellationToken) : null;
+            if (pack is null)
+            {
+                return Error.Rule(PostingGuardCodes.RuleId, LineUnitNotAllowed, $"Line {input.LineNumber}: unit {unit} is neither the base unit {item.BaseUnit} of item {input.ItemId}{(packPurpose is null ? string.Empty : $" nor one of its units for {packPurpose}")}.", With(details, "unitCode"));
+            }
+        }
+
+        int decimals = pack is null ? item.UnitDecimals : pack.Decimals ?? PackUnitDecimals;
+        if (!Quantity.FitsUnit(input.Quantity, decimals))
+        {
+            return Error.Rule("R-INV-02", Quantity.PrecisionCode, $"Line {input.LineNumber}: quantity {input.Quantity} has more decimals than unit {unit} allows ({decimals}).", With(details, "quantity"));
+        }
+
+        if (pack is null)
+        {
+            decimal quantity = DecimalRounding.AtScale(input.Quantity, item.UnitDecimals);
+            return new LineQuantity(quantity, unit, quantity);
+        }
+
+        if (!DecimalBounds.ProductFitsNumeric(input.Quantity, pack.FactorToBase, InventoryAdjustmentValidation.QuantityPrecision, InventoryAdjustmentValidation.QuantityScale))
+        {
+            return Error.Validation(InventoryAdjustmentValidation.ValueOutOfRangeCode, $"Line {input.LineNumber}: quantity {input.Quantity} {unit} is too large in the base unit {item.BaseUnit}.", details: With(details, "quantity"));
+        }
+
+        return DecimalBounds.TryMultiplyExact(input.Quantity, pack.FactorToBase, item.UnitDecimals, out decimal quantityBase)
+            ? new LineQuantity(AtUnit(input.Quantity, pack.Decimals), unit, quantityBase)
+            : Error.Rule("R-INV-02", Quantity.PrecisionCode, $"Line {input.LineNumber}: quantity {input.Quantity} {unit} has more decimals in the base unit {item.BaseUnit} than it allows ({item.UnitDecimals}).", With(details, "quantity"));
     }
 
     /// <summary>
@@ -167,14 +214,15 @@ internal static class DocumentDrafts
                 continue;
             }
 
-            DocumentLineRow kept = line with { Id = current.Id, LineStatus = current.LineStatus, UnitCost = current.UnitCost, CostAmount = current.CostAmount, Version = current.Version };
+            DocumentLineRow kept = line with { Id = current.Id, LineStatus = current.LineStatus, UnitCost = current.UnitCost, CostAmount = current.CostAmount, LineNetAmount = current.LineNetAmount, OpenQuantityBase = current.OpenQuantityBase, Version = current.Version };
             if (DocumentAudit.SameContent(current, kept))
             {
                 stored.Add(current);
                 continue;
             }
 
-            DocumentLineRow changed = kept with { Version = current.Version + 1 };
+            // D-90 (design note 5-1, Q6): what a transition derived belongs to the line as it was.
+            DocumentLineRow changed = kept with { LineNetAmount = null, OpenQuantityBase = null, Version = current.Version + 1 };
             await DocumentStore.UpdateLineAsync(unitOfWork, changed, now, by, cancellationToken);
             Record(context, lineEvents, current, changed, LineChange.Changed);
             stored.Add(changed);
@@ -182,13 +230,18 @@ internal static class DocumentDrafts
 
         foreach (DocumentLineRow left in byNumber.Values.Where(line => line.LineStatus != LineStatus.Cancelled))
         {
-            DocumentLineRow cancelled = left with { LineStatus = LineStatus.Cancelled, Version = left.Version + 1 };
+            DocumentLineRow cancelled = left with { LineStatus = LineStatus.Cancelled, LineNetAmount = null, OpenQuantityBase = null, Version = left.Version + 1 };
             await DocumentStore.UpdateLineAsync(unitOfWork, cancelled, now, by, cancellationToken);
             Record(context, lineEvents, left, cancelled, LineChange.Cancelled);
         }
 
         return (stored, lineEvents);
     }
+
+    /// <summary>A quantity at its unit's decimals, or without trailing zeros in a pack unit that is no unit of measure (D-37).</summary>
+    internal static decimal AtUnit(decimal quantity, int? decimals) => decimals is { } scale ? DecimalRounding.AtScale(quantity, scale) : DecimalRounding.Trim(quantity);
+
+    private static decimal? Trimmed(decimal? value) => value is { } number ? DecimalRounding.Trim(number) : null;
 
     internal static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -204,7 +257,7 @@ internal static class DocumentDrafts
         return merged;
     }
 
-    private static void Record(ICommandContext context, List<DocumentLineEvent> events, DocumentLineRow? before, DocumentLineRow after, LineChange change)
+    internal static void Record(ICommandContext context, List<DocumentLineEvent> events, DocumentLineRow? before, DocumentLineRow after, LineChange change)
     {
         IReadOnlyDictionary<string, FieldChange> changes = DocumentAudit.LineChanges(before, after);
         context.Audit.Record(DocumentAudit.LineEntity, after.Id, changes);
@@ -216,4 +269,6 @@ internal static class DocumentDrafts
         details["field"] = field;
         return details;
     }
+
+    private sealed record LineQuantity(decimal Entered, string Unit, decimal Base);
 }

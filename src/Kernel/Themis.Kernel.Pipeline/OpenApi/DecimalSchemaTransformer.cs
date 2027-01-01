@@ -44,7 +44,7 @@ internal sealed class DecimalSchemaTransformer : IOpenApiSchemaTransformer
             {
                 schema.Format = "date";
             }
-            else if (type == typeof(Primitives.Rate) || type == typeof(Primitives.Percent))
+            else if (type == typeof(Primitives.Rate) || type == typeof(Primitives.Percent) || type == typeof(Primitives.UnitPrice))
             {
                 schema.Format = Format;
                 schema.Pattern = Pattern;

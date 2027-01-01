@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
 
@@ -16,6 +17,8 @@ internal static class KernelDocumentServices
         services.AddSingleton(provider => new DocumentTypeCatalogue(provider.GetServices<ModuleDocumentTypes>()));
         services.AddSingleton<IDocumentStateMachine, DocumentStateMachine>();
         services.AddSingleton<INumberSeriesService, NumberSeriesService>();
+        // S5-7 (D-90): the classified fields, which the contract below keeps out of its events; the same registration as beside the audit store.
+        services.TryAddSingleton(provider => new PersonalDataCatalogue(provider.GetServices<ModuleClassifiedFields>()));
         // C-8 (P31-6): the contract through which a process module reaches the documents of its own types.
         services.AddSingleton<IModuleDocuments, ModuleDocuments>();
         // R-DOC-01 (D-77, RR-45): after a change of format a series can form a number it already gave; the unique index refuses it and the counter keeps its place.

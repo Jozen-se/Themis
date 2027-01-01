@@ -114,7 +114,7 @@ internal sealed class CreateStockStatusChangeHandler : ICommandHandler<CreateSto
         }
 
         Guid id = EntityId.New();
-        Result<IReadOnlyList<DocumentLineRow>> lines = await DocumentDrafts.ResolveLinesAsync(unitOfWork, id, command.CompanyId, warehouse.Value, StockStatusChangeDrafts.Lines(command.Lines), cancellationToken);
+        Result<IReadOnlyList<DocumentLineRow>> lines = await DocumentDrafts.ResolveLinesAsync(unitOfWork, id, command.CompanyId, warehouse.Value, StockStatusChangeDrafts.Lines(command.Lines), packPurpose: null, cancellationToken);
         if (lines.IsFailure)
         {
             return Result<StockStatusChangeView>.Failure(lines.Errors);
@@ -201,7 +201,7 @@ internal sealed class UpdateStockStatusChangeHandler : ICommandHandler<UpdateSto
             return Result<StockStatusChangeView>.Failure(warehouse.Errors);
         }
 
-        Result<IReadOnlyList<DocumentLineRow>> wanted = await DocumentDrafts.ResolveLinesAsync(unitOfWork, before.Id, before.CompanyId, warehouse.Value, StockStatusChangeDrafts.Lines(command.Lines), cancellationToken);
+        Result<IReadOnlyList<DocumentLineRow>> wanted = await DocumentDrafts.ResolveLinesAsync(unitOfWork, before.Id, before.CompanyId, warehouse.Value, StockStatusChangeDrafts.Lines(command.Lines), packPurpose: null, cancellationToken);
         if (wanted.IsFailure)
         {
             return Result<StockStatusChangeView>.Failure(wanted.Errors);

@@ -13,6 +13,8 @@ internal static class KernelMasterDataServices
 {
     public static IServiceCollection AddKernelMasterData(this IServiceCollection services)
     {
+        // Milestone 3 step 5 (S5-4, D-90): what a process module reads for its documents.
+        services.AddSingleton<IMasterDataReader, MasterDataReader>();
         services.AddScoped<ICommandHandler<CreateItem, ItemView>, CreateItemHandler>();
         services.AddSingleton<ICommandValidator<CreateItem>, CreateItemValidator>();
         // RR-45: the unique index behind R-MD-05, so a race past the handler's check is the rule's rejection, not a 500.

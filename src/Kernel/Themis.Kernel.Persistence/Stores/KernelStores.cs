@@ -67,11 +67,18 @@ internal sealed class KernelInstallationStatusStore : IInstallationStatusStore
 
 /// <summary>
 /// Audit events on the command's unit of work, insert only (R-AUD-01, R-LED-06), each carrying the command id (D-51). Since
-/// milestone 2 step 8a every entry's changes go through the reference function, so each field the personal data registry
-/// lists is stored as a reference to its PersonalDataValue row, written in the same transaction (D-66, D-73, P8-3).
+/// milestone 2 step 8a every entry's changes go through the reference function, so each field the personal data catalogue
+/// lists, the kernel's and since milestone 3 step 5 the modules', is stored as a reference to its PersonalDataValue row, written in the same transaction (D-66, D-73, P8-3).
 /// </summary>
 internal sealed class KernelAuditStore : IAuditStore
 {
+    private readonly PersonalDataCatalogue _classified;
+
+    public KernelAuditStore(PersonalDataCatalogue classified)
+    {
+        _classified = classified;
+    }
+
     public async Task AddAsync(IKernelUnitOfWork unitOfWork, ICommandContext commandContext, string commandName, IReadOnlyList<AuditEntry> entries, CancellationToken cancellationToken)
     {
         if (entries.Count == 0)
@@ -92,7 +99,7 @@ internal sealed class KernelAuditStore : IAuditStore
                 EntityType = entry.EntityType,
                 EntityId = entry.EntityId,
                 // D-66, P8-3: the one reference function, for every entry; no handler marks a field.
-                Changes = PersonalDataReferences.ChangesJsonWithReferences(context, entry.EntityType, entry.EntityId, entry.Changes, commandContext.Now),
+                Changes = PersonalDataReferences.ChangesJsonWithReferences(context, _classified, entry.EntityType, entry.EntityId, entry.Changes, commandContext.Now),
                 IdempotencyKey = commandContext.IdempotencyKey.Value,
                 CorrelationId = commandContext.CorrelationId.Value,
             });

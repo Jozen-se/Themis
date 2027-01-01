@@ -24,6 +24,9 @@ internal sealed class DocumentTypeStatus : MasterDataRow
     public required string DocumentType { get; set; }
 
     public required string Status { get; set; }
+
+    /// <summary>A document in this status still has something to come (D-90, S5-9): the DEACTIVATE guards read it from release 5-4.</summary>
+    public bool Open { get; set; }
 }
 
 /// <summary>One transition of a document type's state machine (R-DOC-01) with the name of the event it writes (D-44); system-owned like the type.</summary>
@@ -79,6 +82,18 @@ internal sealed class Document : MasterDataRow
     public Guid? ReversedBy { get; set; }
 
     public DateOnly? ReversalPostingDate { get; set; }
+
+    /// <summary>The supplier or customer role of a module's document, of the document's company (C-22, D-90).</summary>
+    public Guid? PartyRoleId { get; set; }
+
+    public decimal? ExchangeRate { get; set; }
+
+    /// <summary>The address id and country code in plain text, every other field a reference to a PersonalDataValue row (D-73, C-18); so the next two.</summary>
+    public string? BillToSnapshot { get; set; }
+
+    public string? ShipToSnapshot { get; set; }
+
+    public string? PartyAddressSnapshot { get; set; }
 }
 
 /// <summary>Phase 0 Specification, DocumentLine: the company is stored and tied to the document's by a composite foreign key (Company scope convention).</summary>
@@ -125,6 +140,35 @@ internal sealed class DocumentLine : MasterDataRow
     public decimal? Amount { get; set; }
 
     public required string LineStatus { get; set; }
+
+    /// <summary>The price for PriceUnitQty of the line's unit, in the document's currency (C-22); set by a module's document only, as the next four.</summary>
+    public decimal? UnitPrice { get; set; }
+
+    public decimal? PriceUnitQty { get; set; }
+
+    public decimal? DiscountPct { get; set; }
+
+    /// <summary>Derived by a transition of the document, as OpenQuantityBase (D-90).</summary>
+    public decimal? LineNetAmount { get; set; }
+
+    public decimal? OpenQuantityBase { get; set; }
+}
+
+/// <summary>Phase 0 Specification, DocumentLink: a quantity, in the base unit, that one document line takes from another.</summary>
+internal sealed class DocumentLink : MasterDataRow
+{
+    public required Guid CompanyId { get; set; }
+
+    /// <summary>The line the link starts from, such as the order line that a receipt line fulfils.</summary>
+    public required Guid FromLineId { get; set; }
+
+    public required Guid ToLineId { get; set; }
+
+    public required string LinkType { get; set; }
+
+    public required decimal QuantityBase { get; set; }
+
+    public decimal? Amount { get; set; }
 }
 
 /// <summary>Phase 0 Specification, type-specific header extension of INVENTORY_ADJUSTMENT (D-16, D-39): one row per document, keyed by the document id.</summary>

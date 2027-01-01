@@ -101,6 +101,8 @@ internal sealed class KernelDbContext : DbContext
 
     public DbSet<DocumentLine> DocumentLines => Set<DocumentLine>();
 
+    public DbSet<DocumentLink> DocumentLinks => Set<DocumentLink>();
+
     public DbSet<InventoryAdjustment> InventoryAdjustments => Set<InventoryAdjustment>();
 
     public DbSet<StockStatusChange> StockStatusChanges => Set<StockStatusChange>();

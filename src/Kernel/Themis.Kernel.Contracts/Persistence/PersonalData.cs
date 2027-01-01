@@ -1,3 +1,4 @@
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Contracts.Persistence;
@@ -10,7 +11,9 @@ namespace Themis.Kernel.Contracts.Persistence;
 /// duplicate keys are classified too, but they are never audited (P8-3). Field names are the audit changes' names.
 /// The user's external subject, display name, email and the reason of its commands joined with step 13, the fields of
 /// an address and of a contact, and the incoterm place and the BLOCK reason of a party role, with milestone 3 step 3 (D-88), and
-/// the file name of an attachment with step 4 (D-89); bank accounts join when they are built.
+/// the file name of an attachment with step 4 (D-89), and the party name and address fields of a document's snapshots with step 5
+/// (D-90); bank accounts join when they are built. The fields a process module classifies are not listed here:
+/// <see cref="PersonalDataCatalogue"/> adds them.
 /// </summary>
 public static class PersonalDataRegistry
 {
@@ -21,6 +24,7 @@ public static class PersonalDataRegistry
     public const string ContactEntity = "Contact";
     public const string PartyRoleEntity = "PartyRole";
     public const string AttachmentEntity = "Attachment";
+    public const string DocumentEntity = "Document";
 
     /// <summary>The registered fields of each entity type, compared ordinally.</summary>
     public static IReadOnlyDictionary<string, IReadOnlySet<string>> Fields { get; } = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
@@ -32,10 +36,57 @@ public static class PersonalDataRegistry
         [ContactEntity] = new HashSet<string>(StringComparer.Ordinal) { "name", "email", "phone", "jobTitle" },
         [PartyRoleEntity] = new HashSet<string>(StringComparer.Ordinal) { "incotermPlace", "reason" },
         [AttachmentEntity] = new HashSet<string>(StringComparer.Ordinal) { "fileName" },
+        [DocumentEntity] = new HashSet<string>(DocumentSnapshots.ClassifiedFields, StringComparer.Ordinal),
     };
 
     public static bool IsRegistered(string entityType, string field) =>
         Fields.TryGetValue(entityType, out IReadOnlySet<string>? fields) && fields.Contains(field);
+}
+
+/// <summary>
+/// The classified fields of one audit entity type of a process module (C-18, S5-7, D-90), declared in the module's Contracts project. The entity
+/// type is one whose rows belong to a document of <paramref name="DocumentType"/>, such as the module's extension row. The host registers
+/// one per entity type; Themis.Migrator names the same lists.
+/// </summary>
+public sealed record ModuleClassifiedFields(string EntityType, string DocumentType, IReadOnlyList<string> Fields);
+
+/// <summary>
+/// The classified audit fields of the installation in code: the kernel's own (<see cref="PersonalDataRegistry"/>) and those of its modules
+/// (S5-7, D-90). The audit store writes a reference in place of every value of these fields, and the document contract keeps them out of its
+/// outbox events. An entity type declared twice, by two modules or by a module and the kernel, is refused when the catalogue is built.
+/// </summary>
+public sealed class PersonalDataCatalogue
+{
+    private readonly Dictionary<string, IReadOnlySet<string>> _fields;
+    private readonly Dictionary<string, ModuleClassifiedFields> _modules = new(StringComparer.Ordinal);
+
+    public PersonalDataCatalogue(IEnumerable<ModuleClassifiedFields> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        _fields = new(PersonalDataRegistry.Fields, StringComparer.Ordinal);
+        foreach (ModuleClassifiedFields module in modules)
+        {
+            if (!_fields.TryAdd(module.EntityType, new HashSet<string>(module.Fields, StringComparer.Ordinal)))
+            {
+                throw new InvalidOperationException($"The classified fields of {module.EntityType} are declared twice; one module, or the kernel, declares them.");
+            }
+
+            _modules.Add(module.EntityType, module);
+        }
+    }
+
+    /// <summary>The kernel's list alone, for what runs without a module: the migrator's seeders.</summary>
+    public static PersonalDataCatalogue KernelOnly { get; } = new([]);
+
+    public IReadOnlyDictionary<string, IReadOnlySet<string>> Fields => _fields;
+
+    public bool IsRegistered(string entityType, string field) => _fields.TryGetValue(entityType, out IReadOnlySet<string>? fields) && fields.Contains(field);
+
+    /// <summary>True when a module classified the field for an entity type of its document type.</summary>
+    public bool IsClassifiedForDocumentType(string documentType, string field) => _modules.Values.Any(module => module.DocumentType == documentType && module.Fields.Contains(field, StringComparer.Ordinal));
+
+    /// <summary>True when a module declared the entity type for its document type.</summary>
+    public bool BelongsToDocumentType(string entityType, string documentType) => _modules.TryGetValue(entityType, out ModuleClassifiedFields? module) && module.DocumentType == documentType;
 }
 
 /// <summary>The permission that lets a caller read a classified value through the resolver (D-73; Sensitive, installation scope).</summary>

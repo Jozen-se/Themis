@@ -29,10 +29,12 @@ one, can do the same.
 | `20261230075105_ItemUnitAndReplenishment` | `kernel.item_company` |
 | `20261230221747_AddressAndContact` | `kernel.site` |
 | `20261231122819_PartyRole` | `kernel.item_company`, `kernel.address` |
+| `20270101063416_DocumentContractPurchaseOrder` | `kernel.document`, `kernel.document_line`; also builds an index on `kernel.document` |
 
 The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
 `log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
-not been measured. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
+not been measured, but for one: the new checks of `20270101063416_DocumentContractPurchaseOrder` on one million document lines took about 170 ms on one
+development machine with the rows just written. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
 new installation they all run on empty tables.
 
 ## Run the migrator before the new host

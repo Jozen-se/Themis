@@ -33,9 +33,14 @@ internal sealed record DocumentRow(
     StockStatusReasonCode? StatusReasonCode = null,
     string? JournalDescription = null,
     Guid? CreatedBy = null,
-    Guid? UpdatedBy = null);
+    Guid? UpdatedBy = null,
+    Guid? PartyRoleId = null,
+    decimal? ExchangeRate = null,
+    string? PartyAddressSnapshot = null,
+    string? BillToSnapshot = null,
+    string? ShipToSnapshot = null);
 
-/// <summary>An Item line as stored, with its unit's decimals for presentation (D-37).</summary>
+/// <summary>An Item line as stored, with the decimals of the unit its base quantity is in, for presentation (D-37). The last five are a module's (C-22): the price fields, and the two a transition derives.</summary>
 internal sealed record DocumentLineRow(
     Guid Id,
     Guid DocumentId,
@@ -54,7 +59,15 @@ internal sealed record DocumentLineRow(
     long Version,
     int UnitDecimals,
     StockStatus? ToStockStatus = null,
-    Guid? LotId = null);
+    Guid? LotId = null,
+    decimal? UnitPrice = null,
+    decimal? PriceUnitQty = null,
+    decimal? DiscountPct = null,
+    decimal? LineNetAmount = null,
+    decimal? OpenQuantityBase = null);
+
+/// <summary>A pack unit of an item as a line uses it (S5-3): its factor, and the decimals of the unit of measure with its code, or null for a pack code that is none.</summary>
+internal sealed record PackUnit(decimal FactorToBase, int? Decimals);
 
 /// <summary>What a line takes from its item in the document's company (D-43): the description snapshot, the base unit and its decimals, and the ItemCompany status the draft commands check (milestone 2 step 7, P7-6).</summary>
 internal sealed record ItemSnapshot(string Description, string BaseUnit, int UnitDecimals, MasterDataStatus Status);
@@ -70,8 +83,8 @@ internal sealed record ItemPostingData(ItemType ItemType, LotTracking LotTrackin
 /// </summary>
 internal static class DocumentStore
 {
-    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, coalesce(a.version, s.version, m.version), d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date, s.reason_code, m.description, d.created_by, d.updated_by";
-    private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals, l.to_stock_status, l.lot_id";
+    private const string DocumentColumns = "d.id, d.company_id, d.document_type, d.status, d.document_number, d.draft_reference, d.document_date, d.posting_date, d.currency, d.warehouse_id, d.external_reference, d.posted_at, d.posted_by, d.version, a.reason_code, coalesce(a.version, s.version, m.version), d.reason, d.reversed_at, d.reversed_by, d.reversal_posting_date, s.reason_code, m.description, d.created_by, d.updated_by, d.party_role_id, d.exchange_rate, d.party_address_snapshot, d.bill_to_snapshot, d.ship_to_snapshot";
+    private const string LineColumns = "l.id, l.document_id, l.line_number, l.line_status, l.item_id, l.description, l.quantity, l.unit_code, l.quantity_base, l.warehouse_id, l.stock_status, l.entered_unit_cost, l.unit_cost, l.cost_amount, l.version, u.decimals, l.to_stock_status, l.lot_id, CASE WHEN p.id IS NULL THEN coalesce(u.decimals, b.decimals) ELSE b.decimals END, l.unit_price, l.price_unit_qty, l.discount_pct, l.line_net_amount, l.open_quantity_base";
 
     public static async Task<DocumentRow?> FindAsync(IUnitOfWork unitOfWork, Guid id, Guid? companyId, CancellationToken cancellationToken)
     {
@@ -91,13 +104,42 @@ internal static class DocumentStore
         return rows.Count == 0 ? null : rows[0];
     }
 
-    /// <summary>Every Item line of the document (a manual journal's Account lines are read by ManualJournalStore), Cancelled ones included, in line number order.</summary>
+    /// <summary>A page of the documents of one type in a company, in id order, without their lines; the caller asks for one row more than it returns.</summary>
+    public static Task<IReadOnlyList<DocumentRow>> ListAsync(IUnitOfWork unitOfWork, string documentType, Guid companyId, IReadOnlyCollection<DocumentStatusCode>? statuses, Guid? partyRoleId, Guid? after, int limit, CancellationToken cancellationToken)
+    {
+        string inStatus = statuses is null ? string.Empty : " AND d.status = ANY(@statuses)";
+        string ofRole = partyRoleId is null ? string.Empty : " AND d.party_role_id = @role";
+        string afterId = after is null ? string.Empty : " AND d.id > @after";
+        return unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            $"""
+            SELECT {DocumentColumns}
+            FROM kernel.document d
+            LEFT JOIN kernel.inventory_adjustment a ON a.id = d.id
+            LEFT JOIN kernel.stock_status_change s ON s.id = d.id
+            LEFT JOIN kernel.manual_journal m ON m.id = d.id
+            WHERE d.company_id = @company AND d.document_type = @type{inStatus}{ofRole}{afterId}
+            ORDER BY d.id
+            LIMIT @limit
+            """,
+            new Dictionary<string, object?> { ["company"] = companyId, ["type"] = documentType, ["statuses"] = statuses?.Select(status => status.Value).ToArray(), ["role"] = partyRoleId, ["after"] = after, ["limit"] = limit },
+            ReadDocument,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Every Item line of the document (a manual journal's Account lines are read by ManualJournalStore), Cancelled ones included, in line number
+    /// order. A line in a pack unit has a unit code that need not be a unit of measure (S5-3), so that table is joined for its decimals only and
+    /// leaves no line out.
+    /// </summary>
     public static Task<IReadOnlyList<DocumentLineRow>> LinesAsync(IUnitOfWork unitOfWork, Guid documentId, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel,
             $"""
             SELECT {LineColumns}
             FROM kernel.document_line l
-            JOIN kernel.unit_of_measure u ON u.code = l.unit_code
+            JOIN kernel.item i ON i.id = l.item_id
+            JOIN kernel.unit_of_measure b ON b.code = i.base_unit
+            LEFT JOIN kernel.unit_of_measure u ON u.code = l.unit_code
+            LEFT JOIN kernel.item_unit p ON p.item_id = l.item_id AND p.unit_code = l.unit_code
             WHERE l.document_id = @document
             ORDER BY l.line_number
             """,
@@ -118,6 +160,22 @@ internal static class DocumentStore
             """,
             new Dictionary<string, object?> { ["item"] = itemId, ["company"] = companyId },
             reader => new ItemSnapshot(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), Enum.Parse<MasterDataStatus>(reader.GetString(3))),
+            cancellationToken);
+        return rows.Count == 0 ? null : rows[0];
+    }
+
+    /// <summary>The item's pack unit with the code and the purpose (S5-3, R-UOM-01), or null when it has none.</summary>
+    public static async Task<PackUnit?> PackUnitAsync(IUnitOfWork unitOfWork, Guid itemId, UnitCode unit, ItemUnitPurpose purpose, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<PackUnit> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT p.factor_to_base, u.decimals
+            FROM kernel.item_unit p
+            LEFT JOIN kernel.unit_of_measure u ON u.code = p.unit_code
+            WHERE p.item_id = @item AND p.unit_code = @unit AND CASE WHEN @purchase THEN p.for_purchase ELSE p.for_sales END
+            """,
+            new Dictionary<string, object?> { ["item"] = itemId, ["unit"] = unit.Value, ["purchase"] = purpose == ItemUnitPurpose.Purchase },
+            reader => new PackUnit(reader.GetDecimal(0), reader.IsDBNull(1) ? null : reader.GetInt32(1)),
             cancellationToken);
         return rows.Count == 0 ? null : rows[0];
     }
@@ -177,7 +235,7 @@ internal static class DocumentStore
             new Dictionary<string, object?> { ["id"] = id, ["number"] = number },
             cancellationToken);
 
-    /// <summary>Lock class 1a (R-LED-08, D-82): the row of the source document a module's command claims.</summary>
+    /// <summary>The document row, exclusive (R-LED-08): lock class 1a for the source document a module's command claims (D-82), and class 1 for its own document when it takes other locks before its write (D-90).</summary>
     public static Task LockDocumentAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
         unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.document WHERE id = @id FOR UPDATE", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
 
@@ -189,7 +247,23 @@ internal static class DocumentStore
             reader => reader.GetGuid(0),
             cancellationToken);
 
-    /// <summary>The company a warehouse belongs to, or null when the warehouse does not exist.</summary>
+    /// <summary>Lock class 1b (R-LED-08, D-90): the company row of a module's command, shared with postings and with other documents; a COMPANY command waits for it. False when no such company is visible.</summary>
+    public static async Task<bool> LockCompanyAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.company WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = id }, cancellationToken) is Guid;
+
+    /// <summary>After the company row (D-90): the party role of the document, shared; a PARTY_ROLE command waits for it.</summary>
+    public static async Task<bool> LockPartyRoleAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.party_role WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = id }, cancellationToken) is Guid;
+
+    /// <summary>After the party role (D-90): the item units of the document's lines, shared, in one statement in id order, and the rows as locked; an ITEM_UNIT.UPDATE waits for them.</summary>
+    public static Task<IReadOnlyList<ItemUnitView>> LockItemUnitsAsync(IUnitOfWork unitOfWork, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT id, item_id, unit_code, factor_to_base, for_sales, for_purchase, version FROM kernel.item_unit WHERE id = ANY(@ids) ORDER BY id FOR SHARE",
+            new Dictionary<string, object?> { ["ids"] = ids.ToArray() },
+            reader => new ItemUnitView(reader.GetGuid(0), reader.GetGuid(1), UnitCode.From(reader.GetString(2)), Rate.From(reader.GetDecimal(3)),
+                [.. new[] { (ItemUnitPurpose.Sales, reader.GetBoolean(4)), (ItemUnitPurpose.Purchase, reader.GetBoolean(5)) }.Where(purpose => purpose.Item2).Select(purpose => purpose.Item1)], reader.GetInt64(6)),
+            cancellationToken);
+
     /// <summary>The warehouse's company and status, or null when it does not exist (the status since milestone 2 step 7, P7-6).</summary>
     public static async Task<(Guid CompanyId, MasterDataStatus Status)?> WarehouseAsync(IUnitOfWork unitOfWork, Guid warehouseId, CancellationToken cancellationToken)
     {
@@ -204,8 +278,8 @@ internal static class DocumentStore
     public static Task InsertDocumentAsync(IUnitOfWork unitOfWork, DocumentRow document, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.document (id, company_id, document_type, status, document_number, draft_reference, document_date, posting_date, currency, warehouse_id, external_reference, created_at, created_by, updated_at, updated_by, version)
-            VALUES (@id, @company, @type, @status, @number, @reference, @date, @postingDate, @currency, @warehouse, @external, @now, @by, @now, @by, @version)
+            INSERT INTO kernel.document (id, company_id, document_type, status, document_number, draft_reference, document_date, posting_date, currency, warehouse_id, external_reference, party_role_id, created_at, created_by, updated_at, updated_by, version)
+            VALUES (@id, @company, @type, @status, @number, @reference, @date, @postingDate, @currency, @warehouse, @external, CAST(@partyRole AS uuid), @now, @by, @now, @by, @version)
             """,
             new Dictionary<string, object?>
             {
@@ -220,6 +294,7 @@ internal static class DocumentStore
                 ["currency"] = document.Currency,
                 ["warehouse"] = document.WarehouseId,
                 ["external"] = document.ExternalReference,
+                ["partyRole"] = document.PartyRoleId,
                 ["now"] = now,
                 ["by"] = by.Value,
                 ["version"] = document.Version,
@@ -269,8 +344,8 @@ internal static class DocumentStore
     public static Task InsertLineAsync(IUnitOfWork unitOfWork, Guid companyId, DocumentLineRow line, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, lot_id, stock_status, to_stock_status, entered_unit_cost, unit_cost, cost_amount, line_status, created_at, created_by, updated_at, updated_by, version)
-            VALUES (@id, @company, @document, @number, @lineType, @item, @description, @quantity, @unit, @quantityBase, @warehouse, @lot, @stockStatus, @toStockStatus, @enteredCost, @unitCost, @costAmount, @status, @now, @by, @now, @by, @version)
+            INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, lot_id, stock_status, to_stock_status, entered_unit_cost, unit_cost, cost_amount, unit_price, price_unit_qty, discount_pct, line_net_amount, open_quantity_base, line_status, created_at, created_by, updated_at, updated_by, version)
+            VALUES (@id, @company, @document, @number, @lineType, @item, @description, @quantity, @unit, @quantityBase, @warehouse, @lot, @stockStatus, @toStockStatus, @enteredCost, @unitCost, @costAmount, CAST(@unitPrice AS numeric), CAST(@priceUnitQty AS numeric), CAST(@discount AS numeric), CAST(@net AS numeric), CAST(@openQuantity AS numeric), @status, @now, @by, @now, @by, @version)
             """,
             LineParameters(line, now, by, new Dictionary<string, object?> { ["company"] = companyId, ["document"] = line.DocumentId, ["lineType"] = DocumentLineType.Item.ToString() }),
             cancellationToken);
@@ -280,7 +355,8 @@ internal static class DocumentStore
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             UPDATE kernel.document
-            SET status = @status, document_date = @date, posting_date = @postingDate, warehouse_id = @warehouse, external_reference = @external, updated_at = @now, updated_by = @by, version = @version
+            SET status = @status, document_date = @date, posting_date = @postingDate, warehouse_id = @warehouse, external_reference = @external, reason = @reason, exchange_rate = CAST(@rate AS numeric),
+                party_address_snapshot = CAST(@partyAddress AS jsonb), bill_to_snapshot = CAST(@billTo AS jsonb), ship_to_snapshot = CAST(@shipTo AS jsonb), updated_at = @now, updated_by = @by, version = @version
             WHERE id = @id AND version = @expected
             """,
             new Dictionary<string, object?>
@@ -291,6 +367,11 @@ internal static class DocumentStore
                 ["postingDate"] = document.PostingDate,
                 ["warehouse"] = document.WarehouseId,
                 ["external"] = document.ExternalReference,
+                ["reason"] = document.Reason,
+                ["rate"] = document.ExchangeRate,
+                ["partyAddress"] = document.PartyAddressSnapshot,
+                ["billTo"] = document.BillToSnapshot,
+                ["shipTo"] = document.ShipToSnapshot,
                 ["now"] = now,
                 ["by"] = by.Value,
                 ["version"] = document.Version,
@@ -308,7 +389,8 @@ internal static class DocumentStore
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
             UPDATE kernel.document_line
-            SET item_id = @item, description = @description, quantity = @quantity, unit_code = @unit, quantity_base = @quantityBase, warehouse_id = @warehouse, lot_id = @lot, stock_status = @stockStatus, to_stock_status = @toStockStatus, entered_unit_cost = @enteredCost, unit_cost = @unitCost, cost_amount = @costAmount, line_status = @status, updated_at = @now, updated_by = @by, version = @version
+            SET item_id = @item, description = @description, quantity = @quantity, unit_code = @unit, quantity_base = @quantityBase, warehouse_id = @warehouse, lot_id = @lot, stock_status = @stockStatus, to_stock_status = @toStockStatus, entered_unit_cost = @enteredCost, unit_cost = @unitCost, cost_amount = @costAmount,
+                unit_price = CAST(@unitPrice AS numeric), price_unit_qty = CAST(@priceUnitQty AS numeric), discount_pct = CAST(@discount AS numeric), line_net_amount = CAST(@net AS numeric), open_quantity_base = CAST(@openQuantity AS numeric), line_status = @status, updated_at = @now, updated_by = @by, version = @version
             WHERE id = @id
             """,
             LineParameters(line, now, by, []),
@@ -330,6 +412,11 @@ internal static class DocumentStore
         parameters["enteredCost"] = line.EnteredUnitCost;
         parameters["unitCost"] = line.UnitCost;
         parameters["costAmount"] = line.CostAmount;
+        parameters["unitPrice"] = line.UnitPrice;
+        parameters["priceUnitQty"] = line.PriceUnitQty;
+        parameters["discount"] = line.DiscountPct;
+        parameters["net"] = line.LineNetAmount;
+        parameters["openQuantity"] = line.OpenQuantityBase;
         parameters["status"] = line.LineStatus.ToString();
         parameters["now"] = now;
         parameters["by"] = by.Value;
@@ -361,12 +448,20 @@ internal static class DocumentStore
         reader.IsDBNull(20) ? null : Enum.Parse<StockStatusReasonCode>(reader.GetString(20)),
         reader.IsDBNull(21) ? null : reader.GetString(21),
         reader.GetGuid(22),
-        reader.GetGuid(23));
+        reader.GetGuid(23),
+        reader.IsDBNull(24) ? null : reader.GetGuid(24),
+        Trimmed(reader, 25),
+        reader.IsDBNull(26) ? null : reader.GetString(26),
+        reader.IsDBNull(27) ? null : reader.GetString(27),
+        reader.IsDBNull(28) ? null : reader.GetString(28));
 
-    /// <summary>Quantities read back at the unit's decimals, costs without trailing zeros (D-37).</summary>
+    private static decimal? Trimmed(DbDataReader reader, int column) => reader.IsDBNull(column) ? null : DecimalRounding.Trim(reader.GetDecimal(column));
+
+    /// <summary>A quantity read back at the unit's decimals, or without trailing zeros in a pack unit that is no unit of measure; costs and prices without trailing zeros (D-37).</summary>
     private static DocumentLineRow ReadLine(DbDataReader reader)
     {
-        int decimals = reader.GetInt32(15);
+        int? decimals = reader.IsDBNull(15) ? null : reader.GetInt32(15);
+        int baseDecimals = reader.GetInt32(18);
         return new DocumentLineRow(
             reader.GetGuid(0),
             reader.GetGuid(1),
@@ -374,17 +469,22 @@ internal static class DocumentStore
             Enum.Parse<LineStatus>(reader.GetString(3)),
             reader.GetGuid(4),
             reader.GetString(5),
-            DecimalRounding.AtScale(reader.GetDecimal(6), decimals),
+            DocumentDrafts.AtUnit(reader.GetDecimal(6), decimals),
             reader.GetString(7),
-            DecimalRounding.AtScale(reader.GetDecimal(8), decimals),
+            DecimalRounding.AtScale(reader.GetDecimal(8), baseDecimals),
             reader.GetGuid(9),
             Enum.Parse<StockStatus>(reader.GetString(10)),
-            reader.IsDBNull(11) ? null : DecimalRounding.Trim(reader.GetDecimal(11)),
-            reader.IsDBNull(12) ? null : DecimalRounding.Trim(reader.GetDecimal(12)),
-            reader.IsDBNull(13) ? null : DecimalRounding.Trim(reader.GetDecimal(13)),
+            Trimmed(reader, 11),
+            Trimmed(reader, 12),
+            Trimmed(reader, 13),
             reader.GetInt64(14),
-            decimals,
+            baseDecimals,
             reader.IsDBNull(16) ? null : Enum.Parse<StockStatus>(reader.GetString(16)),
-            reader.IsDBNull(17) ? null : reader.GetGuid(17));
+            reader.IsDBNull(17) ? null : reader.GetGuid(17),
+            Trimmed(reader, 19),
+            Trimmed(reader, 20),
+            Trimmed(reader, 21),
+            Trimmed(reader, 22),
+            reader.IsDBNull(23) ? null : DecimalRounding.AtScale(reader.GetDecimal(23), baseDecimals));
     }
 }

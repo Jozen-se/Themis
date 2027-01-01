@@ -278,7 +278,7 @@ internal static class IdentitySeeder
             CommandName = commandName,
             EntityType = entityType,
             EntityId = entityId,
-            Changes = PersonalDataReferences.ChangesJsonWithReferences(context, entityType, entityId, changes, now),
+            Changes = PersonalDataReferences.ChangesJsonWithReferences(context, PersonalDataCatalogue.KernelOnly, entityType, entityId, changes, now),
         });
 
     private static Dictionary<string, FieldChange> ChangesFrom(object definition)

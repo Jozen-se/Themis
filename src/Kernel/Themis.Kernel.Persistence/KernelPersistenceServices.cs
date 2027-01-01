@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Persistence.Stores;
@@ -15,6 +16,8 @@ internal static class KernelPersistenceServices
         services.AddSingleton<IUnitOfWorkFactory, UnitOfWorkFactory>();
         services.AddSingleton<IIdempotencyStore, KernelIdempotencyStore>();
         services.AddSingleton<IInstallationStatusStore, KernelInstallationStatusStore>();
+        // S5-7 (D-90): the kernel's classified fields with those of every module the composition root registers as ModuleClassifiedFields.
+        services.TryAddSingleton(provider => new PersonalDataCatalogue(provider.GetServices<ModuleClassifiedFields>()));
         services.AddSingleton<IAuditStore, KernelAuditStore>();
         services.AddSingleton<IOutboxStore, KernelOutboxStore>();
         return services;

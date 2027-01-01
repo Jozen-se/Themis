@@ -45,7 +45,7 @@ public static class FixtureDocumentTypes
             new(ReceivePartVerb, PartlyReceived, PartlyReceived, "FIXTURE_ORDER_PARTLY_RECEIVED"),
             new(ReceiveAllVerb, Released, Received, "FIXTURE_ORDER_RECEIVED"),
             new(ReceiveAllVerb, PartlyReceived, Received, "FIXTURE_ORDER_RECEIVED"),
-        ]),
+        ]) { OpenStatuses = [Draft] },
         new(Receipt, NumberAssignment.OnPost, Gapless: false, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, [Draft, Accepted, DocumentStatus.Posted, DocumentStatus.Discarded],
         [
             new(CreateFromOrderVerb, null, Draft, "FIXTURE_RECEIPT_CREATED"),
@@ -53,6 +53,6 @@ public static class FixtureDocumentTypes
             new(DocumentTypes.DiscardVerb, Draft, DocumentStatus.Discarded, EventNames.Generated(Receipt, DocumentTypes.DiscardVerb)),
             new(AcceptVerb, Draft, Accepted, EventNames.Generated(Receipt, AcceptVerb)),
             new(DocumentTypes.PostVerb, Draft, DocumentStatus.Posted, EventNames.Generated(Receipt, DocumentTypes.PostVerb)),
-        ]),
+        ]) { OpenStatuses = [Draft] },
     ];
 }
