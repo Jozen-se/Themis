@@ -31,6 +31,8 @@ public sealed class PurchaseOrderGuardTests : PurchaseOrderTestBase, IClassFixtu
         Guid warehouse = await Data.Lifecycle.WarehouseAsync(Code());
         Guid order = await OrderAsync(warehouse);
         await using NpgsqlConnection raw = await PostgresFixture.OpenAsync(_database.SuperuserConnectionString, Ct);
+        // The guard of the company counts every open document in it, and the other tests of this class leave some behind.
+        await ExecuteAsync(raw, $"SET session_replication_role = replica; UPDATE kernel.document SET status = 'Cancelled' WHERE company_id = '{LifecycleTestData.Se01}' AND id <> '{order}'");
         List<(string Type, string Status, bool Open)> statuses = [];
         await using (NpgsqlCommand read = new("SELECT document_type, status, open FROM kernel.document_type_status ORDER BY 1, 2", raw))
         await using (NpgsqlDataReader reader = await read.ExecuteReaderAsync(Ct))
