@@ -271,6 +271,23 @@ public sealed class DocumentFrameworkContractTests
         Assert.True(DocumentAudit.SameContent(line, line with { Id = Guid.NewGuid(), Version = 7, Quantity = 10.000m }));
         Assert.False(DocumentAudit.SameContent(line, line with { Quantity = 11m }));
         Assert.False(DocumentAudit.SameContent(line, line with { EnteredUnitCost = null }));
+        // S5-3: a changed factor changes only the base quantity; each price field counts, and what a transition derived does not.
+        Assert.False(DocumentAudit.SameContent(line, line with { QuantityBase = 20m }));
+        Assert.False(DocumentAudit.SameContent(line, line with { UnitPrice = 1m }));
+        Assert.False(DocumentAudit.SameContent(line, line with { PriceUnitQty = 100m }));
+        Assert.False(DocumentAudit.SameContent(line, line with { DiscountPct = 5m }));
+        Assert.True(DocumentAudit.SameContent(line, line with { LineNetAmount = 25m, OpenQuantityBase = 10m }));
+    }
+
+    [Fact]
+    public void S5_9_an_open_status_is_one_of_the_type_s_own_once_and_the_kernel_s_types_are_open_as_a_Draft_only()
+    {
+        DocumentTypeDefinition adjustment = DocumentTypes.Get(DocumentTypes.InventoryAdjustment);
+
+        Assert.All(DocumentTypes.All, type => Assert.Equal(type.IsNumberingOnly ? [] : [DocumentStatus.Draft], type.OpenStatuses));
+        Assert.Single(DocumentTypes.Violations([adjustment with { OpenStatuses = [DocumentStatusCode.From("Released")] }]));
+        Assert.Single(DocumentTypes.Violations([adjustment with { OpenStatuses = [DocumentStatus.Draft, DocumentStatus.Draft] }]));
+        Assert.Single(DocumentTypes.Violations([DocumentTypes.All.First(type => type.IsNumberingOnly) with { OpenStatuses = [DocumentStatus.Draft] }]));
     }
 
     [Fact]

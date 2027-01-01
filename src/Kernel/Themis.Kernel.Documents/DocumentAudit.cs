@@ -53,6 +53,8 @@ internal static class DocumentAudit
         Add(changes, "reversedAt", Text(before?.ReversedAt), Text(after.ReversedAt));
         Add(changes, "reversedBy", before?.ReversedBy?.ToString(), after.ReversedBy?.ToString());
         Add(changes, "reversalPostingDate", Text(before?.ReversalPostingDate), Text(after.ReversalPostingDate));
+        Add(changes, "partyRoleId", before?.PartyRoleId?.ToString(), after.PartyRoleId?.ToString());
+        Add(changes, "exchangeRate", Text(before?.ExchangeRate), Text(after.ExchangeRate));
         Add(changes, "version", Text(before?.Version), Text(after.Version));
         return changes;
     }
@@ -116,23 +118,32 @@ internal static class DocumentAudit
         Add(changes, "enteredUnitCost", Text(before?.EnteredUnitCost), Text(after.EnteredUnitCost));
         Add(changes, "unitCost", Text(before?.UnitCost), Text(after.UnitCost));
         Add(changes, "costAmount", Text(before?.CostAmount), Text(after.CostAmount));
+        Add(changes, "unitPrice", Text(before?.UnitPrice), Text(after.UnitPrice));
+        Add(changes, "priceUnitQty", Text(before?.PriceUnitQty), Text(after.PriceUnitQty));
+        Add(changes, "discountPct", Text(before?.DiscountPct), Text(after.DiscountPct));
+        Add(changes, "lineNetAmount", Text(before?.LineNetAmount), Text(after.LineNetAmount));
+        Add(changes, "openQuantityBase", Text(before?.OpenQuantityBase), Text(after.OpenQuantityBase));
         Add(changes, "version", Text(before?.Version), Text(after.Version));
         return changes;
     }
 
-    /// <summary>The fields an UPDATE may change on a line; equal values leave the line untouched.</summary>
+    /// <summary>The fields an UPDATE may change on a line; equal values leave the line untouched. The base quantity counts too: a pack unit's factor may have changed since the line was written (S5-3).</summary>
     public static bool SameContent(DocumentLineRow before, DocumentLineRow after) =>
         before.ItemId == after.ItemId
         && string.Equals(before.Description, after.Description, StringComparison.Ordinal)
         && before.Quantity == after.Quantity
         && string.Equals(before.UnitCode, after.UnitCode, StringComparison.Ordinal)
+        && before.QuantityBase == after.QuantityBase
+        && before.UnitPrice == after.UnitPrice
+        && before.PriceUnitQty == after.PriceUnitQty
+        && before.DiscountPct == after.DiscountPct
         && before.WarehouseId == after.WarehouseId
         && before.LotId == after.LotId
         && before.StockStatus == after.StockStatus
         && before.ToStockStatus == after.ToStockStatus
         && before.EnteredUnitCost == after.EnteredUnitCost;
 
-    private static void Add(Dictionary<string, FieldChange> changes, string field, string? before, string? after)
+    internal static void Add(Dictionary<string, FieldChange> changes, string field, string? before, string? after)
     {
         if (!string.Equals(before, after, StringComparison.Ordinal))
         {

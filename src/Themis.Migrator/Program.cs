@@ -29,7 +29,7 @@ namespace Themis.Migrator;
 /// rows written before the event envelope of D-50 and must be recreated before the step 7 migration, 7 the
 /// document type catalogue in code breaks a registry rule, 8 PostgreSQL refused a statement (reported with its
 /// SQLSTATE and message, RR-48), 9 a fixture was asked for outside Development, Test or Testing (RR-70), 10 the
-/// database holds a Party, Company, User, Address, Contact or PartyRole audit event with a plain value in a field the personal data registry lists, written
+/// database holds a Party, Company, User, Address, Contact, PartyRole, Attachment, Document or module audit event with a plain value in a field the personal data catalogue lists, written
 /// before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17; checked on every run,
 /// before any migration; the system user's own event is left out, since that user is no person). The
 /// environment is DOTNET_ENVIRONMENT, read by <see cref="Main"/>; unset means Production. A run is not one transaction: each migration and each seeder commits on its own,
@@ -50,10 +50,13 @@ public static class Program
     /// <summary>The document types each process module declares in its Contracts project (C-17, P31-5); the host registers the same lists.</summary>
     public static IReadOnlyList<ModuleDocumentTypes> ModuleTypes { get; } = [new(PurchasingDocumentTypes.All)];
 
+    /// <summary>The classified audit fields each process module declares in its Contracts project (S5-7, D-90); the host registers the same lists. Empty until Purchasing has a field that holds personal data.</summary>
+    public static IReadOnlyList<ModuleClassifiedFields> ModuleFields { get; } = [];
+
     public static Task<int> Main(string[] args) => RunAsync(args, Environment.GetEnvironmentVariable(EnvironmentVariable));
 
-    /// <summary>The migrator run for an explicit environment; in-process callers such as the tests name theirs (RR-70).</summary>
-    public static async Task<int> RunAsync(string[] args, string? environment)
+    /// <summary>The migrator run for an explicit environment; in-process callers such as the tests name theirs (RR-70), and may name the classified fields of a module of their own.</summary>
+    public static async Task<int> RunAsync(string[] args, string? environment, IReadOnlyList<ModuleClassifiedFields>? moduleFields = null)
     {
         string? connectionString = ReadOption(args, "--connection", ConnectionVariable);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -100,9 +103,9 @@ public static class Program
 
             // D-66, P8-17 (milestone 2 step 8a): a database whose audit trail holds a classified value in plain text was written before
             // the references and is recreated, never migrated; checked on every run, before any migration.
-            if (await AuditHoldsPlainPersonalDataAsync(connection))
+            if (await AuditHoldsPlainPersonalDataAsync(connection, new PersonalDataCatalogue(moduleFields ?? ModuleFields)))
             {
-                Console.Error.WriteLine("kernel.audit_event holds a Party, Company, User, Address, Contact or PartyRole audit event with a plain value in a personal data field, written before milestone 2 step 8a or step 13 (D-66). Recreate the database before running Themis.Migrator (step 8 brief, P8-17); development and test databases are recreated when such a step lands.");
+                Console.Error.WriteLine("kernel.audit_event holds a Party, Company, User, Address, Contact, PartyRole, Attachment, Document or module audit event with a plain value in a personal data field, written before milestone 2 step 8a or step 13 (D-66). Recreate the database before running Themis.Migrator (step 8 brief, P8-17); development and test databases are recreated when such a step lands.");
                 return 10;
             }
 
@@ -246,12 +249,12 @@ public static class Program
     }
 
     /// <summary>
-    /// P8-17: true when an audit event of an entity type the personal data registry lists holds a JSON string, not a reference
+    /// P8-17: true when an audit event of an entity type the personal data catalogue lists, the kernel's or a module's, holds a JSON string, not a reference
     /// object, as the before or after value of a registered field. A fresh database has no audit table yet. The one exception is the
     /// system user's row, which a migration of milestone 1 wrote with its audit event in plain text: it names no person (D-73), so every
     /// database holds it. The external subject of a User is left out: earlier events keep it as plain text (RR-157).
     /// </summary>
-    private static async Task<bool> AuditHoldsPlainPersonalDataAsync(NpgsqlConnection connection)
+    private static async Task<bool> AuditHoldsPlainPersonalDataAsync(NpgsqlConnection connection, PersonalDataCatalogue catalogue)
     {
         await using NpgsqlCommand exists = new("SELECT to_regclass('kernel.audit_event') IS NOT NULL", connection);
         if (await exists.ExecuteScalarAsync() is not true)
@@ -259,7 +262,7 @@ public static class Program
             return false;
         }
 
-        foreach ((string entityType, IReadOnlySet<string> fields) in PersonalDataRegistry.Fields)
+        foreach ((string entityType, IReadOnlySet<string> fields) in catalogue.Fields)
         {
             await using NpgsqlCommand plain = new(
                 "SELECT EXISTS (SELECT 1 FROM kernel.audit_event a CROSS JOIN LATERAL jsonb_each(a.changes) c " +

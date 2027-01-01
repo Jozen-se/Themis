@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Themis.Host;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Messaging;
 
@@ -43,6 +44,14 @@ public sealed class HostSmokeTests : IDisposable
     {
         Assert.Equal(Themis.Migrator.Program.ModuleTypes.Select(module => module.Types), _factory.Services.GetServices<ModuleDocumentTypes>().Select(module => module.Types));
         Assert.Equal(DocumentTypes.All.Select(type => type.Code), _factory.Services.GetRequiredService<DocumentTypeCatalogue>().All.Take(DocumentTypes.All.Count).Select(type => type.Code));
+    }
+
+    [Fact]
+    public void C_18_S5_7_the_host_registers_the_classified_audit_fields_of_the_same_modules_as_the_migrator_checks()
+    {
+        static IEnumerable<string> Text(IEnumerable<ModuleClassifiedFields> modules) => modules.Select(module => $"{module.EntityType} {module.DocumentType} {string.Join(' ', module.Fields)}");
+        Assert.Equal(Text(Themis.Migrator.Program.ModuleFields), Text(_factory.Services.GetServices<ModuleClassifiedFields>()));
+        Assert.Equal(new PersonalDataCatalogue(Themis.Migrator.Program.ModuleFields).Fields.Keys.Order(StringComparer.Ordinal), _factory.Services.GetRequiredService<PersonalDataCatalogue>().Fields.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]

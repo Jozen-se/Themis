@@ -92,21 +92,40 @@ internal static class DocumentTypeSeeder
             }
 
             // Numbering-only rows have no statuses and no transitions (Specification, DocumentType); the catalogue check above guarantees it.
-            HashSet<string> present = [.. await context.DocumentTypeStatuses.Where(row => row.DocumentType == code).Select(row => row.Status).ToListAsync(cancellationToken)];
-            foreach (DocumentStatusCode status in definition.Statuses.Where(status => !present.Contains(status.Value)))
+            Dictionary<string, StatusRow> present = await context.DocumentTypeStatuses.Where(row => row.DocumentType == code).ToDictionaryAsync(row => row.Status, StringComparer.Ordinal, cancellationToken);
+            foreach (DocumentStatusCode status in definition.Statuses)
             {
+                bool open = definition.OpenStatuses.Contains(status);
+                if (present.TryGetValue(status.Value, out StatusRow? stored))
+                {
+                    // D-90 (S5-9): the flag is brought in line as every other value of the registry.
+                    Dictionary<string, FieldChange> statusChanges = new(StringComparer.Ordinal);
+                    Align(statusChanges, "open", Text(stored.Open), Text(open), value => stored.Open = value == "True");
+                    if (statusChanges.Count > 0)
+                    {
+                        stored.UpdatedAt = now;
+                        stored.UpdatedBy = by;
+                        stored.Version++;
+                        Audit(context, commandId, "DocumentTypeStatus", stored.Id, now, by, statusChanges);
+                        changed++;
+                    }
+
+                    continue;
+                }
+
                 StatusRow row = new()
                 {
                     Id = EntityId.New(),
                     DocumentType = code,
                     Status = status.Value,
+                    Open = open,
                     CreatedAt = now,
                     CreatedBy = by,
                     UpdatedAt = now,
                     UpdatedBy = by,
                 };
                 context.DocumentTypeStatuses.Add(row);
-                Audit(context, commandId, "DocumentTypeStatus", row.Id, now, by, new Dictionary<string, FieldChange>(StringComparer.Ordinal) { ["documentType"] = new(null, code), ["status"] = new(null, row.Status) });
+                Audit(context, commandId, "DocumentTypeStatus", row.Id, now, by, new Dictionary<string, FieldChange>(StringComparer.Ordinal) { ["documentType"] = new(null, code), ["status"] = new(null, row.Status), ["open"] = new(null, Text(row.Open)) });
                 changed++;
             }
 

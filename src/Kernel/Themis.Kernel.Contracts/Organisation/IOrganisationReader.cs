@@ -35,6 +35,12 @@ public sealed record SiteInfo(Guid Id, Guid CompanyId, Code Code, string Name, s
 public sealed record WarehouseInfo(Guid Id, Code Code, string Name, bool IsDefault, MasterDataStatus Status, SiteInfo Site, CompanyInfo Company);
 
 /// <summary>
+/// A party's name as a document's snapshot takes it (S5-7). An anonymised party has no name of its own left, only a fixed text in its place,
+/// so Name is null (R-MD-03, D-73). The name is personal data: a caller that shows it checks PARTY.READ itself (D-66).
+/// </summary>
+public sealed record PartyNameInfo(Guid PartyId, string? Name, bool IsAnonymised);
+
+/// <summary>
 /// The fiscal period permission a posting handler checks inside its handler (milestone 2 step 6, P6-8; R-LED-04): not a
 /// command, listed in the permission catalogue as handler-checked. Company scope and Sensitive. A posting dated in a
 /// SoftClosed period posts only for a user who holds it in the document's company.
@@ -64,6 +70,15 @@ public interface IOrganisationReader
     Task<CompanyInfo?> GetCompanyAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken);
 
     Task<WarehouseInfo?> GetWarehouseAsync(IUnitOfWork unitOfWork, Guid warehouseId, CancellationToken cancellationToken);
+
+    /// <summary>One party role of a company the caller sees (D-79), whatever its type and status; else null (milestone 3 step 5, D-90).</summary>
+    Task<PartyRoleView?> GetPartyRoleAsync(IUnitOfWork unitOfWork, Guid partyRoleId, CancellationToken cancellationToken);
+
+    /// <summary>The name of a party, or null when the party does not exist (milestone 3 step 5, D-90).</summary>
+    Task<PartyNameInfo?> GetPartyNameAsync(IUnitOfWork unitOfWork, Guid partyId, CancellationToken cancellationToken);
+
+    /// <summary>Every address of a party with its purposes, validity and anonymised state, ordered by its first day (milestone 3 step 5, D-90). Which one applies is the caller's to judge.</summary>
+    Task<IReadOnlyList<AddressView>> GetAddressesAsync(IUnitOfWork unitOfWork, Guid partyId, CancellationToken cancellationToken);
 
     /// <summary>The calendar date of a UTC instant in the company's time zone (R-TIME-01).</summary>
     BusinessDate BusinessDateFor(CompanyInfo company, DateTimeOffset instant);

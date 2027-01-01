@@ -54,6 +54,7 @@ internal static class DocumentModel
             Common(entity, "document_type_status");
             entity.Property(e => e.DocumentType).HasColumnName("document_type").HasMaxLength(CodeLength);
             entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20);
+            entity.Property(e => e.Open).HasColumnName("open").HasDefaultValue(false);
             // R-DOC-01, C-17: the pair is what a document and both ends of a transition reference, so the database refuses a status the type does not have.
             entity.HasAlternateKey(e => new { e.DocumentType, e.Status }).HasName(DocumentTypeStatusKey);
             entity.HasOne<DocumentType>().WithMany().HasForeignKey(e => e.DocumentType).HasPrincipalKey(t => t.Code).HasConstraintName("fk_document_type_status_type").OnDelete(DeleteBehavior.Restrict);
@@ -93,6 +94,12 @@ internal static class DocumentModel
             entity.Property(e => e.ReversedAt).HasColumnName("reversed_at");
             entity.Property(e => e.ReversedBy).HasColumnName("reversed_by");
             entity.Property(e => e.ReversalPostingDate).HasColumnName("reversal_posting_date");
+            // Milestone 3 step 5 (D-90, C-22): empty on every document of the kernel's own types. The snapshots hold references to personal data values, never a value (D-73).
+            entity.Property(e => e.PartyRoleId).HasColumnName("party_role_id");
+            entity.Property(e => e.ExchangeRate).HasColumnName("exchange_rate").HasColumnType("numeric(20,10)");
+            entity.Property(e => e.BillToSnapshot).HasColumnName("bill_to_snapshot").HasColumnType("jsonb");
+            entity.Property(e => e.ShipToSnapshot).HasColumnName("ship_to_snapshot").HasColumnType("jsonb");
+            entity.Property(e => e.PartyAddressSnapshot).HasColumnName("party_address_snapshot").HasColumnType("jsonb");
             // Company scope: (id, company_id) is the target of the line's and the extension's composite foreign keys.
             entity.HasAlternateKey(e => new { e.Id, e.CompanyId }).HasName("ak_document_id_company_id");
             // Specification, Document: the number is unique per company and type once assigned.
@@ -106,12 +113,17 @@ internal static class DocumentModel
             // Company scope: the header's default warehouse belongs to the document's company.
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(e => new { e.WarehouseId, e.CompanyId }).HasPrincipalKey(w => new { w.Id, w.CompanyId })
                 .HasConstraintName("fk_document_warehouse_company").OnDelete(DeleteBehavior.Restrict);
+            // Company scope: the party role is one of the document's company (C-22).
+            entity.HasOne<PartyRole>().WithMany().HasForeignKey(e => new { e.PartyRoleId, e.CompanyId }).HasPrincipalKey(r => new { r.Id, r.CompanyId })
+                .HasConstraintName("fk_document_party_role_company").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
                 // D-77: no date is one of PostgreSQL's infinities, which the first and last calendar day would be stored as (RT-01).
                 table.HasCheckConstraint("ck_document_dates_finite", "isfinite(document_date) AND (posting_date IS NULL OR isfinite(posting_date)) AND (reversal_posting_date IS NULL OR isfinite(reversal_posting_date))");
                 // D-74 (P9-1): the three reversal fields are set together, exactly in status Reversed; reason is not part of it, since other commands will set it.
                 table.HasCheckConstraint("ck_document_reversal", "(status = 'Reversed') = (reversed_at IS NOT NULL) AND (status = 'Reversed') = (reversed_by IS NOT NULL) AND (status = 'Reversed') = (reversal_posting_date IS NOT NULL)");
+                table.HasCheckConstraint("ck_document_exchange_rate", "exchange_rate IS NULL OR exchange_rate > 0");
+                table.HasCheckConstraint("ck_document_snapshots", "(bill_to_snapshot IS NULL OR jsonb_typeof(bill_to_snapshot) = 'object') AND (ship_to_snapshot IS NULL OR jsonb_typeof(ship_to_snapshot) = 'object') AND (party_address_snapshot IS NULL OR jsonb_typeof(party_address_snapshot) = 'object')");
             });
         });
 
@@ -137,6 +149,12 @@ internal static class DocumentModel
             entity.Property(e => e.AccountId).HasColumnName("account_id");
             entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(20,4)");
             entity.Property(e => e.LineStatus).HasColumnName("line_status").HasMaxLength(20);
+            // Milestone 3 step 5 (D-90, C-22): the price fields and the two derived ones, empty on every line of the kernel's own types.
+            entity.Property(e => e.UnitPrice).HasColumnName("unit_price").HasColumnType("numeric(20,6)");
+            entity.Property(e => e.PriceUnitQty).HasColumnName("price_unit_qty").HasColumnType("numeric(20,6)");
+            entity.Property(e => e.DiscountPct).HasColumnName("discount_pct").HasColumnType("numeric(7,4)");
+            entity.Property(e => e.LineNetAmount).HasColumnName("line_net_amount").HasColumnType("numeric(20,4)");
+            entity.Property(e => e.OpenQuantityBase).HasColumnName("open_quantity_base").HasColumnType("numeric(20,6)");
             entity.HasAlternateKey(e => new { e.Id, e.CompanyId }).HasName("ak_document_line_id_company_id");
             // Shared rules for every document type: line numbers are unique within the document.
             entity.HasIndex(e => new { e.DocumentId, e.LineNumber }).IsUnique().HasDatabaseName("ux_document_line_document_number");
@@ -151,7 +169,7 @@ internal static class DocumentModel
             // D-76 (P12-1): the lot is one of the line's own item; ck_document_line_lot_item closes the case of a line without an item.
             entity.HasOne<Lot>().WithMany().HasForeignKey(e => new { e.LotId, e.ItemId }).HasPrincipalKey(l => new { l.Id, l.ItemId })
                 .HasConstraintName("fk_document_line_lot_item").OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(e => e.UnitCode).HasPrincipalKey(u => u.Code).HasConstraintName("fk_document_line_unit").OnDelete(DeleteBehavior.Restrict);
+            // The unit has no foreign key (D-90, S5-3): it is the item's base unit or the code of one of its ItemUnits, which the kernel checks when it writes the line.
             entity.HasOne<Account>().WithMany().HasForeignKey(e => e.AccountId).HasConstraintName("fk_document_line_account").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
@@ -170,8 +188,36 @@ internal static class DocumentModel
                 // D-75, D-15 (P11-1): an Account line has its account and its signed amount, a line of another type has neither, and an amount is never 0 (I-02).
                 table.HasCheckConstraint("ck_document_line_account_line", "(line_type = 'Account') = (account_id IS NOT NULL) AND (line_type = 'Account') = (amount IS NOT NULL)");
                 // H1-5 (D-80; D-75, P11-2): an account line carries no item field. Not named: the description, the line status and the two fields above are its own.
-                table.HasCheckConstraint("ck_document_line_account_line_item_fields", "line_type <> 'Account' OR (item_id IS NULL AND quantity IS NULL AND unit_code IS NULL AND quantity_base IS NULL AND warehouse_id IS NULL AND lot_id IS NULL AND stock_status IS NULL AND to_stock_status IS NULL AND entered_unit_cost IS NULL AND unit_cost IS NULL AND cost_amount IS NULL)");
+                table.HasCheckConstraint("ck_document_line_account_line_item_fields", "line_type <> 'Account' OR (item_id IS NULL AND quantity IS NULL AND unit_code IS NULL AND quantity_base IS NULL AND warehouse_id IS NULL AND lot_id IS NULL AND stock_status IS NULL AND to_stock_status IS NULL AND entered_unit_cost IS NULL AND unit_cost IS NULL AND cost_amount IS NULL AND unit_price IS NULL AND price_unit_qty IS NULL AND discount_pct IS NULL AND line_net_amount IS NULL AND open_quantity_base IS NULL)");
                 table.HasCheckConstraint("ck_document_line_amount", "amount IS NULL OR amount <> 0");
+                table.HasCheckConstraint("ck_document_line_unit_price", "unit_price IS NULL OR unit_price >= 0");
+                table.HasCheckConstraint("ck_document_line_price_unit_qty", "price_unit_qty IS NULL OR price_unit_qty > 0");
+                table.HasCheckConstraint("ck_document_line_discount_pct", "discount_pct IS NULL OR discount_pct BETWEEN 0 AND 100");
+                table.HasCheckConstraint("ck_document_line_open_quantity_base", "open_quantity_base IS NULL OR open_quantity_base >= 0");
+            });
+        });
+
+        modelBuilder.Entity<DocumentLink>(entity =>
+        {
+            Common(entity, "document_link");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.FromLineId).HasColumnName("from_line_id");
+            entity.Property(e => e.ToLineId).HasColumnName("to_line_id");
+            entity.Property(e => e.LinkType).HasColumnName("link_type").HasMaxLength(20);
+            entity.Property(e => e.QuantityBase).HasColumnName("quantity_base").HasColumnType("numeric(20,6)");
+            entity.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(20,4)");
+            // One link of a kind between two lines: a second could only count the quantity twice (D-90, design note 5-1).
+            entity.HasIndex(e => new { e.FromLineId, e.ToLineId, e.LinkType }).IsUnique().HasDatabaseName("ux_document_link_lines_type");
+            // Company scope: both lines are of the link's company.
+            entity.HasOne<DocumentLine>().WithMany().HasForeignKey(e => new { e.FromLineId, e.CompanyId }).HasPrincipalKey(l => new { l.Id, l.CompanyId })
+                .HasConstraintName("fk_document_link_from_line_company").OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<DocumentLine>().WithMany().HasForeignKey(e => new { e.ToLineId, e.CompanyId }).HasPrincipalKey(l => new { l.Id, l.CompanyId })
+                .HasConstraintName("fk_document_link_to_line_company").OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_document_link_type", "link_type IN ('Fulfils', 'Bills', 'Corrects', 'Returns')");
+                table.HasCheckConstraint("ck_document_link_quantity_base", "quantity_base > 0");
+                table.HasCheckConstraint("ck_document_link_lines_differ", "from_line_id <> to_line_id");
             });
         });
 

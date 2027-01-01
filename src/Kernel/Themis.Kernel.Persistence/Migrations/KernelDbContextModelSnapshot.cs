@@ -219,6 +219,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("BillToSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("bill_to_snapshot");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
@@ -258,6 +262,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("draft_reference");
 
+                    b.Property<decimal?>("ExchangeRate")
+                        .HasColumnType("numeric(20,10)")
+                        .HasColumnName("exchange_rate");
+
                     b.Property<string>("Extension")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -269,6 +277,14 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("external_reference");
+
+                    b.Property<string>("PartyAddressSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("party_address_snapshot");
+
+                    b.Property<Guid?>("PartyRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_role_id");
 
                     b.Property<DateTimeOffset?>("PostedAt")
                         .HasColumnType("timestamp with time zone")
@@ -297,6 +313,10 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.Property<Guid?>("ReversedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("reversed_by");
+
+                    b.Property<string>("ShipToSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("ship_to_snapshot");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -332,6 +352,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("DocumentType", "Status");
 
+                    b.HasIndex("PartyRoleId", "CompanyId");
+
                     b.HasIndex("WarehouseId", "CompanyId");
 
                     b.HasIndex("CompanyId", "DocumentType", "DocumentNumber")
@@ -346,7 +368,11 @@ namespace Themis.Kernel.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_document_dates_finite", "isfinite(document_date) AND (posting_date IS NULL OR isfinite(posting_date)) AND (reversal_posting_date IS NULL OR isfinite(reversal_posting_date))");
 
+                            t.HasCheckConstraint("ck_document_exchange_rate", "exchange_rate IS NULL OR exchange_rate > 0");
+
                             t.HasCheckConstraint("ck_document_reversal", "(status = 'Reversed') = (reversed_at IS NOT NULL) AND (status = 'Reversed') = (reversed_by IS NOT NULL) AND (status = 'Reversed') = (reversal_posting_date IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_document_snapshots", "(bill_to_snapshot IS NULL OR jsonb_typeof(bill_to_snapshot) = 'object') AND (ship_to_snapshot IS NULL OR jsonb_typeof(ship_to_snapshot) = 'object') AND (party_address_snapshot IS NULL OR jsonb_typeof(party_address_snapshot) = 'object')");
                         });
                 });
 
@@ -387,6 +413,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("description");
 
+                    b.Property<decimal?>("DiscountPct")
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("discount_pct");
+
                     b.Property<Guid>("DocumentId")
                         .HasColumnType("uuid")
                         .HasColumnName("document_id");
@@ -405,6 +435,10 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.Property<Guid?>("ItemId")
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
+
+                    b.Property<decimal?>("LineNetAmount")
+                        .HasColumnType("numeric(20,4)")
+                        .HasColumnName("line_net_amount");
 
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
@@ -425,6 +459,14 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.Property<Guid?>("LotId")
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
+
+                    b.Property<decimal?>("OpenQuantityBase")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("open_quantity_base");
+
+                    b.Property<decimal?>("PriceUnitQty")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("price_unit_qty");
 
                     b.Property<decimal?>("Quantity")
                         .HasColumnType("numeric(20,6)")
@@ -453,6 +495,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("numeric(28,10)")
                         .HasColumnName("unit_cost");
 
+                    b.Property<decimal?>("UnitPrice")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("unit_price");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -479,8 +525,6 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("AccountId");
 
-                    b.HasIndex("UnitCode");
-
                     b.HasIndex("DocumentId", "CompanyId");
 
                     b.HasIndex("DocumentId", "LineNumber")
@@ -497,9 +541,11 @@ namespace Themis.Kernel.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_document_line_account_line", "(line_type = 'Account') = (account_id IS NOT NULL) AND (line_type = 'Account') = (amount IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_document_line_account_line_item_fields", "line_type <> 'Account' OR (item_id IS NULL AND quantity IS NULL AND unit_code IS NULL AND quantity_base IS NULL AND warehouse_id IS NULL AND lot_id IS NULL AND stock_status IS NULL AND to_stock_status IS NULL AND entered_unit_cost IS NULL AND unit_cost IS NULL AND cost_amount IS NULL)");
+                            t.HasCheckConstraint("ck_document_line_account_line_item_fields", "line_type <> 'Account' OR (item_id IS NULL AND quantity IS NULL AND unit_code IS NULL AND quantity_base IS NULL AND warehouse_id IS NULL AND lot_id IS NULL AND stock_status IS NULL AND to_stock_status IS NULL AND entered_unit_cost IS NULL AND unit_cost IS NULL AND cost_amount IS NULL AND unit_price IS NULL AND price_unit_qty IS NULL AND discount_pct IS NULL AND line_net_amount IS NULL AND open_quantity_base IS NULL)");
 
                             t.HasCheckConstraint("ck_document_line_amount", "amount IS NULL OR amount <> 0");
+
+                            t.HasCheckConstraint("ck_document_line_discount_pct", "discount_pct IS NULL OR discount_pct BETWEEN 0 AND 100");
 
                             t.HasCheckConstraint("ck_document_line_entered_unit_cost", "entered_unit_cost IS NULL OR entered_unit_cost >= 0");
 
@@ -513,6 +559,10 @@ namespace Themis.Kernel.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_document_line_lot_item", "lot_id IS NULL OR item_id IS NOT NULL");
 
+                            t.HasCheckConstraint("ck_document_line_open_quantity_base", "open_quantity_base IS NULL OR open_quantity_base >= 0");
+
+                            t.HasCheckConstraint("ck_document_line_price_unit_qty", "price_unit_qty IS NULL OR price_unit_qty > 0");
+
                             t.HasCheckConstraint("ck_document_line_quantity", "quantity IS NULL OR quantity <> 0");
 
                             t.HasCheckConstraint("ck_document_line_stock_status", "stock_status IS NULL OR stock_status IN ('Available', 'Blocked')");
@@ -520,6 +570,91 @@ namespace Themis.Kernel.Persistence.Migrations
                             t.HasCheckConstraint("ck_document_line_to_stock_status", "to_stock_status IS NULL OR to_stock_status IN ('Available', 'Blocked')");
 
                             t.HasCheckConstraint("ck_document_line_to_stock_status_differs", "to_stock_status IS NULL OR to_stock_status IS DISTINCT FROM stock_status");
+
+                            t.HasCheckConstraint("ck_document_line_unit_price", "unit_price IS NULL OR unit_price >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.DocumentLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric(20,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Extension")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extension")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<Guid>("FromLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("from_line_id");
+
+                    b.Property<string>("LinkType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("link_type");
+
+                    b.Property<decimal>("QuantityBase")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("quantity_base");
+
+                    b.Property<Guid>("ToLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("to_line_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_document_link");
+
+                    b.HasIndex("FromLineId", "CompanyId");
+
+                    b.HasIndex("ToLineId", "CompanyId");
+
+                    b.HasIndex("FromLineId", "ToLineId", "LinkType")
+                        .IsUnique()
+                        .HasDatabaseName("ux_document_link_lines_type");
+
+                    b.ToTable("document_link", "kernel", t =>
+                        {
+                            t.HasCheckConstraint("ck_document_link_lines_differ", "from_line_id <> to_line_id");
+
+                            t.HasCheckConstraint("ck_document_link_quantity_base", "quantity_base > 0");
+
+                            t.HasCheckConstraint("ck_document_link_type", "link_type IN ('Fulfils', 'Bills', 'Corrects', 'Returns')");
                         });
                 });
 
@@ -713,6 +848,12 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("extension")
                         .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<bool>("Open")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("open");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -4626,6 +4767,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_document_type_status");
 
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.PartyRole", null)
+                        .WithMany()
+                        .HasForeignKey("PartyRoleId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_document_party_role_company");
+
                     b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId", "CompanyId")
@@ -4641,13 +4789,6 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_document_line_account");
-
-                    b.HasOne("Themis.Kernel.Persistence.Entities.MasterData.UnitOfMeasure", null)
-                        .WithMany()
-                        .HasForeignKey("UnitCode")
-                        .HasPrincipalKey("Code")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_document_line_unit");
 
                     b.HasOne("Themis.Kernel.Persistence.Entities.Documents.Document", null)
                         .WithMany()
@@ -4677,6 +4818,25 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_document_line_warehouse_company");
+                });
+
+            modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.DocumentLink", b =>
+                {
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentLine", null)
+                        .WithMany()
+                        .HasForeignKey("FromLineId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_link_from_line_company");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentLine", null)
+                        .WithMany()
+                        .HasForeignKey("ToLineId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_link_to_line_company");
                 });
 
             modelBuilder.Entity("Themis.Kernel.Persistence.Entities.Documents.DocumentTransition", b =>

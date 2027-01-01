@@ -51,6 +51,12 @@ public sealed record DocumentTypeDefinition(
     IReadOnlyList<DocumentStatusCode> Statuses,
     IReadOnlyList<DocumentTransition> Transitions)
 {
+    /// <summary>
+    /// The statuses in which a document of the type still has something to come (D-90, S5-9), stored as the flag open of its statuses. The
+    /// guards that will read it, such as the DEACTIVATE guards, do not yet.
+    /// </summary>
+    public IReadOnlyList<DocumentStatusCode> OpenStatuses { get; init; } = [];
+
     public bool IsNumberingOnly => NumberAssigned == NumberAssignment.NumberingOnly;
 
     public DocumentTransition? FindTransition(string command, DocumentStatusCode? from) =>
@@ -116,7 +122,7 @@ public static class DocumentTypes
             new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(InventoryAdjustment, DiscardVerb)),
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, InventoryAdjustedEvent),
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(InventoryAdjustment, ReverseVerb)),
-        ]),
+        ]) { OpenStatuses = [DocumentStatus.Draft] },
         // D-75, R-INV-08: no journal entry, so I-08 leaves the type out (PostsGeneralLedger false).
         new(StockStatusChange, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: false, PartyRole: null, KernelStatuses,
         [
@@ -125,7 +131,7 @@ public static class DocumentTypes
             new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(StockStatusChange, DiscardVerb)),
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, StockStatusChangedEvent),
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(StockStatusChange, ReverseVerb)),
-        ]),
+        ]) { OpenStatuses = [DocumentStatus.Draft] },
         // D-75 (P11-1): the lines name accounts and amounts themselves, so posting event E-09 has no account roles.
         new(ManualJournal, NumberAssignment.OnPost, Gapless: true, PostsInventory: false, PostsGeneralLedger: true, PartyRole: null, KernelStatuses,
         [
@@ -134,7 +140,7 @@ public static class DocumentTypes
             new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(ManualJournal, DiscardVerb)),
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, JournalPostedEvent),
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(ManualJournal, ReverseVerb)),
-        ]),
+        ]) { OpenStatuses = [DocumentStatus.Draft] },
         new(JournalEntry, NumberAssignment.NumberingOnly, Gapless: true, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, [], []),
         // Specification, NumberSeries: party numbers are not legal document numbers, so the PARTY series is not gapless.
         new(Party, NumberAssignment.NumberingOnly, Gapless: false, PostsInventory: false, PostsGeneralLedger: false, PartyRole: null, [], []),
@@ -154,7 +160,7 @@ public static class DocumentTypes
     /// The registry rules every row must follow (Specification, DocumentType): codes are upper snake case and unique;
     /// a numbering-only row posts nothing, names no party role and has no statuses and no transitions; every other row has
     /// a transition that creates a document, from no status into Draft with any verb (C-17) or, for the types of
-    /// <see cref="CreatedFromDraft"/> only, CREATE from Draft into Draft; each (command, from) pair once, every status listed once, both ends of a transition
+    /// <see cref="CreatedFromDraft"/> only, CREATE from Draft into Draft; each (command, from) pair once, every status listed once, every open status and both ends of a transition
     /// among the type's statuses; a system verb creates no document and has one target status, which has no other system verb (P31-6); and
     /// every event name a code that no other type and no master data command uses (D-85).
     /// </summary>
@@ -177,7 +183,7 @@ public static class DocumentTypes
 
             if (type.IsNumberingOnly)
             {
-                if (type.PostsInventory || type.PostsGeneralLedger || type.PartyRole is not null || type.Statuses.Count > 0 || type.Transitions.Count > 0)
+                if (type.PostsInventory || type.PostsGeneralLedger || type.PartyRole is not null || type.Statuses.Count > 0 || type.OpenStatuses.Count > 0 || type.Transitions.Count > 0)
                 {
                     violations.Add($"{type.Code}: a numbering-only row posts nothing, names no party role and has no statuses or transitions.");
                 }
@@ -204,6 +210,12 @@ public static class DocumentTypes
             if (type.Statuses.Distinct().Count() != type.Statuses.Count)
             {
                 violations.Add($"{type.Code}: a status is listed once.");
+            }
+
+            // D-90 (S5-9): the flag is a column of the status rows, so an open status is one of them.
+            if (type.OpenStatuses.Except(type.Statuses).Any() || type.OpenStatuses.Distinct().Count() != type.OpenStatuses.Count)
+            {
+                violations.Add($"{type.Code}: an open status is one of the type's statuses and is listed once.");
             }
 
             string[] undeclared = [.. type.Transitions.SelectMany(t => new[] { t.From, t.To }).OfType<DocumentStatusCode>().Distinct().Except(type.Statuses).Select(status => status.Value)];

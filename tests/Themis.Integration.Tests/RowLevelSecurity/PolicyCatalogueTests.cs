@@ -24,7 +24,7 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     /// <summary>P13a-2: the 20 tables with a company_id column of step 13a, since milestone 2 step 14 invariant_finding (P14-5) since milestone 3 step 3 party_role (D-88) and since step 4 the two attachment tables (D-89).</summary>
     private static readonly string[] GuardedTables =
     [
-        "attachment", "attachment_content", "document", "document_line", "fiscal_period", "fiscal_year", "invariant_finding", "inventory_adjustment", "inventory_entry", "item_company", "item_cost_state",
+        "attachment", "attachment_content", "document", "document_line", "document_link", "fiscal_period", "fiscal_year", "invariant_finding", "inventory_adjustment", "inventory_entry", "item_company", "item_cost_state",
         "journal_entry", "journal_line", "manual_journal", "number_series", "outbox_event", "party_role", "posting_profile_rule", "role_assignment", "setting_value",
         "site", "stock_balance", "stock_status_change", "warehouse",
     ];
@@ -94,7 +94,7 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
         Assert.Equal(guarded.Prepend(ExemptTable), companyTables);
 
         // Every relation of any kind (table, partition, view, materialized view, foreign table) in any of these schemas with a column
-        // named like a company is one of the kernel's 24 tables, a listed module table or the exempt one, each with exactly company_id, or one of the two reporting views, which run with
+        // named like a company is one of the kernel's 25 tables, a listed module table or the exempt one, each with exactly company_id, or one of the two reporting views, which run with
         // their owner's rights and so read through the allow-all policy (the BI role sees every company, a known limit): a company
         // kept under another column name, a module table, or a third view that shows a company fails here (P13a-12).
         string[] reportingViews = ["reporting.stock_by_lot", "reporting.stock_by_warehouse"];
@@ -412,10 +412,10 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     // ---- data ----------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// SE01 rows in all 24 tables through the pipeline (an adjustment and a stock status change posted, a manual journal drafted, a supplier;
+    /// SE01 rows in all 25 tables through the pipeline (an adjustment and a stock status change posted, a manual journal drafted, a supplier;
     /// the fixture holds the organisation, number series, rules and assignments, the truncate the company settings), a null-company
     /// setting and outbox event planted as the owner beside the fixture's PARTY series, an attachment with its content of SE01 and one of no company planted, since no command gives one a company yet
-    /// (D-89), and company A. Returns A.
+    /// (D-89), a link between two lines planted, since no kernel command creates one (D-90), and company A. Returns A.
     /// </summary>
     private async Task<Guid> DataAsync()
     {
@@ -435,6 +435,9 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             $"FROM kernel.outbox_event o WHERE o.company_id = '{Se01}' LIMIT 1", Ct);
         await AttachmentTestData.PlantAsync(_db, Se01, Ct);
         await AttachmentTestData.PlantAsync(_db, null, Ct);
+        await _db.ExecuteAsMigratorAsync(
+            "INSERT INTO kernel.document_link (id, company_id, from_line_id, to_line_id, link_type, quantity_base, created_at, created_by, updated_at, updated_by) " +
+            $"SELECT gen_random_uuid(), '{Se01}', min(id::text)::uuid, max(id::text)::uuid, 'Fulfils', 1, now(), '{WellKnownUsers.System.Value}', now(), '{WellKnownUsers.System.Value}' FROM kernel.document_line WHERE company_id = '{Se01}'", Ct);
         await InvariantRunData.PlantAsync(_db, TimeProvider.System.GetUtcNow(), Ct, ("I-01", Se01), ("I-02", null));
 
         await using NpgsqlConnection superuser = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);

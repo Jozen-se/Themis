@@ -40,6 +40,8 @@ public sealed class KernelServiceRoleTests : IClassFixture<ArchitectureFixture>
         typeof(IExchangeRateLookup),
         // Milestone 3 step 4 (R-ATT-01, D-89): the bind of an attachment to its owner, internal for the same reason.
         typeof(IAttachmentBinding),
+        // Milestone 3 step 5 (S5-4, D-90): what a process module reads of the master data for its documents.
+        typeof(IMasterDataReader),
     ];
 
     /// <summary>Excluded by the brief: only the pipeline calls them, between its own reset points.</summary>

@@ -24,6 +24,26 @@ internal sealed class OrganisationReader : IOrganisationReader
     public Task<Result<FiscalPeriodInfo>> ResolveFiscalPeriodAsync(IUnitOfWork unitOfWork, Guid companyId, BusinessDate businessDate, CancellationToken cancellationToken) =>
         ResolveFiscalPeriodCoreAsync(unitOfWork, companyId, businessDate, cancellationToken).ThenResetRoleAsync(unitOfWork, cancellationToken);
 
+    public Task<PartyRoleView?> GetPartyRoleAsync(IUnitOfWork unitOfWork, Guid partyRoleId, CancellationToken cancellationToken) =>
+        PartyRoleStore.FindAsync(unitOfWork, partyRoleId, companyId: null, cancellationToken).ThenResetRoleAsync(unitOfWork, cancellationToken);
+
+    public Task<PartyNameInfo?> GetPartyNameAsync(IUnitOfWork unitOfWork, Guid partyId, CancellationToken cancellationToken) =>
+        GetPartyNameCoreAsync(unitOfWork, partyId, cancellationToken).ThenResetRoleAsync(unitOfWork, cancellationToken);
+
+    public Task<IReadOnlyList<AddressView>> GetAddressesAsync(IUnitOfWork unitOfWork, Guid partyId, CancellationToken cancellationToken) =>
+        AddressStore.ListAsync(unitOfWork, partyId, limit: int.MaxValue, cancellationToken).ThenResetRoleAsync(unitOfWork, cancellationToken);
+
+    private static async Task<PartyNameInfo?> GetPartyNameCoreAsync(IUnitOfWork unitOfWork, Guid partyId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(unitOfWork);
+        // R-MD-03: after PARTY.ANONYMISE the name column holds a fixed text, which is not the party's name.
+        return await unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            "SELECT CASE WHEN anonymised_at IS NULL THEN name END, anonymised_at IS NOT NULL FROM kernel.party WHERE id = @id",
+            new Dictionary<string, object?> { ["id"] = partyId },
+            reader => new PartyNameInfo(partyId, reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetBoolean(1)),
+            cancellationToken) is [var party] ? party : null;
+    }
+
     private static async Task<CompanyInfo?> GetCompanyCoreAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(unitOfWork);

@@ -226,7 +226,7 @@ internal static class OrganisationFixtureSeeder
             EntityType = entityType,
             EntityId = id,
             // D-66, P8-3: the reference function the audit store uses, so a registered field is seeded as a reference too.
-            Changes = PersonalDataReferences.ChangesJsonWithReferences(context, entityType, id, ChangesFrom(definition), now),
+            Changes = PersonalDataReferences.ChangesJsonWithReferences(context, PersonalDataCatalogue.KernelOnly, entityType, id, ChangesFrom(definition), now),
         });
         return 1;
     }

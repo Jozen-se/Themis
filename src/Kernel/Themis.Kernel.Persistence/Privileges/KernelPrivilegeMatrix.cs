@@ -78,6 +78,8 @@ internal static class KernelPrivilegeMatrix
         TableGrant.ReadOnly(Kernel, "document_type_status", KernelRole),
         TableGrant.Mutable(Kernel, "document", KernelRole),
         TableGrant.Mutable(Kernel, "document_line", KernelRole),
+        // Milestone 3 step 5 (D-90): the links between document lines; the contract creates and reads them, and no role deletes one.
+        TableGrant.Mutable(Kernel, "document_link", KernelRole),
         TableGrant.Mutable(Kernel, "inventory_adjustment", KernelRole),
         TableGrant.Mutable(Kernel, "stock_status_change", KernelRole),
         TableGrant.Mutable(Kernel, "manual_journal", KernelRole),
@@ -161,7 +163,7 @@ internal static class KernelPrivilegeMatrix
 
     /// <summary>The tables the document framework migration creates, in dependency order.</summary>
     public static IReadOnlyList<string> DocumentTables { get; } =
-        ["document_type", "document_transition", "document", "document_line", "inventory_adjustment", "stock_status_change", "number_series"];
+        ["document_type", "document_transition", "document", "document_line", "document_link", "inventory_adjustment", "stock_status_change", "number_series"];
 
     /// <summary>The views the reporting migration creates.</summary>
     public static IReadOnlyList<string> ReportingViews { get; } = ["stock_by_warehouse"];

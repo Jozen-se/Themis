@@ -310,6 +310,9 @@ internal static class ItemUnitStore
         return rows.Count == 0 ? null : rows[0];
     }
 
+    public static async Task<ItemUnitView?> FindByCodeAsync(IUnitOfWork unitOfWork, Guid itemId, UnitCode unit, CancellationToken cancellationToken) =>
+        await unitOfWork.QueryAsync(DatabaseRole.Kernel, $"SELECT {Columns} FROM kernel.item_unit WHERE item_id = @item AND unit_code = @unit", Key(itemId, unit), Read, cancellationToken) is [var found] ? found : null;
+
     public static Task<IReadOnlyList<ItemUnitView>> ListAsync(IUnitOfWork unitOfWork, Guid itemId, int limit, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel, $"SELECT {Columns} FROM kernel.item_unit WHERE item_id = @item ORDER BY unit_code LIMIT @limit",
             new Dictionary<string, object?> { ["item"] = itemId, ["limit"] = limit }, Read, cancellationToken);
