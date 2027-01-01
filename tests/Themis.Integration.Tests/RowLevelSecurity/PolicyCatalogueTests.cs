@@ -33,7 +33,7 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     private static readonly string[] ReadOpenTables = ["role_assignment", "site", "warehouse"];
 
     /// <summary>P31-3: every module table with a company_id column that has the row-level security form, with its module's role, in name order.</summary>
-    private static readonly (string Table, string Role)[] ModuleTables = [("fixture.guarded_counter", "themis_fixture"), ("fixture.order_line_receipt", "themis_fixture"), ("fixture.receipt_claim", "themis_fixture")];
+    private static readonly (string Table, string Role)[] ModuleTables = [("fixture.guarded_counter", "themis_fixture"), ("fixture.order_line_receipt", "themis_fixture"), ("fixture.receipt_claim", "themis_fixture"), ("purchasing.purchase_order", "themis_purchasing"), ("purchasing.purchase_order_line", "themis_purchasing")];
 
     /// <summary>
     /// P31-3: the one module table with a company_id column and no policy. fixture.counter stands in for a module table in the
@@ -90,7 +90,9 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
             WHERE {ProductSchemas("c.table_schema")} AND c.column_name = 'company_id' ORDER BY 1
             """);
-        string[] guarded = [.. ModuleTables.Select(module => module.Table), .. GuardedTables.Select(table => $"kernel.{table}")];
+        string[] moduleTables = [.. ModuleTables.Select(module => module.Table)];
+        // In the order of the schemas: fixture, kernel, purchasing.
+        string[] guarded = [.. moduleTables.Where(table => table.StartsWith("fixture.", StringComparison.Ordinal)), .. GuardedTables.Select(table => $"kernel.{table}"), .. moduleTables.Where(table => !table.StartsWith("fixture.", StringComparison.Ordinal))];
         Assert.Equal(guarded.Prepend(ExemptTable), companyTables);
 
         // Every relation of any kind (table, partition, view, materialized view, foreign table) in any of these schemas with a column
@@ -153,11 +155,11 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
             expected.Add($"kernel.{table} rls_migrator_all PERMISSIVE {{themis_migrator}} ALL using true check true");
         }
 
-        Assert.Equal(expected, await ListAsync(connection,
+        Assert.Equal(expected.Order(StringComparer.Ordinal), (await ListAsync(connection,
             $"""
             SELECT schemaname || '.' || tablename || ' ' || policyname || ' ' || permissive || ' ' || roles::text || ' ' || cmd || ' using ' || coalesce(qual, '-') || ' check ' || coalesce(with_check, '-')
             FROM pg_policies WHERE {ProductSchemas("schemaname")} ORDER BY schemaname, tablename, policyname
-            """));
+            """)).Order(StringComparer.Ordinal));
     }
 
     [Fact]

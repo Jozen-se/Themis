@@ -20,6 +20,7 @@ using Themis.Kernel.Organisation;
 using Themis.Kernel.Persistence.UnitOfWork;
 using Themis.Kernel.Posting;
 using Themis.Kernel.Primitives;
+using Themis.Modules.Purchasing.Contracts;
 
 namespace Themis.Integration.Tests.Identity;
 
@@ -75,7 +76,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
             // Milestone 2 step 13 (D-78): an operator command has no permission to mark; its declared scope is still held to the registry below.
             if (type.GetCustomAttribute<OperatorCommandAttribute>(inherit: false) is not null)
             {
-                Assert.False(PermissionCatalog.Contains(Permission(type)), $"{type.Name} is an operator command; {Permission(type)} may not be a permission (D-78).");
+                Assert.False(InstalledPermissions.Catalogue.Contains(Permission(type)), $"{type.Name} is an operator command; {Permission(type)} may not be a permission (D-78).");
                 continue;
             }
 
@@ -86,7 +87,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
             declared[permission] = declared.TryGetValue(permission, out bool earlier) ? earlier || installation : installation;
         }
 
-        foreach (PermissionDefinition permission in PermissionCatalog.Definition.Permissions)
+        foreach (PermissionDefinition permission in InstalledPermissions.Catalogue.Definition.Permissions)
         {
             // Milestone 2 step 6 (P6-8): a handler-checked permission has no request type; it takes the scope of the commands whose
             // handlers check it (FISCAL_PERIOD.POST_SOFT_CLOSED, checked by INVENTORY_ADJUSTMENT.POST in the document's company). Since
@@ -124,7 +125,7 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     [Fact]
     public async Task RR_150_P5_14_every_request_types_declared_scope_kinds_are_exactly_the_kinds_its_resolver_or_own_scope_gives_on_the_registry_samples()
     {
-        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync(), await ManualJournalDraftAsync(), (Guid)(await _host.ScalarAsync("SELECT min(id::text)::uuid FROM kernel.role_assignment", Ct))!, await AttachmentTestData.PlantAsync(_db, null, Ct), await AttachmentTestData.PlantAsync(_db, Company, Ct));
+        Drafts drafts = new(await DraftAsync(), await StatusChangeDraftAsync(), await ManualJournalDraftAsync(), (Guid)(await _host.ScalarAsync("SELECT min(id::text)::uuid FROM kernel.role_assignment", Ct))!, await AttachmentTestData.PlantAsync(_db, null, Ct), await AttachmentTestData.PlantAsync(_db, Company, Ct), await PurchaseOrderAsync());
         List<Type> requests = [.. ProductionRequestTypes()];
         Assert.Empty(requests.Where(type => !Registry.ContainsKey(type)).Select(type => type.Name));
         Assert.Empty(Registry.Keys.Where(type => !requests.Contains(type)).Select(type => type.Name));
@@ -206,6 +207,12 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(ReactivatePartyRole)] = _ => [Sample<ReactivatePartyRole>(("Id", SamplePartyRole))],
         [typeof(GetPartyRole)] = _ => [Sample<GetPartyRole>(("CompanyId", Company), ("Id", SamplePartyRole))],
         [typeof(ListPartyRoles)] = _ => [Sample<ListPartyRoles>(("CompanyId", Company))],
+        // Milestone 3 step 5 (D-90): UPDATE and CANCEL of a purchase order take their scope from the order.
+        [typeof(CreatePurchaseOrder)] = _ => [Sample<CreatePurchaseOrder>(("CompanyId", Company))],
+        [typeof(UpdatePurchaseOrder)] = drafts => [Sample<UpdatePurchaseOrder>(("Id", drafts.PurchaseOrder))],
+        [typeof(CancelPurchaseOrder)] = drafts => [Sample<CancelPurchaseOrder>(("Id", drafts.PurchaseOrder))],
+        [typeof(GetPurchaseOrder)] = drafts => [Sample<GetPurchaseOrder>(("CompanyId", Company), ("Id", drafts.PurchaseOrder))],
+        [typeof(ListPurchaseOrders)] = _ => [Sample<ListPurchaseOrders>(("CompanyId", Company))],
         [typeof(CreateItem)] = _ => [Sample<CreateItem>(("CompanyId", Company))],
         [typeof(GetItem)] = _ => [Sample<GetItem>(("CompanyId", Company))],
         [typeof(GetItemByNumber)] = _ => [Sample<GetItemByNumber>(("CompanyId", Company))],
@@ -402,7 +409,17 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
     private static Guid SamplePartyRole { get; set; }
 
     /// <summary>One draft of each document type, whose ids the samples of its commands name.</summary>
-    private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal, Guid RoleAssignment, Guid Attachment, Guid CompanyAttachment);
+    private sealed record Drafts(Guid Adjustment, Guid StatusChange, Guid ManualJournal, Guid RoleAssignment, Guid Attachment, Guid CompanyAttachment, Guid PurchaseOrder);
+
+    private async Task<Guid> PurchaseOrderAsync()
+    {
+        // No user of the shared database holds a purchase order permission, and the scope is read from the document alone, so the row is a draft of another type made one.
+        Guid id = Guid.NewGuid();
+        await _host.ScalarAsync(
+            "INSERT INTO kernel.document SELECT (jsonb_populate_record(d, jsonb_build_object('id', @id, 'document_type', 'PURCHASE_ORDER', 'document_number', 'PO-SCOPE', 'party_role_id', @role))).* " +
+            "FROM kernel.document d WHERE d.document_type = 'INVENTORY_ADJUSTMENT' LIMIT 1", Ct, ("id", id), ("role", SamplePartyRole));
+        return id;
+    }
 
     private async Task<Guid> StatusChangeDraftAsync()
     {

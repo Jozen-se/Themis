@@ -10,13 +10,20 @@ namespace Themis.Kernel.Identity;
 /// <summary>The identity part of INSTALLATION.BOOTSTRAP (milestone 2 step 13; D-78, P13-2): the owner roles, their domains and the first administrator's assignment.</summary>
 internal sealed class InstallationIdentity : IInstallationIdentity
 {
+    private readonly PermissionCatalogue _permissions;
+
+    public InstallationIdentity(PermissionCatalogue permissions)
+    {
+        _permissions = permissions;
+    }
+
     public Task<Result<RoleAssignmentView>> CreateAsync(ICommandContext context, Guid administratorUserId, Guid companyId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         return CreateCoreAsync(context, administratorUserId, companyId, cancellationToken).ThenResetRoleAsync(context.UnitOfWork, cancellationToken);
     }
 
-    private static async Task<Result<RoleAssignmentView>> CreateCoreAsync(ICommandContext context, Guid administratorUserId, Guid companyId, CancellationToken cancellationToken)
+    private async Task<Result<RoleAssignmentView>> CreateCoreAsync(ICommandContext context, Guid administratorUserId, Guid companyId, CancellationToken cancellationToken)
     {
         IUnitOfWork unitOfWork = context.UnitOfWork;
         UserId by = context.Principal.UserId;
@@ -42,7 +49,7 @@ internal sealed class InstallationIdentity : IInstallationIdentity
         }
 
         Guid administratorRoleId = await AccessAdministratorRole.IdAsync(unitOfWork, cancellationToken);
-        return await RoleAssigner.AssignAsync(context, new NewRoleAssignment(administratorUserId, administratorRoleId, companyId, SiteId: null, ValidFrom: null, ValidTo: null), operatorName: null, reason: null, cancellationToken);
+        return await RoleAssigner.AssignAsync(context, _permissions, new NewRoleAssignment(administratorUserId, administratorRoleId, companyId, SiteId: null, ValidFrom: null, ValidTo: null), operatorName: null, reason: null, cancellationToken);
     }
 }
 

@@ -9,6 +9,7 @@ using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Settings;
@@ -23,6 +24,7 @@ using Themis.Kernel.Pipeline.Http;
 using Themis.Kernel.Posting;
 using Themis.Kernel.Settings;
 using Themis.Modules.Purchasing.Contracts;
+using Themis.Modules.Purchasing.Infrastructure;
 
 namespace Themis.Host;
 
@@ -64,6 +66,14 @@ public sealed class Program
         builder.Services.AddKernelDocuments();
         // C-17 (P31-5): the document types of each module; Themis.Migrator writes the same lists to the registry.
         builder.Services.AddSingleton(new ModuleDocumentTypes(PurchasingDocumentTypes.All));
+        // S5-17, S5-7 (D-90): the permissions and the classified fields of each module, from the same lists as Themis.Migrator, and the module itself.
+        builder.Services.AddSingleton(PurchasingPermissions.All);
+        foreach (ModuleClassifiedFields fields in PurchasingClassifiedFields.All)
+        {
+            builder.Services.AddSingleton(fields);
+        }
+
+        builder.Services.AddPurchasing();
         // C-17 (P31-6): the catalogue is built, and compared with the registry, when the host starts.
         builder.Services.AddHostedService<DocumentTypeStartupCheck>();
         // Step 9 (D-53): the relay's options are validated at every start; the loop itself needs the database.
@@ -89,6 +99,9 @@ public sealed class Program
         builder.Services.AddKernelProblemDetails();
 
         WebApplication app = builder.Build();
+
+        // S5-17: a permission list that breaks a rule stops the host here, not at the first request that needs it.
+        _ = app.Services.GetRequiredService<PermissionCatalogue>();
 
         // RR-72: the correlation id surrounds the exception handler, so a 500 and its log line carry it; RR-71: then
         // authentication and the fallback authorization policy, so an anonymous request gets 401 before any work.
@@ -191,6 +204,10 @@ public sealed class Program
             .WithDescription("The latest run of the invariant check with its findings, or with companyId those of that company and those without a company. INVARIANT_RUN.READ is installation-wide, as SETTING.SET is: a holder in any company can read the findings of every company (R-SEC-01, RR-52).");
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
+        // Milestone 3 step 5 (D-90): the Purchasing module, after every kernel route, so that no published operation or schema of the kernel moves.
+        app.MapCommandRoutes(PurchaseOrderRoutes.Commands);
+        app.MapQuery<GetPurchaseOrder, PurchaseOrderView>(PurchaseOrderRoutes.PurchaseOrder);
+        app.MapQuery<ListPurchaseOrders, PurchaseOrderPage>(PurchaseOrderRoutes.CompanyPurchaseOrders);
 
         if (app.Environment.IsDevelopment())
         {

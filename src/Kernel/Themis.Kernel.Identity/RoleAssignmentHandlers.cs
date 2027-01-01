@@ -21,7 +21,7 @@ internal sealed record NewRoleAssignment(Guid UserId, Guid RoleId, Guid CompanyI
 /// </summary>
 internal static class RoleAssigner
 {
-    public static async Task<Result<RoleAssignmentView>> AssignAsync(ICommandContext context, NewRoleAssignment request, string? operatorName, string? reason, CancellationToken cancellationToken)
+    public static async Task<Result<RoleAssignmentView>> AssignAsync(ICommandContext context, PermissionCatalogue permissions, NewRoleAssignment request, string? operatorName, string? reason, CancellationToken cancellationToken)
     {
         IUnitOfWork unitOfWork = context.UnitOfWork;
         if (await RoleAssignmentStore.LockUserAsync(unitOfWork, request.UserId, cancellationToken) is not { } userStatus)
@@ -82,7 +82,7 @@ internal static class RoleAssigner
         Result check = SegregationOfDuties.CheckAssignments(
             assignments.Select(row => row.HeldFrom(from)),
             await RoleStore.ConflictsAsync(unitOfWork, cancellationToken),
-            SegregationOfDuties.InstallationScope(PermissionCatalog.Definition));
+            SegregationOfDuties.InstallationScope(permissions.Definition));
         if (check.IsFailure)
         {
             return Result<RoleAssignmentView>.Failure(check.Errors);
@@ -106,10 +106,12 @@ internal static class RoleAssigner
 internal sealed class AssignRoleHandler : ICommandHandler<AssignRole, RoleAssignmentView>
 {
     private readonly IIdentitySeam _seam;
+    private readonly PermissionCatalogue _permissions;
 
-    public AssignRoleHandler(IIdentitySeam seam)
+    public AssignRoleHandler(IIdentitySeam seam, PermissionCatalogue permissions)
     {
         _seam = seam;
+        _permissions = permissions;
     }
 
     public async Task<Result<RoleAssignmentView>> HandleAsync(AssignRole command, ICommandContext context, CancellationToken cancellationToken)
@@ -120,7 +122,7 @@ internal sealed class AssignRoleHandler : ICommandHandler<AssignRole, RoleAssign
         // Lock order class 0b (R-LED-08): before any row lock; every read of the check comes after it.
         await context.UnitOfWork.LockAccessControlAsync(cancellationToken);
         await _seam.AfterAccessLockAsync("ROLE_ASSIGNMENT.ASSIGN", cancellationToken);
-        return await RoleAssigner.AssignAsync(context, new NewRoleAssignment(command.UserId, command.RoleId, command.CompanyId, command.SiteId, command.ValidFrom!.Value, command.ValidTo), operatorName: null, reason: null, cancellationToken);
+        return await RoleAssigner.AssignAsync(context, _permissions, new NewRoleAssignment(command.UserId, command.RoleId, command.CompanyId, command.SiteId, command.ValidFrom!.Value, command.ValidTo), operatorName: null, reason: null, cancellationToken);
     }
 }
 
@@ -128,10 +130,12 @@ internal sealed class AssignRoleHandler : ICommandHandler<AssignRole, RoleAssign
 internal sealed class RecoverAccessAdministratorHandler : ICommandHandler<RecoverAccessAdministrator, RoleAssignmentView>
 {
     private readonly IIdentitySeam _seam;
+    private readonly PermissionCatalogue _permissions;
 
-    public RecoverAccessAdministratorHandler(IIdentitySeam seam)
+    public RecoverAccessAdministratorHandler(IIdentitySeam seam, PermissionCatalogue permissions)
     {
         _seam = seam;
+        _permissions = permissions;
     }
 
     public async Task<Result<RoleAssignmentView>> HandleAsync(RecoverAccessAdministrator command, ICommandContext context, CancellationToken cancellationToken)
@@ -153,7 +157,7 @@ internal sealed class RecoverAccessAdministratorHandler : ICommandHandler<Recove
         }
 
         Guid roleId = await AccessAdministratorRole.IdAsync(unitOfWork, cancellationToken);
-        return await RoleAssigner.AssignAsync(context, new NewRoleAssignment(userId, roleId, companyId, SiteId: null, ValidFrom: null, ValidTo: null), command.OperatorName!.Trim(), command.Reason!.Trim(), cancellationToken);
+        return await RoleAssigner.AssignAsync(context, _permissions, new NewRoleAssignment(userId, roleId, companyId, SiteId: null, ValidFrom: null, ValidTo: null), command.OperatorName!.Trim(), command.Reason!.Trim(), cancellationToken);
     }
 }
 

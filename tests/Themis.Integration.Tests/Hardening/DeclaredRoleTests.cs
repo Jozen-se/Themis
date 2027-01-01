@@ -121,10 +121,12 @@ public sealed class DeclaredRoleTests : IAsyncLifetime
             // As a kernel service leaves the connection: the interceptor switches again before the next statement.
             await unitOfWork.ResetRoleAsync(Ct);
             Assert.Equal([Undeclared], await CurrentUserAsync(context));
-            Assert.Empty(context.Model.GetEntityTypes());
+            // Its own two tables, and the kernel tables their foreign keys name, which the role below is refused.
+            Assert.Equal(["kernel.address", "kernel.document", "kernel.document_line", "kernel.payment_terms", "purchasing.purchase_order", "purchasing.purchase_order_line"],
+                context.Model.GetEntityTypes().Select(Microsoft.EntityFrameworkCore.RelationalEntityTypeExtensions.GetSchemaQualifiedTableName).Order(StringComparer.Ordinal));
         }
 
-        foreach (string statement in new[] { "SELECT 1 FROM kernel.document", "INSERT INTO kernel.audit_event (id) VALUES (gen_random_uuid())", "CREATE TABLE purchasing.probe (id uuid)" })
+        foreach (string statement in new[] { "SELECT 1 FROM kernel.document", "SELECT 1 FROM kernel.document_line", "SELECT 1 FROM kernel.payment_terms", "SELECT 1 FROM kernel.address", "SELECT 1 FROM kernel.personal_data_value", "DELETE FROM purchasing.purchase_order", "DELETE FROM purchasing.purchase_order_line", "INSERT INTO kernel.audit_event (id) VALUES (gen_random_uuid())", "CREATE TABLE purchasing.probe (id uuid)" })
         {
             await unitOfWork.SavepointAsync("probe", Ct);
             PostgresException refused = await Assert.ThrowsAsync<PostgresException>(() => unitOfWork.ExecuteAsync(Purchasing, statement, null, Ct));

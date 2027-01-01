@@ -101,7 +101,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         }
 
         Assert.Equal(
-            PermissionCatalog.Definition.Permissions.Select(p => (p.Code, p.RiskLevel.ToString())).OrderBy(p => p.Code, StringComparer.Ordinal),
+            InstalledPermissions.Catalogue.Definition.Permissions.Select(p => (p.Code, p.RiskLevel.ToString())).OrderBy(p => p.Code, StringComparer.Ordinal),
             rows);
         Assert.Contains(("INVENTORY_ADJUSTMENT.POST", "Sensitive"), rows);
 
@@ -115,7 +115,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
             }
         }
 
-        Assert.Equal(PermissionCatalog.Definition.Conflicts.Select(c => (c.PermissionA, c.PermissionB)).Order(), pairs);
+        Assert.Equal(InstalledPermissions.Catalogue.Definition.Conflicts.Select(c => (c.PermissionA, c.PermissionB)).Order(), pairs);
     }
 
     [Fact]
@@ -136,9 +136,10 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
         Assert.Equal(234L, await ScalarAsync(connection, $"SELECT count(DISTINCT entity_id) {fixtureAudit}"));
         // SYSTEM.SEED_CATALOGUE also covers the document type registry since step 7 (D-40): one event per type and per transition, and since milestone 3 step 1 one per status of a type (C-17).
         // The PARTY type is written by the OrganisationCommands migration (milestone 2 step 3, SYSTEM.MIGRATE), not by the catalogue seeder.
-        long registryRows = DocumentTypes.All.Count(type => type.Code != DocumentTypes.Party) + DocumentTypes.All.Sum(type => type.Statuses.Count + type.Transitions.Count);
+        IReadOnlyList<DocumentTypeDefinition> types = new DocumentTypeCatalogue(Themis.Migrator.Program.ModuleTypes).All;
+        long registryRows = types.Count(type => type.Code != DocumentTypes.Party) + types.Sum(type => type.Statuses.Count + type.Transitions.Count);
         // Since milestone 2 step 2 it also covers the settings catalogue (D-58): one event per definition; since step 13 the shipped role, one event with its permissions (D-78, P13-4).
-        Assert.Equal(PermissionCatalog.Definition.Permissions.Count + PermissionCatalog.Definition.Conflicts.Count + registryRows + SettingCatalog.Definitions.Count + 1, await ScalarAsync(connection, $"SELECT count(*) {catalogueAudit}"));
+        Assert.Equal(InstalledPermissions.Catalogue.Definition.Permissions.Count + InstalledPermissions.Catalogue.Definition.Conflicts.Count + registryRows + SettingCatalog.Definitions.Count + 1, await ScalarAsync(connection, $"SELECT count(*) {catalogueAudit}"));
         Assert.Equal(WellKnownUsers.System.Value, await ScalarAsync(connection, $"SELECT DISTINCT user_id {fixtureAudit}"));
         Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.audit_event WHERE command_name = 'SYSTEM.MIGRATE' AND entity_type = 'User'"));
         // The external subject is a reference since release 13-2 (P13-10, D-73).
@@ -148,7 +149,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
 
         Assert.Equal(234L, await ScalarAsync(connection, $"SELECT count(*) {fixtureAudit}"));
         Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.user_account"));
-        Assert.Equal((long)PermissionCatalog.Definition.Permissions.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.permission WHERE code NOT LIKE 'FIXTURE.%'"));
+        Assert.Equal((long)InstalledPermissions.Catalogue.Definition.Permissions.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.permission WHERE code NOT LIKE 'FIXTURE.%'"));
     }
 
     [Fact]
@@ -255,7 +256,7 @@ public sealed class IdentityFixtureTests : IClassFixture<SeededDatabase>
 
         Result<int> refused = await IdentitySeeder.ApplyFixtureAsync(
             _db.ConnectionStringFor("themis_migrator"), fixture,
-            definition => SegregationOfDuties.CheckFixture(definition, PermissionCatalog.Definition),
+            definition => SegregationOfDuties.CheckFixture(definition, InstalledPermissions.Catalogue.Definition),
             TimeProvider.System.GetUtcNow(), WellKnownUsers.System, Ct);
 
         Assert.True(refused.IsFailure);

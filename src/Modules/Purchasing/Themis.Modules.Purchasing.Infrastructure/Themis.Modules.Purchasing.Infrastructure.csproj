@@ -2,8 +2,7 @@
 
   <!--
     Themis.Modules.Purchasing.Infrastructure: the module's data context on schema "purchasing", which runs every statement as
-    themis_purchasing (R-DB-01, D-41). It maps no table yet; the mechanism for the module's own migrations comes with the
-    first table in step 5.
+    themis_purchasing (R-DB-01, D-41), and the module's own migrations, which only Themis.Migrator applies (S5-5, D-90).
     References inside Themis: Primitives, Themis.Kernel.Contracts and the layers below only (D-26, ARCH-04, ARCH-05).
   -->
 
@@ -12,6 +11,7 @@
     <!-- Direct, as in Themis.Kernel.Persistence, so that the central version applies (RR-149). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,6 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Themis.Host" />
+    <InternalsVisibleTo Include="Themis.Migrator" />
+    <InternalsVisibleTo Include="Themis.Architecture.Tests" />
+    <InternalsVisibleTo Include="Themis.Kernel.Tests" />
     <InternalsVisibleTo Include="Themis.Integration.Tests" />
   </ItemGroup>
 

@@ -39,7 +39,7 @@ public sealed class PermissionCatalogTests
         List<Type> types = [.. ProductionRequestTypes()];
 
         Assert.NotEmpty(types);
-        Assert.All(types.Where(type => !IsOperatorCommand(type)), type => Assert.True(PermissionCatalog.Contains(PermissionOf(type)), $"{type.FullName} names {PermissionOf(type)}, which the permission catalogue lacks."));
+        Assert.All(types.Where(type => !IsOperatorCommand(type)), type => Assert.True(InstalledPermissions.Catalogue.Contains(PermissionOf(type)), $"{type.FullName} names {PermissionOf(type)}, which the permission catalogue lacks."));
     }
 
     // Milestone 2 step 13 (D-78): the four operator commands name no permission; the catalogue lists them apart.
@@ -52,7 +52,7 @@ public sealed class PermissionCatalogTests
 
         Assert.Equal(["INSTALLATION.BOOTSTRAP", "INSTALLATION.RESUME", "INSTALLATION.SUSPEND", "ROLE_ASSIGNMENT.RECOVER"], marked);
         Assert.Equal(marked, PermissionCatalog.OperatorCommands.Order(StringComparer.Ordinal));
-        Assert.All(marked, code => Assert.False(PermissionCatalog.Contains(code), $"{code} is an operator command and may not be a permission (D-78)."));
+        Assert.All(marked, code => Assert.False(InstalledPermissions.Catalogue.Contains(code), $"{code} is an operator command and may not be a permission (D-78)."));
         Assert.All(ProductionRequestTypes().Where(IsOperatorCommand), type => Assert.True(typeof(IOperatorCommand).IsAssignableFrom(type), $"{type.Name} carries no operator name and reason."));
     }
 
@@ -60,9 +60,9 @@ public sealed class PermissionCatalogTests
     public void R_SEC_02_D_78_the_shipped_role_and_the_five_owner_roles_hold_exactly_the_named_permissions_and_no_conflict_pair()
     {
         SystemRoleDefinition[] owners = [.. AccessRoles.Owners.Select(owner => owner.Role)];
-        Assert.All(owners, role => Assert.True(SegregationOfDuties.Check($"Role {role.Code}", role.Permissions, PermissionCatalog.Definition.Conflicts).IsSuccess, role.Code.Value));
-        Assert.True(SegregationOfDuties.Check("Role", AccessRoles.AccessAdministrator.Permissions, PermissionCatalog.Definition.Conflicts).IsSuccess);
-        Assert.All(owners.SelectMany(role => role.Permissions).Concat(AccessRoles.AccessAdministrator.Permissions), code => Assert.True(PermissionCatalog.Contains(code), code));
+        Assert.All(owners, role => Assert.True(SegregationOfDuties.Check($"Role {role.Code}", role.Permissions, InstalledPermissions.Catalogue.Definition.Conflicts).IsSuccess, role.Code.Value));
+        Assert.True(SegregationOfDuties.Check("Role", AccessRoles.AccessAdministrator.Permissions, InstalledPermissions.Catalogue.Definition.Conflicts).IsSuccess);
+        Assert.All(owners.SelectMany(role => role.Permissions).Concat(AccessRoles.AccessAdministrator.Permissions), code => Assert.True(InstalledPermissions.Catalogue.Contains(code), code));
 
         Assert.Equal(
             // Release 13-2 (P13-4, P13-9, P13-11, P13-12): and the conflict pair and domain permissions with AUDIT.READ, but not AUDIT.READ_PERSONAL_DATA.
@@ -95,7 +95,7 @@ public sealed class PermissionCatalogTests
     {
         HashSet<string> registered = [.. ProductionRequestTypes().Select(PermissionOf)];
 
-        foreach (PermissionDefinition permission in PermissionCatalog.Definition.Permissions)
+        foreach (PermissionDefinition permission in InstalledPermissions.Catalogue.Definition.Permissions)
         {
             bool hasType = registered.Contains(permission.Code);
             bool awaiting = PermissionCatalog.AwaitingCommands.ContainsKey(permission.Code);
@@ -113,8 +113,8 @@ public sealed class PermissionCatalogTests
     [Fact]
     public void The_catalogue_is_well_formed_and_D_69_D_71_R_SEC_02_the_v1_conflict_pairs_are_the_specification_examples_and_P6_12_FISCAL_PERIOD_REOPEN_keeps_its_pair()
     {
-        Assert.All(PermissionCatalog.Definition.Permissions, permission => Assert.True(PermissionCodes.IsValid(permission.Code)));
-        Assert.Equal(PermissionCatalog.Definition.Permissions.Count, PermissionCatalog.Definition.Permissions.Select(p => p.Code).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(InstalledPermissions.Catalogue.Definition.Permissions, permission => Assert.True(PermissionCodes.IsValid(permission.Code)));
+        Assert.Equal(InstalledPermissions.Catalogue.Definition.Permissions.Count, InstalledPermissions.Catalogue.Definition.Permissions.Select(p => p.Code).Distinct(StringComparer.Ordinal).Count());
         // Step 4 brief: INVENTORY_ADJUSTMENT.POST is Sensitive; milestone 2 step 2: SETTING.SET and SETTING.CLEAR are too; milestone 2
         // step 3: COMPANY.CREATE, COMPANY.UPDATE and the chart of accounts header commands; milestone 2 step 4: the six account
         // commands (D-69); milestone 2 step 5: the three posting profile rule commands (P5-8); the rest Normal.
@@ -143,7 +143,7 @@ public sealed class PermissionCatalogTests
             // Release 13-2 (P13-9, P13-11, P13-12).
             "SOD_CONFLICT.CREATE", "MASTER_DATA_DOMAIN.SET_OWNER", "AUDIT.READ",
         ];
-        Assert.All(PermissionCatalog.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
+        Assert.All(InstalledPermissions.Catalogue.Definition.Permissions, p => Assert.Equal(sensitive.Contains(p.Code) ? PermissionRiskLevel.Sensitive : PermissionRiskLevel.Normal, p.RiskLevel));
 
         // D-70: the permissions one of whose requests declares installation scope (RR-52), marked beside the risk level.
         string[] installationScope =
@@ -176,7 +176,7 @@ public sealed class PermissionCatalogTests
             // Milestone 3 step 4 (D-89): attachments, installation-wide while only a lot owns them.
             "ATTACHMENT.CREATE", "ATTACHMENT.READ", "ATTACHMENT_CONTENT.READ",
         ];
-        Assert.Equal(installationScope.Order(StringComparer.Ordinal), PermissionCatalog.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
+        Assert.Equal(installationScope.Order(StringComparer.Ordinal), InstalledPermissions.Catalogue.Definition.Permissions.Where(p => p.InstallationScope).Select(p => p.Code).Order(StringComparer.Ordinal));
 
         // D-69: ACCOUNT.MAINTAIN with MANUAL_JOURNAL.POST is replaced by four pairs; D-71 (P5-12): the three rule commands, each with INVENTORY_ADJUSTMENT.POST.
         // Release 13-3 (D-78 as amended 2026-12-26): AUDIT.READ_PERSONAL_DATA with each of the two permissions that give out roles.
@@ -187,7 +187,7 @@ public sealed class PermissionCatalogTests
                 ("CUSTOMER.SET_CREDIT_LIMIT", "SALES_ORDER.APPROVE_CREDIT"), ("FISCAL_PERIOD.REOPEN", "MANUAL_JOURNAL.POST"),
                 ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.CREATE"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.END"), ("INVENTORY_ADJUSTMENT.POST", "POSTING_PROFILE_RULE.UPDATE"),
             ],
-            PermissionCatalog.Definition.Conflicts.Select(pair => (pair.PermissionA, pair.PermissionB)).Order());
+            InstalledPermissions.Catalogue.Definition.Conflicts.Select(pair => (pair.PermissionA, pair.PermissionB)).Order());
         // P9-9, P10-2, P11-2: POST_SOFT_CLOSED is checked by the handlers of POST and REVERSE of all three document types.
         Assert.Equal(["INVENTORY_ADJUSTMENT.POST", "INVENTORY_ADJUSTMENT.REVERSE", "STOCK_STATUS_CHANGE.POST", "STOCK_STATUS_CHANGE.REVERSE", "MANUAL_JOURNAL.POST", "MANUAL_JOURNAL.REVERSE"], PermissionCatalog.HandlerChecked["FISCAL_PERIOD.POST_SOFT_CLOSED"]);
         Assert.Equal(PermissionCatalog.Pair("B.X", "A.Y"), PermissionCatalog.Pair("A.Y", "B.X"));

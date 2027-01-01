@@ -1,12 +1,14 @@
 using Npgsql;
 using Themis.Kernel.Persistence.Privileges;
+using Themis.Modules.Purchasing.Contracts;
+using Themis.Modules.Purchasing.Infrastructure;
 
 namespace Themis.Integration.Tests;
 
 /// <summary>
 /// The catalogue test of the brief (Grant hygiene, I-14): every table privilege held by anyone but the owner, PUBLIC and a role
 /// nobody declared included (RT-15), in any schema of the database must be declared in <see cref="KernelPrivilegeMatrix"/> (or, for the test-only
-/// fixture table, in <see cref="FixtureSchema"/>), and every declared privilege must exist. A new ledger table can
+/// fixture table, in <see cref="FixtureSchema"/>, and for the Purchasing module in its PurchasingPrivileges), and every declared privilege must exist. A new ledger table can
 /// therefore never silently receive UPDATE.
 /// </summary>
 [Collection(PostgresTestGroup.Name)]
@@ -24,7 +26,7 @@ public sealed class PrivilegeMatrixTests
     public async Task I_14_actual_privileges_equal_the_declared_matrix()
     {
         HashSet<string> actual = await ActualPrivilegesAsync();
-        HashSet<string> declared = KernelPrivilegeMatrix.Declared.Concat(KernelPrivilegeMatrix.InvariantCheck).Concat(FixtureSchema.Declared).SelectMany(Flatten).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> declared = KernelPrivilegeMatrix.Declared.Concat(KernelPrivilegeMatrix.InvariantCheck).Concat(PurchasingPrivileges.MutableTables.Select(table => TableGrant.Mutable(PurchasingContracts.SchemaName, table, PurchasingContracts.RoleName))).Concat(FixtureSchema.Declared).SelectMany(Flatten).ToHashSet(StringComparer.Ordinal);
 
         IEnumerable<string> undeclared = actual.Except(declared, StringComparer.Ordinal).Order(StringComparer.Ordinal);
         IEnumerable<string> missing = declared.Except(actual, StringComparer.Ordinal).Order(StringComparer.Ordinal);
@@ -108,7 +110,7 @@ public sealed class PrivilegeMatrixTests
             Assert.Equal(["themis_app super=false bypassrls=false", "themis_fixture super=false bypassrls=false", "themis_invariant super=false bypassrls=false", "themis_kernel super=false bypassrls=false", "themis_migrator super=false bypassrls=false", "themis_purchasing super=false bypassrls=false", "themis_reporting super=false bypassrls=false"], rows);
         }
 
-        // Every policy in the database names themis_kernel, themis_migrator, for the invariant check (P14-4) themis_invariant or, on the fixture's guarded table (P31-3), themis_fixture, never PUBLIC, themis_app or themis_reporting (P13a-4).
+        // Every policy in the database names themis_kernel, themis_migrator, for the invariant check (P14-4) themis_invariant or, on a module's own tables (P31-3, D-90), themis_purchasing and the fixture's themis_fixture, never PUBLIC, themis_app or themis_reporting (P13a-4).
         await using NpgsqlCommand policies = new("SELECT DISTINCT roles::text FROM pg_policies ORDER BY 1", connection);
         List<string> holders = [];
         await using (NpgsqlDataReader reader = await policies.ExecuteReaderAsync(TestContext.Current.CancellationToken))
@@ -119,7 +121,7 @@ public sealed class PrivilegeMatrixTests
             }
         }
 
-        Assert.Equal(["{themis_fixture}", "{themis_invariant}", "{themis_kernel}", "{themis_migrator}"], holders);
+        Assert.Equal(["{themis_fixture}", "{themis_invariant}", "{themis_kernel}", "{themis_migrator}", "{themis_purchasing}"], holders);
     }
 
     [Fact]
@@ -257,7 +259,7 @@ public sealed class PrivilegeMatrixTests
     }
 
     /// <summary>The EXECUTE grants of the two row-level security functions of step 13a (D-79), the only ones besides the owner's; themis_fixture's comes from the fixture's test SQL (P31-3).</summary>
-    private static readonly string[] RowLevelSecurityExecute = ["themis_fixture kernel.company_visible", "themis_fixture kernel.company_writable", "themis_kernel kernel.company_visible", "themis_kernel kernel.company_writable"];
+    private static readonly string[] RowLevelSecurityExecute = ["themis_fixture kernel.company_visible", "themis_fixture kernel.company_writable", "themis_kernel kernel.company_visible", "themis_kernel kernel.company_writable", "themis_purchasing kernel.company_visible", "themis_purchasing kernel.company_writable"];
 
     [Fact]
     public async Task I_14_RT_15_nobody_but_the_owner_executes_a_function_of_the_migrations_and_RT_23_neither_would_PUBLIC_a_function_without_its_own_REVOKE()
@@ -271,7 +273,7 @@ public sealed class PrivilegeMatrixTests
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_migrator"), Ct);
         Assert.NotEmpty(await RowsAsync(connection, "SELECT p.proname::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'kernel'"));
         // D-79, P13a-2 (planner ruling on the stop point, 2026-12-26): the two row-level security functions are the one exception,
-        // executable by themis_kernel (and their owner), and in the test database by the fixture module (P31-3); every other function of the migrations stays executable by nobody else.
+        // executable by themis_kernel (and their owner), since milestone 3 step 5 by themis_purchasing, whose tables have the policies too (S5-5), and in the test database by the fixture module (P31-3); every other function of the migrations stays executable by nobody else.
         Assert.Equal(RowLevelSecurityExecute, (await RowsAsync(connection, executable)).Order(StringComparer.Ordinal));
 
         // RT-23, D-77: the bootstrap's one default privilege names no schema (defaclnamespace 0) and leaves PUBLIC out, so a function that a

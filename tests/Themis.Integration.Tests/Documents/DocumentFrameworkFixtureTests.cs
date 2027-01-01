@@ -49,6 +49,9 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
+    /// <summary>The kernel's types and those of every module the migrator names (C-17; the purchase order since milestone 3 step 5).</summary>
+    private static readonly DocumentTypeCatalogue Registry = new(Themis.Migrator.Program.ModuleTypes);
+
     [Fact]
     public async Task D_40_the_registry_equals_the_catalogue_after_the_migrator_ran_INVENTORY_ADJUSTED_included_and_a_second_run_changes_nothing()
     {
@@ -56,10 +59,10 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
         // The PARTY type is written by the OrganisationCommands migration of milestone 2 step 3 with an audit event of its
         // own (SYSTEM.MIGRATE); the catalogue seeder then finds it in place and writes nothing for it (D-40, D-64).
         const string registryAudit = "FROM kernel.audit_event WHERE command_name IN ('SYSTEM.SEED_CATALOGUE', 'SYSTEM.MIGRATE') AND entity_type IN ('DocumentType', 'DocumentTransition')";
-        long expectedRows = DocumentTypes.All.Count + DocumentTypes.All.Sum(type => type.Transitions.Count);
+        long expectedRows = Registry.All.Count + Registry.All.Sum(type => type.Transitions.Count);
 
-        Assert.Equal((long)DocumentTypes.All.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
-        foreach (DocumentTypeDefinition type in DocumentTypes.All)
+        Assert.Equal((long)Registry.All.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
+        foreach (DocumentTypeDefinition type in Registry.All)
         {
             Assert.Equal(type.NumberAssigned.ToString(), await ScalarAsync(connection, "SELECT number_assigned FROM kernel.document_type WHERE code = @code", ("code", type.Code)));
             Assert.Equal(type.Gapless, await ScalarAsync(connection, "SELECT gapless FROM kernel.document_type WHERE code = @code", ("code", type.Code)));
@@ -69,8 +72,8 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
             Assert.Equal((long)type.Transitions.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_transition WHERE document_type = @code", ("code", type.Code)));
             foreach (DocumentTransition transition in type.Transitions)
             {
-                Assert.Equal(transition.To.ToString(), await ScalarAsync(connection, "SELECT to_status FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status = @from", ("code", type.Code), ("command", transition.Command), ("from", transition.From!.Value.Value)));
-                Assert.Equal(transition.EventName, await ScalarAsync(connection, "SELECT event_name FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status = @from", ("code", type.Code), ("command", transition.Command), ("from", transition.From!.Value.Value)));
+                Assert.Equal(transition.To.ToString(), await ScalarAsync(connection, "SELECT to_status FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status IS NOT DISTINCT FROM @from::text", ("code", type.Code), ("command", transition.Command), ("from", transition.From?.Value ?? (object)DBNull.Value)));
+                Assert.Equal(transition.EventName, await ScalarAsync(connection, "SELECT event_name FROM kernel.document_transition WHERE document_type = @code AND command = @command AND from_status IS NOT DISTINCT FROM @from::text", ("code", type.Code), ("command", transition.Command), ("from", transition.From?.Value ?? (object)DBNull.Value)));
             }
         }
 
@@ -84,7 +87,7 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
 
         Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", _db.ConnectionStringFor("themis_migrator"), "--fixture", "milestone-1"], PostgresFixture.MigratorEnvironment));
 
-        Assert.Equal((long)DocumentTypes.All.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
+        Assert.Equal((long)Registry.All.Count, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
         Assert.Equal(expectedRows, await ScalarAsync(connection, $"SELECT count(*) {registryAudit}"));
         Assert.Equal(1L, await ScalarAsync(connection, "SELECT DISTINCT version FROM kernel.document_type"));
     }
@@ -106,7 +109,7 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
         await using NpgsqlConnection app = await PostgresFixture.OpenAsync(_db.ConnectionStringFor("themis_app"), Ct);
         await using NpgsqlTransaction appTransaction = await app.BeginTransactionAsync(Ct);
         await ExecuteAsync(app, "SET LOCAL ROLE themis_kernel");
-        Assert.Equal((long)DocumentTypes.All.Count, await ScalarAsync(app, "SELECT count(*) FROM kernel.document_type"));
+        Assert.Equal((long)Registry.All.Count, await ScalarAsync(app, "SELECT count(*) FROM kernel.document_type"));
         await AssertFailsAsync(app, InsufficientPrivilege, $"INSERT INTO kernel.document_type (id, code, number_assigned, gapless, posts_inventory, posts_general_ledger, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'PROBE', 'OnPost', false, false, false, {Audit})");
         await AssertFailsAsync(app, InsufficientPrivilege, "UPDATE kernel.document_transition SET event_name = 'TAMPERED'");
         await AssertFailsAsync(app, InsufficientPrivilege, "DELETE FROM kernel.document_type");
@@ -248,8 +251,9 @@ public sealed class DocumentFrameworkFixtureTests : IAsyncLifetime
             Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", migrator], PostgresFixture.MigratorEnvironment));
             Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.__ef_migrations_history WHERE \"MigrationId\" LIKE '%DocumentFrameworkTables'"));
             // The registry rows the migrations themselves write: the two step 7 types and the PARTY type with its installation-level series (milestone 2 step 3, D-64);
-            // the catalogue seeder adds STOCK_STATUS_CHANGE since milestone 2 step 10 (P10-1) and MANUAL_JOURNAL since step 11 (P11-1).
-            Assert.Equal(5L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
+            // the catalogue seeder adds STOCK_STATUS_CHANGE since milestone 2 step 10 (P10-1) and MANUAL_JOURNAL since step 11 (P11-1), and
+            // PURCHASE_ORDER, the first type of a module, since milestone 3 step 5 (P35-6).
+            Assert.Equal(6L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type"));
             Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.number_series"));
             Assert.Equal("P-", await ScalarAsync(connection, "SELECT prefix FROM kernel.number_series WHERE company_id IS NULL AND document_type = 'PARTY'"));
         }

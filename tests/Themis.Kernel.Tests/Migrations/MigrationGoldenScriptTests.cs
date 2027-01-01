@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Themis.Kernel.Persistence;
+using Themis.Modules.Purchasing.Infrastructure;
 
 namespace Themis.Kernel.Tests.Migrations;
 
@@ -22,13 +23,13 @@ public sealed partial class MigrationGoldenScriptTests
     // RR-39, RR-135: the history insert as EF generates it for PostgreSQL. The table name is unquoted in the scripts
     // (kernel.__ef_migrations_history); the earlier pattern required it quoted, so it never matched and the mask was
     // never applied. Only the version literal is replaced; the migration id and every other character are compared.
-    [GeneratedRegex(@"(INSERT INTO kernel\.""?__ef_migrations_history""? \(""MigrationId"", ""ProductVersion""\)\s*VALUES \('[^']+', ')[^']+('\);)")]
+    [GeneratedRegex(@"(INSERT INTO (?:kernel|purchasing)\.""?__ef_migrations_history""? \(""MigrationId"", ""ProductVersion""\)\s*VALUES \('[^']+', ')[^']+('\);)")]
     private static partial Regex ProductVersion();
 
     public static TheoryData<string> Migrations()
     {
         TheoryData<string> data = [];
-        foreach (string id in KernelMigrations.All())
+        foreach (string id in KernelMigrations.All().Concat(PurchasingMigrations.All()))
         {
             data.Add(id);
         }
@@ -40,10 +41,12 @@ public sealed partial class MigrationGoldenScriptTests
     [MemberData(nameof(Migrations))]
     public void RR_39_the_generated_script_of_a_merged_migration_equals_its_golden_file(string migrationId)
     {
-        IReadOnlyList<string> all = KernelMigrations.All();
+        // A module's migrations have a history of their own (S5-5, D-90); the ids of all of them share one folder.
+        bool module = PurchasingMigrations.All().Contains(migrationId);
+        IReadOnlyList<string> all = module ? PurchasingMigrations.All() : KernelMigrations.All();
         int index = all.ToList().IndexOf(migrationId);
         string? previous = index == 0 ? null : all[index - 1];
-        string script = KernelMigrations.GenerateScript(previous, migrationId);
+        string script = module ? PurchasingMigrations.GenerateScript(previous, migrationId) : KernelMigrations.GenerateScript(previous, migrationId);
         string generated = Normalise(script);
         string golden = Normalise(ReadGolden(GoldenDirectory(), migrationId, script, Environment.GetEnvironmentVariable(RecordVariable) == "1"));
         Assert.True(golden == generated, $"The generated script of {migrationId} differs from db/migrations/golden/{migrationId}.sql. A merged migration's SQL is fixed (RR-39); a provider or EF upgrade that changes the generated script needs the owner's review before the golden file is updated. {RecordVariable}=1 never rewrites an existing golden file: once the owner approves the change, delete the file and record it again (RR-137).{Environment.NewLine}{FirstDifference(golden, generated)}");
@@ -126,7 +129,7 @@ public sealed partial class MigrationGoldenScriptTests
     [Fact]
     public void RR_39_every_golden_file_belongs_to_a_migration_the_assembly_holds()
     {
-        HashSet<string> ids = KernelMigrations.All().ToHashSet(StringComparer.Ordinal);
+        HashSet<string> ids = KernelMigrations.All().Concat(PurchasingMigrations.All()).ToHashSet(StringComparer.Ordinal);
         string[] stray = [.. Directory.GetFiles(GoldenDirectory(), "*.sql").Select(path => Path.GetFileNameWithoutExtension(path)).Where(name => !ids.Contains(name)).Order(StringComparer.Ordinal)];
         Assert.Empty(stray);
     }
