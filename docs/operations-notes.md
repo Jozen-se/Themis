@@ -178,6 +178,10 @@ which takes the **whole** list of the role's permissions:
 A client that sends `LOT.UPDATE` restates the whole lot, so one that was written before this release clears the lot's certificate each time it is used.
 The file stays stored, and the lot can name it again. Update such a client before certificates are entered.
 
+`LOT.CREATE` and `LOT.UPDATE` have one more member, which changes the fingerprint stored with an `Idempotency-Key`. A client that sent one of them before the
+upgrade and repeats it with the same key after it gets 422 under R-API-04 instead of the stored answer, and nothing is written. First read whether the lot has the
+change; if it does not, send the command again with a new key.
+
 **Body limit.** `POST /v1/kernel/attachments` accepts a request body of at most 33,554,432 bytes (32 MiB); every other route keeps the server's own limit of
 30,000,000 bytes. A reverse proxy in front of the host needs a limit of at least 32 MiB for this one route, and can have a much lower one for all
 others. A body above the limit is answered with 400 `request_body_too_large`. A client that sends the whole body before it reads the answer gets it

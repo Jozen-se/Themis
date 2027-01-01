@@ -1358,6 +1358,8 @@ A lot is the only owner type so far, and its certificate the only use.
 - **A later owner type needs a migration.** The checks `ck_attachment_owner_type` and `ck_attachment_classification` hold the lists the command accepts: the owner
   type Lot, and the classifications Internal and Customer. Extend the table and `AttachmentOwnerTypes` together. An owner that belongs to a company must also give the
   attachment its company; both tables have `company_id` and row-level security, and it is empty for a lot.
+  The list and the bind do **not** compare the company of an attachment with the caller's company or the owner's, and `ATTACHMENT_BOUND` names no company: an owner
+  type with a company must add that check, a scope of its own for the list, and the company in the event. Today no command gives an attachment a company.
 - **The file store** is `IAttachmentContentStore`, with one implementation that writes to PostgreSQL. The metadata row keeps a `storage_key`.
 - **The file name is personal data** (D-66): the audit event holds a reference, the outbox event and the log do not have it.
 - **The request.** The content is decoded once, when the request is bound (`AttachmentContent`), and counts in the request fingerprint by its sha256, so the same

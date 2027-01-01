@@ -152,6 +152,7 @@ Phase 0 part only: a manual journal line on a control account is refused, and I-
 - `DispatchSupportTests.R_API_04_D_89_the_content_of_a_file_counts_by_its_bytes_and_a_text_that_is_not_base64_as_one_value`
 - `DispatchSupportTests.R_API_04_the_request_hash_depends_on_the_values_and_the_command_type_only`
 - `DispatchSupportTests.R_API_04_the_request_hash_includes_the_If_Match_version`
+- `DispatchSupportTests.R_API_04_the_request_hash_of_an_existing_command_stays_what_an_earlier_release_stored`
 - `InventoryAdjustmentCommandTests.R_API_04_the_fingerprint_includes_If_Match_and_R_API_01_keys_are_scoped_per_user_and_the_body_cannot_override_the_route_id_or_the_version`
 
 ### R-API-05
