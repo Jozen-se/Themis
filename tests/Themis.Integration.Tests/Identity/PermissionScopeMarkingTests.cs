@@ -207,9 +207,11 @@ public sealed class PermissionScopeMarkingTests : IAsyncLifetime
         [typeof(ReactivatePartyRole)] = _ => [Sample<ReactivatePartyRole>(("Id", SamplePartyRole))],
         [typeof(GetPartyRole)] = _ => [Sample<GetPartyRole>(("CompanyId", Company), ("Id", SamplePartyRole))],
         [typeof(ListPartyRoles)] = _ => [Sample<ListPartyRoles>(("CompanyId", Company))],
-        // Milestone 3 step 5 (D-90): UPDATE and CANCEL of a purchase order take their scope from the order.
+        // Milestone 3 step 5 (D-90): every command on an existing purchase order takes its scope from the order.
         [typeof(CreatePurchaseOrder)] = _ => [Sample<CreatePurchaseOrder>(("CompanyId", Company))],
         [typeof(UpdatePurchaseOrder)] = drafts => [Sample<UpdatePurchaseOrder>(("Id", drafts.PurchaseOrder))],
+        [typeof(ReleasePurchaseOrder)] = drafts => [Sample<ReleasePurchaseOrder>(("Id", drafts.PurchaseOrder))],
+        [typeof(ReopenPurchaseOrder)] = drafts => [Sample<ReopenPurchaseOrder>(("Id", drafts.PurchaseOrder))],
         [typeof(CancelPurchaseOrder)] = drafts => [Sample<CancelPurchaseOrder>(("Id", drafts.PurchaseOrder))],
         [typeof(GetPurchaseOrder)] = drafts => [Sample<GetPurchaseOrder>(("CompanyId", Company), ("Id", drafts.PurchaseOrder))],
         [typeof(ListPurchaseOrders)] = _ => [Sample<ListPurchaseOrders>(("CompanyId", Company))],

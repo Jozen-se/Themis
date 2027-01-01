@@ -62,9 +62,9 @@ public sealed class CommandErrorsAttribute : Attribute
 /// <summary>
 /// The transition of a document command (R-DOC-01): the document type and the states from and to, as the document type
 /// registry holds them; the architecture test compares the two. The state from is empty for a command that creates the
-/// document from no status (C-17).
+/// document from no status (C-17). A command that starts from several states carries one attribute for each (D-90).
 /// </summary>
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class CommandTransitionAttribute : Attribute
 {
     public CommandTransitionAttribute(string documentType, string from, string to)

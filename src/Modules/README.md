@@ -1,6 +1,6 @@
 # Process modules
 
-Purchasing is the first process module (Phase 1, D-30). Its first document, the purchase order as a draft, came with milestone 3 step 5
+Purchasing is the first process module (Phase 1, D-30). Its first document, the purchase order, came with milestone 3 step 5
 (`docs/development.md`, Purchase orders). The test-only fixture module under
 `tests/Fixtures/Themis.FixtureModule` proves the boundary rules as well.
 

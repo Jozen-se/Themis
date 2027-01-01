@@ -17174,6 +17174,270 @@
         }
       }
     },
+    "/v1/purchasing/purchase-orders/{id}/release": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PURCHASE_ORDER.RELEASE",
+        "operationId": "ReleasePurchaseOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleasePurchaseOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/purchasing/purchase-orders/{id}/reopen": {
+      "post": {
+        "tags": [
+          "Themis.Host"
+        ],
+        "summary": "PURCHASE_ORDER.REOPEN",
+        "operationId": "ReopenPurchaseOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per request; the same key replays the first result (R-API-01).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The record version from the last ETag; a stale version is rejected with 412 (R-API-02).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenPurchaseOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The record's new version (R-API-02).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "Present and true when the response is the stored result of an earlier request with the same key (R-API-01).",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/purchasing/purchase-orders/{id}/cancel": {
       "post": {
         "tags": [
@@ -21854,6 +22118,75 @@
           }
         }
       },
+      "PurchaseOrderAddressView": {
+        "required": [
+          "addressId",
+          "countryCode",
+          "partyName",
+          "attention",
+          "line1",
+          "line2",
+          "postalCode",
+          "city",
+          "region",
+          "erased"
+        ],
+        "type": "object",
+        "properties": {
+          "addressId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countryCode": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "partyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attention": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "line1": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "line2": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "erased": {
+            "type": "boolean"
+          }
+        }
+      },
       "PurchaseOrderLineInput": {
         "required": [
           "lineNumber",
@@ -21937,7 +22270,10 @@
           "discountPct",
           "warehouseId",
           "expectedDate",
-          "supplierItemNumber"
+          "supplierItemNumber",
+          "lineNetAmount",
+          "openQuantityBase",
+          "overReceiptTolerancePct"
         ],
         "type": "object",
         "properties": {
@@ -22008,6 +22344,32 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "lineNetAmount": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "openQuantityBase": {
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "decimal"
+          },
+          "overReceiptTolerancePct": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Percent"
+              }
             ]
           }
         }
@@ -22114,6 +22476,10 @@
           "incotermPlace",
           "incotermPlaceErased",
           "reason",
+          "releasedAt",
+          "supplierAddress",
+          "billTo",
+          "shipTo",
           "version",
           "lines"
         ],
@@ -22207,6 +22573,43 @@
               "string"
             ]
           },
+          "releasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "supplierAddress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PurchaseOrderAddressView"
+              }
+            ]
+          },
+          "billTo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PurchaseOrderAddressView"
+              }
+            ]
+          },
+          "shipTo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PurchaseOrderAddressView"
+              }
+            ]
+          },
           "version": {
             "type": "integer",
             "format": "int64"
@@ -22277,6 +22680,9 @@
         },
         "description": "LOT.RELEASE_LOT (milestone 2 step 12; D-76, P12-6): Blocked to Released on the current version, with a reason under the\nrules of LOT.BLOCK_LOT. A lot that is Released already is 422 (R-DOC-01). Installation scope."
       },
+      "ReleasePurchaseOrder": {
+        "type": "object"
+      },
       "ReopenFiscalPeriod": {
         "required": [
           "reason"
@@ -22291,6 +22697,9 @@
           }
         },
         "description": "FISCAL_PERIOD.REOPEN (step 6 brief, Build item 5; P6-10, P6-12): SoftClosed to Open on the current version, with a reason of at\nmost 500 characters (400, reason_required and reason_too_long) kept in the audit event's changes and in the event. No R-PP-05\ncheck: it only leaves SoftClosed, and Closed periods are final in v1 (R-PER-01). Locks as SOFT_CLOSE. Company scope and\nSensitive; its conflict pair with MANUAL_JOURNAL.POST is in effect since step 11 added that permission (P6-12, P11-2)."
+      },
+      "ReopenPurchaseOrder": {
+        "type": "object"
       },
       "ReverseInventoryAdjustment": {
         "type": "object",

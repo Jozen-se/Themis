@@ -15,7 +15,7 @@ namespace Themis.Integration.Tests.Purchasing;
 [Trait("Category", "Integration")]
 public sealed class PurchaseOrderReadTests : PurchaseOrderTestBase, IClassFixture<SeededDatabase>
 {
-    private static readonly string[] AllPermissions = ["PURCHASE_ORDER.CANCEL", "PURCHASE_ORDER.CREATE", "PURCHASE_ORDER.READ", "PURCHASE_ORDER.UPDATE"];
+    private static readonly string[] AllPermissions = ["PURCHASE_ORDER.CANCEL", "PURCHASE_ORDER.CREATE", "PURCHASE_ORDER.READ", "PURCHASE_ORDER.RELEASE", "PURCHASE_ORDER.REOPEN", "PURCHASE_ORDER.UPDATE"];
 
     public PurchaseOrderReadTests(PostgresFixture server, SeededDatabase database)
         : base(server, database)
@@ -72,6 +72,8 @@ public sealed class PurchaseOrderReadTests : PurchaseOrderTestBase, IClassFixtur
             {
                 ["PURCHASE_ORDER.CREATE"] = await Data.CreateAsync(Data.Body().With("supplierRoleId", Guid.NewGuid()), subject: subject),
                 ["PURCHASE_ORDER.UPDATE"] = await Data.UpdateAsync(id, 99, Data.Change(), subject),
+                ["PURCHASE_ORDER.RELEASE"] = await Data.ReleaseAsync(id, 99, subject),
+                ["PURCHASE_ORDER.REOPEN"] = await Data.ReopenAsync(id, 99, subject),
                 ["PURCHASE_ORDER.CANCEL"] = await Data.CancelAsync(id, 99, subject: subject),
                 ["PURCHASE_ORDER.READ"] = await Data.ReadAsync(id, subject: subject),
             };
@@ -88,7 +90,7 @@ public sealed class PurchaseOrderReadTests : PurchaseOrderTestBase, IClassFixtur
     {
         (Guid company, Guid foreign) = await ForeignOrderAsync();
 
-        foreach (CommandReply reply in new[] { await Data.ReadAsync(foreign, company), await Data.ListAsync(company: company), await Data.UpdateAsync(foreign, 1, Data.Change()), await Data.CancelAsync(foreign, 1) })
+        foreach (CommandReply reply in new[] { await Data.ReadAsync(foreign, company), await Data.ListAsync(company: company), await Data.UpdateAsync(foreign, 1, Data.Change()), await Data.CancelAsync(foreign, 1), await Data.ReleaseAsync(foreign, 1), await Data.ReopenAsync(foreign, 1) })
         {
             Assert.Equal((403, "R-SEC-01"), (reply.Status, reply.RuleId));
         }
@@ -154,7 +156,7 @@ public sealed class PurchaseOrderReadTests : PurchaseOrderTestBase, IClassFixtur
         (Guid role, long version) = await Data.Access.CreateRoleAsync("PARTY.ANONYMISE");
         CommandReply both = await Data.Access.SetPermissionsAsync(role, version, "PARTY.ANONYMISE", "PURCHASE_ORDER.CANCEL");
         Assert.Equal((422, "R-SEC-02"), (both.Status, both.RuleId));
-        CommandReply unknown = await Data.Access.SetPermissionsAsync(role, version, "PURCHASE_ORDER.RELEASE");
+        CommandReply unknown = await Data.Access.SetPermissionsAsync(role, version, "PURCHASE_ORDER.CLOSE_SHORT");
         Assert.Equal(400, unknown.Status);
     }
 

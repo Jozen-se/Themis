@@ -1072,7 +1072,9 @@ since.
 
 A transition may carry what it derived (`ModuleDocumentDerived`): the reason, the exchange rate, three address snapshots, and per line the net amount and the open quantity. All of it
 and the status are one change of the document, one version and one outbox event. A line that changes afterwards loses its two derived fields, and so does a cancelled one; the header keeps its own until the
-next transition replaces them.
+next transition replaces them. A snapshot the transition does not name stays too, unless the command sets `AllSnapshots`: then the three it names are the whole set, a stored one it leaves out is
+emptied, and the document's audit event shows that (release 5-3). An open quantity that is the line's own stored base quantity and no longer fits the decimals of the item's base unit is 422
+`quantity_precision` (R-INV-02): an ITEM.UPDATE of the base unit can bring a draft there. Any other open quantity or net amount that is too fine stays a defect of the handler (500).
 
 **Personal values of a document** (S5-7, C-18, D-66, D-73). The party's name and address in a snapshot are rows of `personal_data_value` under the document's id; the column holds the address id, the
 country and `{"ref": "<row id>"}` per value. The module passes only the ids of the party and the address, and the kernel reads the texts at the transition. Nothing is stored for the name of an
@@ -1182,9 +1184,9 @@ fields hold only the version.
 
 ### Purchase orders
 
-Milestone 3 step 5, release 5-2 (S5-6, D-90) builds the purchase order as a draft, the first document of a process module: PURCHASE_ORDER.CREATE, UPDATE and CANCEL under
-`/v1/purchasing/purchase-orders`, and two reads under `/v1/purchasing/companies/{companyId}/purchase-orders`, one order and a page of them
-(`docs/commands.md` lists rules, events and error codes). RELEASE, prices per line, snapshots and receipts are not built.
+Milestone 3 step 5 (S5-6, D-90) builds the purchase order, the first document of a process module: release 5-2 PURCHASE_ORDER.CREATE, UPDATE and CANCEL under
+`/v1/purchasing/purchase-orders`, and two reads under `/v1/purchasing/companies/{companyId}/purchase-orders`, one order and a page of them; release 5-3 RELEASE and REOPEN, and CANCEL of a Released
+order (`docs/commands.md` lists rules, events and error codes). Receipts, CLOSE_SHORT, the erasure of an order's personal data, and the guards that make other commands look for Released orders are not built.
 
 - **Two rows per order.** The kernel document holds number, date, supplier role, currency, warehouse, lines, quantities and prices; `purchasing.purchase_order` and
   `purchase_order_line` hold the rest, each under the id of its kernel row. A line that is left out and comes back later goes on with the row it had. The module's row has a version
@@ -1192,14 +1194,37 @@ Milestone 3 step 5, release 5-2 (S5-6, D-90) builds the purchase order as a draf
 - **CREATE copies, UPDATE does not.** CREATE takes the currency and the payment terms from the supplier role when the request leaves them out, and the incoterm with its place
   when it gives neither of the two. **UPDATE replaces the whole draft: a member it leaves out becomes empty**, the payment terms, the incoterm and its place included.
   So a client reads the order, changes what it wants and sends everything back. Company, supplier role and currency are fixed from CREATE and may be sent back unchanged.
-- **Status of the supplier.** Only CREATE asks for an Active role. A draft of a supplier that was blocked since can still be changed and cancelled.
+- **Status of the supplier.** CREATE and RELEASE ask for an Active role. An order of a supplier that was blocked since can still be changed, reopened and cancelled.
 - **The Incoterm place is personal data** (D-73): `purchase_order.incoterm_place` is the id of a row of `personal_data_value`, no event carries it or that it changed, and the list read
-  leaves it out. The same text sent again keeps its row; another text gets a new one, and the older row stays until an erasure, which is not built for orders yet. Like every
-  command's, the stored idempotency response of CREATE, UPDATE and CANCEL holds the whole answer, the place included, until it expires.
-- **Locks.** CREATE locks the company and then the supplier role, UPDATE and CANCEL the order (R-LED-08). A reference a draft names, such as the payment terms or the
+  leaves it out. The same text sent again keeps its row; another text gets a new one, and the older row stays until an erasure, which is not built for orders yet.
+- **RELEASE** (`PurchaseOrderRelease.cs`) judges everything again that CREATE judged, since any of it may have changed: the company, the supplier role, the header warehouse, each line's item, unit, price
+  and warehouse, and the supplier's address. The first failure is the answer, in the order of the code: company, role, header warehouse, lines in line order, address. It then stores, in one change of
+  the document, a net amount and an open quantity per line and the three address snapshots, and on the module's rows the time and the supplier's over-receipt tolerance.
+- **The net amount of a line** (S5-10) is quantity x price x (100 - discount) / (100 x price unit), exact, and rounded once to the minor units of the order's currency with the company's rounding mode
+  (`PurchaseOrderAmounts`; R-MON-02). The order has no total and no exchange rate. A price of 0 is a price; a line without one refuses the release.
+- **A base quantity is compared, not recalculated.** When a pack unit's factor changed after the draft was written, RELEASE answers `line_base_quantity_stale`; UPDATE calculates it again. Once the order is
+  Released the factor cannot change (R-UOM-01).
+- **The addresses** (S5-8) are those valid on the document date. The supplier's is the one the order names, or else its Legal one, and must exist. Bill-to is the company's own BillTo address with the latest first
+  day, then the lowest id, or else its Legal one; ship-to is the address of the header warehouse's site, as the site names it. Those two may be absent, and a second release empties one that is absent now.
+  No lock holds an address. An ADDRESS.ANONYMISE that ends between the choice and the kernel's read leaves no text to store, so RELEASE checks the supplier's snapshot after the write and refuses;
+  nothing of the release is kept. An own address erased in that moment is stored with its id, its country and the party's name alone; the other texts are then empty and `erased` is false, since there was no row to erase.
+- **REOPEN changes the status alone.** The draft still shows the amounts, addresses, tolerance and time of its last release. An UPDATE then clears the two derived fields of the lines it changes, and the next
+  RELEASE writes all of it again. Value rows of the earlier snapshots stay under the order's id, for the erasure of release 5-4.
+- **Who sees the addresses.** The answer of every command on an order is the whole order, so a holder of `PURCHASE_ORDER.RELEASE` without `PURCHASE_ORDER.READ` sees the address texts of the order that they release. The stored
+  idempotency response holds them too, and the Incoterm place, until it expires and the purge job removes it: the setting `idempotency.retention_days`, 7 days unless set (1 to 90, D-45). No erasure that is built reaches a stored
+  response. The list and the events carry none of these texts.
+- **The cost of showing them.** An order is read with one statement for all its personal values, which passes over the audit events of the document to leave their references out. Measured once on PostgreSQL 16 with 21
+  values: 2.5 ms, 47 ms with 100 further audit events that hold snapshots, 433 ms with 1,000. An order gets at most one such event per release.
+- **Locks.** CREATE locks the company and then the supplier role, UPDATE, CANCEL and REOPEN the order, and RELEASE the order, the company, the supplier role and the item units of its lines in
+  id order, the last three shared (R-LED-08). The shared lock on the company also holds off the BLOCK and DEACTIVATE of its warehouses and item rows and a change of an item's type or base unit, which lock the company for
+  themselves. RELEASE can become part of a
+  deadlock with a command on the supplier role and an ITEM.UPDATE, which locks several companies; PostgreSQL ends one of them, and the command runs again as a whole (D-41; `PurchaseOrderReleaseRaceTests`).
+  **Not held off, and accepted as limits:** an ITEM_COMPANY.UPDATE of `purchase_allowed`, a SITE.UPDATE of the address used for ship-to, and an ADDRESS.UPDATE. The first two, when they end after the release read, give the
+  result of a release that came first: a Released order for an item whose purchase was just stopped, or without the new ship-to address. An ADDRESS.UPDATE between the choice of an address and the kernel's read
+  can put its new text or dates into the order.
+  A reference a draft names, such as the payment terms or the
   supplier's address, is checked without a lock.
 - **The list** takes one `status` and one `supplierRoleId`, `after` and `limit`; a status no order has gives an empty page.
-- `released_at` and `over_receipt_tolerance_pct` exist and nothing writes them yet.
 
 ## Posting
 
