@@ -98,7 +98,7 @@ public sealed class ModuleDocumentsDatabase : IAsyncLifetime
         $"""
         BEGIN;
         SET LOCAL session_replication_role = replica;
-        TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_link, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, fixture.receipt_claim, fixture.order_line_receipt;
+        TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_link, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, purchasing.purchase_order_line, purchasing.purchase_order, fixture.receipt_claim, fixture.order_line_receipt;
         DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%';
         DELETE FROM kernel.number_series WHERE document_type IN ('{FixtureDocumentTypes.Order}', '{PurchaseProbe.Code}');
         UPDATE kernel.company SET status = 'Active', version = 1 WHERE id = '{Milestone1OrganisationFixture.CompanyId}';

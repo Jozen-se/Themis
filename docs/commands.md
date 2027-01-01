@@ -14,6 +14,7 @@ ends in 500 and is rolled back. A command that may use fewer has a row `Database
 | Assembly | Roles |
 |---|---|
 | `Themis.Kernel.Contracts` | `themis_kernel` |
+| `Themis.Modules.Purchasing.Contracts` | `themis_kernel`, `themis_purchasing` |
 
 ## Permissions that are not commands
 
@@ -50,6 +51,7 @@ permission covers every read of its type; each other one is checked by the comma
 | `PARTY_ROLE.READ` | company | Normal | its reads |
 | `PAYMENT_TERMS.READ` | installation | Normal | its reads |
 | `POSTING_PROFILE_RULE.READ` | company | Normal | its reads |
+| `PURCHASE_ORDER.READ` | company | Normal | its reads |
 | `ROLE.READ` | installation | Normal | its reads |
 | `ROLE_ASSIGNMENT.READ` | installation | Normal | its reads |
 | `SETTING.READ` | installation | Normal | its reads |
@@ -1004,6 +1006,45 @@ permission covers every read of its type; each other one is checked by the comma
 | Audits | PostingProfileRule |
 | Events | `POSTING_PROFILE_RULE_UPDATED` |
 | Errors | `date_out_of_range`, `posting_rule_field_fixed`, `account_required`, `effective_from_required`, `posting_rule_not_found`, `version_stale`, `account_unknown`, `account_not_active`, `account_other_chart`, `account_control_mismatch`, `posting_rule_date_out_of_range`, `posting_rule_used_after_date` |
+
+## PURCHASE_ORDER.CANCEL
+
+| Field | Value |
+|---|---|
+| Command type | `CancelPurchaseOrder` |
+| Permission | `PURCHASE_ORDER.CANCEL` |
+| If-Match | required |
+| Rules | D-90, R-DOC-01, R-API-02 |
+| Audits | Document |
+| Events | `PURCHASE_ORDER_CANCELLED` |
+| Errors | `reason_required`, `reason_too_long`, `document_not_found`, `version_stale`, `transition_not_allowed` |
+| Transition | PURCHASE_ORDER: Draft to Cancelled |
+
+## PURCHASE_ORDER.CREATE
+
+| Field | Value |
+|---|---|
+| Command type | `CreatePurchaseOrder` |
+| Permission | `PURCHASE_ORDER.CREATE` |
+| If-Match | no |
+| Rules | D-90, D-73, R-DOC-01, R-INV-02, R-LED-08 |
+| Audits | Document, DocumentLine, PurchaseOrder, PurchaseOrderLine |
+| Events | `PURCHASE_ORDER_CREATED` |
+| Errors | `company_required`, `party_role_required`, `document_date_required`, `date_out_of_range`, `external_reference_too_long`, `incoterm_unknown`, `incoterm_place_too_long`, `line_number_required`, `line_quantity_required`, `line_quantity_not_positive`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `supplier_item_number_invalid`, `value_out_of_range`, `unit_price_negative`, `price_unit_qty_invalid`, `discount_out_of_range`, `line_limit_exceeded`, `company_unknown`, `company_not_active`, `party_role_unknown`, `party_role_not_active`, `currency_unknown`, `payment_terms_unknown`, `supplier_address_unknown`, `warehouse_unknown`, `warehouse_other_company`, `warehouse_not_active`, `line_item_unknown`, `item_not_active`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_unit_not_allowed`, `quantity_precision`, `number_series_missing`, `number_already_issued` |
+| Transition | PURCHASE_ORDER: no status to Draft |
+
+## PURCHASE_ORDER.UPDATE
+
+| Field | Value |
+|---|---|
+| Command type | `UpdatePurchaseOrder` |
+| Permission | `PURCHASE_ORDER.UPDATE` |
+| If-Match | required |
+| Rules | D-90, D-73, R-DOC-01, R-DOC-02, R-API-02, R-INV-02 |
+| Audits | Document, DocumentLine, PurchaseOrder, PurchaseOrderLine |
+| Events | `PURCHASE_ORDER_UPDATED` |
+| Errors | `document_date_required`, `date_out_of_range`, `external_reference_too_long`, `incoterm_unknown`, `incoterm_place_too_long`, `line_number_required`, `line_quantity_required`, `line_quantity_not_positive`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `supplier_item_number_invalid`, `value_out_of_range`, `unit_price_negative`, `price_unit_qty_invalid`, `discount_out_of_range`, `line_limit_exceeded`, `document_not_found`, `version_stale`, `document_not_draft`, `company_fixed`, `party_role_fixed`, `currency_fixed`, `payment_terms_unknown`, `supplier_address_unknown`, `warehouse_unknown`, `warehouse_other_company`, `warehouse_not_active`, `line_item_unknown`, `item_not_active`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_unit_not_allowed`, `quantity_precision` |
+| Transition | PURCHASE_ORDER: Draft to Draft |
 
 ## ROLE.CREATE
 

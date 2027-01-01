@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Security;
@@ -37,9 +38,9 @@ internal sealed class AccessControlHarness : IAsyncDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static async Task<AccessControlHarness> StartAsync(PostgresFixture server, SeededDatabase database)
+    public static async Task<AccessControlHarness> StartAsync(PostgresFixture server, SeededDatabase database, Action<IServiceCollection>? configure = null)
     {
-        PipelineTestHost host = await PipelineTestHost.StartAsync(server, new NpgsqlConnectionStringBuilder(database.SuperuserConnectionString).Database);
+        PipelineTestHost host = await PipelineTestHost.StartAsync(server, new NpgsqlConnectionStringBuilder(database.SuperuserConnectionString).Database, configure);
         string system = WellKnownUsers.System.Value.ToString();
         await host.ScalarAsync(
             "INSERT INTO kernel.user_account (id, external_subject, display_name, is_service_account, status, created_at, created_by, updated_at, updated_by) " +

@@ -317,7 +317,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
                 .Append("| Errors | ").Append(Join(type.GetCustomAttribute<CommandErrorsAttribute>(inherit: false)?.Codes, code: true)).Append(" |\n");
             if (type.GetCustomAttribute<CommandTransitionAttribute>(inherit: false) is { } transition)
             {
-                text.Append("| Transition | ").Append(transition.DocumentType).Append(": ").Append(transition.From).Append(" to ").Append(transition.To).Append(" |\n");
+                text.Append("| Transition | ").Append(transition.DocumentType).Append(": ").Append(transition.From.Length == 0 ? "no status" : transition.From).Append(" to ").Append(transition.To).Append(" |\n");
             }
 
             if (type.GetCustomAttribute<DatabaseRolesAttribute>(inherit: false) is { } narrowed)
@@ -353,7 +353,7 @@ public sealed partial class CommandCatalogueTests : IClassFixture<ArchitectureFi
             .Append("A role is a list of permission codes: those of the commands below, except the operator commands, and these. A `TYPE.READ`\n")
             .Append("permission covers every read of its type; each other one is checked by the commands or the read beside it.\n\n")
             .Append("| Permission | Scope | Risk | Checked by |\n|---|---|---|---|\n");
-        foreach (PermissionDefinition permission in PermissionCatalog.Definition.Permissions
+        foreach (PermissionDefinition permission in new PermissionCatalogue(PermissionCatalog.Definition, Themis.Migrator.Program.ModulePermissionLists).Definition.Permissions
             .Where(permission => permission.Code.EndsWith(".READ", StringComparison.Ordinal) || PermissionCatalog.HandlerChecked.ContainsKey(permission.Code))
             .OrderBy(permission => permission.Code, StringComparer.Ordinal))
         {

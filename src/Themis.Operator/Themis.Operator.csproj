@@ -25,6 +25,7 @@
     <ProjectReference Include="../Kernel/Themis.Kernel.Posting/Themis.Kernel.Posting.csproj" />
     <ProjectReference Include="../Kernel/Themis.Kernel.Identity/Themis.Kernel.Identity.csproj" />
     <ProjectReference Include="../Kernel/Themis.Kernel.Settings/Themis.Kernel.Settings.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Themis.Modules.Purchasing.Contracts/Themis.Modules.Purchasing.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

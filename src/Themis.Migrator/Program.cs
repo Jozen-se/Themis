@@ -15,11 +15,12 @@ using Themis.Kernel.Posting;
 using Themis.Kernel.Primitives;
 using Themis.Kernel.Settings;
 using Themis.Modules.Purchasing.Contracts;
+using Themis.Modules.Purchasing.Infrastructure;
 
 namespace Themis.Migrator;
 
 /// <summary>
-/// Applies the kernel migrations as themis_migrator, seeds the system catalogues (permissions, the document type
+/// Applies the kernel migrations and then each module's as themis_migrator, seeds the system catalogues (permissions, the document type
 /// registry) and, on request, a named fixture. Connection string: argument <c>--connection</c> or the environment
 /// variable <c>THEMIS_MIGRATOR_CONNECTION</c>. Fixture: argument <c>--fixture milestone-1</c> or the environment
 /// variable <c>THEMIS_MIGRATOR_FIXTURE</c>; the milestone 1 fixtures (brief, steps 3 to 7) are seeded idempotently
@@ -31,7 +32,9 @@ namespace Themis.Migrator;
 /// SQLSTATE and message, RR-48), 9 a fixture was asked for outside Development, Test or Testing (RR-70), 10 the
 /// database holds a Party, Company, User, Address, Contact, PartyRole, Attachment, Document or module audit event with a plain value in a field the personal data catalogue lists, written
 /// before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17; checked on every run,
-/// before any migration; the system user's own event is left out, since that user is no person). The
+/// before any migration; the system user's own event is left out, since that user is no person), 11 the migrations of a module failed, or the
+/// module's schema or role is missing because db/bootstrap/01-roles.sql was not run again (S5-5, D-90), 12 the permission catalogue in code breaks a
+/// rule (S5-17; checked before a connection is opened). The
 /// environment is DOTNET_ENVIRONMENT, read by <see cref="Main"/>; unset means Production. A run is not one transaction: each migration and each seeder commits on its own,
 /// and every step is safe to re-run. The settings catalogue (D-58) is written on every run; a stored value outside a
 /// tightened range and a definition that left the catalogue are printed as warnings and never changed.
@@ -50,13 +53,22 @@ public static class Program
     /// <summary>The document types each process module declares in its Contracts project (C-17, P31-5); the host registers the same lists.</summary>
     public static IReadOnlyList<ModuleDocumentTypes> ModuleTypes { get; } = [new(PurchasingDocumentTypes.All)];
 
-    /// <summary>The classified audit fields each process module declares in its Contracts project (S5-7, D-90); the host registers the same lists. Empty until Purchasing has a field that holds personal data.</summary>
-    public static IReadOnlyList<ModuleClassifiedFields> ModuleFields { get; } = [];
+    /// <summary>The classified audit fields each process module declares in its Contracts project (S5-7, D-90); the host registers the same lists.</summary>
+    public static IReadOnlyList<ModuleClassifiedFields> ModuleFields { get; } = [.. PurchasingClassifiedFields.All];
+
+    /// <summary>The permissions each process module declares in its Contracts project (S5-17, D-90); the host and the operator tool register the same lists.</summary>
+    public static IReadOnlyList<ModulePermissions> ModulePermissionLists { get; } = [PurchasingPermissions.All];
+
+    /// <summary>The process modules with migrations of their own, in the order they are applied, after the kernel's (S5-5, D-90).</summary>
+    internal static IReadOnlyList<ModuleMigrations> Modules { get; } =
+    [
+        new("Purchasing", PurchasingContracts.SchemaName, PurchasingContracts.RoleName, PurchasingMigrations.PendingAsync, PurchasingMigrations.ApplyAsync),
+    ];
 
     public static Task<int> Main(string[] args) => RunAsync(args, Environment.GetEnvironmentVariable(EnvironmentVariable));
 
-    /// <summary>The migrator run for an explicit environment; in-process callers such as the tests name theirs (RR-70), and may name the classified fields of a module of their own.</summary>
-    public static async Task<int> RunAsync(string[] args, string? environment, IReadOnlyList<ModuleClassifiedFields>? moduleFields = null)
+    /// <summary>The migrator run for an explicit environment; in-process callers such as the tests name theirs (RR-70), and may name the classified fields or the permissions of a module of their own.</summary>
+    public static async Task<int> RunAsync(string[] args, string? environment, IReadOnlyList<ModuleClassifiedFields>? moduleFields = null, IReadOnlyList<ModulePermissions>? modulePermissions = null)
     {
         string? connectionString = ReadOption(args, "--connection", ConnectionVariable);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -78,6 +90,17 @@ public static class Program
             string named = string.IsNullOrWhiteSpace(environment) ? $"Production ({EnvironmentVariable} is unset)" : environment;
             Console.Error.WriteLine($"Fixture '{fixture}' refused in environment '{named}'. Fixtures load only when {EnvironmentVariable} is Development, Test or Testing (RR-70).");
             return 9;
+        }
+
+        PermissionCatalogue permissions;
+        try
+        {
+            permissions = new PermissionCatalogue(PermissionCatalog.Definition, modulePermissions ?? ModulePermissionLists);
+        }
+        catch (InvalidOperationException refused)
+        {
+            Console.Error.WriteLine(refused.Message);
+            return 12;
         }
 
         try
@@ -130,10 +153,18 @@ public static class Program
                 Console.WriteLine($"Applied {applied.Count} migration(s) as {RequiredRole}.");
             }
 
+            foreach (ModuleMigrations module in Modules)
+            {
+                if (!await ApplyModuleAsync(connection, connectionString, module))
+                {
+                    return 11;
+                }
+            }
+
             DateTimeOffset now = TimeProvider.System.GetUtcNow();
 
             // The permission catalogue is system data (Phase 0 Specification, Security entities): seeded on every run.
-            int catalogued = await IdentitySeeder.ApplyCatalogueAsync(connectionString, PermissionCatalog.Definition, now, WellKnownUsers.System, CancellationToken.None);
+            int catalogued = await IdentitySeeder.ApplyCatalogueAsync(connectionString, permissions.Definition, now, WellKnownUsers.System, CancellationToken.None);
             Console.WriteLine($"Permission catalogue: {catalogued} row(s) inserted or updated, the rest already present.");
 
             // D-40, C-17: the document type registry is system data too, written on every run from the catalogues in code, the kernel's and the modules'.
@@ -171,7 +202,7 @@ public static class Program
 
                 // R-SEC-02: a role or an assignment that would give one user both permissions of a conflict pair is refused.
                 IdentityFixtureDefinition identity = Milestone1IdentityFixture.For(organisation.Company.Id);
-                Result<int> identityRows = await IdentitySeeder.ApplyFixtureAsync(connectionString, identity, definition => SegregationOfDuties.CheckFixture(definition, PermissionCatalog.Definition), now, WellKnownUsers.System, CancellationToken.None);
+                Result<int> identityRows = await IdentitySeeder.ApplyFixtureAsync(connectionString, identity, definition => SegregationOfDuties.CheckFixture(definition, permissions.Definition), now, WellKnownUsers.System, CancellationToken.None);
                 if (identityRows.IsFailure)
                 {
                     Console.Error.WriteLine($"Fixture '{fixture}' refused: {identityRows.Primary}");
@@ -217,6 +248,47 @@ public static class Program
             return 3;
         }
     }
+
+    /// <summary>
+    /// S5-5: the module's pending migrations, with a message of their own when they cannot be applied. The schema and the role come from the
+    /// bootstrap script, which an installation older than the module has to run again; without them nothing of the module is applied.
+    /// </summary>
+    internal static async Task<bool> ApplyModuleAsync(NpgsqlConnection connection, string connectionString, ModuleMigrations module)
+    {
+        await using (NpgsqlCommand missing = new("SELECT concat_ws(' and ', CASE WHEN to_regnamespace(@schema) IS NULL THEN 'schema ' || @schema END, CASE WHEN to_regrole(@role) IS NULL THEN 'role ' || @role END)", connection))
+        {
+            missing.Parameters.AddWithValue("schema", module.Schema);
+            missing.Parameters.AddWithValue("role", module.Role);
+            if (await missing.ExecuteScalarAsync() is string { Length: > 0 } names)
+            {
+                Console.Error.WriteLine($"Module {module.Name}: {names} missing. Run db/bootstrap/01-roles.sql on this database again, then Themis.Migrator.");
+                return false;
+            }
+        }
+
+        try
+        {
+            IReadOnlyList<string> pending = await module.PendingAsync(connectionString, CancellationToken.None);
+            if (pending.Count == 0)
+            {
+                Console.WriteLine($"Module {module.Name} is up to date. Nothing to apply.");
+                return true;
+            }
+
+            Console.WriteLine($"Applying {pending.Count} migration(s) of module {module.Name}: {string.Join(", ", pending)}.");
+            await module.ApplyAsync(connectionString, CancellationToken.None);
+            Console.WriteLine($"Applied {pending.Count} migration(s) of module {module.Name} as {RequiredRole}.");
+            return true;
+        }
+        catch (Exception exception) when (FindPostgresError(exception) is { } postgres)
+        {
+            Console.Error.WriteLine($"Module {module.Name}: PostgreSQL error {postgres.SqlState}: {postgres.MessageText}");
+            return false;
+        }
+    }
+
+    /// <summary>One module's migrations as this program applies them, with the schema and the role they need.</summary>
+    internal sealed record ModuleMigrations(string Name, string Schema, string Role, Func<string, CancellationToken, Task<IReadOnlyList<string>>> PendingAsync, Func<string, CancellationToken, Task> ApplyAsync);
 
     /// <summary>The PostgreSQL error in the chain, also when Entity Framework wraps it (RR-40, RR-48).</summary>
     private static PostgresException? FindPostgresError(Exception exception)

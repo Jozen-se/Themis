@@ -16,10 +16,12 @@ namespace Themis.Kernel.Identity;
 internal sealed class CreateSodConflictHandler : ICommandHandler<CreateSodConflict, SodConflictView>
 {
     private readonly IIdentitySeam _seam;
+    private readonly PermissionCatalogue _permissions;
 
-    public CreateSodConflictHandler(IIdentitySeam seam)
+    public CreateSodConflictHandler(IIdentitySeam seam, PermissionCatalogue permissions)
     {
         _seam = seam;
+        _permissions = permissions;
     }
 
     public async Task<Result<SodConflictView>> HandleAsync(CreateSodConflict command, ICommandContext context, CancellationToken cancellationToken)
@@ -49,7 +51,7 @@ internal sealed class CreateSodConflictHandler : ICommandHandler<CreateSodConfli
         Result held = SegregationOfDuties.CheckAssignments(
             assignments.Where(assignment => assignment.HasNotEnded(context.Now)).Select(assignment => assignment.HeldFrom(context.Now)),
             [pair],
-            SegregationOfDuties.InstallationScope(PermissionCatalog.Definition));
+            SegregationOfDuties.InstallationScope(_permissions.Definition));
         if (held.IsFailure)
         {
             return Result<SodConflictView>.Failure(held.Errors);
@@ -73,12 +75,19 @@ internal sealed class CreateSodConflictHandler : ICommandHandler<CreateSodConfli
 /// </summary>
 internal sealed class CreateSodConflictValidator : ICommandValidator<CreateSodConflict>
 {
+    private readonly PermissionCatalogue _permissions;
+
+    public CreateSodConflictValidator(PermissionCatalogue permissions)
+    {
+        _permissions = permissions;
+    }
+
     public IEnumerable<Error> Validate(CreateSodConflict command)
     {
         ArgumentNullException.ThrowIfNull(command);
         foreach ((string field, string? code) in new[] { ("permissionA", command.PermissionA), ("permissionB", command.PermissionB) })
         {
-            if (code is null || !PermissionCatalog.Contains(code))
+            if (code is null || !_permissions.Contains(code))
             {
                 yield return Error.Validation(IdentityErrors.PermissionUnknown, $"'{code}' is not a permission a role can hold.", details: IdentityValidation.Field(field));
             }

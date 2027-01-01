@@ -2,7 +2,6 @@
 
   <!--
     Themis.Modules.Purchasing.Domain: aggregates, value objects and domain rules of purchasing. No framework references (ARCH-06).
-    Empty until step 5, the purchase order.
     References inside Themis: Primitives, Themis.Kernel.Contracts and the layers below only (D-26, ARCH-04, ARCH-05).
   -->
 
@@ -10,6 +9,13 @@
     <ProjectReference Include="../../../Kernel/Themis.Kernel.Primitives/Themis.Kernel.Primitives.csproj" />
     <ProjectReference Include="../../../Kernel/Themis.Kernel.Contracts/Themis.Kernel.Contracts.csproj" />
     <ProjectReference Include="../Themis.Modules.Purchasing.Contracts/Themis.Modules.Purchasing.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Themis.Modules.Purchasing.Application" />
+    <InternalsVisibleTo Include="Themis.Modules.Purchasing.Infrastructure" />
+    <InternalsVisibleTo Include="Themis.Kernel.Tests" />
+    <InternalsVisibleTo Include="Themis.Integration.Tests" />
   </ItemGroup>
 
 </Project>

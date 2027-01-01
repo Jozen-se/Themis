@@ -2,6 +2,7 @@ using System.Reflection;
 using Themis.FixtureModule.Contracts;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Identity;
 
@@ -28,7 +29,7 @@ public sealed class SystemVerbTests : IClassFixture<ArchitectureFixture>
         string[] permissions =
         [
             .. types.Select(type => type.GetCustomAttribute<CommandAttribute>(inherit: false)?.PermissionCode ?? type.GetCustomAttribute<QueryAttribute>(inherit: false)?.PermissionCode).OfType<string>(),
-            .. PermissionCatalog.Definition.Permissions.Select(permission => permission.Code),
+            .. new PermissionCatalogue(PermissionCatalog.Definition, Themis.Migrator.Program.ModulePermissionLists).Definition.Permissions.Select(permission => permission.Code),
         ];
         string[] routes = [.. types.SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Static))
             .Where(property => typeof(IEnumerable<ICommandRoute>).IsAssignableFrom(property.PropertyType))

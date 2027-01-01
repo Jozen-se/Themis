@@ -148,7 +148,7 @@ public sealed class SegregationOfDutiesTests
         Assert.Equal(clerk.Where(p => p is not "INVENTORY_ADJUSTMENT.POST" and not "INVENTORY_ADJUSTMENT.REVERSE" and not "STOCK_STATUS_CHANGE.POST" and not "STOCK_STATUS_CHANGE.REVERSE" and not "MANUAL_JOURNAL.POST" and not "MANUAL_JOURNAL.REVERSE" and not "ITEM.CREATE").Order(), preparer.Order());
         Assert.All(fixture.Assignments, assignment => Assert.Null(assignment.SiteId));
         Assert.All(fixture.Assignments, assignment => Assert.Equal(Milestone1OrganisationFixture.CompanyId, assignment.CompanyId));
-        Assert.All(fixture.Roles.SelectMany(role => role.Permissions), permission => Assert.True(PermissionCatalog.Contains(permission)));
+        Assert.All(fixture.Roles.SelectMany(role => role.Permissions), permission => Assert.True(InstalledPermissions.Catalogue.Contains(permission)));
     }
 
     private static readonly IReadOnlySet<string> InstallationScope = SegregationOfDuties.InstallationScope(PermissionCatalog.Definition);

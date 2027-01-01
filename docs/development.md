@@ -69,7 +69,7 @@ handing over those values happens outside the coder's work (Build Brief, Secrets
 | `themis_migrator` | yes, password from `themis_migrator_password` (`themis` in development) | Owns schemas, tables and views; used only by `Themis.Migrator` |
 | `themis_app` | yes, password from `themis_app_password` (`themis` in development) | The application's connection; no table privileges; `SET LOCAL ROLE` to a module role inside each transaction (R-DB-01, D-41) |
 | `themis_kernel` | no | The kernel's role; privileges only as granted explicitly by migrations |
-| `themis_purchasing` | no | The Purchasing module's role (D-26); USAGE on `purchasing` and `kernel`, and no table privilege until a migration grants one |
+| `themis_purchasing` | no | The Purchasing module's role (D-26); USAGE on `purchasing` and `kernel`; SELECT, INSERT and UPDATE on the module's tables, and EXECUTE on the two functions their row-level security calls |
 | `themis_reporting` | yes, password from `themis_reporting_password` (`themis` in development) | BI tools; SELECT on `reporting` views only |
 | `themis_invariant` | yes, password from `themis_invariant_password` (`themis` in development) | `Themis.InvariantCheck` only (D-80); SELECT on what the invariant queries read, SELECT and INSERT on its two result tables; no BYPASSRLS |
 | `themis_fixture` | no | Test-only module role, created by the integration tests |
@@ -254,6 +254,11 @@ the owner role, version and changed-by columns of `master_data_domain` for `them
 `audit_event`, by entity, by user and by command id, each followed by time and id, of which two replace the indexes on
 entity and user. A database of release 13-1 is migrated forward; nothing is recreated.
 
+Milestone 3 step 5 (release 5-2, S5-5, D-90) gives a process module migrations of its own. After the kernel's, Themis.Migrator applies those of each
+module it names in `Modules`, as `themis_migrator`, and keeps their history in the module's schema (`purchasing.__ef_migrations_history`). How a module adds a table, a
+permission or a classified field: [src/Modules/README.md](../src/Modules/README.md). A kernel migration cannot be rolled back below a table a module's foreign keys
+name while the module's tables are there.
+
 The migrator's exit codes:
 
 | Code | Meaning |
@@ -269,6 +274,8 @@ The migrator's exit codes:
 | 8 | PostgreSQL refused a statement; the SQLSTATE and message are printed (RR-48), for example `P0001` from the overlap check of RR-44 |
 | 9 | A fixture was asked for while `DOTNET_ENVIRONMENT` is not `Development`, `Test` or `Testing` (unset means Production); the message names the environment and the fixture, and nothing was opened (RR-70) |
 | 10 | The database holds a Party, Company or User audit event with a plain value in a field the personal data registry lists, written before milestone 2 step 8a (Party, Company) or step 13 (User), and must be recreated (D-66, P8-17); checked on every run, before any migration. A plain external subject of a user, as release 13-1 wrote it, is accepted (RR-157) |
+| 11 | The schema or the role of a process module is missing, and the message names which (run `db/bootstrap/01-roles.sql` again), or PostgreSQL refused a migration of a module, with the SQLSTATE and message (S5-5, D-90). The kernel's migrations before it stay applied; the seeders have not run |
+| 12 | The permission catalogue in code, the kernel's list with those of the modules, breaks a rule: a malformed or repeated code, or a conflict pair that is repeated, names an unknown code or is not in ordinal order (S5-17); checked before a connection is opened |
 
 A run is not one transaction: each migration applies in its own transaction and each seeder commits on its own, so
 a failure leaves the steps before it applied. Every step is safe to re-run: the migrations history skips applied
@@ -654,6 +661,10 @@ their reads (`docs/commands.md` lists each command's rules, events and error cod
   ROLE_ASSIGNMENT.ASSIGN or ROLE.SET_PERMISSIONS, in any company, so nobody can hold it while they give out roles.
   An access administrator can still schedule it for themself for a period without their administrator role, which the audit
   trail shows (RR-158). Give it to another user, through a role that holds neither of those two.
+- **Permissions of a process module** (S5-17, D-90). `PermissionCatalogue` joins the kernel's `PermissionCatalog` with the list each module declares in its
+  Contracts project (`ModulePermissions`). The migrator writes it, and ROLE.SET_PERMISSIONS, SOD_CONFLICT.CREATE and the scope check of an installation permission
+  read it, so a permission of a module is granted like any other. The host refuses to start, and the migrator gives exit code 12, when the list
+  breaks a rule. `PermissionListTests` keeps code from reading the kernel's list as the installation's. No shipped or owner role holds a module's permission.
 - **The shipped role.** `ACCESS_ADMINISTRATOR` (`role.is_system`) is seeded with the permission catalogue on every migrator
   run, which also adds a permission a new release gives it, with an audit event. No command changes it (`role_is_system`).
 
@@ -1073,7 +1084,8 @@ then writes references for them, the migrator refuses a plain value (exit code 1
 Its limits, which reviews look for:
 
 - `ReadValuesAsync` answers for a document that is visible in the caller's company and cannot check that the caller may read it. A query reads the document under its own READ permission first. It leaves out
-  the references of the document's audit events, which need AUDIT.READ_PERSONAL_DATA. It does answer an older value row of the document, from before a snapshot was written again, to a caller that kept its id.
+  the references of the document's audit events, which need AUDIT.READ_PERSONAL_DATA. It does answer an older value row of the document, from before a snapshot was
+  written again or the module stored another value of its own with `StoreValuesAsync`, to a caller that kept its id.
 - A kernel draft line whose unit later became a pack unit of its item (ITEM.UPDATE of the base unit, then ITEM_UNIT.CREATE) shows its base quantity with the decimals of the new base unit: the same value, such as
   `10.000` for `10`. POST refuses such a line, as before.
 - That the unit of a line exists is held by the commands, not by a constraint: `fk_document_line_unit` went, since a pack code need not be a unit of measure.
@@ -1167,6 +1179,27 @@ on the step 7 drafts are tested explicitly: a line sent without a warehouse take
 that write, and the stored line value is what posting reads; an UPDATE that repeats the stored draft still advances
 the version, with one audit event for the document row and one `INVENTORY_ADJUSTMENT_UPDATED` event whose changed
 fields hold only the version.
+
+### Purchase orders
+
+Milestone 3 step 5, release 5-2 (S5-6, D-90) builds the purchase order as a draft, the first document of a process module: PURCHASE_ORDER.CREATE, UPDATE and CANCEL under
+`/v1/purchasing/purchase-orders`, and two reads under `/v1/purchasing/companies/{companyId}/purchase-orders`, one order and a page of them
+(`docs/commands.md` lists rules, events and error codes). RELEASE, prices per line, snapshots and receipts are not built.
+
+- **Two rows per order.** The kernel document holds number, date, supplier role, currency, warehouse, lines, quantities and prices; `purchasing.purchase_order` and
+  `purchase_order_line` hold the rest, each under the id of its kernel row. A line that is left out and comes back later goes on with the row it had. The module's row has a version
+  of its own, for the audit trail only: If-Match is always the document's.
+- **CREATE copies, UPDATE does not.** CREATE takes the currency and the payment terms from the supplier role when the request leaves them out, and the incoterm with its place
+  when it gives neither of the two. **UPDATE replaces the whole draft: a member it leaves out becomes empty**, the payment terms, the incoterm and its place included.
+  So a client reads the order, changes what it wants and sends everything back. Company, supplier role and currency are fixed from CREATE and may be sent back unchanged.
+- **Status of the supplier.** Only CREATE asks for an Active role. A draft of a supplier that was blocked since can still be changed and cancelled.
+- **The Incoterm place is personal data** (D-73): `purchase_order.incoterm_place` is the id of a row of `personal_data_value`, no event carries it or that it changed, and the list read
+  leaves it out. The same text sent again keeps its row; another text gets a new one, and the older row stays until an erasure, which is not built for orders yet. Like every
+  command's, the stored idempotency response of CREATE, UPDATE and CANCEL holds the whole answer, the place included, until it expires.
+- **Locks.** CREATE locks the company and then the supplier role, UPDATE and CANCEL the order (R-LED-08). A reference a draft names, such as the payment terms or the
+  supplier's address, is checked without a lock.
+- **The list** takes one `status` and one `supplierRoleId`, `after` and `limit`; a status no order has gives an empty page.
+- `released_at` and `over_receipt_tolerance_pct` exist and nothing writes them yet.
 
 ## Posting
 

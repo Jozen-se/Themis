@@ -17,6 +17,7 @@ using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Organisation;
+using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Queries;
 using Themis.Kernel.Contracts.Security;
@@ -32,6 +33,8 @@ using Themis.Kernel.Pipeline.Http;
 using Themis.Kernel.Pipeline.Telemetry;
 using Themis.Kernel.Posting;
 using Themis.Kernel.Settings;
+using Themis.Modules.Purchasing.Contracts;
+using Themis.Modules.Purchasing.Infrastructure;
 
 namespace Themis.Integration.Tests.Pipeline;
 
@@ -229,6 +232,15 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         builder.Services.AddKernelMasterData();
         builder.Services.AddKernelPosting();
         builder.Services.AddKernelDocuments();
+        // Milestone 3 step 5 (D-90): the Purchasing module as the host registers it.
+        builder.Services.AddSingleton(new ModuleDocumentTypes(PurchasingDocumentTypes.All));
+        builder.Services.AddSingleton(PurchasingPermissions.All);
+        foreach (ModuleClassifiedFields fields in PurchasingClassifiedFields.All)
+        {
+            builder.Services.AddSingleton(fields);
+        }
+
+        builder.Services.AddPurchasing();
         builder.Services.AddKernelMessaging(builder.Configuration);
         builder.Services.AddKernelOpenApi();
         builder.Services.AddKernelProblemDetails();
@@ -328,6 +340,9 @@ internal sealed class PipelineTestHost : IAsyncDisposable
         app.MapQuery<GetLatestInvariantRun, InvariantRunView>(InvariantRunRoutes.Latest);
         app.MapCommandRoutes(SettingRoutes.Commands);
         app.MapQuery<GetSetting, SettingReadView>(SettingRoutes.Setting);
+        app.MapCommandRoutes(PurchaseOrderRoutes.Commands);
+        app.MapQuery<GetPurchaseOrder, PurchaseOrderView>(PurchaseOrderRoutes.PurchaseOrder);
+        app.MapQuery<ListPurchaseOrders, PurchaseOrderPage>(PurchaseOrderRoutes.CompanyPurchaseOrders);
         app.MapOpenApi().AllowAnonymous();
         await app.StartAsync();
 

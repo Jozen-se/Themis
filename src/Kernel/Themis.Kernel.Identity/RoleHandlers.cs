@@ -101,10 +101,12 @@ internal sealed class UpdateRoleHandler : ICommandHandler<UpdateRole, RoleView>
 internal sealed class SetRolePermissionsHandler : ICommandHandler<SetRolePermissions, RoleView>
 {
     private readonly IIdentitySeam _seam;
+    private readonly PermissionCatalogue _permissions;
 
-    public SetRolePermissionsHandler(IIdentitySeam seam)
+    public SetRolePermissionsHandler(IIdentitySeam seam, PermissionCatalogue permissions)
     {
         _seam = seam;
+        _permissions = permissions;
     }
 
     public async Task<Result<RoleView>> HandleAsync(SetRolePermissions command, ICommandContext context, CancellationToken cancellationToken)
@@ -146,7 +148,7 @@ internal sealed class SetRolePermissionsHandler : ICommandHandler<SetRolePermiss
         Result held = SegregationOfDuties.CheckAssignments(
             assignments.Where(assignment => holders.Contains(assignment.UserId)).Select(assignment => assignment.HeldFrom(context.Now)),
             conflicts,
-            SegregationOfDuties.InstallationScope(PermissionCatalog.Definition));
+            SegregationOfDuties.InstallationScope(_permissions.Definition));
         if (held.IsFailure)
         {
             return Result<RoleView>.Failure(held.Errors);
@@ -201,6 +203,13 @@ internal sealed class UpdateRoleValidator : ICommandValidator<UpdateRole>
 /// </summary>
 internal sealed class SetRolePermissionsValidator : ICommandValidator<SetRolePermissions>
 {
+    private readonly PermissionCatalogue _permissions;
+
+    public SetRolePermissionsValidator(PermissionCatalogue permissions)
+    {
+        _permissions = permissions;
+    }
+
     public IEnumerable<Error> Validate(SetRolePermissions command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -213,7 +222,7 @@ internal sealed class SetRolePermissionsValidator : ICommandValidator<SetRolePer
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (string? code in command.Permissions)
         {
-            if (code is null || !PermissionCatalog.Contains(code))
+            if (code is null || !_permissions.Contains(code))
             {
                 yield return Error.Validation(IdentityErrors.PermissionUnknown, $"'{code}' is not a permission a role can hold.", details: IdentityValidation.Field("permissions"));
             }

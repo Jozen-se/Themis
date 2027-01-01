@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Themis.Modules.Purchasing.Application: command and query handlers. Empty until step 5, the purchase order.
+    Themis.Modules.Purchasing.Application: command and query handlers, validators and the ports they need.
     References inside Themis: Primitives, Themis.Kernel.Contracts and the layers below only (D-26, ARCH-04, ARCH-05).
   -->
 
@@ -10,6 +10,12 @@
     <ProjectReference Include="../../../Kernel/Themis.Kernel.Contracts/Themis.Kernel.Contracts.csproj" />
     <ProjectReference Include="../Themis.Modules.Purchasing.Contracts/Themis.Modules.Purchasing.Contracts.csproj" />
     <ProjectReference Include="../Themis.Modules.Purchasing.Domain/Themis.Modules.Purchasing.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Themis.Modules.Purchasing.Infrastructure" />
+    <InternalsVisibleTo Include="Themis.Kernel.Tests" />
+    <InternalsVisibleTo Include="Themis.Integration.Tests" />
   </ItemGroup>
 
 </Project>

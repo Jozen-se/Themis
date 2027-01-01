@@ -53,7 +53,8 @@ public sealed partial class MigrationDriftTests
                 // Milestone 3 step 1 (P31-2): stands for the repeated bootstrap an existing installation must run (docs/operations-notes.md, "Run
                 // the bootstrap script again before the migrator"): what 01-roles.sql grants on a compared schema since the tag. Not the whole
                 // script, because its default privilege would hide a function whose migration forgot its own REVOKE.
-                await using NpgsqlCommand bootstrapSinceTheTag = new("GRANT USAGE ON SCHEMA kernel TO themis_purchasing", connection);
+                await using NpgsqlCommand bootstrapSinceTheTag = new(
+                    "GRANT USAGE ON SCHEMA kernel TO themis_purchasing; CREATE SCHEMA purchasing AUTHORIZATION themis_migrator; REVOKE ALL ON SCHEMA purchasing FROM PUBLIC; GRANT USAGE ON SCHEMA purchasing TO themis_purchasing", connection);
                 await bootstrapSinceTheTag.ExecuteNonQueryAsync(Ct);
             }
 
@@ -137,6 +138,11 @@ public sealed partial class MigrationDriftTests
             await ExecuteAsync(Migrator(database), $"DELETE FROM kernel.number_series WHERE id = '{Themis.Kernel.Documents.Milestone1NumberSeriesFixture.ManualJournalSeriesId}'");
             // Nor did the shipped role (milestone 2 step 13, D-78): rolled back it would lose its is_system mark, and the seeder takes no role over.
             await ExecuteAsync(Migrator(database), "DELETE FROM kernel.role_permission WHERE role_id IN (SELECT id FROM kernel.role WHERE is_system); DELETE FROM kernel.role WHERE is_system");
+            // Nor did the tables of the Purchasing module (milestone 3 step 5), whose foreign keys name kernel tables that the roll back drops:
+            // PostgreSQL refuses to drop a table another one refers to. Only the tables of the schema purchasing go; the migrator run below applies them again.
+            await ExecuteAsync(Migrator(database), "DROP TABLE purchasing.purchase_order_line, purchasing.purchase_order, purchasing.__ef_migrations_history");
+            // Nor its document type, whose creation from no status a registry of that level cannot hold; the same run writes it again.
+            await ExecuteAsync(Migrator(database), "DELETE FROM kernel.document_transition WHERE document_type = 'PURCHASE_ORDER'; DELETE FROM kernel.document_type_status WHERE document_type = 'PURCHASE_ORDER'; DELETE FROM kernel.document_type WHERE code = 'PURCHASE_ORDER'");
             await KernelMigrations.ApplyUpToAsync(Migrator(database), MigrationBeforePrefixTemplate, Ct);
             Assert.Equal(0L, await ScalarAsync(database, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kernel' AND table_name = 'number_series' AND column_name = 'prefix_template'"));
             Guid series = Themis.Kernel.Documents.Milestone1NumberSeriesFixture.JournalEntrySeriesId;
@@ -261,53 +267,53 @@ public sealed partial class MigrationDriftTests
         await command.ExecuteNonQueryAsync(Ct);
     }
 
-    /// <summary>One line per catalog fact of the kernel and reporting schemas, sorted, so two databases compare as sets.</summary>
+    /// <summary>One line per catalog fact of the kernel, reporting and purchasing schemas, sorted, so two databases compare as sets.</summary>
     private static async Task<IReadOnlyList<string>> CatalogAsync(string connectionString)
     {
         const string Query =
             """
             SELECT 'schema ' || n.nspname || ' owner=' || pg_get_userbyid(n.nspowner) || ' acl=' || coalesce(n.nspacl::text, 'default')
-            FROM pg_namespace n WHERE n.nspname IN ('kernel', 'reporting')
+            FROM pg_namespace n WHERE n.nspname IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
-            SELECT 'table ' || schemaname || '.' || tablename || ' owner=' || tableowner FROM pg_tables WHERE schemaname IN ('kernel', 'reporting')
+            SELECT 'table ' || schemaname || '.' || tablename || ' owner=' || tableowner FROM pg_tables WHERE schemaname IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
             SELECT 'column ' || table_schema || '.' || table_name || '.' || column_name || ' ' || data_type
                    || coalesce('(' || character_maximum_length || ')', '') || coalesce('(' || numeric_precision || ',' || numeric_scale || ')', '')
                    || ' null=' || is_nullable || ' default=' || coalesce(column_default, '') || ' position=' || ordinal_position
-            FROM information_schema.columns WHERE table_schema IN ('kernel', 'reporting')
+            FROM information_schema.columns WHERE table_schema IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
             SELECT 'constraint ' || n.nspname || '.' || c.relname || ' ' || con.conname || ' ' || pg_get_constraintdef(con.oid) || ' validated=' || con.convalidated || ' deferrable=' || con.condeferrable
-            FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting')
+            FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
-            SELECT 'index ' || schemaname || '.' || tablename || ' ' || indexdef FROM pg_indexes WHERE schemaname IN ('kernel', 'reporting')
+            SELECT 'index ' || schemaname || '.' || tablename || ' ' || indexdef FROM pg_indexes WHERE schemaname IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
-            SELECT 'view ' || schemaname || '.' || viewname || ' owner=' || viewowner || ' ' || definition FROM pg_views WHERE schemaname IN ('kernel', 'reporting')
+            SELECT 'view ' || schemaname || '.' || viewname || ' owner=' || viewowner || ' ' || definition FROM pg_views WHERE schemaname IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
             SELECT 'function ' || n.nspname || '.' || p.proname || ' owner=' || pg_get_userbyid(p.proowner) || ' acl=' || coalesce(p.proacl::text, 'default') || ' ' || pg_get_functiondef(p.oid)
             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname IN ('kernel', 'reporting') AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+            WHERE n.nspname IN ('kernel', 'reporting', 'purchasing') AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
             UNION ALL
             SELECT 'trigger ' || n.nspname || '.' || c.relname || ' ' || t.tgname || ' ' || pg_get_triggerdef(t.oid)
-            FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND n.nspname IN ('kernel', 'reporting')
+            FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND n.nspname IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
             SELECT 'grant ' || grantee || ' ' || table_schema || '.' || table_name || ' ' || privilege_type || ' grantable=' || is_grantable
-            FROM information_schema.role_table_grants WHERE table_schema IN ('kernel', 'reporting')
+            FROM information_schema.role_table_grants WHERE table_schema IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
             SELECT 'column-grant ' || grantee || ' ' || table_schema || '.' || table_name || '.' || column_name || ' ' || privilege_type
-            FROM information_schema.role_column_grants WHERE table_schema IN ('kernel', 'reporting')
+            FROM information_schema.role_column_grants WHERE table_schema IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
             SELECT 'comment ' || n.nspname || '.' || c.relname || ' ' || obj_description(c.oid, 'pg_class')
-            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting') AND obj_description(c.oid, 'pg_class') IS NOT NULL
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting', 'purchasing') AND obj_description(c.oid, 'pg_class') IS NOT NULL
             UNION ALL
-            SELECT 'sequence ' || schemaname || '.' || sequencename || ' owner=' || sequenceowner || ' ' || data_type FROM pg_sequences WHERE schemaname IN ('kernel', 'reporting')
+            SELECT 'sequence ' || schemaname || '.' || sequencename || ' owner=' || sequenceowner || ' ' || data_type FROM pg_sequences WHERE schemaname IN ('kernel', 'reporting', 'purchasing')
             UNION ALL
             -- D-79, P13a-8 (milestone 2 step 13a): the row-level security flags of every table and every policy.
             SELECT 'row-level-security ' || n.nspname || '.' || c.relname || ' enabled=' || c.relrowsecurity || ' forced=' || c.relforcerowsecurity
-            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting') AND c.relkind IN ('r', 'p')
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('kernel', 'reporting', 'purchasing') AND c.relkind IN ('r', 'p')
             UNION ALL
             SELECT 'policy ' || schemaname || '.' || tablename || ' ' || policyname || ' ' || permissive || ' ' || roles::text || ' ' || cmd
                    || ' using=' || coalesce(qual, '') || ' check=' || coalesce(with_check, '')
-            FROM pg_policies WHERE schemaname IN ('kernel', 'reporting')
+            FROM pg_policies WHERE schemaname IN ('kernel', 'reporting', 'purchasing')
             """;
         List<string> lines = [];
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(connectionString, Ct);

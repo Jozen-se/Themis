@@ -15,6 +15,7 @@ using Themis.Kernel.Pipeline;
 using Themis.Kernel.Pipeline.Json;
 using Themis.Kernel.Posting;
 using Themis.Kernel.Settings;
+using Themis.Modules.Purchasing.Contracts;
 
 [assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Scope = "namespace", Target = "~N:Themis.Operator", Justification = "The step 13 brief names the project Themis.Operator (P13-1); no other language consumes it.")]
 
@@ -112,6 +113,8 @@ public static class Program
         services.AddKernelMasterData();
         services.AddKernelPosting();
         services.AddKernelDocuments();
+        // S5-17 (D-90): the permissions of each module, as the host registers them, so that both judge a role by the same catalogue.
+        services.AddSingleton(PurchasingPermissions.All);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 

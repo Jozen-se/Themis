@@ -6,7 +6,7 @@ using Themis.Kernel.Contracts.Security;
 namespace Themis.Kernel.Identity;
 
 /// <summary>
-/// The command catalogue of this build as permissions (Phase 0 Specification, Security entities): one permission
+/// The kernel's part of the command catalogue as permissions; <see cref="PermissionCatalogue"/> adds the modules' (S5-17, D-90) (Phase 0 Specification, Security entities): one permission
 /// per command and one TYPE.READ per resource type with a query (D-47). Themis.Migrator seeds the catalogue on
 /// every run and never removes a permission. A unit test holds the catalogue and the command and query types to
 /// each other in both directions: every type names a permission here, and every permission here has its type, is
@@ -402,7 +402,4 @@ internal static class PermissionCatalog
 
         return string.CompareOrdinal(first, second) < 0 ? new SodConflictDefinition(first, second) : new SodConflictDefinition(second, first);
     }
-
-    public static bool Contains(string permissionCode) =>
-        Definition.Permissions.Any(permission => string.Equals(permission.Code, permissionCode, StringComparison.Ordinal));
 }

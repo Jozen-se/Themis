@@ -1,12 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Themis.Integration.Tests.Identity;
 using Themis.Integration.Tests.Pipeline;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
-using Themis.Kernel.Identity;
 using Themis.Kernel.Organisation;
 using Themis.Kernel.Pipeline.Dispatch;
 using Themis.Kernel.Posting;
@@ -508,7 +508,7 @@ public sealed class AccountCommandTests : IAsyncLifetime
     {
         string pairs = (string)(await _host.ScalarAsync("SELECT string_agg(permission_a || ' ' || permission_b, ',' ORDER BY permission_a COLLATE \"C\", permission_b COLLATE \"C\") FROM kernel.sod_conflict", Ct))!;
 
-        Assert.Equal(string.Join(",", PermissionCatalog.Definition.Conflicts.Select(pair => $"{pair.PermissionA} {pair.PermissionB}").Order(StringComparer.Ordinal)), pairs);
+        Assert.Equal(string.Join(",", InstalledPermissions.Catalogue.Definition.Conflicts.Select(pair => $"{pair.PermissionA} {pair.PermissionB}").Order(StringComparer.Ordinal)), pairs);
         Assert.DoesNotContain("ACCOUNT.MAINTAIN", pairs, StringComparison.Ordinal);
     }
 

@@ -223,10 +223,12 @@ public sealed class DocumentTypeStatusTests : IClassFixture<SeededDatabase>, IAs
             Assert.Equal((long)before["audit_event"].Count + 12, await ScalarAsync(connection, "SELECT count(*) FROM kernel.audit_event"));
             Assert.Equal(12L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.audit_event e JOIN kernel.document_type_status s ON s.id = e.entity_id AND e.changes->'status'->>'after' = s.status AND e.changes->'documentType'->>'after' = s.document_type WHERE e.command_name = 'SYSTEM.MIGRATE' AND e.entity_type = 'DocumentTypeStatus'"));
 
-            // The seeder then finds the statuses in place; only the numbering-only types and what else is missing are written.
+            // The seeder then finds the kernel's statuses in place; of these only the numbering-only types and what else is missing are written. It adds the
+            // types of the modules, whose statuses are the two of the purchase order since milestone 3 step 5.
             Assert.Equal(0, await Themis.Migrator.Program.RunAsync(["--connection", migrator], PostgresFixture.MigratorEnvironment));
-            Assert.Equal(12L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type_status"));
-            Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_CATALOGUE' AND entity_type IN ('DocumentTypeStatus', 'DocumentTransition')"));
+            Assert.Equal(12L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.document_type_status WHERE document_type <> 'PURCHASE_ORDER'"));
+            Assert.Equal(["Cancelled False", "Draft True"], await ListAsync(connection, "SELECT status || CASE WHEN open THEN ' True' ELSE ' False' END FROM kernel.document_type_status WHERE document_type = 'PURCHASE_ORDER' ORDER BY status"));
+            Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM kernel.audit_event WHERE command_name = 'SYSTEM.SEED_CATALOGUE' AND entity_type IN ('DocumentTypeStatus', 'DocumentTransition') AND coalesce(changes->'documentType'->>'after', '') <> 'PURCHASE_ORDER'"));
         }
         finally
         {

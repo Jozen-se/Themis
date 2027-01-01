@@ -50,8 +50,9 @@ starts on a registry that has more.
 An upgrade that adds a database role or a schema needs `db/bootstrap/01-roles.sql` run again on the existing database, as a superuser, **before**
 Themis.Migrator ([development.md](development.md#the-local-stack) has the command). It is safe to repeat and changes no table, row or
 password. Milestone 3, release 1-1 adds the role `themis_purchasing`, which cannot log in and so has no password, and the empty schema
-`purchasing`. The migrations of that release do not need them, so nothing reports a script that was not run; later ones for
-purchasing will need them.
+`purchasing`. The migrations of that release do not need them, so nothing reported a script that was not run. Since milestone 3, release 5-2 the
+migrations of purchasing do: without the schema or the role Themis.Migrator ends with exit code 11, and its message names what is missing and the
+script to run. The kernel's migrations of that run stay applied. Run the script, then Themis.Migrator again.
 
 ## Payment terms and exchange rates: give the owner roles their permissions
 
@@ -212,6 +213,27 @@ What to know:
 - A file that was uploaded and never named by a lot stays stored. `SELECT id, created_at FROM kernel.attachment WHERE owner_id IS NULL` lists them.
 - An answer 500 on `GET /v1/kernel/attachments/{id}/content`, with a log line that names R-ATT-01, means that the stored file is missing or no longer has the
   checksum from its upload. Restore the database from a backup and compare.
+
+## Purchase orders: bootstrap script, permissions, number series, and what an update empties
+
+Milestone 3, release 5-2 adds the purchase order as a draft, with the first two tables of the schema `purchasing`. The migration changes no existing row. It
+takes a lock on `kernel.document`, `kernel.document_line`, `kernel.payment_terms` and `kernel.address` that holds off changes to them until it
+commits, so run it with the host stopped, as always.
+
+What an installation does itself, in this order:
+
+1. Run `db/bootstrap/01-roles.sql` again if it was not run since release 1-1 (above), then Themis.Migrator.
+2. Give a role the permissions `PURCHASE_ORDER.CREATE`, `PURCHASE_ORDER.UPDATE`, `PURCHASE_ORDER.CANCEL` and `PURCHASE_ORDER.READ` with ROLE.SET_PERMISSIONS, which takes the **whole** list of
+   the role's permissions. No shipped role holds them, on a new installation either. They count per company.
+3. Create a number series for the document type `PURCHASE_ORDER` in each company that orders, with NUMBER_SERIES.CREATE. Without one PURCHASE_ORDER.CREATE is refused with `number_series_missing`.
+
+What to know:
+
+- **PURCHASE_ORDER.UPDATE replaces the whole draft.** A member the request leaves out becomes empty: the payment terms, the incoterm, its place, the supplier's address, the requested
+  date and the reference. Only CREATE copies terms from the supplier role. A client therefore reads the order first and sends everything back, the changed members included.
+- The Incoterm place is free text and counts as personal data. A client reads it with `PURCHASE_ORDER.READ`; no event carries it. Erasing it from an order is not built yet.
+- An order cannot be released, received or invoiced in this release. A draft can be changed or cancelled, and a cancelled one stays as it is.
+- COMPANY.DEACTIVATE is refused while the company has a draft order; cancel it first. PARTY_ROLE.BLOCK is not refused, and WAREHOUSE.DEACTIVATE does not look for orders.
 
 ## A time zone stored in another letter case
 

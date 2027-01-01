@@ -141,6 +141,8 @@ internal static class KernelIdentityServices
     private static void AddIdentityCommands(this IServiceCollection services)
     {
         services.TryAddSingleton<IIdentitySeam, NoIdentitySeam>();
+        // S5-17 (D-90): the kernel's permissions and those each module registers; every check of a code reads this one list.
+        services.TryAddSingleton(provider => new PermissionCatalogue(PermissionCatalog.Definition, provider.GetServices<ModulePermissions>()));
         services.AddSingleton<IInstallationIdentity, InstallationIdentity>();
         services.AddSingleton<ICompanyAccessCheck, CompanyAccessCheck>();
 

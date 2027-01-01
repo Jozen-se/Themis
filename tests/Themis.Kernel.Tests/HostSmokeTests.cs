@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Themis.Host;
 using Themis.Kernel.Contracts.Documents;
+using Themis.Kernel.Contracts.Identity;
 using Themis.Kernel.Contracts.Persistence;
 using Themis.Kernel.Contracts.Security;
 using Themis.Kernel.Messaging;
@@ -52,6 +53,26 @@ public sealed class HostSmokeTests : IDisposable
         static IEnumerable<string> Text(IEnumerable<ModuleClassifiedFields> modules) => modules.Select(module => $"{module.EntityType} {module.DocumentType} {string.Join(' ', module.Fields)}");
         Assert.Equal(Text(Themis.Migrator.Program.ModuleFields), Text(_factory.Services.GetServices<ModuleClassifiedFields>()));
         Assert.Equal(new PersonalDataCatalogue(Themis.Migrator.Program.ModuleFields).Fields.Keys.Order(StringComparer.Ordinal), _factory.Services.GetRequiredService<PersonalDataCatalogue>().Fields.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void R_SEC_01_S5_17_the_host_registers_the_permissions_of_the_same_modules_as_the_migrator_writes()
+    {
+        PermissionCatalogDefinition host = _factory.Services.GetRequiredService<PermissionCatalogue>().Definition;
+        PermissionCatalogDefinition migrator = Identity.InstalledPermissions.Catalogue.Definition;
+        Assert.Equal(migrator.Permissions, host.Permissions);
+        Assert.Equal(migrator.Conflicts, host.Conflicts);
+        Assert.Contains(host.Permissions, permission => permission.Code == "PURCHASE_ORDER.CREATE");
+    }
+
+    /// <summary>The catalogue is built when the host starts, so a module list that breaks a rule stops the start and no request finds it.</summary>
+    [Fact]
+    public void S5_17_D_90_the_host_does_not_start_with_a_permission_declared_twice()
+    {
+        using WebApplicationFactory<Program> twice = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton(new ModulePermissions([new PermissionDefinition("ITEM.READ", PermissionRiskLevel.Normal)], []))));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => twice.CreateClient());
+        Assert.Contains("ITEM.READ is declared 2 times.", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
