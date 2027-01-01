@@ -14,7 +14,7 @@ do not cover all of it has a note in `tests/Themis.Architecture.Tests/partly-tes
 
 | | IDs | With a test | Without a test |
 |---|---|---|---|
-| Rules | 72 | 54 | 18 |
+| Rules | 73 | 54 | 19 |
 | Invariants | 19 | 16 | 3 |
 | Scenarios | 10 | 10 | 0 |
 
@@ -163,6 +163,10 @@ Phase 0 part only: a manual journal line on a control account is refused, and I-
 - `RetestFixTests.RT_01_R_API_05_D_77_an_UPDATE_without_a_document_date_or_with_an_empty_body_is_refused_and_the_draft_keeps_its_date_and_lines`
 - `RetestFixTests.RT_02_R_API_05_D_77_a_first_fiscal_year_that_starts_or_ends_after_2999_is_400_date_out_of_range_and_not_a_500`
 - `RetestFixTests.RT_06_R_API_05_D_77_a_WAREHOUSE_UPDATE_without_isDefault_is_refused_and_the_site_keeps_its_default_warehouse`
+
+### R-ATT-01
+
+No test: Attachments come with milestone 3 step 4, release 4-1 (D-89).
 
 ### R-AUD-01
 

@@ -31,7 +31,7 @@ public sealed partial class SettingCatalogCoverageTests
     /// </summary>
     private static readonly string[] ExpectedKeys =
     [
-        "company.rounding_mode", "company.tax_rounding_level", "document.discarded_draft_retention_days", "document.exchange_rate_max_age_days", "document.max_lines",
+        "attachment.max_size_mb", "company.rounding_mode", "company.tax_rounding_level", "document.discarded_draft_retention_days", "document.exchange_rate_max_age_days", "document.max_lines",
         "document.over_delivery_tolerance_percent", "document.user_states", "fiscal_period.invariant_check_max_age_hours", "fiscal_period.reopen_closed_allowed",
         "idempotency.retention_days", "inventory.availability_components", "inventory.costing_method",
         "inventory.negative_stock_allowed", "inventory.retroactive_cost_adjustment", "master_data.duplicate_check_fields",
