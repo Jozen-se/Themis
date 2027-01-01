@@ -65,6 +65,10 @@ public sealed class PurchaseOrderGuardTests : PurchaseOrderTestBase, IClassFixtu
         Task<bool> Warehouse(Guid id) => HoldsAsync((d, u) => d.OpenOfWarehouseAsync(u, LifecycleTestData.Se01, id, Ct));
         Task<bool> Item() => HoldsAsync((d, u) => d.OpenOfItemCompanyAsync(u, LifecycleTestData.Se01, Data.Item, Ct));
         Assert.Equal((true, true, false, true), (await Warehouse(onLine), await Warehouse(onHeader), await Warehouse(unnamed), await Item()));
+        // The item is one of the whole installation; an order holds off its row in the order's own company alone.
+        Guid other = await Data.Access.CreateUpdatableCompanyAsync("Europe/Stockholm");
+        Assert.False(await HoldsAsync((d, u) => d.OpenOfItemCompanyAsync(u, other, Data.Item, Ct)));
+        Assert.False(await HoldsAsync((d, u) => d.OpenOfCompanyAsync(u, other, Ct)));
 
         // No command cancels one line of an order yet (step 6), so the status is set here.
         await using NpgsqlConnection raw = await PostgresFixture.OpenAsync(_database.SuperuserConnectionString, Ct);
