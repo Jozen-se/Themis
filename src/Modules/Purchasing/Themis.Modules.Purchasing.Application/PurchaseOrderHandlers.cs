@@ -158,6 +158,7 @@ internal sealed class UpdatePurchaseOrderHandler : ICommandHandler<UpdatePurchas
         }
 
         // S5-7: the same text keeps its value row, so an UPDATE that only repeats it leaves no further row of personal data behind.
+        // An erased place reads as none, and an UPDATE that gives none keeps the reference, so the order still shows that it was erased (D-90).
         string? place = PurchaseOrderValidation.Trimmed(command.IncotermPlace);
         IncotermPlaceValue stored = await _rows.PlaceAsync(unitOfWork, before, cancellationToken);
         FieldChange? placeChange = null;
@@ -165,10 +166,6 @@ internal sealed class UpdatePurchaseOrderHandler : ICommandHandler<UpdatePurchas
         {
             placeChange = new FieldChange(stored.Text, place);
             desired = desired with { IncotermPlace = await CreatePurchaseOrderHandler.StorePlaceAsync(_documents, context, current.Id, place, cancellationToken) };
-        }
-        else if (place is null)
-        {
-            desired = desired with { IncotermPlace = null };
         }
 
         (PurchaseOrder order, IReadOnlyDictionary<Guid, PurchaseOrderLine> lines) = await _rows.SaveAsync(context, replaced.Value, before, desired, placeChange, storedLines, command, cancellationToken);

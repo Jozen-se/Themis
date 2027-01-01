@@ -35,14 +35,14 @@ public sealed class PurchaseOrderReleaseRaceTests : PurchaseOrderTestBase, IClas
         _database = database;
     }
 
-    /// <summary>Each command with what it answers once the release has ended. The open order guards of the DEACTIVATE commands and of ITEM.UPDATE come with release 5-4.</summary>
+    /// <summary>Each command with what it answers once the release has ended. Since release 5-4 a Released order holds off the DEACTIVATE of what it names and the ITEM.UPDATE (S5-9); only the last one shows a wait, since a Draft holds off the others too.</summary>
     [Theory]
     [InlineData("PARTY_ROLE.BLOCK", 200, null)]
-    [InlineData("PARTY_ROLE.DEACTIVATE", 200, null)]
+    [InlineData("PARTY_ROLE.DEACTIVATE", 422, "R-DOC-01")]
     [InlineData("ITEM_UNIT.UPDATE", 422, "R-UOM-01")]
-    [InlineData("ITEM.UPDATE", 200, null)]
-    [InlineData("ITEM_COMPANY.DEACTIVATE", 200, null)]
-    [InlineData("WAREHOUSE.DEACTIVATE", 200, null)]
+    [InlineData("ITEM.UPDATE", 422, "R-DOC-01")]
+    [InlineData("ITEM_COMPANY.DEACTIVATE", 422, "R-DOC-01")]
+    [InlineData("WAREHOUSE.DEACTIVATE", 422, "R-DOC-01")]
     [InlineData("COMPANY.UPDATE", 200, null)]
     public async Task R_LED_08_P35_7_D_90_a_command_that_changes_what_a_RELEASE_read_waits_until_it_ends(string change, int status, string? rule)
     {
@@ -56,16 +56,14 @@ public sealed class PurchaseOrderReleaseRaceTests : PurchaseOrderTestBase, IClas
 
         PurchaseOrderTestData.Ok(await releasing);
         Assert.True((status, rule) == ((await changing).Status, (await changing).RuleId), $"{change}: {(await changing).Status} {(await changing).Body}");
+        Assert.Equal(rule == "R-DOC-01", (await changing).Code == "open_documents");
         Assert.Equal(0L, Data.Host.Retries);
     }
 
     [Theory]
     [InlineData("PARTY_ROLE.BLOCK", "party_role_not_active")]
-    [InlineData("PARTY_ROLE.DEACTIVATE", "party_role_not_active")]
     [InlineData("ITEM_UNIT.UPDATE", "line_base_quantity_stale")]
     [InlineData("ITEM.UPDATE", "item_not_stocked")]
-    [InlineData("ITEM_COMPANY.DEACTIVATE", "item_not_active")]
-    [InlineData("WAREHOUSE.DEACTIVATE", "warehouse_not_active")]
     public async Task RR_67_P35_7_D_90_a_RELEASE_that_waited_for_the_change_decides_on_what_it_left(string change, string refusal)
     {
         Guid id = await OrderAsync();
@@ -77,6 +75,57 @@ public sealed class PurchaseOrderReleaseRaceTests : PurchaseOrderTestBase, IClas
         gate.Release();
 
         PurchaseOrderTestData.Ok(await changing);
+        Assert.Equal((422, "R-DOC-01", refusal), ((await releasing).Status, (await releasing).RuleId, (await releasing).Code));
+        Assert.Equal("Draft", await Data.Lifecycle.StatusAsync("document", id));
+        Assert.Equal(0L, Data.Host.Retries);
+    }
+
+    /// <summary>
+    /// The limit of release 5-4: an UPDATE of a draft checks and writes its lines without a lock on the company; only its outbox row, written last, waits for the company row that a
+    /// DEACTIVATE holds. So it can add a line that names what the DEACTIVATE, whose guard did not see that line, makes Inactive. The next RELEASE refuses the order.
+    /// </summary>
+    [Theory]
+    [InlineData("ITEM_COMPANY.DEACTIVATE", "item_not_active")]
+    [InlineData("WAREHOUSE.DEACTIVATE", "warehouse_not_active")]
+    public async Task R_DOC_01_P35_7_S5_9_D_90_a_line_that_an_UPDATE_adds_beside_a_DEACTIVATE_gets_through_and_the_RELEASE_is_refused(string change, string refusal)
+    {
+        Guid item = (await Data.Lifecycle.ItemAsync($"PO-{Guid.NewGuid():N}"[..20].ToUpperInvariant())).Item;
+        Guid id = await Data.ReleasableAsync(Data.Line(item: item).With("unitPrice", "1"));
+        _warehouse = await Data.Lifecycle.WarehouseAsync($"R{Guid.NewGuid():N}"[..12].ToUpperInvariant());
+        _itemCompany = await ItemCompanyAsync();
+        LifecycleTestData.Gate gate = HoldChanges();
+        Task<CommandReply> changing = ChangeAsync(change);
+        await ReachedAsync(gate, changing);
+        Task<CommandReply> updating = Data.UpdateAsync(id, 1, Data.Change(Data.Line().With("unitPrice", "1").With("warehouseId", _warehouse)));
+        await Data.Host.WaitForLockWaiterAsync(updating, $"The company row that {change} holds and the outbox row of the UPDATE refers to", Ct);
+        gate.Release();
+
+        PurchaseOrderTestData.Ok(await changing);
+        PurchaseOrderTestData.Ok(await updating);
+        CommandReply released = await Data.ReleaseAsync(id, 2);
+        Assert.Equal((422, "R-DOC-01", refusal), (released.Status, released.RuleId, released.Code));
+        Assert.Equal(0L, Data.Host.Retries);
+    }
+
+    /// <summary>
+    /// What a RELEASE reads after its locks, when it waited for a row to become Inactive. PARTY_ROLE, ITEM_COMPANY and WAREHOUSE.DEACTIVATE are refused now while a draft names their
+    /// row (open_documents, release 5-4), so none of them can be held in front of this RELEASE. The raw statements stand in for them: they take the lock that the command
+    /// holds against a RELEASE, the role's own row or the company row FOR UPDATE, and change the two columns that the command changes, status and version.
+    /// </summary>
+    [Theory]
+    [InlineData("party_role", "party_role_not_active")]
+    [InlineData("item_company", "item_not_active")]
+    [InlineData("warehouse", "warehouse_not_active")]
+    public async Task RR_67_P35_7_D_90_a_RELEASE_that_waited_for_a_row_to_become_Inactive_is_refused(string table, string refusal)
+    {
+        Guid id = await OrderAsync();
+        Guid row = table switch { "party_role" => Data.Role, "item_company" => _itemCompany, _ => _warehouse };
+        string company = table == "party_role" ? "" : $"SELECT id FROM kernel.company WHERE id = '{LifecycleTestData.Se01}' FOR UPDATE; ";
+        await using NpgsqlConnection raw = await PostgresFixture.OpenAsync(_database.SuperuserConnectionString, Ct);
+        await ExecuteAsync(raw, $"BEGIN; {company}UPDATE kernel.{table} SET status = 'Inactive', version = version + 1 WHERE id = '{row}'");
+        Task<CommandReply> releasing = Data.ReleaseAsync(id, 1);
+        await Data.Host.WaitForLockWaiterAsync(releasing, $"The lock against a change of {table}", Ct);
+        await ExecuteAsync(raw, "COMMIT");
         Assert.Equal((422, "R-DOC-01", refusal), ((await releasing).Status, (await releasing).RuleId, (await releasing).Code));
         Assert.Equal("Draft", await Data.Lifecycle.StatusAsync("document", id));
         Assert.Equal(0L, Data.Host.Retries);
@@ -100,9 +149,9 @@ public sealed class PurchaseOrderReleaseRaceTests : PurchaseOrderTestBase, IClas
         Assert.Equal(0L, Data.Host.Retries);
     }
 
-    /// <summary>COMPANY.DEACTIVATE counts Draft documents, so it is refused while a draft can still be released, and it looks for no Released one before release 5-4.</summary>
+    /// <summary>COMPANY.DEACTIVATE counts open documents, so it is refused while a draft can still be released and, since release 5-4 (S5-9), once the order is Released.</summary>
     [Fact]
-    public async Task R_LED_08_P35_7_D_90_COMPANY_DEACTIVATE_waits_for_the_RELEASE_and_then_finds_no_Draft_and_a_raw_change_is_seen()
+    public async Task R_LED_08_P35_7_D_90_COMPANY_DEACTIVATE_waits_for_the_RELEASE_and_then_finds_the_Released_order_and_a_raw_change_is_seen()
     {
         Guid company = await Data.Lifecycle.SecondCompanyAsync();
         Guid warehouse = await Data.Lifecycle.PostingSetupAsync(company);
@@ -132,7 +181,9 @@ public sealed class PurchaseOrderReleaseRaceTests : PurchaseOrderTestBase, IClas
         await Data.Host.WaitForLockWaiterAsync(deactivating, "The row lock of the company", Ct);
         gate.Release();
         PurchaseOrderTestData.Ok(await releasing);
-        PurchaseOrderTestData.Ok(await deactivating);
+        Assert.Equal((422, "R-DOC-01", "open_documents"), ((await deactivating).Status, (await deactivating).RuleId, (await deactivating).Code));
+        PurchaseOrderTestData.Ok(await Data.CancelAsync(id, 2));
+        PurchaseOrderTestData.Ok(await DeactivateAsync(company));
         Assert.Equal(0L, Data.Host.Retries);
     }
 
@@ -242,9 +293,11 @@ public sealed class PurchaseOrderReleaseRaceTests : PurchaseOrderTestBase, IClas
     {
         _unit = await Data.Lifecycle.ItemUnitAsync(Data.Item, "BX", PurchaseOrderTestData.NewKey(), "100");
         _warehouse = await Data.Lifecycle.WarehouseAsync($"R{Guid.NewGuid():N}"[..12].ToUpperInvariant());
-        _itemCompany = (Guid)(await Data.ScalarAsync("SELECT id FROM kernel.item_company WHERE item_id = @item AND company_id = @company", ("item", Data.Item), ("company", LifecycleTestData.Se01)))!;
+        _itemCompany = await ItemCompanyAsync();
         return await Data.ReleasableAsync(Data.Line().With("unitCode", "BX").With("unitPrice", "1").With("warehouseId", _warehouse));
     }
+
+    private async Task<Guid> ItemCompanyAsync() => (Guid)(await Data.ScalarAsync("SELECT id FROM kernel.item_company WHERE item_id = @item AND company_id = @company", ("item", Data.Item), ("company", LifecycleTestData.Se01)))!;
 
     private async Task<CommandReply> ChangeAsync(string change)
     {

@@ -66,6 +66,7 @@ internal static class PartyCommandNames
 
     public const string AnonymisedAtField = "anonymisedAt";
     public const string ErasedFieldsField = "erasedFields";
+    public const string DocumentsErasedField = "documentsErased";
 }
 
 /// <summary>
@@ -428,15 +429,19 @@ internal sealed class ReactivatePartyHandler : ICommandHandler<ReactivateParty, 
 /// event holds anonymisedAt, the version and erasedFields, none registered, so it writes no value rows. Since milestone 3
 /// step 3 (D-88) it empties the postal key and erases the party's addresses and then its contacts, each in id order, each with
 /// its own audit event and event (lock order row 1), and then the value rows of its roles, and empties the
-/// incoterm place of each role that holds one, with its own audit event and event. It touches no idempotency record (P8-16).
+/// incoterm place of each role that holds one, with its own audit event and event. Since milestone 3 step 5 (S5-11, D-90) it is refused while a
+/// document that names a role of the party must be kept (retention_period_open), and erases the party's address and the Incoterm place on every
+/// document that names a role, whose number the Party audit event holds. It touches no idempotency record (P8-16).
 /// </summary>
 internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, PartyView>
 {
     private readonly IPartySeam _seam;
+    private readonly IDocumentReferences _documents;
 
-    public AnonymisePartyHandler(IPartySeam seam)
+    public AnonymisePartyHandler(IPartySeam seam, IDocumentReferences documents)
     {
         _seam = seam;
+        _documents = documents;
     }
 
     public async Task<Result<PartyView>> HandleAsync(AnonymiseParty command, ICommandContext context, CancellationToken cancellationToken)
@@ -483,6 +488,14 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
         }
 
         errors.AddRange(await PartyLifecycle.NotCompanyPartyAsync(unitOfWork, current, PartyCommandNames.Anonymise, cancellationToken));
+
+        // S5-11 (D-90): an Inactive party has no Active role, and a role becomes Active again only under the party row, which is held here; so
+        // no document of the party gains a snapshot after this read.
+        if (await _documents.RetainedOfPartyAsync(unitOfWork, current.Id, context.Now, cancellationToken) is { } retained)
+        {
+            errors.Add(retained.Refusal(DocumentReferences.RetentionPeriodOpen, $"Party {current.PartyNumber} cannot be anonymised while documents that name it must be kept"));
+        }
+
         if (errors.Count > 0)
         {
             return Result<PartyView>.Failure(errors);
@@ -491,6 +504,7 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
         // D-73, P8-13: the effects, in the same transaction.
         await PartyStore.AnonymiseAsync(unitOfWork, current.Id, context.Now, cancellationToken);
         await PartyStore.EraseValuesAsync(unitOfWork, OrganisationAudit.PartyEntity, current.Id, context.Now, cancellationToken);
+        long documents = await _documents.EraseOfPartyAsync(unitOfWork, current.Id, context.Now, cancellationToken);
         PartyRow after = current with { Name = PartyStore.AnonymisedName, OrganisationNumber = null, VatNumber = null, Keys = new DuplicateKeySet(null, null, null), AnonymisedAt = context.Now };
 
         // R-AUD-01 (P8-13): anonymisedAt, the version and the cleared fields by name; no registered field, so no value row.
@@ -509,6 +523,7 @@ internal sealed class AnonymisePartyHandler : ICommandHandler<AnonymiseParty, Pa
         {
             [PartyCommandNames.AnonymisedAtField] = new FieldChange(null, context.Now.ToString("O", CultureInfo.InvariantCulture)),
             [PartyCommandNames.ErasedFieldsField] = new FieldChange(null, string.Join(",", erased)),
+            [PartyCommandNames.DocumentsErasedField] = new FieldChange(null, documents.ToString(CultureInfo.InvariantCulture)),
             ["version"] = new FieldChange(before.Version.ToString(CultureInfo.InvariantCulture), after.Version.ToString(CultureInfo.InvariantCulture)),
         };
         context.Audit.Record(OrganisationAudit.PartyEntity, after.Id, changes);

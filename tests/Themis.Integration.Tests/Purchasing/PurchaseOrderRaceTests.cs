@@ -66,6 +66,48 @@ public sealed class PurchaseOrderRaceTests : PurchaseOrderTestBase, IClassFixtur
         Assert.Equal(0L, Data.Host.Retries);
     }
 
+    /// <summary>The order that is being created is seen only by a guard that reads after the lock its CREATE holds (S5-9).</summary>
+    [Theory]
+    [InlineData("PARTY_ROLE.DEACTIVATE")]
+    [InlineData("ITEM_COMPANY.DEACTIVATE")]
+    [InlineData("WAREHOUSE.DEACTIVATE")]
+    public async Task RR_67_R_DOC_01_S5_9_D_90_a_DEACTIVATE_waits_until_the_CREATE_ends_and_finds_its_Draft(string command)
+    {
+        Guid warehouse = await Data.Lifecycle.WarehouseAsync($"C{Guid.NewGuid():N}"[..12].ToUpperInvariant());
+        Guid row = (Guid)(await Data.ScalarAsync("SELECT id FROM kernel.item_company WHERE item_id = @item", ("item", Data.Item)))!;
+        LifecycleTestData.Gate gate = HoldAfter(nameof(IModuleDocuments.CreateAsync));
+        Task<CommandReply> creating = Data.CreateAsync(Data.Body(Data.Line().With("warehouseId", warehouse)));
+        await ReachedAsync(gate, creating);
+        Task<CommandReply> deactivating = command switch
+        {
+            "PARTY_ROLE.DEACTIVATE" => PartyRoleBodies.CommandAsync(Data.Host, Data.Role, "deactivate", 1, PurchaseOrderTestData.NewKey(), Ct),
+            "ITEM_COMPANY.DEACTIVATE" => Data.Lifecycle.ItemCompanyAsync(row, "deactivate", 1, PurchaseOrderTestData.NewKey()),
+            _ => Data.Lifecycle.WarehouseCommandAsync(warehouse, "deactivate", 1, PurchaseOrderTestData.NewKey()),
+        };
+        await Data.Host.WaitForLockWaiterAsync(deactivating, $"The row lock that {command} needs", Ct);
+        gate.Release();
+
+        PurchaseOrderTestData.Ok(await creating);
+        Assert.Equal((422, "R-DOC-01", "open_documents"), ((await deactivating).Status, (await deactivating).RuleId, (await deactivating).Code));
+        Assert.Equal(0L, Data.Host.Retries);
+    }
+
+    [Fact]
+    public async Task RR_67_R_DOC_01_S5_9_D_90_a_CREATE_that_waited_for_PARTY_ROLE_DEACTIVATE_sees_the_role_Inactive()
+    {
+        LifecycleTestData.Gate gate = new();
+        Data.Host.PartyDetailSeam.AfterWrites = (_, cancellationToken) => gate.HoldAsync(cancellationToken);
+        Task<CommandReply> deactivating = PartyRoleBodies.CommandAsync(Data.Host, Data.Role, "deactivate", 1, PurchaseOrderTestData.NewKey(), Ct);
+        await ReachedAsync(gate, deactivating);
+        Task<CommandReply> creating = Data.CreateAsync(Data.Body());
+        await Data.Host.WaitForLockWaiterAsync(creating, "The row lock of the supplier role", Ct);
+        gate.Release();
+
+        PurchaseOrderTestData.Ok(await deactivating);
+        Assert.Equal((422, "R-DOC-01", "party_role_not_active"), ((await creating).Status, (await creating).RuleId, (await creating).Code));
+        Assert.Equal(0L, Data.Host.Retries);
+    }
+
     [Fact]
     public async Task RR_67_R_DOC_01_D_90_a_CREATE_that_waited_for_COMPANY_DEACTIVATE_sees_the_company_Inactive()
     {

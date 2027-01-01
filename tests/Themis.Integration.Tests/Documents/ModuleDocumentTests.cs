@@ -219,7 +219,7 @@ public sealed class ModuleDocumentTests : IClassFixture<ModuleDocumentsDatabase>
 
         CommandReply refused = await Deactivate();
         Assert.Equal((422, "R-DOC-01", "open_documents"), (refused.Status, refused.RuleId, refused.Code));
-        Assert.Contains($"FIXTURE_ORDER {order.Id}", refused.Body, StringComparison.Ordinal);
+        Assert.Contains($"FIXTURE_ORDER {order.Number}", refused.Body, StringComparison.Ordinal);
 
         Assert.Equal(200, (await _data.OrderCommandAsync(order, "cancel")).Status);
         CommandReply deactivated = await Deactivate();

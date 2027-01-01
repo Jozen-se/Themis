@@ -62,8 +62,8 @@ public sealed record UnblockItemCompany(Guid Id, long ExpectedVersion) : IComman
 /// <summary>
 /// ITEM_COMPANY.DEACTIVATE (milestone 2 step 7a; P7-1, P7-5): Active or Blocked to Inactive on the current version. The
 /// versioned update first, then the company row FOR UPDATE, then the guards, each under R-DOC-01 and read after the lock:
-/// no stock on hand or reserved of the item in the company in any warehouse, status and lot (stock_on_hand), and no Draft
-/// inventory adjustment of the company with a line on the item (open_documents); each names at most 10 rows.
+/// no stock on hand or reserved of the item in the company in any warehouse, status and lot (stock_on_hand), and no document
+/// of the company in an open status with a line on the item (open_documents; S5-9, D-90); each names at most 10 rows.
 /// </summary>
 [CommandRules("R-API-02", "R-DOC-01", "D-43", "RR-67", "R-SEC-01")]
 [CommandAudits("ItemCompany")]

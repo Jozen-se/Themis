@@ -911,6 +911,8 @@ narrows to one party, with `PARTY_ROLE.READ`. They show ids and never the party'
 - **Personal data.** `incotermPlace` is free text and can hold a sole trader's home address, so it is classified as the reason of a BLOCK is (D-66): the audit
   event holds a reference and no outbox event has it. PARTY.ANONYMISE erases the stored values of both in every company, and empties the place
   on each role that holds one, with a new version, an audit event and the event `PARTY_ROLE_ANONYMISED`. Other roles do not change.
+- **Documents (milestone 3 step 5, release 5-4; S5-9, S5-11).** PARTY_ROLE.DEACTIVATE is refused while a document in an open status names the role (`open_documents`). PARTY.ANONYMISE is refused while a
+  document of the party must be kept (`retention_period_open`), and erases the party's data on its documents: see "What a master data command asks of the documents" below.
 - `incoterm` is one of the eleven Incoterms 2020 codes (`incoterm_unknown`).
 - `overDeliveryTolerancePct` is a `Percent`: a decimal string with at most four decimals, never rounded, here from 0 to 100.
 - **The preferred supplier.** `preferredSupplierRoleId` on `ITEM.CREATE`, `ITEM_COMPANY.CREATE` and `ITEM_COMPANY.UPDATE` names a role of the row's company:
@@ -1020,7 +1022,34 @@ The posting service, the reversal and the posting profile check still read the k
 must call that status `Reversed`. An event name belongs to one document type only, and to no master data command (D-85); the catalogue check refuses it otherwise.
 
 Each status of a type carries a flag `open` in the registry (`DocumentTypeDefinition.OpenStatuses`, milestone 3 step 5, S5-9, D-90): Draft for the kernel's three
-types. The seeder aligns it and the registry check compares it. Nothing reads it yet: the DEACTIVATE guards still look for Drafts, as before.
+types. The seeder aligns it and the registry check compares it. The guards below read it from the registry, so a new type needs no change in them.
+
+**What a master data command asks of the documents** (`IDocumentReferences`, release 5-4; S5-9, S5-11, S5-12, D-90). The service belongs to the kernel's document services; its callers are the kernel's own
+handlers, never a module. Each read takes no lock and runs after the caller's own lock or update, so it sees what a command that held the row before has committed.
+
+| Command | Refused while | Code |
+|---|---|---|
+| COMPANY.DEACTIVATE | a document of the company is open | `open_documents` |
+| WAREHOUSE.DEACTIVATE | an open document names the warehouse, on its header or on a line that is not Cancelled | `open_documents` |
+| ITEM_COMPANY.DEACTIVATE | an open document of the company has a line on the item that is not Cancelled | `open_documents` |
+| PARTY_ROLE.DEACTIVATE | an open document names the role | `open_documents` |
+| ITEM.UPDATE that changes the type or the base unit | a document of any company that is open and no longer a Draft has such a line on the item | `open_documents` |
+| PARTY.ANONYMISE | a document of the party, in any company, must still be kept | `retention_period_open` |
+
+- All answer 422 under R-DOC-01 and name at most ten documents by type and number, with the full count in the details. The last two reach across companies, so they put the company's code in front: **the answer names company
+  codes and document numbers of companies in which the caller may hold no permission.**
+- **Which documents are kept.** One that holds an address snapshot (supplier, bill-to or ship-to) or was posted, in any status: a cancelled or reopened order too, and not a draft that was never released. Posted is read from
+  `posted_at`, so a reversed document counts. It is kept through the seventh calendar year after the calendar year in which its fiscal year ended. The number of years is the setting `document.retention_years` of the document's company.
+  The fiscal year is the one that holds the posting date, or the document date when there is none; without such a fiscal year the year of that date counts. If fiscal years overlap, the latest end counts. "Now" is the date
+  in the company's time zone.
+- **What the erasure reaches.** Every value row of the party's documents in every company, those of earlier releases and earlier places included: the supplier's name and address texts of the snapshot, and every field of an entity that a
+  module registers in the personal data catalogue (today the Incoterm place). **A module field that is added later is therefore erased by default; whether it is the supplier's personal data needs a decision when it is added.**
+  The bill-to and ship-to texts stay, since they are the company's own, and so do the address id and the country code. No document, version, audit event or outbox event of a document changes; the Party audit event holds the
+  number of documents in `documentsErased`. ADDRESS.ANONYMISE and CONTACT.ANONYMISE do not reach the copies on documents (S5-15).
+- **What is not held off.** An UPDATE of a draft checks and writes its lines without a lock on the company; only its outbox row waits for one. So it can add a line beside a WAREHOUSE.DEACTIVATE or ITEM_COMPANY.DEACTIVATE
+  whose guard does not see that line. The draft then names an Inactive row, and its RELEASE is refused (`PurchaseOrderReleaseRaceTests`).
+- **Cost**, measured locally once on PostgreSQL 16 with 120,000 documents and 1.56 million value rows, 20,000 documents of the party: the retention read 28 ms, the erasure of 100,000 values 2.6 s, the company guard 51 ms, the
+  warehouse guard 70 ms, the role guard 23 ms, the item guard 6 ms.
 
 **The host checks its document types when it starts** (`DocumentTypeStartupCheck`, P31-6). It builds the catalogue, so a list that breaks a
 registry rule stops the host at start and not at the first command. It then compares the catalogue with the registry in one read-only
@@ -1096,8 +1125,6 @@ Its limits, which reviews look for:
 - It does not compare the verb with the command that runs, so a handler could make a declared transition that belongs to another command and its permission.
 - A draft line accepts a negative quantity (zero is a 400). Of the kernel's own drafts an inventory adjustment does too, where it removes stock; a stock status
   change refuses it. A module type that has none, such as an order, refuses it in the module.
-- WAREHOUSE.DEACTIVATE looks for drafts of the kernel's stock documents only, so a module's Draft that names the warehouse does not hold it off.
-  COMPANY.DEACTIVATE counts a Draft of any type.
 
 The fixture module's order and receipt are the pattern (`OrderHandlers`, `ReceiptHandlers`); `ModuleDocumentTests`, `ModuleDocumentRaceTests` and
 `ModuleDocumentContractTests` prove the contract with them on a database of their own. The type `PROBE_PURCHASE` of the tests stands in for the purchase order: `PurchaseDraftContractTests`,
@@ -1186,7 +1213,7 @@ fields hold only the version.
 
 Milestone 3 step 5 (S5-6, D-90) builds the purchase order, the first document of a process module: release 5-2 PURCHASE_ORDER.CREATE, UPDATE and CANCEL under
 `/v1/purchasing/purchase-orders`, and two reads under `/v1/purchasing/companies/{companyId}/purchase-orders`, one order and a page of them; release 5-3 RELEASE and REOPEN, and CANCEL of a Released
-order (`docs/commands.md` lists rules, events and error codes). Receipts, CLOSE_SHORT, the erasure of an order's personal data, and the guards that make other commands look for Released orders are not built.
+order (`docs/commands.md` lists rules, events and error codes). Release 5-4 adds the guards of other commands on open orders and the erasure of an order's personal data. Receipts and CLOSE_SHORT are not built.
 
 - **Two rows per order.** The kernel document holds number, date, supplier role, currency, warehouse, lines, quantities and prices; `purchasing.purchase_order` and
   `purchase_order_line` hold the rest, each under the id of its kernel row. A line that is left out and comes back later goes on with the row it had. The module's row has a version
@@ -1196,7 +1223,9 @@ order (`docs/commands.md` lists rules, events and error codes). Receipts, CLOSE_
   So a client reads the order, changes what it wants and sends everything back. Company, supplier role and currency are fixed from CREATE and may be sent back unchanged.
 - **Status of the supplier.** CREATE and RELEASE ask for an Active role. An order of a supplier that was blocked since can still be changed, reopened and cancelled.
 - **The Incoterm place is personal data** (D-73): `purchase_order.incoterm_place` is the id of a row of `personal_data_value`, no event carries it or that it changed, and the list read
-  leaves it out. The same text sent again keeps its row; another text gets a new one, and the older row stays until an erasure, which is not built for orders yet.
+  leaves it out. The same text sent again keeps its row; another text gets a new one, and the older row stays until PARTY.ANONYMISE erases both.
+  After that the order keeps its reference, and the answer has no place and `incotermPlaceErased` true. An UPDATE that sends this answer back leaves it so, and a new place replaces it. One that leaves the
+  place out to remove it leaves an erased place as it is, since the two requests look alike.
 - **RELEASE** (`PurchaseOrderRelease.cs`) judges everything again that CREATE judged, since any of it may have changed: the company, the supplier role, the header warehouse, each line's item, unit, price
   and warehouse, and the supplier's address. The first failure is the answer, in the order of the code: company, role, header warehouse, lines in line order, address. It then stores, in one change of
   the document, a net amount and an open quantity per line and the three address snapshots, and on the module's rows the time and the supplier's over-receipt tolerance.
@@ -1209,10 +1238,10 @@ order (`docs/commands.md` lists rules, events and error codes). Receipts, CLOSE_
   No lock holds an address. An ADDRESS.ANONYMISE that ends between the choice and the kernel's read leaves no text to store, so RELEASE checks the supplier's snapshot after the write and refuses;
   nothing of the release is kept. An own address erased in that moment is stored with its id, its country and the party's name alone; the other texts are then empty and `erased` is false, since there was no row to erase.
 - **REOPEN changes the status alone.** The draft still shows the amounts, addresses, tolerance and time of its last release. An UPDATE then clears the two derived fields of the lines it changes, and the next
-  RELEASE writes all of it again. Value rows of the earlier snapshots stay under the order's id, for the erasure of release 5-4.
+  RELEASE writes all of it again. Value rows of the earlier snapshots stay under the order's id, where PARTY.ANONYMISE finds them.
 - **Who sees the addresses.** The answer of every command on an order is the whole order, so a holder of `PURCHASE_ORDER.RELEASE` without `PURCHASE_ORDER.READ` sees the address texts of the order that they release. The stored
-  idempotency response holds them too, and the Incoterm place, until it expires and the purge job removes it: the setting `idempotency.retention_days`, 7 days unless set (1 to 90, D-45). No erasure that is built reaches a stored
-  response. The list and the events carry none of these texts.
+  idempotency response holds them too, and the Incoterm place, until it expires and the purge job removes it: the setting `idempotency.retention_days`, 7 days unless set (1 to 90, D-45). PARTY.ANONYMISE does not reach a stored
+  response; this is a recorded limit. The list and the events carry none of these texts.
 - **The cost of showing them.** An order is read with one statement for all its personal values, which passes over the audit events of the document to leave their references out. Measured once on PostgreSQL 16 with 21
   values: 2.5 ms, 47 ms with 100 further audit events that hold snapshots, 433 ms with 1,000. An order gets at most one such event per release.
 - **Locks.** CREATE locks the company and then the supplier role, UPDATE, CANCEL and REOPEN the order, and RELEASE the order, the company, the supplier role and the item units of its lines in
@@ -1363,8 +1392,8 @@ and `READ`. A company needs a number series for the type (`NUMBER_SERIES.CREATE`
   on the from key, and one out of Available must leave the reservations covered (`stock_insufficient`, R-INV-03, R-INV-04).
 - Reversal (P10-8): the lines run in descending order with the keys swapped, and every entry names the original it reverses. It is
   refused when the stock has left the to key. It takes no number and leaves the lines as they are.
-- Deactivation (P10-13): a Draft status change counts as an open document for ITEM_COMPANY.DEACTIVATE, WAREHOUSE.DEACTIVATE and
-  COMPANY.DEACTIVATE.
+- Deactivation (P10-13): a Draft status change is an open document for ITEM_COMPANY.DEACTIVATE, WAREHOUSE.DEACTIVATE and
+  COMPANY.DEACTIVATE, as any document in an open status is.
 
 ### Manual journals
 

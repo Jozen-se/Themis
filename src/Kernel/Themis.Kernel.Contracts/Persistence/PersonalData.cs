@@ -80,6 +80,12 @@ public sealed class PersonalDataCatalogue
 
     public IReadOnlyDictionary<string, IReadOnlySet<string>> Fields => _fields;
 
+    /// <summary>
+    /// The entity types the modules declared. Every value under one of them that belongs to a document naming a role of a party is the party's to
+    /// PARTY.ANONYMISE (S5-11, D-90); a field that must stay needs a decision, and a mark here, before a module classifies it.
+    /// </summary>
+    public IReadOnlyCollection<string> ModuleEntityTypes => _modules.Keys;
+
     public bool IsRegistered(string entityType, string field) => _fields.TryGetValue(entityType, out IReadOnlySet<string>? fields) && fields.Contains(field);
 
     /// <summary>True when a module classified the field for an entity type of its document type.</summary>

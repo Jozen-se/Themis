@@ -116,13 +116,17 @@ public sealed record ReactivateParty(Guid Id, long ExpectedVersion) : ICommand<P
 /// PersonalDataValue row of the party loses its value and gets erased_at. Every address and every contact of the party is
 /// erased with it, as ADDRESS.ANONYMISE and CONTACT.ANONYMISE erase one, whatever its validity or status (milestone 3 step 3,
 /// D-88), each with its own audit event and event. The stored block reasons and incoterm places of its roles in every company are erased, and each role
-/// that holds an incoterm place loses it, with its own audit event and event. It takes no reason, writes no value rows, and
+/// that holds an incoterm place loses it, with its own audit event and event. It is refused while a document that names a role of the party has
+/// an address snapshot stored or was Posted and its retention has not ended (document.retention_years; retention_period_open, which names at most
+/// 10 documents of any company). On every document that names a role of the party, in every company and status, the values of the
+/// party address snapshot and of the Incoterm place are erased too; the company's own bill-to and ship-to stay, the documents themselves do not
+/// change, and the Party audit event holds their number (milestone 3 step 5, S5-11, D-90). It takes no reason, writes no value rows, and
 /// leaves the insert-only audit trail as it is; a stored command response keeps the party's fields until it expires (P8-16).
 /// </summary>
-[CommandRules("D-66", "D-73", "D-88", "R-API-02", "R-DOC-01", "R-MD-03")]
+[CommandRules("D-66", "D-73", "D-88", "D-90", "R-API-02", "R-DOC-01", "R-MD-03")]
 [CommandAudits("Party", "Address", "Contact", "PartyRole")]
 [CommandEvents("PARTY_ANONYMISED", "ADDRESS_ANONYMISED", "CONTACT_ANONYMISED", "PARTY_ROLE_ANONYMISED")]
-[CommandErrors("party_not_found", "version_stale", "transition_not_allowed", "party_not_erasable", "party_anonymised", "party_is_company_party")]
+[CommandErrors("party_not_found", "version_stale", "transition_not_allowed", "party_not_erasable", "party_anonymised", "party_is_company_party", "retention_period_open")]
 [Command("PARTY.ANONYMISE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record AnonymiseParty(Guid Id, long ExpectedVersion) : ICommand<PartyView>, IVersionedCommand;

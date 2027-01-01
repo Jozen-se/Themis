@@ -70,6 +70,9 @@ internal static class KernelMasterDataServices
         // Milestone 3 step 4 (D-89): both commands bind a certificate through the document framework's contract.
         services.AddSingleton(new CommandServiceRequirement(typeof(CreateLot), typeof(IAttachmentBinding), "AddKernelDocuments()"));
         services.AddSingleton(new CommandServiceRequirement(typeof(UpdateLot), typeof(IAttachmentBinding), "AddKernelDocuments()"));
+        // Milestone 3 step 5 (S5-9, D-90): both ask it which open documents name the item.
+        services.AddSingleton(new CommandServiceRequirement(typeof(DeactivateItemCompany), typeof(IDocumentReferences), "AddKernelDocuments()"));
+        services.AddSingleton(new CommandServiceRequirement(typeof(UpdateItem), typeof(IDocumentReferences), "AddKernelDocuments()"));
         services.AddScoped<ICommandHandler<BlockLot, LotView>, BlockLotHandler>();
         services.AddSingleton<ICommandValidator<BlockLot>, BlockLotValidator>();
         services.AddScoped<ICommandHandler<ReleaseLot, LotView>, ReleaseLotHandler>();

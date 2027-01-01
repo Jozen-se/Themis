@@ -155,7 +155,7 @@ time it is used. Update such a client before the values are entered.
 What to know:
 
 - `PARTY.DEACTIVATE` is refused while the party has an Active or Blocked role in any company. The answer names up to ten of them; deactivate the roles first.
-- `PARTY_ROLE.DEACTIVATE` does not look for open documents, since no document names a role yet, nor for item rows that name the role as preferred supplier.
+- `PARTY_ROLE.DEACTIVATE` does not look for item rows that name the role as preferred supplier. Since release 5-4 it is refused while an open order names the role (below).
 - A default address that ends, or loses its purpose, stays on the role. Nothing reads it for a supplier yet.
 - `ADDRESS.ANONYMISE` is refused while a role names the address, an Inactive role too. Send `PARTY_ROLE.UPDATE` without the address first. An Inactive role
   takes no update, so reactivate it, change it and deactivate it again; that needs the party Active.
@@ -231,9 +231,9 @@ What to know:
 
 - **PURCHASE_ORDER.UPDATE replaces the whole draft.** A member the request leaves out becomes empty: the payment terms, the incoterm, its place, the supplier's address, the requested
   date and the reference. Only CREATE copies terms from the supplier role. A client therefore reads the order first and sends everything back, the changed members included.
-- The Incoterm place is free text and counts as personal data. A client reads it with `PURCHASE_ORDER.READ`; no event carries it. Erasing it from an order is not built yet.
+- The Incoterm place is free text and counts as personal data. A client reads it with `PURCHASE_ORDER.READ`; no event carries it. PARTY.ANONYMISE erases it (release 5-4, below).
 - An order cannot be received or invoiced yet. A draft can be changed, released or cancelled, a released one reopened or cancelled (below), and a cancelled one stays as it is.
-- COMPANY.DEACTIVATE is refused while the company has a draft order; cancel it first. PARTY_ROLE.BLOCK is not refused, and WAREHOUSE.DEACTIVATE does not look for orders.
+- An open order holds off the deactivation of what it names (release 5-4, below). PARTY_ROLE.BLOCK is not refused.
 
 ### Releasing and reopening an order (release 5-3)
 
@@ -246,10 +246,25 @@ What to know:
   address of the supplier that is valid on the order date: the one the order names, or its Legal one. The answer names the first thing that is missing, with the line number for a line.
 - `line_base_quantity_stale` means that the contents of a pack unit changed after the draft was written. Send the draft again with PURCHASE_ORDER.UPDATE, which calculates the quantity, and release it.
 - To correct a released order, reopen it, update it and release it again. The reopened draft shows the amounts and addresses of its last release until the next one replaces them.
-- **Until release 5-4, no command that deactivates something looks for released orders.** COMPANY.DEACTIVATE, WAREHOUSE.DEACTIVATE, ITEM_COMPANY.DEACTIVATE and PARTY_ROLE.DEACTIVATE succeed while released orders
-  depend on them, and a RELEASE takes an order out of the drafts that COMPANY.DEACTIVATE counts. ITEM.UPDATE does not look for them either. Look for released orders yourself first.
-- A released order holds the supplier's and the company's names and addresses as they were. Erasing them from an order is not built yet, and PARTY.ANONYMISE does not reach them.
+- A released order holds the supplier's and the company's names and addresses as they were. PARTY.ANONYMISE erases the supplier's (release 5-4, below).
 - Whoever may release an order sees these addresses in the answer, also without `PURCHASE_ORDER.READ`. The stored answer keeps them until it expires, 7 days unless the setting `idempotency.retention_days` says otherwise.
+
+### Deactivating and erasing what orders name (release 5-4)
+
+There is no migration, no new permission and no new setting. What changes is that commands which succeeded before can now be refused.
+
+- **`open_documents` (422).** COMPANY.DEACTIVATE, WAREHOUSE.DEACTIVATE, ITEM_COMPANY.DEACTIVATE and PARTY_ROLE.DEACTIVATE are refused while a draft or released order names the row, and so is an ITEM.UPDATE that changes the item's type
+  or base unit while a released order has the item. The answer names up to ten documents and the full count. Cancel those orders, or take the line off a draft, and send the command again. To stop new orders meanwhile, block the row.
+- **`retention_period_open` (422).** PARTY.ANONYMISE is refused while a document of the party must be kept: one that was released or posted, a cancelled or reopened one too. The answer names up to ten, latest first, each with the last day it is kept.
+  Nothing is erased. Send the command again after the latest of those days; there is no way around it in the system. A request for erasure meanwhile is a matter for whoever answers for personal data in the company.
+- The period is the setting `document.retention_years` of each company, 7 unless set: full calendar years after the calendar year in which the fiscal year ended. A lower value makes documents erasable earlier, so change it only when the law that
+  applies to the company allows it.
+- **Both answers can name other companies.** ITEM.UPDATE and PARTY.ANONYMISE reach across the installation, so a refusal shows company codes and document numbers of companies in which the caller may hold no permission. Give these two permissions with that
+  in mind.
+- PARTY.ANONYMISE erases the supplier's name and address and the Incoterm place on every order of the party, in every company. The company's own bill-to and ship-to addresses, numbers, dates, items, quantities and prices stay. The audit event of the party says how many
+  documents were reached (`documentsErased`). ADDRESS.ANONYMISE and CONTACT.ANONYMISE do not change an order.
+- **A stored answer can outlive the erasure.** The answer of an earlier command on an order holds the texts until it expires: 7 days unless the setting `idempotency.retention_days` says otherwise (1 to 90). A backup made before the erasure holds them too.
+- An order that became open before this release beside a role, warehouse or item row that is Inactive now stays as it is. Its RELEASE is refused; reactivate the row or change or cancel the order.
 
 ## A time zone stored in another letter case
 

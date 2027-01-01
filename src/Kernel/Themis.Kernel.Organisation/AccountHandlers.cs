@@ -1,4 +1,5 @@
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
@@ -213,7 +214,7 @@ internal sealed class DeactivateAccountHandler : ICommandHandler<DeactivateAccou
             {
                 // R-SEC-01: the companies only, never a draft, since the caller may hold no assignment in them (RR-52).
                 string named = string.Join(", ", drafting.Select(company => company.Value));
-                errors.Add(Error.Rule(OrganisationErrors.RuleGuard, DeactivationGuards.OpenDocuments, $"Account {account.AccountNumber} cannot be deactivated while a Draft manual journal has an Open line on it in company {named} (R-DOC-01, D-75)."));
+                errors.Add(Error.Rule(OrganisationErrors.RuleGuard, DocumentReferences.OpenDocuments, $"Account {account.AccountNumber} cannot be deactivated while a Draft manual journal has an Open line on it in company {named} (R-DOC-01, D-75)."));
             }
 
             return errors;
