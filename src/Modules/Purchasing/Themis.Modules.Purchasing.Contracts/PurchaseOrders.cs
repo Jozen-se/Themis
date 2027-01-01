@@ -56,12 +56,13 @@ public sealed record CreatePurchaseOrder(
 /// PURCHASE_ORDER.UPDATE (S5-6, D-90): the whole draft on its current version (R-DOC-02, R-API-02). A member left out becomes empty, the payment
 /// terms, the incoterm and its place included: nothing is copied from the supplier role again, so a caller sends back what shall stay. Company,
 /// supplier role and currency are fixed from CREATE; another value is refused. Lines are matched by line number: a new number inserts, an existing
-/// one updates, a line left out becomes Cancelled, a cancelled number given again reopens the line. Id from the route; the scope from the record.
+/// one updates, a line left out becomes Cancelled, a cancelled number given again reopens the line. A new Incoterm
+/// place is refused once the supplier is anonymised (party_anonymised, R-DOC-01). Id from the route; the scope from the record.
 /// </summary>
 [CommandRules("D-90", "D-73", "R-DOC-01", "R-DOC-02", "R-API-02", "R-INV-02")]
 [CommandAudits("Document", "DocumentLine", "PurchaseOrder", "PurchaseOrderLine")]
 [CommandEvents("PURCHASE_ORDER_UPDATED")]
-[CommandErrors("document_date_required", "date_out_of_range", "external_reference_too_long", "incoterm_unknown", "incoterm_place_too_long", "line_number_required", "line_quantity_required", "line_quantity_not_positive", "line_number_not_positive", "line_number_duplicate", "line_item_required", "supplier_item_number_invalid", "value_out_of_range", "unit_price_negative", "price_unit_qty_invalid", "discount_out_of_range", "line_limit_exceeded", "document_not_found", "version_stale", "document_not_draft", "company_fixed", "party_role_fixed", "currency_fixed", "payment_terms_unknown", "supplier_address_unknown", "warehouse_unknown", "warehouse_other_company", "warehouse_not_active", "line_item_unknown", "item_not_active", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_unit_not_allowed", "quantity_precision")]
+[CommandErrors("document_date_required", "date_out_of_range", "external_reference_too_long", "incoterm_unknown", "incoterm_place_too_long", "line_number_required", "line_quantity_required", "line_quantity_not_positive", "line_number_not_positive", "line_number_duplicate", "line_item_required", "supplier_item_number_invalid", "value_out_of_range", "unit_price_negative", "price_unit_qty_invalid", "discount_out_of_range", "line_limit_exceeded", "document_not_found", "version_stale", "document_not_draft", "company_fixed", "party_role_fixed", "currency_fixed", "payment_terms_unknown", "supplier_address_unknown", "party_anonymised", "warehouse_unknown", "warehouse_other_company", "warehouse_not_active", "line_item_unknown", "item_not_active", "line_warehouse_required", "line_warehouse_unknown", "line_warehouse_other_company", "line_unit_not_allowed", "quantity_precision")]
 [CommandTransition("PURCHASE_ORDER", "Draft", "Draft")]
 [Command(PurchasingPermissions.PurchaseOrderUpdate)]
 [ScopeKinds(ScopeKind.Company)]

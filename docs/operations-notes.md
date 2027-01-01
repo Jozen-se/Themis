@@ -265,6 +265,7 @@ There is no migration, no new permission and no new setting. What changes is tha
   documents were reached (`documentsErased`). ADDRESS.ANONYMISE and CONTACT.ANONYMISE do not change an order.
 - **A stored answer can outlive the erasure.** The answer of an earlier command on an order holds the texts until it expires: 7 days unless the setting `idempotency.retention_days` says otherwise (1 to 90). A backup made before the erasure holds them too.
 - An order that became open before this release beside a role, warehouse or item row that is Inactive now stays as it is. Its RELEASE is refused; reactivate the row or change or cancel the order.
+- When the supplier of such an order is anonymised, its erased Incoterm place can be neither replaced nor removed: PURCHASE_ORDER.UPDATE with a new place answers 422 `party_anonymised`. Cancel the order.
 
 ## A time zone stored in another letter case
 

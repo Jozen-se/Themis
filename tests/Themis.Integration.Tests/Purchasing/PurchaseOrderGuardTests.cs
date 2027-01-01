@@ -120,6 +120,28 @@ public sealed class PurchaseOrderGuardTests : PurchaseOrderTestBase, IClassFixtu
         }
     }
 
+    /// <summary>An item belongs to the whole installation: an order that is Released in another company alone holds off ITEM.UPDATE, and the refusal names that company.</summary>
+    [Fact]
+    public async Task R_DOC_01_S5_9_an_ITEM_UPDATE_is_held_off_by_a_Released_order_of_another_company()
+    {
+        Guid company = await Data.Lifecycle.SecondCompanyAsync();
+        Guid warehouse = await Data.Lifecycle.PostingSetupAsync(company);
+        await Data.SeriesAsync(company);
+        await Data.Access.AssignAsync(Data.BuyerId, Data.BuyerRole, company: company);
+        PurchaseOrderTestData.Ok(await Data.Lifecycle.CreateItemCompanyAsync(Data.Item, company, PurchaseOrderTestData.NewKey()));
+        Guid role = PurchaseOrderTestData.Id(await PartyRoleBodies.CreateAsync(Data.Host, PartyRoleBodies.Create(Data.Party, await Data.TermsAsync("ROLE30"), company), PurchaseOrderTestData.NewKey(), Ct));
+        await Data.FullAddressAsync(Data.Party, "Supplier street", "Legal");
+        Guid order = PurchaseOrderTestData.Id(await Data.CreateAsync(Data.Body(Data.Line().With("unitPrice", "1")).With("companyId", company).With("supplierRoleId", role).With("warehouseId", warehouse)));
+        PurchaseOrderTestData.Ok(await Data.ReleaseAsync(order, 1));
+        string name = (string)(await Data.ScalarAsync("SELECT c.code || ' PURCHASE_ORDER ' || d.document_number FROM kernel.document d JOIN kernel.company c ON c.id = d.company_id WHERE d.id = @id", ("id", order)))!;
+
+        CommandReply refused = await Data.Lifecycle.UpdateItemAsync(Data.Item, 1, PurchaseOrderTestData.NewKey(), baseUnit: "KGM");
+        Assert.Equal((422, "R-DOC-01", "open_documents"), (refused.Status, refused.RuleId, refused.Code));
+        Assert.Contains(name, refused.Body, StringComparison.Ordinal);
+        PurchaseOrderTestData.Ok(await Data.ReopenAsync(order, 2));
+        PurchaseOrderTestData.Ok(await Data.Lifecycle.UpdateItemAsync(Data.Item, 1, PurchaseOrderTestData.NewKey(), baseUnit: "KGM"));
+    }
+
     /// <summary>A Released order does not fix what it was not judged with.</summary>
     [Fact]
     public async Task R_DOC_01_S5_9_an_ITEM_UPDATE_of_the_description_or_lot_tracking_ignores_a_Released_order()

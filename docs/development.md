@@ -1040,7 +1040,7 @@ handlers, never a module. Each read takes no lock and runs after the caller's ow
   codes and document numbers of companies in which the caller may hold no permission.**
 - **Which documents are kept.** One that holds an address snapshot (supplier, bill-to or ship-to) or was posted, in any status: a cancelled or reopened order too, and not a draft that was never released. Posted is read from
   `posted_at`, so a reversed document counts. It is kept through the seventh calendar year after the calendar year in which its fiscal year ended. The number of years is the setting `document.retention_years` of the document's company.
-  The fiscal year is the one that holds the posting date, or the document date when there is none; without such a fiscal year the year of that date counts. If fiscal years overlap, the latest end counts. "Now" is the date
+  The fiscal year is the one that holds the posting date, or the document date when there is none; without such a fiscal year the year of that date counts. The fiscal years of a company do not overlap, since FISCAL_YEAR.CREATE starts each on the day after the latest one ends. "Now" is the date
   in the company's time zone.
 - **What the erasure reaches.** Every value row of the party's documents in every company, those of earlier releases and earlier places included: the supplier's name and address texts of the snapshot, and every field of an entity that a
   module registers in the personal data catalogue (today the Incoterm place). **A module field that is added later is therefore erased by default; whether it is the supplier's personal data needs a decision when it is added.**
@@ -1224,8 +1224,10 @@ order (`docs/commands.md` lists rules, events and error codes). Release 5-4 adds
 - **Status of the supplier.** CREATE and RELEASE ask for an Active role. An order of a supplier that was blocked since can still be changed, reopened and cancelled.
 - **The Incoterm place is personal data** (D-73): `purchase_order.incoterm_place` is the id of a row of `personal_data_value`, no event carries it or that it changed, and the list read
   leaves it out. The same text sent again keeps its row; another text gets a new one, and the older row stays until PARTY.ANONYMISE erases both.
-  After that the order keeps its reference, and the answer has no place and `incotermPlaceErased` true. An UPDATE that sends this answer back leaves it so, and a new place replaces it. One that leaves the
-  place out to remove it leaves an erased place as it is, since the two requests look alike.
+  After that the order keeps its reference, and the answer has no place and `incotermPlaceErased` true. An UPDATE that sends this answer back leaves it so.
+  **An erased place can be neither replaced nor removed:** an UPDATE with a new place is refused once the supplier is anonymised (422 `party_anonymised`, R-DOC-01), since a party is anonymised only once and no command could
+  erase the new place; an UPDATE without a place keeps the erased state. Only an order that was open before release 5-4 can be in this state. The check reads the party without a lock, so for such an order an ANONYMISE that
+  ends between the check and the end of the UPDATE is not held off.
 - **RELEASE** (`PurchaseOrderRelease.cs`) judges everything again that CREATE judged, since any of it may have changed: the company, the supplier role, the header warehouse, each line's item, unit, price
   and warehouse, and the supplier's address. The first failure is the answer, in the order of the code: company, role, header warehouse, lines in line order, address. It then stores, in one change of
   the document, a net amount and an open quantity per line and the three address snapshots, and on the module's rows the time and the supplier's over-receipt tolerance.

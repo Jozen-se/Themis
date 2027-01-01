@@ -217,7 +217,7 @@ public sealed class PurchaseOrderErasureTests : PurchaseOrderTestBase, IClassFix
     /// status and the version. The erasure itself is the command.
     /// </summary>
     [Fact]
-    public async Task D_73_S5_7_D_90_an_UPDATE_with_the_READ_answer_keeps_an_erased_place_a_new_place_replaces_it_and_RELEASE_is_refused()
+    public async Task D_73_S5_7_R_DOC_01_D_90_an_UPDATE_with_the_READ_answer_keeps_an_erased_place_and_a_new_place_and_RELEASE_are_refused()
     {
         (Guid party, Guid role) = await PersonAsync();
         Guid id = await CreateAsync(role);
@@ -238,12 +238,12 @@ public sealed class PurchaseOrderErasureTests : PurchaseOrderTestBase, IClassFix
         CommandReply refused = await Data.ReleaseAsync(id, 4);
         Assert.Equal((422, "R-DOC-01", "party_role_not_active"), (refused.Status, refused.RuleId, refused.Code));
 
-        JsonNode replaced = PurchaseOrderTestData.Ok(await Data.UpdateAsync(id, 4, SentBack(updated).With("incotermPlace", PurchaseOrderTestData.Place)));
-        Assert.Equal((PurchaseOrderTestData.Place, false), (Text(replaced, "incotermPlace"), replaced["incotermPlaceErased"]!.GetValue<bool>()));
-        Assert.NotEqual(reference, await Data.ScalarAsync(Reference, ("id", id)));
-        // A place that is not erased is still removed by leaving it out.
-        JsonNode removed = PurchaseOrderTestData.Ok(await Data.UpdateAsync(id, 5, SentBack(replaced).With("incotermPlace", null)));
-        Assert.Equal((true, false), (removed["incotermPlace"] is null, removed["incotermPlaceErased"]!.GetValue<bool>()));
+        const string Values = "SELECT count(*) FROM kernel.personal_data_value WHERE entity_id = @id";
+        long values = await Data.CountAsync(Values, ("id", id));
+        CommandReply place = await Data.UpdateAsync(id, 4, SentBack(updated).With("incotermPlace", PurchaseOrderTestData.Place));
+        Assert.Equal((422, "R-DOC-01", "party_anonymised"), (place.Status, place.RuleId, place.Code));
+        Assert.Equal((reference, values), (await Data.ScalarAsync(Reference, ("id", id)), await Data.CountAsync(Values, ("id", id))));
+        Assert.Equal(4L, PurchaseOrderTestData.Ok(await Data.ReadAsync(id))["version"]!.GetValue<long>());
         Assert.Equal(0L, await Data.LeaksAsync());
     }
 
