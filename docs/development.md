@@ -1068,12 +1068,14 @@ country and `{"ref": "<row id>"}` per value. The module passes only the ids of t
 anonymised party or the fields of an anonymised address: the snapshot then has no such field, and the fixed text that stands in the master data is not copied. Writing a snapshot again makes new rows; the old ones stay until an erasure.
 A module keeps personal values of its own extension row the same way: it registers the fields per entity type and document type (`ModuleClassifiedFields`, in its Contracts project, registered by `Themis.Host`
 and named in `ModuleFields` of `Themis.Migrator`; a test compares the two), calls `StoreValuesAsync` and keeps the ids. `PersonalDataCatalogue` joins these with the kernel's `PersonalDataRegistry`. The audit store
-then writes references for them, the migrator refuses a plain value (exit code 10), and a registered field among the changes passed for the outbox event throws.
+then writes references for them, the migrator refuses a plain value (exit code 10), and a registered field, or one of the document's own classified fields such as `billTo.line1`, among the changes passed for the outbox event throws.
 
 Its limits, which reviews look for:
 
-- `ReadValuesAsync` answers for a document id and cannot check that the caller may read that document. A query reads the document under its own READ permission first. It does not ask for
-  AUDIT.READ_PERSONAL_DATA.
+- `ReadValuesAsync` answers for a document that is visible in the caller's company and cannot check that the caller may read it. A query reads the document under its own READ permission first. It leaves out
+  the references of the document's audit events, which need AUDIT.READ_PERSONAL_DATA. It does answer an older value row of the document, from before a snapshot was written again, to a caller that kept its id.
+- A kernel draft line whose unit later became a pack unit of its item (ITEM.UPDATE of the base unit, then ITEM_UNIT.CREATE) shows its base quantity with the decimals of the new base unit: the same value, such as
+  `10.000` for `10`. POST refuses such a line, as before.
 - That the unit of a line exists is held by the commands, not by a constraint: `fk_document_line_unit` went, since a pack code need not be a unit of measure.
 - The status of a locked company, party role or unit is the module's to judge; the contract answers what is stored.
 - The contract does not know which module calls it, so a module could name another module's document type.

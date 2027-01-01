@@ -45,8 +45,35 @@ public sealed class DocumentValueStoreTests : PurchaseDocumentTestBase, IClassFi
         Assert.Empty(await ReadAsync(other.Id, row));
         Assert.Empty(await ReadAsync(document.Id, Guid.NewGuid()));
 
+        // D-79: a document of SE01 has no values for a query in SE02, as it has no row there.
+        await using (IKernelUnitOfWork elsewhere = await Data.OpenAsync(await Data.SecondCompanyAsync()))
+        {
+            Assert.Empty(await Data.Documents.ReadValuesAsync(elsewhere, document.Id, [row], Ct));
+        }
+
         await Host.ScalarAsync("UPDATE kernel.personal_data_value SET value = NULL, erased_at = now() WHERE id = @id", Ct, ("id", row));
         Assert.Equal(new PersonalDataResolution(PersonalDataState.Erased, null), (await ReadAsync(document.Id, row))[row]);
+    }
+
+    /// <summary>The audit trail's rows have the same document, entity type and field names as the store's, and a permission of their own.</summary>
+    [Fact]
+    public async Task D_66_S5_7_a_reference_of_the_document_s_audit_events_reads_back_as_nothing_before_and_after_value_alike()
+    {
+        ModuleDocument first = await Data.ReleasedAsync(await Data.DraftAsync(Data.Line()));
+        await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, first.Id, "REOPEN", 2, null, Ct));
+        await Host.ScalarAsync("UPDATE kernel.address SET line1 = @line WHERE id = @id", Ct, ("id", Data.Address), ("line", TestPersonalData.Name("Nygatan 1")));
+        ModuleDocument second = await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, first.Id, "RELEASE", 3, new ModuleDocumentDerived(BillTo: new DocumentAddressSource(Data.Party, Data.Address)), null, Ct));
+
+        Guid[] before = await ReferencesAsync("before"), after = await ReferencesAsync("after");
+        Assert.Single(before);
+        Assert.Equal(22, after.Length);
+        Assert.Empty(await ReadAsync(first.Id, [.. before, .. after]));
+
+        // The store's own row beside them answers.
+        Assert.Equal(TestPersonalData.Name("Nygatan 1"), (await ReadAsync(first.Id, [.. after, second.BillTo!.Values["line1"]])).Single().Value.Value);
+
+        async Task<Guid[]> ReferencesAsync(string side) => (Guid[])(await Host.ScalarAsync(
+            "SELECT coalesce(array_agg((f.value -> @side ->> 'ref')::uuid), '{}') FROM kernel.audit_event e CROSS JOIN LATERAL jsonb_each(e.changes) f WHERE e.entity_id = @id AND f.value -> @side ->> 'ref' IS NOT NULL", Ct, ("side", side), ("id", first.Id)))!;
     }
 
     [Fact]
@@ -79,6 +106,9 @@ public sealed class DocumentValueStoreTests : PurchaseDocumentTestBase, IClassFi
         await Data.AssertDefectAsync("incotermPlace of PROBE_PURCHASE holds personal data", (documents, context) => documents.CreateAsync(context, Type, "CREATE", Data.OfSupplier, [Data.Line()], plain, Ct));
         await Data.AssertDefectAsync("incotermPlace of PROBE_PURCHASE holds personal data", (documents, context) => documents.ReplaceDraftAsync(context, Type, draft.Id, 1, Data.OfSupplier, [Data.Line(quantity: 2m)], plain, Ct));
         await Data.AssertDefectAsync("incotermPlace of PROBE_PURCHASE holds personal data", (documents, context) => documents.TransitionAsync(context, Type, draft.Id, "RELEASE", 1, plain, Ct));
+
+        // Nor one of the document's own classified fields under the module's changes.
+        await Data.AssertDefectAsync("billTo.line1 of PROBE_PURCHASE holds personal data", (documents, context) => documents.TransitionAsync(context, Type, draft.Id, "RELEASE", 1, new Dictionary<string, FieldChange>(StringComparer.Ordinal) { ["billTo.line1"] = new FieldChange(null, Place) }, Ct));
 
         // A field the module did not classify goes out, as before.
         await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, draft.Id, "RELEASE", 1, new Dictionary<string, FieldChange>(StringComparer.Ordinal) { ["incoterm"] = new FieldChange(null, "DAP") }, Ct));

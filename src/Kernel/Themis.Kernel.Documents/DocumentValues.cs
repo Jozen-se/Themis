@@ -34,10 +34,22 @@ internal static class DocumentValues
         }
     }
 
-    /// <summary>The values of this document behind the ids, each as a value or as erased; any other id is left out.</summary>
+    /// <summary>
+    /// The values of this document behind the ids, each as a value or as erased; any other id is left out. A value row has no company, so the
+    /// document's row, which row-level security hides outside its company (D-79), decides whether it is answered. A row that an audit event
+    /// of the document refers to is the audit trail's, which has a permission of its own, and is left out too: the two kinds of row differ in nothing else.
+    /// </summary>
     public static async Task<IReadOnlyDictionary<Guid, PersonalDataResolution>> ReadAsync(IUnitOfWork unitOfWork, Guid documentId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         (await unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            "SELECT id, value, erased_at IS NOT NULL FROM kernel.personal_data_value WHERE entity_id = @document AND id = ANY(@ids)",
+            """
+            SELECT v.id, v.value, v.erased_at IS NOT NULL
+            FROM kernel.personal_data_value v
+            WHERE v.entity_id = @document AND v.id = ANY(@ids)
+              AND EXISTS (SELECT 1 FROM kernel.document d WHERE d.id = v.entity_id)
+              AND NOT EXISTS (
+                SELECT 1 FROM kernel.audit_event e CROSS JOIN LATERAL jsonb_each(e.changes) f
+                WHERE e.entity_type = v.entity_type AND e.entity_id = v.entity_id AND v.id::text IN (f.value -> 'before' ->> 'ref', f.value -> 'after' ->> 'ref'))
+            """,
             new Dictionary<string, object?> { ["document"] = documentId, ["ids"] = ids.ToArray() },
             reader => (Id: reader.GetGuid(0), Resolution: reader.GetBoolean(2) ? new PersonalDataResolution(PersonalDataState.Erased, null) : new PersonalDataResolution(PersonalDataState.Value, reader.GetString(1))),
             cancellationToken)).ToDictionary(row => row.Id, row => row.Resolution);

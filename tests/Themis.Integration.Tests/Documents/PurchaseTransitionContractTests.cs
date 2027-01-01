@@ -6,6 +6,7 @@ using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
+using Themis.Kernel.Primitives;
 
 namespace Themis.Integration.Tests.Documents;
 
@@ -80,6 +81,9 @@ public sealed class PurchaseTransitionContractTests : PurchaseDocumentTestBase, 
         await DefectAsync("a line net amount has at most", new ModuleDocumentDerived(Lines: [new(line, 1.00001m)]));
         await DefectAsync("an open quantity is not negative", new ModuleDocumentDerived(Lines: [new(line, OpenQuantityBase: -1m)]));
         await DefectAsync("an open quantity is not negative", new ModuleDocumentDerived(Lines: [new(line, OpenQuantityBase: 0.5m)]));
+
+        await DefectAsync("the exchange rate of a document is above 0", new ModuleDocumentDerived(ExchangeRate: Rate.From(0m)));
+        await DefectAsync("the exchange rate of a document is above 0", new ModuleDocumentDerived(ExchangeRate: Rate.From(-1m)));
 
         Task DefectAsync(string message, ModuleDocumentDerived derived) =>
             Data.AssertDefectAsync(message, (documents, context) => documents.TransitionAsync(context, Type, draft.Id, "RELEASE", 1, derived, null, Ct));

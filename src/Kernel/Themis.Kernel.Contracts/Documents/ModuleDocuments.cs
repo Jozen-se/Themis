@@ -232,8 +232,9 @@ public interface IModuleDocuments
 
     /// <summary>
     /// The values behind the references of one document, for a query that has read the document under its own READ permission (S5-7): the value, or
-    /// Erased; an id that is not a value of this document is left out. Not checked, because the contract cannot: that the caller did check its
-    /// permission.
+    /// Erased; an id that is not a value of this document is left out, and so is every id when the document is not visible in the company of the unit
+    /// of work (D-79). A reference of one of the document's audit events is left out too: the audit trail has a permission of its own. Not
+    /// checked, because the contract cannot: that the caller did check its permission.
     /// </summary>
     Task<IReadOnlyDictionary<Guid, PersonalDataResolution>> ReadValuesAsync(IUnitOfWork unitOfWork, Guid documentId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }

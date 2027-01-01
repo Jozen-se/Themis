@@ -443,6 +443,11 @@ internal sealed class ModuleDocuments : IModuleDocuments
             return Stale(before, expectedVersion);
         }
 
+        if (derived?.ExchangeRate is { Value: <= 0m } rate)
+        {
+            throw new InvalidOperationException($"{before.DocumentType} {verb}: the exchange rate of a document is above 0, not {rate}.");
+        }
+
         DocumentRow after = before with { Status = transition.Value.To, Version = before.Version + 1, Reason = derived?.Reason ?? before.Reason, ExchangeRate = derived?.ExchangeRate?.Value ?? before.ExchangeRate };
         List<DocumentLineRow> lines = [.. (await DocumentStore.LinesAsync(unitOfWork, before.Id, cancellationToken)).Where(line => line.LineStatus != LineStatus.Cancelled)];
         List<(int Index, DocumentLineRow After)> changedLines = [];
@@ -629,11 +634,11 @@ internal sealed class ModuleDocuments : IModuleDocuments
 
     /// <summary>
     /// R-AUD-01, D-44: the header's audit event and the document's one outbox event; the lines' audit events are written with the lines. The event
-    /// carries no classified field (D-66): the document's own are left out of it, and one among the module's changes is a defect that throws (S5-7).
+    /// carries no classified field (D-66): the document's own are left out of it, and one among the module's changes, the document's or the module's, is a defect that throws (S5-7).
     /// </summary>
     private void Record(ICommandContext context, string eventName, DocumentRow after, IReadOnlyDictionary<string, FieldChange> changes, IReadOnlyDictionary<string, FieldChange>? extensionChanges, IReadOnlyList<DocumentLineEvent> lineEvents)
     {
-        if (extensionChanges?.Keys.FirstOrDefault(field => _classified.IsClassifiedForDocumentType(after.DocumentType, field)) is { } classified)
+        if (extensionChanges?.Keys.FirstOrDefault(field => _classified.IsRegistered(DocumentAudit.DocumentEntity, field) || _classified.IsClassifiedForDocumentType(after.DocumentType, field)) is { } classified)
         {
             throw new InvalidOperationException($"{classified} of {after.DocumentType} holds personal data and cannot be in the outbox event; store it with StoreValuesAsync and audit it with the module's own row.");
         }

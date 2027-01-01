@@ -139,6 +139,16 @@ public sealed class PurchaseDraftContractTests : PurchaseDocumentTestBase, IClas
         Assert.Equal(refusal, await CreateRefusalAsync(Data.OfSupplier, Data.Line(quantity: decimal.Parse(quantity, CultureInfo.InvariantCulture), unit: "PCK")));
     }
 
+    /// <summary>KGM is a unit of measure with three decimals, which count for the entered quantity; the factor makes each base quantity whole, so only they refuse.</summary>
+    [Fact]
+    public async Task R_INV_02_S5_3_a_pack_code_that_is_a_unit_of_measure_takes_the_decimals_of_that_unit()
+    {
+        await Data.UnitAsync("KGM", "10000");
+
+        Assert.Equal((1.234m, 12340m), (await Data.DraftAsync(Data.Line(quantity: 1.234m, unit: "KGM"))).Lines.Select(line => (line.Quantity, line.QuantityBase)).Single());
+        Assert.Equal("422 R-INV-02 quantity_precision", await CreateRefusalAsync(Data.OfSupplier, Data.Line(quantity: 1.2345m, unit: "KGM")));
+    }
+
     [Fact]
     public async Task R_INV_02_S5_3_a_fraction_of_a_factor_is_exact_in_the_base_unit()
     {
