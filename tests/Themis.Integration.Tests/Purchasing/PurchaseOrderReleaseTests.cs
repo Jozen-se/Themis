@@ -132,6 +132,18 @@ public sealed class PurchaseOrderReleaseTests : PurchaseOrderTestBase, IClassFix
         Assert.Equal("2", Text((await Data.ReleaseAsync(id, 1)).Json!["errors"]![0]!["details"]!, "lineNumber"));
     }
 
+    [Theory]
+    [InlineData("JPY", 0, "3", "0.5", "2")]
+    [InlineData("KWD", 3, "1", "1.0005", "1.001")]
+    public async Task R_MON_02_S5_10_the_net_amount_is_rounded_to_the_minor_units_of_the_order_s_currency(string currency, int minorUnits, string quantity, string price, string expected)
+    {
+        // No command makes a currency, and the fixture has only ones with two decimals.
+        await Data.ScalarAsync("INSERT INTO kernel.currency (id, code, name, minor_units, created_at, created_by, updated_at, updated_by) SELECT gen_random_uuid(), @code, 'Test currency', @units, created_at, created_by, updated_at, updated_by FROM kernel.currency WHERE code = 'SEK'", ("code", currency), ("units", minorUnits));
+        await Data.ReleasableAsync();
+        Guid id = PurchaseOrderTestData.Id(await Data.CreateAsync(Data.Body(Data.Line(quantity: quantity).With("unitPrice", price)).With("currency", currency)));
+        Assert.Equal(expected, Text(PurchaseOrderTestData.Ok(await Data.ReleaseAsync(id, 1))["lines"]![0]!, "lineNetAmount"));
+    }
+
     /// <summary>The line was written in kilograms, the item is counted in pieces since, and a unit KGM of one piece makes 1.5 look right again.</summary>
     [Fact]
     public async Task R_INV_02_S5_10_a_base_quantity_finer_than_the_item_s_new_base_unit_is_refused()

@@ -1216,8 +1216,12 @@ order (`docs/commands.md` lists rules, events and error codes). Receipts, CLOSE_
 - **The cost of showing them.** An order is read with one statement for all its personal values, which passes over the audit events of the document to leave their references out. Measured once on PostgreSQL 16 with 21
   values: 2.5 ms, 47 ms with 100 further audit events that hold snapshots, 433 ms with 1,000. An order gets at most one such event per release.
 - **Locks.** CREATE locks the company and then the supplier role, UPDATE, CANCEL and REOPEN the order, and RELEASE the order, the company, the supplier role and the item units of its lines in
-  id order, the last three shared (R-LED-08). The shared lock on the company also keeps the status of its warehouses and item rows, since a command that changes one locks the company for itself. RELEASE can become part of a
+  id order, the last three shared (R-LED-08). The shared lock on the company also holds off the BLOCK and DEACTIVATE of its warehouses and item rows and a change of an item's type or base unit, which lock the company for
+  themselves. RELEASE can become part of a
   deadlock with a command on the supplier role and an ITEM.UPDATE, which locks several companies; PostgreSQL ends one of them, and the command runs again as a whole (D-41; `PurchaseOrderReleaseRaceTests`).
+  **Not held off, and accepted as limits:** an ITEM_COMPANY.UPDATE of `purchase_allowed`, a SITE.UPDATE of the address used for ship-to, and an ADDRESS.UPDATE. The first two, when they end after the release read, give the
+  result of a release that came first: a Released order for an item whose purchase was just stopped, or without the new ship-to address. An ADDRESS.UPDATE between the choice of an address and the kernel's read
+  can put its new text or dates into the order.
   A reference a draft names, such as the payment terms or the
   supplier's address, is checked without a lock.
 - **The list** takes one `status` and one `supplierRoleId`, `after` and `limit`; a status no order has gives an empty page.

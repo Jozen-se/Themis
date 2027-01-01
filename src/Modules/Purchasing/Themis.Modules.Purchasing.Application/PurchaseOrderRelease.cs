@@ -12,8 +12,10 @@ namespace Themis.Modules.Purchasing.Application;
 
 /// <summary>
 /// PURCHASE_ORDER.RELEASE (S5-8, S5-10, S5-13, D-90). Its locks in the decided order (R-LED-08): the order, the company, the supplier role, the item units
-/// of its lines. Every guard reads after the lock that keeps its answer true until the command ends (RR-67); a change of a warehouse, an item or its company
-/// row needs the company row for itself, so the shared lock on it covers those too. An address has no lock: see <see cref="HandleAsync"/>.
+/// of its lines. A guard on a locked row reads after its lock (RR-67). The shared lock on the company also holds off a change of an item's type or base unit, and the
+/// BLOCK and DEACTIVATE of its company row or of a warehouse, which need the company row for themselves. It does not hold off an ITEM_COMPANY.UPDATE of
+/// purchase_allowed or a SITE.UPDATE of the ship-to address; beside a release they give the result of a release that came first. No lock holds an address
+/// either: an ADDRESS.UPDATE can change the text or dates after the choice, and only an anonymised address of the supplier is caught, after the write.
 /// </summary>
 internal sealed class ReleasePurchaseOrderHandler : ICommandHandler<ReleasePurchaseOrder, PurchaseOrderView>
 {

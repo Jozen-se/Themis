@@ -968,6 +968,7 @@ Phase 0 part only: costs, and the amounts of a manual journal. No document has a
 - `PurchaseOrderAmountsTests.R_MON_02_S5_10_the_net_amount_is_the_exact_one_for_random_lines`
 - `PurchaseOrderReleaseRaceTests.R_MON_02_P35_7_a_RELEASE_that_waited_for_COMPANY_UPDATE_rounds_with_the_new_mode`
 - `PurchaseOrderReleaseTests.R_MON_02_S5_10_a_net_amount_beyond_its_column_is_refused_and_names_the_line`
+- `PurchaseOrderReleaseTests.R_MON_02_S5_10_the_net_amount_is_rounded_to_the_minor_units_of_the_order_s_currency`
 
 ### R-MON-03
 
