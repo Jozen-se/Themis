@@ -570,7 +570,7 @@ internal sealed class ModuleDocuments : IModuleDocuments
             return sameUser;
         }
 
-        Result<SourceDraft?> source = await SourceDraftAsync(unitOfWork, posting.Source, cancellationToken);
+        Result<SourceDraft?> source = await SourceDraftAsync(unitOfWork, before, posting.Source, cancellationToken);
         if (source.IsFailure)
         {
             return Result<ModuleDocument>.Failure(source.Errors);
@@ -623,7 +623,7 @@ internal sealed class ModuleDocuments : IModuleDocuments
     }
 
     /// <summary>What the post changes on its source, decided before the posting; null without a source.</summary>
-    private async Task<Result<SourceDraft?>> SourceDraftAsync(IUnitOfWork unitOfWork, ModuleSourceChange? change, CancellationToken cancellationToken)
+    private async Task<Result<SourceDraft?>> SourceDraftAsync(IUnitOfWork unitOfWork, DocumentRow posted, ModuleSourceChange? change, CancellationToken cancellationToken)
     {
         if (change is null)
         {
@@ -631,6 +631,13 @@ internal sealed class ModuleDocuments : IModuleDocuments
         }
 
         DocumentRow before = await DocumentStore.FindAsync(unitOfWork, change.Id, null, cancellationToken) ?? throw new InvalidOperationException($"Document {change.Id} was not found by the transaction that locked it.");
+
+        // D-79: a command in the context of one company cannot even lock such a source. One in the installation context sees every company's documents.
+        if (before.CompanyId != posted.CompanyId)
+        {
+            throw new InvalidOperationException($"{before.DocumentType} {before.Id} belongs to company {before.CompanyId}, and the post of {posted.Id} is in company {posted.CompanyId}; a post changes a source of its own company only.");
+        }
+
         RequireNotClassified(before.DocumentType, change.Changes);
         DocumentTransition? transition = null;
         if (change.SystemVerb is { } verb)

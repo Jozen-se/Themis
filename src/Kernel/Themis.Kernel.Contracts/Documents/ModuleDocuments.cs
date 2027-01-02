@@ -231,7 +231,7 @@ public interface IModuleDocuments
     /// <summary>
     /// Posts the command's own document (D-91, S6-3): the stock and journal entries of its lines by the posting service (R-LED-05, E-14), the document with its number, dates and costs, and the
     /// change of its source, each written once. The command holds the document (<see cref="LockOwnAsync"/>), its company, its party role and, when it changes one, the
-    /// source; else the call is a defect that throws. Refusals are those of the transition, the version (412), the four-eyes rule and the posting service.
+    /// source, which is of the same company; else the call is a defect that throws. Refusals are those of the transition, the version (412), the four-eyes rule and the posting service.
     /// </summary>
     Task<Result<ModuleDocument>> PostAsync(ICommandContext context, ModuleDocumentPosting posting, CancellationToken cancellationToken);
 

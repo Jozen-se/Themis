@@ -35,8 +35,9 @@ one, can do the same.
 The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
 `log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
 not been measured, but for two, on one development machine with the rows just written: the new checks of `20270101063416_DocumentContractPurchaseOrder` on one million document lines took about 170 ms, and the changes of
-`20270102164948_ModulePosting` to one million inventory entries and two million journal lines about 1 second. **Nothing can be posted while `ModulePosting` changes the two ledger tables, and nothing can be read from them:**
-postings wait until it commits. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
+`20270102164948_ModulePosting` to one million inventory entries and two million journal lines about 1 second. **No document can be created, changed or posted from the
+first statement of `ModulePosting` until it commits.** It locks six tables against reading and writing (ACCESS EXCLUSIVE), in this order: `kernel.document_type`, `kernel.posting_profile_rule`, `kernel.account`,
+`kernel.document_link`, `kernel.inventory_entry` and `kernel.journal_line`; `kernel.party_role` can be read and not changed. It writes `posting_profile_rule` anew as a whole, which is a small table, and neither ledger table. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
 new installation they all run on empty tables.
 
 ## Run the migrator before the new host

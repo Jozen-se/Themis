@@ -10,8 +10,9 @@ namespace Themis.Kernel.Persistence.Migrations;
 /// profile accepts the two account roles of the goods receipt; expects_control is a stored expression, which PostgreSQL 16 cannot change in
 /// place, so the column, its index and its foreign key are dropped and added again. themis_invariant may read kernel.document_link (D-80). An
 /// inventory entry may have the movement type Receipt, and both ledger tables gain the party role of the document, empty on every existing
-/// row. The two ledger tables are changed last: ACCESS EXCLUSIVE on them and SHARE ROW EXCLUSIVE on kernel.party_role last until the migration
-/// commits, and nothing is posted meanwhile. No ledger row is written, and the insert-only triggers stay (D-60). Fixed once merged (RR-39).
+/// row. The two ledger tables are changed last. Until the commit the migration holds ACCESS EXCLUSIVE on document_type from its first statement, then
+/// on posting_profile_rule (rewritten for its stored column), account, document_link and the two ledger tables, and SHARE ROW EXCLUSIVE on
+/// party_role, so nothing is posted from the start. No ledger row is written, and the insert-only triggers stay (D-60). Fixed once merged (RR-39).
 /// </summary>
 internal sealed partial class ModulePosting : Migration
 {

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Themis.FixtureModule.Contracts;
 using Themis.Integration.Tests.MasterData;
 using Themis.Integration.Tests.Pipeline;
+using Themis.Integration.Tests.RowLevelSecurity;
 using Themis.Kernel.Contracts.Commands;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Persistence;
@@ -145,6 +146,30 @@ public sealed class ModuleDocumentPostingContractTests : PurchaseDocumentTestBas
             Succeeded(await documents.LockCompanyAsync(context, LifecycleTestData.Se01, Ct));
             Succeeded(await documents.LockPartyRoleAsync(context, Goods, Data.Role, Ct));
             await documents.PostAsync(context, Right with { Source = new ModuleSourceChange(order.Id, [], FixtureDocumentTypes.ReceivePartVerb) }, Ct);
+        });
+    }
+
+    [Fact]
+    public async Task D_79_S6_3_a_source_of_another_company_is_hidden_from_a_command_of_one_company_and_a_defect_in_the_installation_context()
+    {
+        Guid second = await Data.SecondCompanyAsync();
+        // Raw: no command moves a document to another company.
+        await _goods.RawAsync(
+            """
+            BEGIN;
+            SET LOCAL session_replication_role = replica;
+            UPDATE kernel.document SET company_id = @company WHERE id = @id;
+            UPDATE kernel.document_line SET company_id = @company WHERE document_id = @id;
+            COMMIT;
+            """, ("company", second), ("id", _purchase.Id));
+
+        Assert.Equal("400 source_document_unknown", await Data.RefusalAsync((documents, context) => documents.LockSourceAsync(context, Purchase, _purchase.Id, _purchase.Lines, Ct)));
+
+        await Data.AssertDefectAsync("a post changes a source of its own company only", async (documents, context) =>
+        {
+            await context.UnitOfWork.ScalarAsync(DatabaseRole.Kernel, TestCompanyContext.InstallationSql, null, Ct);
+            await LockAsync(documents, context);
+            await documents.PostAsync(context, Right, Ct);
         });
     }
 
