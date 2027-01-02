@@ -156,7 +156,7 @@ public sealed class PurchaseOrderReadTests : PurchaseOrderTestBase, IClassFixtur
         (Guid role, long version) = await Data.Access.CreateRoleAsync("PARTY.ANONYMISE");
         CommandReply both = await Data.Access.SetPermissionsAsync(role, version, "PARTY.ANONYMISE", "PURCHASE_ORDER.CANCEL");
         Assert.Equal((422, "R-SEC-02"), (both.Status, both.RuleId));
-        CommandReply unknown = await Data.Access.SetPermissionsAsync(role, version, "PURCHASE_ORDER.CLOSE_SHORT");
+        CommandReply unknown = await Data.Access.SetPermissionsAsync(role, version, "PURCHASE_ORDER.NO_SUCH_COMMAND");
         Assert.Equal(400, unknown.Status);
     }
 

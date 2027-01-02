@@ -37,7 +37,7 @@ public sealed partial class SettingCatalogCoverageTests
         "inventory.negative_stock_allowed", "inventory.retroactive_cost_adjustment", "master_data.duplicate_check_fields",
         "master_data.domains", "payments.difference_tolerance", "sales.allocation_priority", "sales.credit_check_mode",
         "sales.goods_issue_posting_point", "sales.invoice_grouping", "sales.partial_delivery_allowed", "sales.price_sources",
-        "sales.return_valuation", "security.four_eyes_posting.inventory_adjustment", "security.four_eyes_posting.manual_journal",
+        "sales.return_valuation", "security.four_eyes_posting.goods_receipt", "security.four_eyes_posting.inventory_adjustment", "security.four_eyes_posting.manual_journal",
         "security.four_eyes_posting.stock_status_change", "security.sod_conflicts", "tax.determination",
     ];
 
@@ -77,6 +77,7 @@ public sealed partial class SettingCatalogCoverageTests
     [InlineData(SettingKeys.FourEyesInventoryAdjustment, "true")]
     [InlineData(SettingKeys.FourEyesManualJournal, "true")]
     [InlineData(SettingKeys.FourEyesStockStatusChange, "false")]
+    [InlineData(SettingKeys.FourEyesGoodsReceipt, "false")]
     public void R_SEC_03_D_62_four_eyes_posting_is_one_boolean_company_setting_per_document_type_on_for_adjustments_and_manual_journals(string key, string defaultValue)
     {
         SettingDefinition definition = SettingCatalog.Find(key) ?? throw new InvalidOperationException($"{key} is missing.");
@@ -162,7 +163,7 @@ public sealed partial class SettingCatalogCoverageTests
     /// <summary>The rows whose cells are not one plain type, default and level list of one key, each with the reason.</summary>
     private static readonly Dictionary<string, string> RowsReadElsewhere = new(StringComparer.Ordinal)
     {
-        ["security.four_eyes_posting"] = "one row for three keys, with the three defaults in one cell; R_SEC_03_D_62_... holds them",
+        ["security.four_eyes_posting"] = "one row for four keys, with the four defaults in one cell; R_SEC_03_D_62_... holds them",
         ["master_data.duplicate_check_fields"] = "its values contain bars; R_MD_01_D_73_P8_7_... reads the row",
         ["company.tax_rounding_level"] = "it has no default until D-10 is decided; type and level are held below",
     };
@@ -247,7 +248,7 @@ public sealed partial class SettingCatalogCoverageTests
         }
     }
 
-    /// <summary>The keys of a row of the specification's table: the row's own key, or for security.four_eyes_posting the three keys its type cell names (milestone 2 step 13).</summary>
+    /// <summary>The keys of a row of the specification's table: the row's own key, or for security.four_eyes_posting the four keys its type cell names (milestone 2 step 13; the fourth from milestone 3 step 6, D-91).</summary>
     private static string[] KeysOfRow(string table, string key)
     {
         if (key != "security.four_eyes_posting")
@@ -257,7 +258,7 @@ public sealed partial class SettingCatalogCoverageTests
 
         string typeCell = table.Split('\n').Single(line => line.StartsWith($"| {key} |", StringComparison.Ordinal)).Split('|')[2];
         string[] keys = [.. FourEyesKey().Matches(typeCell).Select(match => match.Value)];
-        Assert.Equal(3, keys.Length);
+        Assert.Equal(4, keys.Length);
         return keys;
     }
 
