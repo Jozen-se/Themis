@@ -204,7 +204,7 @@ public sealed record UnblockWarehouse(Guid Id, long ExpectedVersion) : ICommand<
 /// WAREHOUSE.DEACTIVATE (milestone 2 step 7a; P7-5, P7-6): Active or Blocked to Inactive on the current version. The
 /// versioned update first, then the company row FOR UPDATE, then the guards, each under R-DOC-01 and read after the lock:
 /// not the site's default (warehouse_is_default), no stock on hand or reserved in the warehouse in any status and lot
-/// (stock_on_hand), and no Draft inventory adjustment with the warehouse on its header or a line (open_documents); each
+/// (stock_on_hand), and no document in an open status with the warehouse on its header or a line (open_documents; S5-9, D-90); each
 /// names at most 10 rows. Every failing guard is reported.
 /// </summary>
 [CommandRules("R-API-02", "R-DOC-01", "RR-67", "R-SEC-01")]
@@ -227,8 +227,8 @@ public sealed record ReactivateWarehouse(Guid Id, long ExpectedVersion) : IComma
 /// <summary>
 /// COMPANY.DEACTIVATE (milestone 2 step 7a; P7-5, P7-7): Active to Inactive on the current version. The versioned update of
 /// the company row waits behind a posting's FOR SHARE, then the guards run, each under R-DOC-01 and read after it: no stock
-/// on hand or reserved in the company in any status and lot (stock_on_hand), and no Draft document of any type in the
-/// company (open_documents); each names at most 10 rows. The only effect is the status: the company's posting profile
+/// on hand or reserved in the company in any status and lot (stock_on_hand), and no document of the
+/// company in an open status (open_documents; S5-9, D-90); each names at most 10 rows. The only effect is the status: the company's posting profile
 /// rules, fiscal years, periods, number series, items, warehouses and role assignments stay as they are (R-MD-03). While
 /// the company is Inactive, postings and document creation are refused (company_not_active); configuration commands stay
 /// allowed, and every posting profile change still runs the R-PP-05 check.

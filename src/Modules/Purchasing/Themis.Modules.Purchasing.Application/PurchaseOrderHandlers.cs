@@ -149,6 +149,16 @@ internal sealed class UpdatePurchaseOrderHandler : ICommandHandler<UpdatePurchas
             PaymentTermsId = command.PaymentTermsId,
             SupplierAddressId = command.SupplierAddressId,
         };
+        string? place = PurchaseOrderValidation.Trimmed(command.IncotermPlace);
+        IncotermPlaceValue stored = await _rows.PlaceAsync(unitOfWork, before, cancellationToken);
+        bool placeChanges = !string.Equals(stored.Text, place, StringComparison.Ordinal);
+
+        // R-DOC-01 (D-73, D-90): a party is anonymised once, so no command could erase a place that is stored after that.
+        if (placeChanges && place is not null && await _organisation.GetPartyNameAsync(unitOfWork, role.PartyId, cancellationToken) is { IsAnonymised: true })
+        {
+            return Error.Rule("R-DOC-01", "party_anonymised", "The supplier of this purchase order was anonymised, so the order takes no new Incoterm place.", PurchaseOrderValidation.Field("incotermPlace"));
+        }
+
         IReadOnlyDictionary<Guid, PurchaseOrderLine> storedLines = await _store.LinesAsync(unitOfWork, current.Id, cancellationToken);
         Result<ModuleDocument> replaced = await _documents.ReplaceDraftAsync(context, PurchasingDocumentTypes.PurchaseOrder, current.Id, command.ExpectedVersion,
             PurchaseOrderRows.Header(current.CompanyId, currency: null, supplierRoleId: null, command), PurchaseOrderRows.Lines(command), PurchaseOrder.Changes(before, desired), cancellationToken);
@@ -158,17 +168,12 @@ internal sealed class UpdatePurchaseOrderHandler : ICommandHandler<UpdatePurchas
         }
 
         // S5-7: the same text keeps its value row, so an UPDATE that only repeats it leaves no further row of personal data behind.
-        string? place = PurchaseOrderValidation.Trimmed(command.IncotermPlace);
-        IncotermPlaceValue stored = await _rows.PlaceAsync(unitOfWork, before, cancellationToken);
+        // An erased place reads as none, and an UPDATE that gives none keeps the reference, so the order still shows that it was erased (D-90).
         FieldChange? placeChange = null;
-        if (!string.Equals(stored.Text, place, StringComparison.Ordinal))
+        if (placeChanges)
         {
             placeChange = new FieldChange(stored.Text, place);
             desired = desired with { IncotermPlace = await CreatePurchaseOrderHandler.StorePlaceAsync(_documents, context, current.Id, place, cancellationToken) };
-        }
-        else if (place is null)
-        {
-            desired = desired with { IncotermPlace = null };
         }
 
         (PurchaseOrder order, IReadOnlyDictionary<Guid, PurchaseOrderLine> lines) = await _rows.SaveAsync(context, replaced.Value, before, desired, placeChange, storedLines, command, cancellationToken);

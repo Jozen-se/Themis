@@ -109,12 +109,12 @@ public sealed record UnblockPartyRole(Guid Id, long ExpectedVersion) : ICommand<
 
 /// <summary>
 /// PARTY_ROLE.DEACTIVATE (milestone 3 step 3, D-88): Active or Blocked to Inactive on the current version. It is not refused because an
-/// ItemCompany row names the role as its preferred supplier; a guard on open documents comes with the documents that name a role.
+/// ItemCompany row names the role as its preferred supplier. Refused while a document in an open status names the role (open_documents; S5-9, D-90); the answer names at most 10.
 /// </summary>
-[CommandRules("D-88", "R-API-02", "R-DOC-01", "R-MD-03", "R-LED-08", "R-SEC-01")]
+[CommandRules("D-88", "D-90", "R-API-02", "R-DOC-01", "R-MD-03", "R-LED-08", "R-SEC-01")]
 [CommandAudits("PartyRole")]
 [CommandEvents("PARTY_ROLE_DEACTIVATED")]
-[CommandErrors("party_role_not_found", "version_stale", "transition_not_allowed")]
+[CommandErrors("party_role_not_found", "version_stale", "transition_not_allowed", "open_documents")]
 [Command("PARTY_ROLE.DEACTIVATE")]
 [ScopeKinds(ScopeKind.Company)]
 public sealed record DeactivatePartyRole(Guid Id, long ExpectedVersion) : ICommand<PartyRoleView>, IVersionedCommand;

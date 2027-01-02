@@ -55,6 +55,11 @@ internal static class KernelOrganisationServices
         // capability registers; a host that maps them without it fails at start (RR-149).
         services.AddSingleton(new CommandServiceRequirement(typeof(BlockAccount), typeof(IPostingRuleActivity), "AddKernelPosting()"));
         services.AddSingleton(new CommandServiceRequirement(typeof(DeactivateAccount), typeof(IPostingRuleActivity), "AddKernelPosting()"));
+        // S5-9, S5-11 (D-90): these ask the document framework which documents name their row.
+        services.AddSingleton(new CommandServiceRequirement(typeof(DeactivateWarehouse), typeof(IDocumentReferences), "AddKernelDocuments()"));
+        services.AddSingleton(new CommandServiceRequirement(typeof(DeactivateCompany), typeof(IDocumentReferences), "AddKernelDocuments()"));
+        services.AddSingleton(new CommandServiceRequirement(typeof(DeactivatePartyRole), typeof(IDocumentReferences), "AddKernelDocuments()"));
+        services.AddSingleton(new CommandServiceRequirement(typeof(AnonymiseParty), typeof(IDocumentReferences), "AddKernelDocuments()"));
         services.AddScoped<ICommandHandler<ReactivateAccount, AccountView>, ReactivateAccountHandler>();
         services.AddSingleton<ICommandValidator<CreateAccount>, CreateAccountValidator>();
         services.AddSingleton<ICommandValidator<UpdateAccount>, UpdateAccountValidator>();

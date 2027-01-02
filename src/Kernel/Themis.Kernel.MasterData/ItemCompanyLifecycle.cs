@@ -1,5 +1,6 @@
 using System.Globalization;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
@@ -139,7 +140,6 @@ internal static class ItemCompanyDeactivationGuards
 {
     public const int MaxNamed = 10;
     public const string StockOnHand = "stock_on_hand";
-    public const string OpenDocuments = "open_documents";
 
     /// <summary>stock_on_hand: any stock_balance row of the item in the company whose on-hand or reserved quantity is not zero, in any warehouse, status and lot.</summary>
     public static async Task<Error?> StockOnHandAsync(IUnitOfWork unitOfWork, ItemCompanyRow row, CancellationToken cancellationToken)
@@ -157,24 +157,6 @@ internal static class ItemCompanyDeactivationGuards
             reader => (reader.GetString(0), reader.GetInt64(1)),
             cancellationToken);
         return rows.Count == 0 ? null : Named(StockOnHand, $"The row of item {row.ItemId} cannot be deactivated while stock is on hand or reserved", rows);
-    }
-
-    /// <summary>open_documents: a Draft INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE (P10-13) of the company with a line on the item that is not Cancelled.</summary>
-    public static async Task<Error?> OpenDocumentsAsync(IUnitOfWork unitOfWork, ItemCompanyRow row, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<(string Text, long Total)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            $"""
-            SELECT concat(d.document_type, ' ', d.draft_reference), count(*) OVER ()
-            FROM kernel.document d
-            WHERE d.company_id = @company AND d.status = 'Draft' AND d.document_type IN ('INVENTORY_ADJUSTMENT', 'STOCK_STATUS_CHANGE')
-              AND EXISTS (SELECT 1 FROM kernel.document_line l WHERE l.document_id = d.id AND l.item_id = @item AND l.line_status <> 'Cancelled')
-            ORDER BY d.draft_reference
-            LIMIT {MaxNamed}
-            """,
-            new Dictionary<string, object?> { ["company"] = row.CompanyId, ["item"] = row.ItemId },
-            reader => (reader.GetString(0), reader.GetInt64(1)),
-            cancellationToken);
-        return rows.Count == 0 ? null : Named(OpenDocuments, $"The row of item {row.ItemId} cannot be deactivated while Draft documents reference it", rows);
     }
 
     private static Error Named(string code, string message, IReadOnlyList<(string Text, long Total)> rows)
@@ -252,10 +234,12 @@ internal sealed class UnblockItemCompanyHandler : ICommandHandler<UnblockItemCom
 internal sealed class DeactivateItemCompanyHandler : ICommandHandler<DeactivateItemCompany, ItemCompanyRow>
 {
     private readonly IItemCompanyLifecycleSeam _seam;
+    private readonly IDocumentReferences _documents;
 
-    public DeactivateItemCompanyHandler(IItemCompanyLifecycleSeam seam)
+    public DeactivateItemCompanyHandler(IItemCompanyLifecycleSeam seam, IDocumentReferences documents)
     {
         _seam = seam;
+        _documents = documents;
     }
 
     public Task<Result<ItemCompanyRow>> HandleAsync(DeactivateItemCompany command, ICommandContext context, CancellationToken cancellationToken)
@@ -273,9 +257,9 @@ internal sealed class DeactivateItemCompanyHandler : ICommandHandler<DeactivateI
                 errors.Add(stock);
             }
 
-            if (await ItemCompanyDeactivationGuards.OpenDocumentsAsync(context.UnitOfWork, row, ct) is { } drafts)
+            if (await _documents.OpenOfItemCompanyAsync(context.UnitOfWork, row.CompanyId, row.ItemId, ct) is { } open)
             {
-                errors.Add(drafts);
+                errors.Add(open.Refusal(DocumentReferences.OpenDocuments, $"The row of item {row.ItemId} cannot be deactivated while open documents name the item"));
             }
 
             return errors;

@@ -153,7 +153,18 @@ public sealed class RolePerStatementTests : IAsyncLifetime
             _host.PostingFailures.AfterLedgerWrites = null;
         }
 
-        Assert.Equal(11, seen.Count);
+        // Milestone 3 step 5, release 5-4: the reads and the erasure behind the master data commands.
+        IDocumentReferences documents = services.GetRequiredService<IDocumentReferences>();
+        await documents.OpenOfCompanyAsync(unitOfWork, Company, Ct);
+        await After("IDocumentReferences.OpenOfCompanyAsync");
+        await documents.OpenPastDraftOfItemAsync(unitOfWork, Guid.NewGuid(), Ct);
+        await After("IDocumentReferences.OpenPastDraftOfItemAsync");
+        await documents.RetainedOfPartyAsync(unitOfWork, Guid.NewGuid(), TimeProvider.System.GetUtcNow(), Ct);
+        await After("IDocumentReferences.RetainedOfPartyAsync");
+        await documents.EraseOfPartyAsync(unitOfWork, Guid.NewGuid(), TimeProvider.System.GetUtcNow(), Ct);
+        await After("IDocumentReferences.EraseOfPartyAsync");
+
+        Assert.Equal(15, seen.Count);
         Assert.All(seen, call => Assert.Equal(("themis_app", call.Call), (call.User, call.Call)));
         Assert.Null(unitOfWork.CurrentRole);
         await unitOfWork.RollbackAsync(Ct);

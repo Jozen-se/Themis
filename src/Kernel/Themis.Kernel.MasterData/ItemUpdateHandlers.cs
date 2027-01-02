@@ -1,4 +1,5 @@
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.MasterData;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Persistence;
@@ -17,7 +18,7 @@ namespace Themis.Kernel.MasterData;
 /// which ITEM_COMPANY.CREATE's FOR SHARE of the item waits for (D-72);</item>
 /// <item>only when item_type, base_unit or lot_tracking changes, lock class 1b: the companies of the item's ItemCompany rows,
 /// read after class 1, FOR UPDATE in one statement ordered by id; then, in statements after that lock, the R-MD-06 trigger (the
-/// item's first inventory entry in any company; for lot_tracking also its first lot, D-76; for base_unit also an ItemUnit of the item or a replenishment quantity on one of its ItemCompany rows, D-86) and, for a type change, the D-71 check with the new type in each company
+/// item's first inventory entry in any company; for lot_tracking also its first lot, D-76; for base_unit also an ItemUnit of the item or a replenishment quantity on one of its ItemCompany rows, D-86; for item_type and base_unit also an open document past Draft with the item on a line, D-90) and, for a type change, the D-71 check with the new type in each company
 /// where the item's row is Active (R-PP-05);</item>
 /// <item>the seam, then one audit event and ITEM_UPDATED only, with no company in its envelope (D-44, D-50, P7-9).</item>
 /// </list>
@@ -34,9 +35,11 @@ internal sealed class UpdateItemHandler : ICommandHandler<UpdateItem, ItemRecord
 
     private readonly IItemUpdateSeam _seam;
     private readonly IPostingProfileCompleteness _completeness;
+    private readonly IDocumentReferences _documents;
 
-    public UpdateItemHandler(IItemUpdateSeam seam, IPostingProfileCompleteness completeness)
+    public UpdateItemHandler(IItemUpdateSeam seam, IPostingProfileCompleteness completeness, IDocumentReferences documents)
     {
+        _documents = documents;
         _seam = seam;
         _completeness = completeness;
     }
@@ -151,6 +154,13 @@ internal sealed class UpdateItemHandler : ICommandHandler<UpdateItem, ItemRecord
             if (unitChanged && await ItemStore.CompaniesWithQuantitiesAsync(unitOfWork, before.Id, cancellationToken) is { Count: > 0 } companies)
             {
                 triggers.Add(Error.Rule(RuleFixed, BaseUnitFixed, $"The base unit of item {before.ItemNumber} is fixed while its row in a company holds a reorder point, a reorder quantity or a safety stock: {ItemUnits.Named(companies)} (R-MD-06, D-86).", Field("baseUnit")));
+            }
+
+            // R-DOC-01 (S5-9, D-90): a Released order was judged with the old type and unit. Its RELEASE held the company row FOR SHARE, so it is
+            // seen here. A Draft does not count: its own RELEASE or POST judges it with what the item is then.
+            if ((typeChanged || unitChanged) && await _documents.OpenPastDraftOfItemAsync(unitOfWork, before.Id, cancellationToken) is { } open)
+            {
+                triggers.Add(open.Refusal(DocumentReferences.OpenDocuments, $"The type and the base unit of item {before.ItemNumber} cannot change while open documents past Draft name it"));
             }
 
             if (triggers.Count > 0)

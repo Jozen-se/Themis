@@ -517,10 +517,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `UpdateItem` |
 | Permission | `ITEM.UPDATE` |
 | If-Match | required |
-| Rules | R-API-02, R-MD-06, D-72, D-76, D-86, R-INV-02, R-PP-05, D-71, R-LED-08, D-43 |
+| Rules | R-API-02, R-MD-06, D-72, D-76, D-86, R-INV-02, R-PP-05, D-71, R-LED-08, D-43, R-DOC-01, D-90 |
 | Audits | Item |
 | Events | `ITEM_UPDATED` |
-| Errors | `base_unit_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `item_type_required`, `lot_tracking_required`, `item_not_found`, `version_stale`, `item_number_fixed`, `base_unit_unknown`, `quantity_precision`, `item_type_fixed`, `base_unit_fixed`, `lot_tracking_fixed`, `posting_profile_incomplete` |
+| Errors | `base_unit_required`, `description_required`, `description_too_long`, `net_weight_kg_negative`, `net_weight_kg_precision`, `sales_multiple_not_positive`, `min_order_qty_not_positive`, `value_out_of_range`, `item_type_required`, `lot_tracking_required`, `item_not_found`, `version_stale`, `item_number_fixed`, `base_unit_unknown`, `quantity_precision`, `item_type_fixed`, `base_unit_fixed`, `lot_tracking_fixed`, `open_documents`, `posting_profile_incomplete` |
 
 ## ITEM_COMPANY.BLOCK
 
@@ -798,10 +798,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `AnonymiseParty` |
 | Permission | `PARTY.ANONYMISE` |
 | If-Match | required |
-| Rules | D-66, D-73, D-88, R-API-02, R-DOC-01, R-MD-03 |
+| Rules | D-66, D-73, D-88, D-90, R-API-02, R-DOC-01, R-MD-03 |
 | Audits | Party, Address, Contact, PartyRole |
 | Events | `PARTY_ANONYMISED`, `ADDRESS_ANONYMISED`, `CONTACT_ANONYMISED`, `PARTY_ROLE_ANONYMISED` |
-| Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_not_erasable`, `party_anonymised`, `party_is_company_party` |
+| Errors | `party_not_found`, `version_stale`, `transition_not_allowed`, `party_not_erasable`, `party_anonymised`, `party_is_company_party`, `retention_period_open` |
 
 ## PARTY.BLOCK
 
@@ -906,10 +906,10 @@ permission covers every read of its type; each other one is checked by the comma
 | Command type | `DeactivatePartyRole` |
 | Permission | `PARTY_ROLE.DEACTIVATE` |
 | If-Match | required |
-| Rules | D-88, R-API-02, R-DOC-01, R-MD-03, R-LED-08, R-SEC-01 |
+| Rules | D-88, D-90, R-API-02, R-DOC-01, R-MD-03, R-LED-08, R-SEC-01 |
 | Audits | PartyRole |
 | Events | `PARTY_ROLE_DEACTIVATED` |
-| Errors | `party_role_not_found`, `version_stale`, `transition_not_allowed` |
+| Errors | `party_role_not_found`, `version_stale`, `transition_not_allowed`, `open_documents` |
 
 ## PARTY_ROLE.REACTIVATE
 
@@ -1070,7 +1070,7 @@ permission covers every read of its type; each other one is checked by the comma
 | Rules | D-90, D-73, R-DOC-01, R-DOC-02, R-API-02, R-INV-02 |
 | Audits | Document, DocumentLine, PurchaseOrder, PurchaseOrderLine |
 | Events | `PURCHASE_ORDER_UPDATED` |
-| Errors | `document_date_required`, `date_out_of_range`, `external_reference_too_long`, `incoterm_unknown`, `incoterm_place_too_long`, `line_number_required`, `line_quantity_required`, `line_quantity_not_positive`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `supplier_item_number_invalid`, `value_out_of_range`, `unit_price_negative`, `price_unit_qty_invalid`, `discount_out_of_range`, `line_limit_exceeded`, `document_not_found`, `version_stale`, `document_not_draft`, `company_fixed`, `party_role_fixed`, `currency_fixed`, `payment_terms_unknown`, `supplier_address_unknown`, `warehouse_unknown`, `warehouse_other_company`, `warehouse_not_active`, `line_item_unknown`, `item_not_active`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_unit_not_allowed`, `quantity_precision` |
+| Errors | `document_date_required`, `date_out_of_range`, `external_reference_too_long`, `incoterm_unknown`, `incoterm_place_too_long`, `line_number_required`, `line_quantity_required`, `line_quantity_not_positive`, `line_number_not_positive`, `line_number_duplicate`, `line_item_required`, `supplier_item_number_invalid`, `value_out_of_range`, `unit_price_negative`, `price_unit_qty_invalid`, `discount_out_of_range`, `line_limit_exceeded`, `document_not_found`, `version_stale`, `document_not_draft`, `company_fixed`, `party_role_fixed`, `currency_fixed`, `payment_terms_unknown`, `supplier_address_unknown`, `party_anonymised`, `warehouse_unknown`, `warehouse_other_company`, `warehouse_not_active`, `line_item_unknown`, `item_not_active`, `line_warehouse_required`, `line_warehouse_unknown`, `line_warehouse_other_company`, `line_unit_not_allowed`, `quantity_precision` |
 | Transition | PURCHASE_ORDER: Draft to Draft |
 
 ## ROLE.CREATE

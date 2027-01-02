@@ -56,16 +56,17 @@ public sealed record CreateItem(
 /// (item_number_fixed), an equal one ignored. The type, base unit and lot tracking are fixed from the item's first inventory
 /// entry in any company (item_type_fixed, base_unit_fixed, lot_tracking_fixed), and the lot tracking also from its first lot
 /// (D-76). Since milestone 3 step 2 the base unit is also fixed while the item has an ItemUnit, or while any of its ItemCompany rows holds
-/// a reorder point, a reorder quantity or a safety stock (base_unit_fixed, D-86). When one of those three changes, the command
+/// a reorder point, a reorder quantity or a safety stock (base_unit_fixed, D-86). Neither the type nor the base unit changes while a document of any
+/// company in an open status other than Draft has the item on a line that is not Cancelled (open_documents, which names at most 10; S5-9, D-90). When one of those three changes, the command
 /// takes the company rows of the item's ItemCompany rows FOR UPDATE after its own versioned update and only then looks for
 /// inventory entries, so no posting can write the first entry while the change is in flight; any type change runs the D-71
 /// check with the new type in each company where the item's row is Active (R-PP-05). Installation scope (D-43). The type and
 /// lot tracking are required: an omitted or undefined value is 400 (item_type_required, lot_tracking_required), never a default.
 /// </summary>
-[CommandRules("R-API-02", "R-MD-06", "D-72", "D-76", "D-86", "R-INV-02", "R-PP-05", "D-71", "R-LED-08", "D-43")]
+[CommandRules("R-API-02", "R-MD-06", "D-72", "D-76", "D-86", "R-INV-02", "R-PP-05", "D-71", "R-LED-08", "D-43", "R-DOC-01", "D-90")]
 [CommandAudits("Item")]
 [CommandEvents("ITEM_UPDATED")]
-[CommandErrors("base_unit_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "item_type_required", "lot_tracking_required", "item_not_found", "version_stale", "item_number_fixed", "base_unit_unknown", "quantity_precision", "item_type_fixed", "base_unit_fixed", "lot_tracking_fixed", "posting_profile_incomplete")]
+[CommandErrors("base_unit_required", "description_required", "description_too_long", "net_weight_kg_negative", "net_weight_kg_precision", "sales_multiple_not_positive", "min_order_qty_not_positive", "value_out_of_range", "item_type_required", "lot_tracking_required", "item_not_found", "version_stale", "item_number_fixed", "base_unit_unknown", "quantity_precision", "item_type_fixed", "base_unit_fixed", "lot_tracking_fixed", "open_documents", "posting_profile_incomplete")]
 [Command("ITEM.UPDATE")]
 [ScopeKinds(ScopeKind.Installation)]
 public sealed record UpdateItem(

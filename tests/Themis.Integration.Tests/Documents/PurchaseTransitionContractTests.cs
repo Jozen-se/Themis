@@ -161,14 +161,12 @@ public sealed class PurchaseTransitionContractTests : PurchaseDocumentTestBase, 
         (Guid party, Guid role) = await Data.SupplierAsync(partyType: "Person");
         Guid address = await Data.AddressAsync(party);
         ModuleDocument draft = await Data.SucceedAsync((documents, context) => documents.CreateAsync(context, Type, "CREATE", PurchaseProbeData.Header with { PartyRoleId = role }, [Data.Line()], null, Ct));
-        CommandReply ended = await PartyRoleBodies.CommandAsync(Host, role, "deactivate", 1, ModuleDocumentTestData.NewKey(), Ct);
-        Assert.True(ended.Status == 200, ended.Body);
-        foreach (string verb in new[] { "deactivate", "anonymise" })
-        {
-            long version = (long)(await Host.ScalarAsync("SELECT version FROM kernel.party WHERE id = @id", Ct, ("id", party)))!;
-            CommandReply reply = await PartyBodies.CommandAsync(Host, party, verb, version, ModuleDocumentTestData.NewKey(), Ct);
-            Assert.True(reply.Status == 200, $"{verb}: {reply.Body}");
-        }
+        // PARTY_ROLE.DEACTIVATE is refused while a draft names the role (open_documents, release 5-4), and PARTY.DEACTIVATE after it, so the two rows become Inactive by a
+        // statement that changes what those commands change, status and version. What the test is about, the erasure and the kernel's read after it, runs as built.
+        await Host.ScalarAsync("UPDATE kernel.party_role SET status = 'Inactive', version = version + 1 WHERE id = @id", Ct, ("id", role));
+        await Host.ScalarAsync("UPDATE kernel.party SET status = 'Inactive', version = version + 1 WHERE id = @id", Ct, ("id", party));
+        CommandReply reply = await PartyBodies.CommandAsync(Host, party, "anonymise", 2, ModuleDocumentTestData.NewKey(), Ct);
+        Assert.True(reply.Status == 200, reply.Body);
 
         ModuleDocument released = await Data.SucceedAsync((documents, context) => documents.TransitionAsync(context, Type, draft.Id, "RELEASE", 1, new ModuleDocumentDerived(PartyAddress: new DocumentAddressSource(party, address)), null, Ct));
 

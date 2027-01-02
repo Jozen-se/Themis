@@ -1,5 +1,6 @@
 using System.Globalization;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
@@ -142,15 +143,14 @@ internal static class OrganisationLifecycle
 }
 
 /// <summary>
-/// The DEACTIVATE guards of Phase 0 (milestone 2 step 7a, P7-5), each read in its own statement after the company row lock
-/// and rejected under R-DOC-01, naming at most <see cref="MaxNamed"/> rows. Open items and reservations are checked by the
+/// The stock guard of the DEACTIVATE commands (milestone 2 step 7a, P7-5), read in its own statement after the company row lock
+/// and rejected under R-DOC-01, naming at most <see cref="MaxNamed"/> rows. The open documents guard is <see cref="IDocumentReferences"/>. Open items and reservations are checked by the
 /// modules that create them.
 /// </summary>
 internal static class DeactivationGuards
 {
     public const int MaxNamed = 10;
     public const string StockOnHand = "stock_on_hand";
-    public const string OpenDocuments = "open_documents";
 
     /// <summary>stock_on_hand: any stock_balance row of the company, or of one warehouse, whose on-hand or reserved quantity is not zero, in any status and lot.</summary>
     public static async Task<Error?> StockOnHandAsync(IUnitOfWork unitOfWork, Guid companyId, Guid? warehouseId, string what, CancellationToken cancellationToken)
@@ -170,29 +170,6 @@ internal static class DeactivationGuards
             reader => (reader.GetString(0), reader.GetInt64(1)),
             cancellationToken);
         return rows.Count == 0 ? null : Named(StockOnHand, $"{what} cannot be deactivated while stock is on hand or reserved", rows);
-    }
-
-    /// <summary>
-    /// open_documents: for a warehouse, a Draft INVENTORY_ADJUSTMENT or STOCK_STATUS_CHANGE (P10-13) of the company with the
-    /// warehouse on its header or on a line that is not Cancelled; for the company (<paramref name="warehouseId"/> null), a Draft of any document type.
-    /// </summary>
-    public static async Task<Error?> OpenDocumentsAsync(IUnitOfWork unitOfWork, Guid companyId, Guid? warehouseId, string what, CancellationToken cancellationToken)
-    {
-        string condition = warehouseId is null
-            ? string.Empty
-            : " AND d.document_type IN ('INVENTORY_ADJUSTMENT', 'STOCK_STATUS_CHANGE') AND (d.warehouse_id = @warehouse OR EXISTS (SELECT 1 FROM kernel.document_line l WHERE l.document_id = d.id AND l.warehouse_id = @warehouse AND l.line_status <> 'Cancelled'))";
-        IReadOnlyList<(string Text, long Total)> rows = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
-            $"""
-            SELECT concat(d.document_type, ' ', d.draft_reference), count(*) OVER ()
-            FROM kernel.document d
-            WHERE d.company_id = @company AND d.status = 'Draft'{condition}
-            ORDER BY d.document_type, d.draft_reference
-            LIMIT {MaxNamed}
-            """,
-            new Dictionary<string, object?> { ["company"] = companyId, ["warehouse"] = warehouseId },
-            reader => (reader.GetString(0), reader.GetInt64(1)),
-            cancellationToken);
-        return rows.Count == 0 ? null : Named(OpenDocuments, $"{what} cannot be deactivated while Draft documents reference it", rows);
     }
 
     private static Error Named(string code, string message, IReadOnlyList<(string Text, long Total)> rows)
@@ -360,10 +337,12 @@ internal sealed class UnblockWarehouseHandler : ICommandHandler<UnblockWarehouse
 internal sealed class DeactivateWarehouseHandler : ICommandHandler<DeactivateWarehouse, WarehouseView>
 {
     private readonly IOrganisationLifecycleSeam _seam;
+    private readonly IDocumentReferences _documents;
 
-    public DeactivateWarehouseHandler(IOrganisationLifecycleSeam seam)
+    public DeactivateWarehouseHandler(IOrganisationLifecycleSeam seam, IDocumentReferences documents)
     {
         _seam = seam;
+        _documents = documents;
     }
 
     public Task<Result<WarehouseView>> HandleAsync(DeactivateWarehouse command, ICommandContext context, CancellationToken cancellationToken)
@@ -387,9 +366,9 @@ internal sealed class DeactivateWarehouseHandler : ICommandHandler<DeactivateWar
                 errors.Add(stock);
             }
 
-            if (await DeactivationGuards.OpenDocumentsAsync(context.UnitOfWork, warehouse.CompanyId, warehouse.Id, what, ct) is { } drafts)
+            if (await _documents.OpenOfWarehouseAsync(context.UnitOfWork, warehouse.CompanyId, warehouse.Id, ct) is { } open)
             {
-                errors.Add(drafts);
+                errors.Add(open.Refusal(DocumentReferences.OpenDocuments, $"{what} cannot be deactivated while open documents name it"));
             }
 
             return errors;
@@ -437,10 +416,12 @@ internal static class WarehouseGuards
 internal sealed class DeactivateCompanyHandler : ICommandHandler<DeactivateCompany, CompanyInfo>
 {
     private readonly IOrganisationLifecycleSeam _seam;
+    private readonly IDocumentReferences _documents;
 
-    public DeactivateCompanyHandler(IOrganisationLifecycleSeam seam)
+    public DeactivateCompanyHandler(IOrganisationLifecycleSeam seam, IDocumentReferences documents)
     {
         _seam = seam;
+        _documents = documents;
     }
 
     public Task<Result<CompanyInfo>> HandleAsync(DeactivateCompany command, ICommandContext context, CancellationToken cancellationToken)
@@ -459,9 +440,9 @@ internal sealed class DeactivateCompanyHandler : ICommandHandler<DeactivateCompa
                 errors.Add(stock);
             }
 
-            if (await DeactivationGuards.OpenDocumentsAsync(context.UnitOfWork, company.Id, warehouseId: null, what, ct) is { } drafts)
+            if (await _documents.OpenOfCompanyAsync(context.UnitOfWork, company.Id, ct) is { } open)
             {
-                errors.Add(drafts);
+                errors.Add(open.Refusal(DocumentReferences.OpenDocuments, $"{what} cannot be deactivated while it has open documents"));
             }
 
             return errors;

@@ -76,6 +76,8 @@ internal static class KernelDocumentServices
         services.AddScoped<IQueryHandler<GetAttachmentContent, FileContent>, GetAttachmentContentHandler>();
         services.TryAddSingleton<IAttachmentBindSeam, NoAttachmentBindSeam>();
         services.AddSingleton<IAttachmentBinding, AttachmentBinding>();
+        // Milestone 3 step 5 (S5-9, S5-11, D-90): the open documents guards, the retention guard and the erasure of the master data commands.
+        services.AddSingleton<IDocumentReferences, DocumentReferenceReads>();
         // Milestone 2 step 6: the number series command seam (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<INumberSeriesCommandSeam, NoNumberSeriesCommandSeam>();
         // Milestone 2 step 6 (P6-2, P6-6): the number series commands and reads.

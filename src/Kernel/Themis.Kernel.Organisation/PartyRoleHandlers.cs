@@ -1,5 +1,6 @@
 using System.Globalization;
 using Themis.Kernel.Contracts.Commands;
+using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Messaging;
 using Themis.Kernel.Contracts.Organisation;
 using Themis.Kernel.Contracts.Persistence;
@@ -345,7 +346,8 @@ internal static class PartyRoleLifecycle
         string? reason,
         IPartyDetailSeam seam,
         ICommandContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<PartyRoleView, Task<Error?>>? checkAfterUpdate = null)
     {
         IUnitOfWork unitOfWork = context.UnitOfWork;
         string name = $"PARTY_ROLE.{verb}";
@@ -377,6 +379,12 @@ internal static class PartyRoleLifecycle
         if (await PartyRoleStore.UpdateAsync(unitOfWork, after, expectedVersion, context.Now, context.Principal.UserId, cancellationToken) != 1)
         {
             return Error.PreconditionFailed(OrganisationErrors.VersionStale, $"Party role {id} changed since version {expectedVersion} was read.");
+        }
+
+        // RR-67: what another command may have committed while the update waited for its lock on the role is read in a statement after it.
+        if (checkAfterUpdate is not null && await checkAfterUpdate(after) is { } refused)
+        {
+            return refused;
         }
 
         await seam.AfterWritesAsync(name, cancellationToken);
@@ -457,14 +465,16 @@ internal sealed class UnblockPartyRoleHandler : ICommandHandler<UnblockPartyRole
     }
 }
 
-/// <summary>PARTY_ROLE.DEACTIVATE (P33-7, P33-9, D-88): Active or Blocked to Inactive, whatever the status of the party and whichever ItemCompany row names the role.</summary>
+/// <summary>PARTY_ROLE.DEACTIVATE (P33-7, P33-9, D-88): Active or Blocked to Inactive, whatever the status of the party and whichever ItemCompany row names the role; not while an open document names it (S5-9, D-90).</summary>
 internal sealed class DeactivatePartyRoleHandler : ICommandHandler<DeactivatePartyRole, PartyRoleView>
 {
     private readonly IPartyDetailSeam _seam;
+    private readonly IDocumentReferences _documents;
 
-    public DeactivatePartyRoleHandler(IPartyDetailSeam seam)
+    public DeactivatePartyRoleHandler(IPartyDetailSeam seam, IDocumentReferences documents)
     {
         _seam = seam;
+        _documents = documents;
     }
 
     public Task<Result<PartyRoleView>> HandleAsync(DeactivatePartyRole command, ICommandContext context, CancellationToken cancellationToken)
@@ -472,7 +482,11 @@ internal sealed class DeactivatePartyRoleHandler : ICommandHandler<DeactivatePar
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(context);
         return PartyRoleLifecycle.ChangeAsync(command.Id, command.ExpectedVersion, PartyCommandNames.Deactivate, [MasterDataStatus.Active, MasterDataStatus.Blocked], before => before with { Status = MasterDataStatus.Inactive },
-            check: null, reason: null, _seam, context, cancellationToken);
+            check: null, reason: null, _seam, context, cancellationToken, OpenDocumentsAsync);
+
+        // R-DOC-01 (S5-9, D-90): PURCHASE_ORDER.CREATE and RELEASE hold the role FOR SHARE, so after this command's own update of it none is in between.
+        async Task<Error?> OpenDocumentsAsync(PartyRoleView role) =>
+            (await _documents.OpenOfPartyRoleAsync(context.UnitOfWork, role.Id, cancellationToken))?.Refusal(DocumentReferences.OpenDocuments, $"Party role {role.Id} cannot be deactivated while open documents name it");
     }
 }
 
