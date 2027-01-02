@@ -1227,7 +1227,7 @@ order (`docs/commands.md` lists rules, events and error codes). Release 5-4 adds
   After that the order keeps its reference, and the answer has no place and `incotermPlaceErased` true. An UPDATE that sends this answer back leaves it so.
   **An erased place can be neither replaced nor removed:** an UPDATE with a new place is refused once the supplier is anonymised (422 `party_anonymised`, R-DOC-01), since a party is anonymised only once and no command could
   erase the new place; an UPDATE without a place keeps the erased state. Only an order that was open before release 5-4 can be in this state. The check reads the party without a lock, so for such an order an ANONYMISE that
-  ends between the check and the end of the UPDATE is not held off.
+  runs at the same time as the UPDATE is not held off.
 - **RELEASE** (`PurchaseOrderRelease.cs`) judges everything again that CREATE judged, since any of it may have changed: the company, the supplier role, the header warehouse, each line's item, unit, price
   and warehouse, and the supplier's address. The first failure is the answer, in the order of the code: company, role, header warehouse, lines in line order, address. It then stores, in one change of
   the document, a net amount and an open quantity per line and the three address snapshots, and on the module's rows the time and the supplier's over-receipt tolerance.

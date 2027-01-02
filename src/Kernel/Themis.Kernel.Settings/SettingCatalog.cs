@@ -64,6 +64,8 @@ internal static class SettingCatalog
             "Four-eyes posting of manual journals: the user who posts one is neither the user who created it nor the user who last changed it or one of its lines.", DecisionId: "D-62"),
         new(SettingKeys.FourEyesStockStatusChange, SettingValueType.Boolean, "false", CompanyOnly, SettingBacking.Setting, "R-SEC-03",
             "Four-eyes posting of stock status changes: the user who posts one is neither the user who created it nor the user who last changed it or one of its lines.", DecisionId: "D-62"),
+        new(SettingKeys.FourEyesGoodsReceipt, SettingValueType.Boolean, "false", CompanyOnly, SettingBacking.Setting, "R-SEC-03",
+            "Four-eyes posting of goods receipts: the user who posts one is neither the user who created it nor the user who last changed it or one of its lines.", DecisionId: "D-62"),
 
         // Data-backed: the default is rows of an entity, changed by that entity's commands; the definition holds no copy
         // of them and no validation, and SETTING.READ reads the rows (D-63, RR-98).

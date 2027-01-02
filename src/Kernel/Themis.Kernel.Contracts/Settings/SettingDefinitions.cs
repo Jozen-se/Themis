@@ -118,6 +118,9 @@ public static partial class SettingKeys
     /// <summary>Four-eyes posting of stock status changes, off by default (R-SEC-03, D-62, D-78); a Company level Boolean.</summary>
     public const string FourEyesStockStatusChange = "security.four_eyes_posting.stock_status_change";
 
+    /// <summary>Four-eyes posting of goods receipts, off by default (R-SEC-03, D-62, D-91); a Company level Boolean. Nothing reads it before release 6-4 of milestone 3 step 6.</summary>
+    public const string FourEyesGoodsReceipt = "security.four_eyes_posting.goods_receipt";
+
     /// <summary>Hours after which the latest invariant check run no longer lets a period close; 0 switches the limit off (R-DOC-01, D-80; milestone 2 step 14).</summary>
     public const string InvariantCheckMaxAgeHours = "fiscal_period.invariant_check_max_age_hours";
 
