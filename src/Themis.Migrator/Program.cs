@@ -37,7 +37,8 @@ namespace Themis.Migrator;
 /// rule (S5-17; checked before a connection is opened). The
 /// environment is DOTNET_ENVIRONMENT, read by <see cref="Main"/>; unset means Production. A run is not one transaction: each migration and each seeder commits on its own,
 /// and every step is safe to re-run. The settings catalogue (D-58) is written on every run; a stored value outside a
-/// tightened range and a definition that left the catalogue are printed as warnings and never changed.
+/// tightened range and a definition that left the catalogue are printed as warnings and never changed. So are the gaps of the posting profile for the
+/// account roles of a goods receipt (S6-14, D-91), at the end of every run.
 /// </summary>
 public static class Program
 {
@@ -231,6 +232,15 @@ public static class Program
                 // Step 7: number series are company configuration, fixture-seeded (IA- continuous, JE2026- per fiscal year, gapless).
                 int seriesRows = await NumberSeriesFixtureSeeder.ApplyAsync(connectionString, Milestone1NumberSeriesFixture.For(organisation.Company.Id, organisation.FiscalYear.Id), now, WellKnownUsers.System, CancellationToken.None);
                 Console.WriteLine($"Fixture '{fixture}' (number series): {seriesRows} row(s) inserted, the rest already present.");
+            }
+
+            // S6-14 (D-91): what an installation must still map before it can post goods receipts; printed, and never a refusal.
+            await using (NpgsqlTransaction reading = await connection.BeginTransactionAsync())
+            {
+                foreach (string line in GoodsReceiptProfileReport.Lines(await GoodsReceiptProfileReport.FindAsync(new SeedingUnitOfWork(connection, reading), CancellationToken.None)))
+                {
+                    Console.WriteLine(line);
+                }
             }
 
             return 0;

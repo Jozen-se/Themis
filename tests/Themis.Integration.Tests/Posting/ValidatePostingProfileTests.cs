@@ -111,6 +111,10 @@ public sealed class ValidatePostingProfileTests : IAsyncLifetime
         Assert.Equal([AccountRoles.CostOfGoodsSold, AccountRoles.Inventory], goodsIssue["roles"]!.AsArray().Select(role => role!.GetValue<string>()).ToArray());
         JsonNode invoice = information.Single(item => item!["eventId"]!.GetValue<string>() == "E-04")!;
         Assert.Equal([AccountRoles.Receivables, AccountRoles.Revenue, AccountRoles.OutputVat], invoice["roles"]!.AsArray().Select(role => role!.GetValue<string>()).ToArray());
+        // D-91 (S6-14): the goods receipt, until a product type posts it.
+        JsonNode goodsReceipt = information.Single(item => item!["eventId"]!.GetValue<string>() == "E-14")!;
+        Assert.Equal("GOODS_RECEIPT", goodsReceipt["documentType"]!.GetValue<string>());
+        Assert.Equal([AccountRoles.Inventory, AccountRoles.GoodsReceivedNotInvoiced], goodsReceipt["roles"]!.AsArray().Select(role => role!.GetValue<string>()).ToArray());
     }
 
     // ---- P6-4: the hidden-rule warning --------------------------------------------------------------------------------

@@ -57,6 +57,7 @@ internal static class DocumentTypeSeeder
                     PostsInventory = definition.PostsInventory,
                     PostsGeneralLedger = definition.PostsGeneralLedger,
                     PartyRole = definition.PartyRole,
+                    MovementTypes = Names(definition),
                     CreatedAt = now,
                     CreatedBy = by,
                     UpdatedAt = now,
@@ -69,6 +70,7 @@ internal static class DocumentTypeSeeder
                 changes["postsInventory"] = new(null, Text(existing.PostsInventory));
                 changes["postsGeneralLedger"] = new(null, Text(existing.PostsGeneralLedger));
                 changes["partyRole"] = new(null, existing.PartyRole);
+                changes["movementTypes"] = new(null, Text(existing.MovementTypes));
             }
             else
             {
@@ -77,6 +79,8 @@ internal static class DocumentTypeSeeder
                 Align(changes, "postsInventory", Text(existing.PostsInventory), Text(definition.PostsInventory), value => existing.PostsInventory = value == "True");
                 Align(changes, "postsGeneralLedger", Text(existing.PostsGeneralLedger), Text(definition.PostsGeneralLedger), value => existing.PostsGeneralLedger = value == "True");
                 Align(changes, "partyRole", existing.PartyRole, definition.PartyRole, value => existing.PartyRole = value);
+                // D-91 (S6-3): an empty list is the empty text, as the migration's audit events have it.
+                Align(changes, "movementTypes", Text(existing.MovementTypes), Text(Names(definition)), _ => existing.MovementTypes = Names(definition));
                 if (changes.Count > 0)
                 {
                     existing.UpdatedAt = now;
@@ -192,6 +196,10 @@ internal static class DocumentTypeSeeder
     }
 
     private static string Text(bool value) => value ? "True" : "False";
+
+    private static string Text(string[] values) => string.Join(", ", values);
+
+    private static string[] Names(DocumentTypeDefinition definition) => [.. definition.MovementTypes.Select(movement => movement.ToString())];
 
     private static void Audit(KernelDbContext context, Guid commandId, string entityType, Guid entityId, DateTimeOffset now, Guid by, IReadOnlyDictionary<string, FieldChange> changes) =>
         context.AuditEvents.Add(new AuditEvent

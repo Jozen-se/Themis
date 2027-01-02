@@ -40,11 +40,12 @@ public sealed record ModuleDocument(
     string? Reason = null,
     DocumentAddressSnapshot? PartyAddress = null,
     DocumentAddressSnapshot? BillTo = null,
-    DocumentAddressSnapshot? ShipTo = null);
+    DocumentAddressSnapshot? ShipTo = null,
+    DateTimeOffset? PostedAt = null);
 
-/// <summary>A line of a <see cref="ModuleDocument"/>. The line net amount and the open quantity in the base unit are what a transition derived, and empty before one did or after the line changed again.</summary>
+/// <summary>A line of a <see cref="ModuleDocument"/>. The line net amount and the open quantity in the base unit are what a transition derived, and empty before one did or after the line changed again; the unit cost and the cost amount are what its post stored (R-DOC-05).</summary>
 public sealed record ModuleDocumentLine(Guid Id, int LineNumber, LineStatus LineStatus, Guid ItemId, string Description, decimal Quantity, UnitCode UnitCode, decimal QuantityBase, Guid WarehouseId, StockStatus StockStatus, Guid? LotId, long Version,
-    UnitPrice? UnitPrice = null, decimal? PriceUnitQty = null, Percent? DiscountPct = null, decimal? LineNetAmount = null, decimal? OpenQuantityBase = null);
+    UnitPrice? UnitPrice = null, decimal? PriceUnitQty = null, Percent? DiscountPct = null, decimal? LineNetAmount = null, decimal? OpenQuantityBase = null, decimal? UnitCost = null, decimal? CostAmount = null);
 
 /// <summary>One document of a list, without its lines.</summary>
 public sealed record ModuleDocumentSummary(
@@ -97,8 +98,11 @@ public static class DocumentSnapshots
 /// <summary>Whose name and which address a transition stores on the document; the kernel reads both, so no personal value passes through the module (S5-7).</summary>
 public sealed record DocumentAddressSource(Guid PartyId, Guid AddressId);
 
-/// <summary>What a transition derived for one line; null leaves the stored value.</summary>
-public sealed record ModuleDocumentLineDerived(Guid LineId, decimal? LineNetAmount = null, decimal? OpenQuantityBase = null);
+/// <summary>
+/// What a transition or a post derived for one line; null leaves the stored value. The line status is Open or Closed, for a transition of the own document and for the lines of
+/// a source (S6-4); Cancelled is the status of a removed line and throws here. The price fields are for the lines of the document that is posted, and throw elsewhere.
+/// </summary>
+public sealed record ModuleDocumentLineDerived(Guid LineId, decimal? LineNetAmount = null, decimal? OpenQuantityBase = null, LineStatus? LineStatus = null, UnitPrice? UnitPrice = null, decimal? PriceUnitQty = null, Percent? DiscountPct = null);
 
 /// <summary>
 /// What a transition derived and stores with the new status, in the same change of the document (S5-4); null leaves the stored value. With
@@ -113,6 +117,36 @@ public sealed record ModuleDocumentDerived(
     IReadOnlyList<ModuleDocumentLineDerived>? Lines = null,
     bool AllSnapshots = false);
 
+/// <summary>
+/// The post of the command's own document (D-91, S6-3), of a type that declares the movement type Receipt. Every line that is not Cancelled has a line net amount, given here or
+/// stored, of 0 or more and within the minor units of the document's currency; the kernel does not recompute it from the price. <see cref="FourEyesSetting"/> is the key
+/// of the setting that asks for a second person (R-SEC-03, D-62); without one nobody is refused. <see cref="Changes"/> are the changed fields of the module's extension row, for the outbox event.
+/// </summary>
+public sealed record ModuleDocumentPosting(
+    string DocumentType,
+    Guid Id,
+    long ExpectedVersion,
+    string Verb,
+    BusinessDate PostingDate,
+    string JournalDescription,
+    IReadOnlyList<ModuleDocumentLineDerived> Lines,
+    ModuleSourceChange? Source = null,
+    string? FourEyesSetting = null,
+    IReadOnlyDictionary<string, FieldChange>? Changes = null);
+
+/// <summary>
+/// What a post changes on the source this transaction locked (S6-3): open quantities and line statuses, one new version of the document and, with a system verb, its status. Only then does
+/// it publish an event, in which <see cref="Changes"/> join. A system verb that leads to the status the source has already is a defect that throws.
+/// </summary>
+public sealed record ModuleSourceChange(Guid Id, IReadOnlyList<ModuleDocumentLineDerived> Lines, string? SystemVerb = null, IReadOnlyDictionary<string, FieldChange>? Changes = null);
+
+/// <summary>How a command locks a party role: Shared with other documents of the role, or Exclusive against them too, for a command that decides on what they have written (S6-5). A row that only refers to the role waits for neither.</summary>
+public enum PartyRoleLock
+{
+    Shared,
+    Exclusive,
+}
+
 /// <summary>How one document line relates to another (Phase 0 Specification, DocumentLink).</summary>
 public enum DocumentLinkType
 {
@@ -122,8 +156,15 @@ public enum DocumentLinkType
     Returns,
 }
 
-/// <summary>A link to create between two lines of documents of the company; the quantity is in the base unit and above zero.</summary>
+/// <summary>
+/// A link to create between two lines of documents of the company; the quantity is in the base unit and above zero. It goes from the line that is fulfilled, billed, returned or
+/// corrected (the source's) to the line that does so: from the order line to the receipt line. The contract does not check the direction, because it does not know which type
+/// fulfils which, and <see cref="IModuleDocuments.SourceLinksAsync"/> does not count a link written the other way round.
+/// </summary>
 public sealed record ModuleDocumentLinkInput(Guid CompanyId, Guid FromLineId, Guid ToLineId, DocumentLinkType LinkType, decimal QuantityBase, decimal? Amount = null);
+
+/// <summary>A link from a line of the locked source, with the type and the status of the document it leads to.</summary>
+public sealed record ModuleSourceLink(ModuleDocumentLink Link, string DocumentType, DocumentStatusCode Status);
 
 /// <summary>A link as stored, with the documents its lines belong to.</summary>
 public sealed record ModuleDocumentLink(Guid Id, Guid CompanyId, Guid FromDocumentId, Guid FromLineId, Guid ToDocumentId, Guid ToLineId, DocumentLinkType LinkType, decimal QuantityBase, decimal? Amount);
@@ -140,11 +181,12 @@ public sealed record ModuleDocumentLink(Guid Id, Guid CompanyId, Guid FromDocume
 /// document with its lines (<see cref="LockSourceAsync"/>; class 1a), then the company (<see cref="LockCompanyAsync"/>; class 1b), the party role
 /// (<see cref="LockPartyRoleAsync"/>) and the item units (<see cref="LockItemUnitsAsync"/>), then a document it creates (<see cref="CreateAsync"/>), whose number, for a type numbered on
 /// create, is the last lock. A command takes only the locks it needs, each at most once, and the role only after its company. The document it has
-/// locked as its own may be changed after the later locks, until it creates a document. A created document holds no lock another transaction can wait on, so a command that creates its document
+/// locked as its own may be changed after the later locks, until it creates or posts a document. <see cref="PostAsync"/> comes last: the posting service takes the cost states, the balances,
+/// the accounts and the number series (D-91, S6-5), and no lock of this contract and no further change of the document follows it. A created document holds no lock another transaction can wait on, so a command that creates its document
 /// from a source locks the source first. The order is kept per transaction, for the calls of this contract only.
 /// </para>
 /// <para>
-/// A type that is not declared by a module, a transition into Posted or Reversed (which belongs to the posting service) and a system verb
+/// A type that is not declared by a module, a transition into Posted or Reversed (which only <see cref="PostAsync"/> and the posting service make) and a system verb
 /// outside <see cref="SystemTransitionAsync"/> are defects too: an exception, a 500, and nothing is kept. Not checked: that the type is the
 /// calling module's own, and that the verb is the one of the command that runs.
 /// </para>
@@ -186,23 +228,31 @@ public interface IModuleDocuments
     /// </summary>
     Task<Result<ModuleDocument>> LockOwnAsync(ICommandContext context, string documentType, Guid id, long expectedVersion, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Posts the command's own document (D-91, S6-3): the stock and journal entries of its lines by the posting service (R-LED-05, E-14), the document with its number, dates and costs, and the
+    /// change of its source, each written once. The command holds the document (<see cref="LockOwnAsync"/>), its company, its party role and, when it changes one, the
+    /// source, which is of the same company; else the call is a defect that throws. Refusals are those of the transition, the version (412), the four-eyes rule and the posting service.
+    /// </summary>
+    Task<Result<ModuleDocument>> PostAsync(ICommandContext context, ModuleDocumentPosting posting, CancellationToken cancellationToken);
+
     /// <summary>Locks the company row, shared, and reads the company after the lock (class 1b, RR-67): its status does not change until the command ends. An unknown company is a 400.</summary>
     Task<Result<CompanyInfo>> LockCompanyAsync(ICommandContext context, Guid companyId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Locks the party role, shared, after the company of this transaction, and reads it after the lock. A role that does not exist, or is of another
+    /// Locks the party role, shared unless <paramref name="mode"/> says otherwise, after the company of this transaction, and reads it after the lock. A role that does not exist, or is of another
     /// company or of another role type than the document type's, is a 400. Its status is the caller's to judge.
     /// </summary>
-    Task<Result<PartyRoleView>> LockPartyRoleAsync(ICommandContext context, string documentType, Guid partyRoleId, CancellationToken cancellationToken);
+    Task<Result<PartyRoleView>> LockPartyRoleAsync(ICommandContext context, string documentType, Guid partyRoleId, CancellationToken cancellationToken, PartyRoleLock mode = PartyRoleLock.Shared);
 
     /// <summary>Locks the item units, shared and in id order, and returns them as locked: no factor changes until the command ends (R-UOM-01). A unit that does not exist is left out.</summary>
     Task<IReadOnlyList<ItemUnitView>> LockItemUnitsAsync(ICommandContext context, IReadOnlyCollection<Guid> itemUnitIds, CancellationToken cancellationToken);
 
     /// <summary>
     /// Locks the source document's row and then <paramref name="lineIds"/> of it in id order (class 1a), and reads both after the locks. Once in a
-    /// transaction. The status is the caller's to judge. An unknown source, or a line that is not an Open line of it, is a 400.
+    /// transaction. The status is the caller's to judge. An unknown source, or a line that is not an Open line of it, is a 400; with
+    /// <paramref name="anyLineStatus"/> a Closed line is locked and returned too, and only a Cancelled one is refused.
     /// </summary>
-    Task<Result<ModuleDocument>> LockSourceAsync(ICommandContext context, string documentType, Guid id, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken);
+    Task<Result<ModuleDocument>> LockSourceAsync(ICommandContext context, string documentType, Guid id, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken, bool anyLineStatus = false);
 
     /// <summary>
     /// A system transition of the source this transaction locked with success, by a verb of <see cref="DocumentTypes.IsSystemVerb"/>, which no command and no
@@ -227,6 +277,15 @@ public interface IModuleDocuments
 
     /// <summary>The links from and to the lines of a document, without a lock, in id order.</summary>
     Task<IReadOnlyList<ModuleDocumentLink>> LinksAsync(IUnitOfWork unitOfWork, Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The links from the lines of the source this transaction locked with success, in id order, with the status of each document they lead to. A Posted document's status is final for the
+    /// command, because a command that posts or reverses it holds the source first; a Draft one can still be discarded meanwhile. A source that is not held is a defect that throws.
+    /// </summary>
+    Task<IReadOnlyList<ModuleSourceLink>> SourceLinksAsync(ICommandContext context, Guid sourceId, CancellationToken cancellationToken);
+
+    /// <summary>The statuses of those of the ids that are documents of the type, in one statement without a lock; an id that is not one, or is not visible (D-79), is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, DocumentStatusCode>> StatusesAsync(IUnitOfWork unitOfWork, string documentType, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>
     /// Stores classified values of the module's own row of a document (S5-7, D-73) and returns the id of each value's row, which the module keeps in

@@ -51,8 +51,18 @@ public sealed class DocumentTypeRegistryCheckTests : IClassFixture<ModuleDocumen
         };
         DocumentTypeRegistryResult different = await CompareAsync(_db.ConnectionStringFor("themis_app"), new ModuleDocumentTypes([changed]));
         Assert.Equal(
-            ["type FIXTURE_ORDER (OnCreate, gapless true, inventory false, general ledger false, party role none)", "status FIXTURE_ORDER Closed", "transition FIXTURE_ORDER CLOSE from Received to Closed (FIXTURE_ORDER_CLOSED)"],
+            ["type FIXTURE_ORDER (OnCreate, gapless true, inventory false, general ledger false, party role none, movements none)", "status FIXTURE_ORDER Closed", "transition FIXTURE_ORDER CLOSE from Received to Closed (FIXTURE_ORDER_CLOSED)"],
             different.Differences);
+    }
+
+    [Fact]
+    public async Task S6_3_C_17_movement_types_the_registry_holds_differently_are_named_also_when_the_rest_of_the_type_agrees()
+    {
+        DocumentTypeDefinition receipt = FixtureDocumentTypes.All.Single(type => type.Code == FixtureDocumentTypes.GoodsReceipt);
+
+        DocumentTypeRegistryResult different = await CompareAsync(_db.ConnectionStringFor("themis_app"), new ModuleDocumentTypes([receipt with { MovementTypes = [] }]));
+
+        Assert.Equal(["type FIXTURE_GOODS_RECEIPT (OnPost, gapless false, inventory true, general ledger true, party role Supplier, movements none)"], different.Differences);
     }
 
     [Fact]

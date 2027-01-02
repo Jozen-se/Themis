@@ -4,7 +4,7 @@ using Themis.Kernel.Primitives;
 
 namespace Themis.Kernel.Contracts.Posting;
 
-/// <summary>Phase 0 Specification, InventoryEntry.movement_type: the movements of Phases 0 to 3 (Receipt arrives with purchasing).</summary>
+/// <summary>Phase 0 Specification, InventoryEntry.movement_type: the movements of Phases 0 to 3; Receipt since milestone 3 step 6 (D-91).</summary>
 public enum MovementType
 {
     AdjustmentIn,
@@ -13,6 +13,7 @@ public enum MovementType
     ReturnIn,
     StatusOut,
     StatusIn,
+    Receipt,
 }
 
 /// <summary>
@@ -23,8 +24,8 @@ public enum MovementType
 public sealed record PostingRole(string AccountRole, ReasonCode? ReasonCode = null);
 
 /// <summary>
-/// A document line a new posting moves stock for, in one of two kinds (milestone 2 step 10, P10-5): <see cref="PostingMovement"/>,
-/// which has a cost and two accounts, and <see cref="StatusMovement"/>, which has neither (R-INV-08). One posting holds movements
+/// A document line a new posting moves stock for, in one of three kinds: <see cref="PostingMovement"/>, which has a cost and two accounts,
+/// <see cref="StatusMovement"/> (milestone 2 step 10, P10-5), which has neither (R-INV-08), and <see cref="ReceiptMovement"/> (D-91). One posting holds movements
 /// of one kind only. The stock status is the line's stored one: for a status move the status the stock leaves. The lot is the
 /// line's stored one too, none for an item that is not lot-tracked (milestone 2 step 12, D-76): every entry and balance of the
 /// movement carries it.
@@ -71,6 +72,25 @@ public sealed record PostingMovement(
     : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase, LotId);
 
 /// <summary>
+/// A goods receipt line (milestone 3 step 6, S6-15; E-14): stock that comes in at a given cost, the line net amount in the company
+/// currency. The unit is the item's base unit or the code of one of its item units; the posting service checks on its own read that the
+/// base quantity is the quantity times that unit's factor, and accepts a Blocked item or warehouse for this kind only (C-28). It chooses
+/// the two account roles itself, so no caller names them.
+/// </summary>
+public sealed record ReceiptMovement(
+    Guid LineId,
+    int LineNumber,
+    Guid ItemId,
+    Guid WarehouseId,
+    StockStatus StockStatus,
+    UnitCode UnitCode,
+    decimal Quantity,
+    decimal QuantityBase,
+    decimal CostAmount,
+    Guid? LotId = null)
+    : StockMovement(LineId, LineNumber, ItemId, WarehouseId, StockStatus, UnitCode, QuantityBase, LotId);
+
+/// <summary>
 /// The rejection codes of the posting's master data guards (Specification, INVENTORY_ADJUSTMENT POST): guards without a
 /// rule of their own, rejected under R-DOC-01. The document framework checks them early on its own read; the posting
 /// service decides on its read after the company row lock (milestone 2 step 7, RR-67).
@@ -90,6 +110,13 @@ public static class PostingGuardCodes
     public const string LotNotOfItem = "lot_not_of_item";
 
     public const string LineUnitNotBaseUnit = "line_unit_not_base_unit";
+
+    /// <summary>A receipt line whose unit is neither the item's base unit nor the code of one of its item units (D-91).</summary>
+    public const string LineUnitNotAllowed = "line_unit_not_allowed";
+
+    /// <summary>A receipt line whose base quantity is not its quantity times the unit's present factor (D-91, R-UOM-01).</summary>
+    public const string LineBaseQuantityStale = "line_base_quantity_stale";
+
     public const string WarehouseNotActive = "warehouse_not_active";
 
     /// <summary>A manual journal line's account of another chart than the company's (milestone 2 step 11, P11-4, P11-5).</summary>
@@ -110,7 +137,7 @@ public abstract record PostingRequest(Guid DocumentId, Guid CompanyId, BusinessD
 /// <summary>
 /// A document's first posting: the document's currency (compared with the base currency the posting reads under lock class
 /// 1b, D-65; the minor units and the rounding mode come from that read too), its document date, the document type whose
-/// number series gives the document its number (R-DOC-07), and its movements, all costed or all status moves (P10-5). The number follows
+/// number series gives the document its number (R-DOC-07), and its movements, all of one kind (P10-5), of movement types the document type declares (D-91, S6-3). The party role goes on every ledger row (C-20). The number follows
 /// <see cref="PostingRequest.JournalDescription"/> in the journal entry's description, because it is taken by the posting.
 /// </summary>
 public sealed record NewPosting(
@@ -122,7 +149,8 @@ public sealed record NewPosting(
     bool MayPostSoftClosed,
     string DocumentNumberSeries,
     string JournalDescription,
-    IReadOnlyList<StockMovement> Movements)
+    IReadOnlyList<StockMovement> Movements,
+    Guid? PartyRoleId = null)
     : PostingRequest(DocumentId, CompanyId, PostingDate, MayPostSoftClosed, JournalDescription);
 
 /// <summary>

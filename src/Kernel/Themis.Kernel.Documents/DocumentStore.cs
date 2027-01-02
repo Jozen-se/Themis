@@ -228,6 +228,22 @@ internal static class DocumentStore
             new Dictionary<string, object?> { ["id"] = line.Id, ["unitCost"] = line.UnitCost, ["costAmount"] = line.CostAmount, ["now"] = now, ["by"] = by.Value, ["version"] = line.Version },
             cancellationToken);
 
+    /// <summary>The post of a module's document (D-91, S6-3) in one versioned update (R-API-02) of a row this transaction holds: status, number, posting date, exchange rate, posted_at and posted_by.</summary>
+    public static Task<int> PostDocumentAsync(IUnitOfWork unitOfWork, DocumentRow document, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            """
+            UPDATE kernel.document
+            SET status = @status, document_number = @number, posting_date = @postingDate, exchange_rate = @rate, posted_at = @postedAt, posted_by = @postedBy, updated_at = @now, updated_by = @by, version = @version
+            WHERE id = @id AND version = @expected
+            """,
+            new Dictionary<string, object?> { ["id"] = document.Id, ["status"] = document.Status.ToString(), ["number"] = document.DocumentNumber, ["postingDate"] = document.PostingDate, ["rate"] = document.ExchangeRate, ["postedAt"] = document.PostedAt, ["postedBy"] = document.PostedBy, ["now"] = now, ["by"] = by.Value, ["version"] = document.Version, ["expected"] = expectedVersion },
+            cancellationToken);
+
+    /// <summary>The statuses of those of the documents that exist with the type.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, DocumentStatusCode>> StatusesAsync(IUnitOfWork unitOfWork, string documentType, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        (await unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT id, status FROM kernel.document WHERE document_type = @type AND id = ANY(@ids)",
+            new Dictionary<string, object?> { ["type"] = documentType, ["ids"] = ids.ToArray() }, reader => (Id: reader.GetGuid(0), Status: DocumentStatusCode.From(reader.GetString(1))), cancellationToken)).ToDictionary(row => row.Id, row => row.Status);
+
     /// <summary>The number of a module's document numbered on create (P31-6), on the row this transaction inserted.</summary>
     public static Task SetNumberAsync(IUnitOfWork unitOfWork, Guid id, string number, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
@@ -251,9 +267,9 @@ internal static class DocumentStore
     public static async Task<bool> LockCompanyAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.company WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = id }, cancellationToken) is Guid;
 
-    /// <summary>After the company row (D-90): the party role of the document, shared; a PARTY_ROLE command waits for it.</summary>
-    public static async Task<bool> LockPartyRoleAsync(IUnitOfWork unitOfWork, Guid id, CancellationToken cancellationToken) =>
-        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT id FROM kernel.party_role WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = id }, cancellationToken) is Guid;
+    /// <summary>After the company row (D-90): the party role of the document, shared; a PARTY_ROLE command waits for it. Exclusive (D-91, S6-5) it waits for other documents' locks on the role too, and a row that refers to the role, such as a ledger row, is still inserted.</summary>
+    public static async Task<bool> LockPartyRoleAsync(IUnitOfWork unitOfWork, Guid id, PartyRoleLock mode, CancellationToken cancellationToken) =>
+        await unitOfWork.ScalarAsync(DatabaseRole.Kernel, mode == PartyRoleLock.Exclusive ? "SELECT id FROM kernel.party_role WHERE id = @id FOR NO KEY UPDATE" : "SELECT id FROM kernel.party_role WHERE id = @id FOR SHARE", new Dictionary<string, object?> { ["id"] = id }, cancellationToken) is Guid;
 
     /// <summary>After the party role (D-90): the item units of the document's lines, shared, in one statement in id order, and the rows as locked; an ITEM_UNIT.UPDATE waits for them.</summary>
     public static Task<IReadOnlyList<ItemUnitView>> LockItemUnitsAsync(IUnitOfWork unitOfWork, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>

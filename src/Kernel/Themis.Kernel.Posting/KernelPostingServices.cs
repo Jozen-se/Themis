@@ -27,6 +27,8 @@ internal static class KernelPostingServices
         services.TryAddSingleton<IPostingProfileRuleSeam, NoPostingProfileRuleSeam>();
         // Milestone 2 step 6: the named lock points of the P6-1 race tests (docs/development/test-seams.md); the integration tests register theirs first.
         services.TryAddSingleton<IPostingLockSeam, NoPostingLockSeam>();
+        // D-91 (S6-3): the posting service resolves a module's type too; the same registration as in the document framework.
+        services.TryAddSingleton(provider => new DocumentTypeCatalogue(provider.GetServices<ModuleDocumentTypes>()));
         services.AddSingleton<IPostingService, InventoryPostingService>();
 
         // Milestone 2 step 5 (D-71): the posting profile rule commands, company scope and Sensitive, and their read.

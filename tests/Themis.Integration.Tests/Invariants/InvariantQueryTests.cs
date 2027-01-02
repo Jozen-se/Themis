@@ -865,6 +865,126 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
             }
         });
 
+    [Fact]
+    public async Task I_20_R_INV_06_R_ACC_01_D_91_a_planted_receipt_whose_accrual_differs_from_its_cost_or_its_line_net_amount_is_reported_by_line_and_by_company() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            await ReceiptAsync(connection, scaffold, net: "1000");
+            Guid entry = await JournalEntryAsync(connection, scaffold, "I20-1");
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "1000", June, entry));
+
+            // The receipt as the posting service writes it.
+            await ExecuteAsync(connection, "SAVEPOINT part");
+            await ExecuteAsync(connection, AccrualSql(entry, 1, "-1000", "-1000", scaffold.Line));
+            await AssertReceiptRowsAsync(connection);
+
+            // Company currency and transaction currency, each alone; the company's sum is in company currency only.
+            await ExecuteAsync(connection, AccrualSql(entry, 1, "-999", "-1000", scaffold.Line));
+            await AssertReceiptRowsAsync(connection, "company 2026-06-15 -999 -1000", "line 2026-06-15 -999 -1000 -1000 -1000");
+            await ExecuteAsync(connection, AccrualSql(entry, 1, "-1000", "-999", scaffold.Line));
+            await AssertReceiptRowsAsync(connection, "line 2026-06-15 -1000 -1000 -999 -1000");
+
+            // No accrual at all, and one that names no line: the company's sum holds then, and both lines of the comparison are off.
+            await AssertReceiptRowsAsync(connection, "company 2026-06-15 0 -1000", "line 2026-06-15 0 -1000 0 -1000");
+            await ExecuteAsync(connection, AccrualSql(entry, 1, "-1000", "-1000", null));
+            await AssertReceiptRowsAsync(connection, "line 2026-06-15 0 -1000 0 -1000", "no line 2026-06-15 -1000 0 -1000 0");
+
+            // An accrual on another date than the entry's.
+            Guid july = await JournalEntryAsync(connection, scaffold, "I20-2", "2026-07-01");
+            await ExecuteAsync(connection, AccrualSql(july, 1, "-1000", "-1000", scaffold.Line));
+            await AssertReceiptRowsAsync(connection,
+                "company 2026-06-15 0 -1000", "company 2026-07-01 -1000 0", "line 2026-06-15 0 -1000 0 -1000", "line 2026-07-01 -1000 0 -1000 0");
+
+            // A document of a type that does not declare Receipt has no accrual, so the same line of it is reported.
+            await ExecuteAsync(connection, AccrualSql(entry, 1, "-1000", "-1000", scaffold.Line));
+            await ExecuteAsync(connection, "UPDATE kernel.document_type SET movement_types = '{}' WHERE code = 'PLANTED_RECEIPT'");
+            await AssertReceiptRowsAsync(connection, "company 2026-06-15 -1000 0", "line 2026-06-15 -1000 0 -1000 0");
+        });
+
+    [Fact]
+    public async Task I_20_D_81_a_planted_receipt_line_that_costs_0_needs_no_accrual_and_one_with_an_accrual_is_reported() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            await ReceiptAsync(connection, scaffold, net: "0");
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "0", June, null));
+            await ExecuteAsync(connection, "SAVEPOINT part");
+            await AssertReceiptRowsAsync(connection);
+
+            Guid entry = await JournalEntryAsync(connection, scaffold, "I20-1");
+            await ExecuteAsync(connection, AccrualSql(entry, 1, "-1", "-1", scaffold.Line));
+            await AssertReceiptRowsAsync(connection, "company 2026-06-15 -1 0", "line 2026-06-15 -1 0 -1 0");
+        });
+
+    [Theory]
+    [InlineData("-1000", null)]
+    [InlineData("-900", "-100")]
+    [InlineData("-1100", "100")]
+    public async Task I_20_D_81_a_planted_reversal_clears_the_accrual_at_the_receipts_amount_and_books_the_rest_as_the_difference_or_is_reported(string reversedCost, string? difference) =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            // No command reverses a module's document before release 6-2, so these rows are the only proof of the reversal's half of I-20 here.
+            const string july = "2026-07-01";
+            await ReceiptAsync(connection, scaffold, net: "1000");
+            Guid entry = await JournalEntryAsync(connection, scaffold, "I20-1");
+            Guid original = Guid.NewGuid();
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "1000", June, entry, original));
+            await ExecuteAsync(connection, AccrualSql(entry, 1, "-1000", "-1000", scaffold.Line));
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "I20-2", july, entry);
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, reversedCost, july, reversing, reversalOf: original));
+            if (difference is not null)
+            {
+                await ExecuteAsync(connection, AccrualSql(reversing, 2, difference, difference, scaffold.Line, "RECEIPT_REVERSAL_DIFFERENCE"));
+            }
+
+            await ExecuteAsync(connection, "SAVEPOINT part");
+            await ExecuteAsync(connection, AccrualSql(reversing, 1, "1000", "1000", scaffold.Line));
+            await AssertReceiptRowsAsync(connection);
+
+            // The accrual cleared at another amount than the receipt's, in each currency.
+            string opposite = reversedCost[1..];
+            await ExecuteAsync(connection, AccrualSql(reversing, 1, "1001", "1000", scaffold.Line));
+            await AssertReceiptRowsAsync(connection, $"company 2026-07-01 {int.Parse(opposite, CultureInfo.InvariantCulture) + 1} {opposite}", "line 2026-07-01 1001 1000 1000 1000");
+            await ExecuteAsync(connection, AccrualSql(reversing, 1, "1000", "1001", scaffold.Line));
+            await AssertReceiptRowsAsync(connection, "line 2026-07-01 1000 1000 1001 1000");
+
+            // A difference the cost of the reversal does not explain is the company's sum, never the line's.
+            await ExecuteAsync(connection, AccrualSql(reversing, 1, "1000", "1000", scaffold.Line));
+            await ExecuteAsync(connection, AccrualSql(reversing, 3, "5", "5", scaffold.Line, "RECEIPT_REVERSAL_DIFFERENCE"));
+            await AssertReceiptRowsAsync(connection, $"company 2026-07-01 {int.Parse(opposite, CultureInfo.InvariantCulture) + 5} {opposite}");
+        });
+
+    /// <summary>Makes the scaffold's document one of a planted type that declares Receipt, with the net amount on its line; no product type does before release 6-4.</summary>
+    private static Task ReceiptAsync(NpgsqlConnection connection, Scaffold scaffold, string net) => ExecuteAsync(connection,
+        $"INSERT INTO kernel.document_type (id, code, number_assigned, gapless, posts_inventory, posts_general_ledger, movement_types, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'PLANTED_RECEIPT', 'OnPost', false, true, true, '{{Receipt}}', {Audit}); " +
+        $"INSERT INTO kernel.document_type_status (id, document_type, status, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'PLANTED_RECEIPT', 'Posted', {Audit}); " +
+        $"UPDATE kernel.document SET document_type = 'PLANTED_RECEIPT' WHERE id = '{scaffold.Document}'; UPDATE kernel.document_line SET line_net_amount = {net} WHERE id = '{scaffold.Line}'");
+
+    private static string ReceiptEntrySql(Scaffold scaffold, string cost, string postingDate, Guid? journalEntry, Guid? id = null, Guid? reversalOf = null) =>
+        InventoryEntrySql(scaffold, reversalOf is null ? "100" : "-100", cost, postingDate, journalEntry, id: id, reversalOf: reversalOf).Replace("'AdjustmentIn'", "'Receipt'", StringComparison.Ordinal);
+
+    private static string AccrualSql(Guid entry, int lineNumber, string amount, string txnAmount, Guid? line, string role = "GOODS_RECEIVED_NOT_INVOICED") =>
+        "INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, amount, txn_currency, txn_amount, source_line_id) " +
+        $"VALUES (gen_random_uuid(), '{entry}', '{Company}', {lineNumber}, '{Adjustment}', '{role}', {amount}, 'SEK', {txnAmount}, {(line is null ? "NULL" : $"'{line}'")})";
+
+    /// <summary>I-20 returns exactly these rows: the part, the date, the amount found and expected and, for a line, both in transaction currency; then the plant is undone up to the savepoint.</summary>
+    private static async Task AssertReceiptRowsAsync(NpgsqlConnection connection, params string[] expected)
+    {
+        List<string> rows = [];
+        await using (NpgsqlCommand command = new(
+            "SELECT concat_ws(' ', CASE WHEN part = 'line' AND source_line_id IS NULL THEN 'no line' ELSE part END, to_char(posting_date, 'YYYY-MM-DD'), trim_scale(amount), trim_scale(expected), trim_scale(txn_amount), trim_scale(expected_txn)) " +
+            $"FROM ({InvariantQueries.Sql("I-20").TrimEnd().TrimEnd(';')}) q", connection))
+        await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(Ct))
+        {
+            while (await reader.ReadAsync(Ct))
+            {
+                rows.Add(reader.GetString(0));
+            }
+        }
+
+        Assert.Equal(expected.Order(StringComparer.Ordinal), rows.Order(StringComparer.Ordinal));
+        await ExecuteAsync(connection, "ROLLBACK TO SAVEPOINT part");
+    }
+
     /// <summary>The query reports exactly these rows, each by the end of its text; then the plant is undone up to the savepoint, because a ledger row cannot be changed.</summary>
     private static async Task AssertReportedAsync(NpgsqlConnection connection, string invariant, params string[] expected)
     {

@@ -54,14 +54,14 @@ internal sealed class DocumentTypeRegistryCheck
     /// <summary>One text per registry row; <see cref="Rows"/> writes the catalogue's in the same form.</summary>
     private static readonly string[] Queries =
     [
-        "SELECT 'type ' || code || ' (' || number_assigned || ', gapless ' || gapless || ', inventory ' || posts_inventory || ', general ledger ' || posts_general_ledger || ', party role ' || coalesce(party_role, 'none') || ')' FROM kernel.document_type",
+        "SELECT 'type ' || code || ' (' || number_assigned || ', gapless ' || gapless || ', inventory ' || posts_inventory || ', general ledger ' || posts_general_ledger || ', party role ' || coalesce(party_role, 'none') || ', movements ' || coalesce(nullif(array_to_string(movement_types, ' '), ''), 'none') || ')' FROM kernel.document_type",
         "SELECT 'status ' || document_type || ' ' || status || CASE WHEN open THEN ' (open)' ELSE '' END FROM kernel.document_type_status",
         "SELECT 'transition ' || document_type || ' ' || command || ' from ' || coalesce(from_status, 'no status') || ' to ' || to_status || ' (' || event_name || ')' FROM kernel.document_transition",
     ];
 
     private static IEnumerable<string> Rows(DocumentTypeDefinition type) =>
     [
-        $"type {type.Code} ({type.NumberAssigned}, gapless {Text(type.Gapless)}, inventory {Text(type.PostsInventory)}, general ledger {Text(type.PostsGeneralLedger)}, party role {type.PartyRole ?? "none"})",
+        $"type {type.Code} ({type.NumberAssigned}, gapless {Text(type.Gapless)}, inventory {Text(type.PostsInventory)}, general ledger {Text(type.PostsGeneralLedger)}, party role {type.PartyRole ?? "none"}, movements {(type.MovementTypes.Count == 0 ? "none" : string.Join(' ', type.MovementTypes))})",
         .. type.Statuses.Select(status => $"status {type.Code} {status}{(type.OpenStatuses.Contains(status) ? " (open)" : string.Empty)}"),
         .. type.Transitions.Select(transition => $"transition {type.Code} {transition.Command} from {transition.From?.Value ?? "no status"} to {transition.To} ({transition.EventName})"),
     ];

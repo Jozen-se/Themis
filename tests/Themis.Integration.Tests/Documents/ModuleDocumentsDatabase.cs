@@ -100,7 +100,8 @@ public sealed class ModuleDocumentsDatabase : IAsyncLifetime
         SET LOCAL session_replication_role = replica;
         TRUNCATE kernel.idempotency_record, kernel.outbox_event, kernel.journal_line, kernel.journal_entry, kernel.inventory_entry, kernel.stock_balance, kernel.item_cost_state, kernel.document_link, kernel.document_line, kernel.inventory_adjustment, kernel.stock_status_change, kernel.manual_journal, kernel.document, purchasing.purchase_order_line, purchasing.purchase_order, fixture.receipt_claim, fixture.order_line_receipt;
         DELETE FROM kernel.audit_event WHERE command_name NOT LIKE 'SYSTEM.%';
-        DELETE FROM kernel.number_series WHERE document_type IN ('{FixtureDocumentTypes.Order}', '{PurchaseProbe.Code}');
+        DELETE FROM kernel.number_series WHERE document_type IN ('{FixtureDocumentTypes.Order}', '{PurchaseProbe.Code}', '{FixtureDocumentTypes.Purchase}', '{FixtureDocumentTypes.GoodsReceipt}');
+        UPDATE kernel.number_series SET next_number = 1, version = 1 WHERE document_type IN ('JOURNAL_ENTRY', 'INVENTORY_ADJUSTMENT', 'STOCK_STATUS_CHANGE', 'MANUAL_JOURNAL');
         UPDATE kernel.company SET status = 'Active', version = 1 WHERE id = '{Milestone1OrganisationFixture.CompanyId}';
         COMMIT;
         """, cancellationToken);
@@ -146,8 +147,8 @@ internal sealed class HoldingModuleDocuments : IModuleDocuments
     public Task<Result<ModuleDocument>> TransitionAsync(ICommandContext context, string documentType, Guid id, string verb, long expectedVersion, IReadOnlyDictionary<string, FieldChange>? extensionChanges, CancellationToken cancellationToken) =>
         HeldAsync(nameof(TransitionAsync), _inner.TransitionAsync(context, documentType, id, verb, expectedVersion, extensionChanges, cancellationToken), cancellationToken);
 
-    public Task<Result<ModuleDocument>> LockSourceAsync(ICommandContext context, string documentType, Guid id, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken) =>
-        HeldAsync(nameof(LockSourceAsync), _inner.LockSourceAsync(context, documentType, id, lineIds, cancellationToken), cancellationToken);
+    public Task<Result<ModuleDocument>> LockSourceAsync(ICommandContext context, string documentType, Guid id, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken, bool anyLineStatus = false) =>
+        HeldAsync(nameof(LockSourceAsync), _inner.LockSourceAsync(context, documentType, id, lineIds, cancellationToken, anyLineStatus), cancellationToken);
 
     public Task<Result<ModuleDocument>> SystemTransitionAsync(ICommandContext context, Guid id, string verb, IReadOnlyDictionary<string, FieldChange>? extensionChanges, CancellationToken cancellationToken) =>
         HeldAsync(nameof(SystemTransitionAsync), _inner.SystemTransitionAsync(context, id, verb, extensionChanges, cancellationToken), cancellationToken);
@@ -164,8 +165,8 @@ internal sealed class HoldingModuleDocuments : IModuleDocuments
     public Task<Result<CompanyInfo>> LockCompanyAsync(ICommandContext context, Guid companyId, CancellationToken cancellationToken) =>
         HeldAsync(nameof(LockCompanyAsync), _inner.LockCompanyAsync(context, companyId, cancellationToken), cancellationToken);
 
-    public Task<Result<PartyRoleView>> LockPartyRoleAsync(ICommandContext context, string documentType, Guid partyRoleId, CancellationToken cancellationToken) =>
-        HeldAsync(nameof(LockPartyRoleAsync), _inner.LockPartyRoleAsync(context, documentType, partyRoleId, cancellationToken), cancellationToken);
+    public Task<Result<PartyRoleView>> LockPartyRoleAsync(ICommandContext context, string documentType, Guid partyRoleId, CancellationToken cancellationToken, PartyRoleLock mode = PartyRoleLock.Shared) =>
+        HeldAsync(nameof(LockPartyRoleAsync), _inner.LockPartyRoleAsync(context, documentType, partyRoleId, cancellationToken, mode), cancellationToken);
 
     public Task<IReadOnlyList<ItemUnitView>> LockItemUnitsAsync(ICommandContext context, IReadOnlyCollection<Guid> itemUnitIds, CancellationToken cancellationToken) =>
         HeldAsync(nameof(LockItemUnitsAsync), _inner.LockItemUnitsAsync(context, itemUnitIds, cancellationToken), cancellationToken);
@@ -178,6 +179,15 @@ internal sealed class HoldingModuleDocuments : IModuleDocuments
 
     public Task<IReadOnlyList<ModuleDocumentLink>> LinksAsync(IUnitOfWork unitOfWork, Guid documentId, CancellationToken cancellationToken) =>
         _inner.LinksAsync(unitOfWork, documentId, cancellationToken);
+
+    public Task<Result<ModuleDocument>> PostAsync(ICommandContext context, ModuleDocumentPosting posting, CancellationToken cancellationToken) =>
+        HeldAsync(nameof(PostAsync), _inner.PostAsync(context, posting, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<ModuleSourceLink>> SourceLinksAsync(ICommandContext context, Guid sourceId, CancellationToken cancellationToken) =>
+        _inner.SourceLinksAsync(context, sourceId, cancellationToken);
+
+    public Task<IReadOnlyDictionary<Guid, DocumentStatusCode>> StatusesAsync(IUnitOfWork unitOfWork, string documentType, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        _inner.StatusesAsync(unitOfWork, documentType, ids, cancellationToken);
 
     public Task<IReadOnlyDictionary<string, Guid>> StoreValuesAsync(ICommandContext context, string documentType, Guid documentId, string entityType, IReadOnlyDictionary<string, string?> values, CancellationToken cancellationToken) =>
         HeldAsync(nameof(StoreValuesAsync), _inner.StoreValuesAsync(context, documentType, documentId, entityType, values, cancellationToken), cancellationToken);

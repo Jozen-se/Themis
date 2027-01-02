@@ -198,6 +198,10 @@ internal static class PostingProfileRuleStore
     public static async Task<Code?> CompanyCodeAsync(IUnitOfWork unitOfWork, Guid companyId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel, "SELECT code FROM kernel.company WHERE id = @id", new Dictionary<string, object?> { ["id"] = companyId }, cancellationToken) is string code ? Code.From(code) : null;
 
+    /// <summary>Every company, by code, for the migrator's report (S6-14), which runs as the owner of the tables.</summary>
+    public static Task<IReadOnlyList<(Guid Id, Code Code)>> CompaniesAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT id, code FROM kernel.company ORDER BY code", null, reader => (reader.GetGuid(0), Code.From(reader.GetString(1))), cancellationToken);
+
     private static async Task ExpectOneAsync(IUnitOfWork unitOfWork, string sql, Dictionary<string, object?> parameters, Guid id, CancellationToken cancellationToken)
     {
         if (await unitOfWork.ExecuteAsync(DatabaseRole.Kernel, sql, parameters, cancellationToken) != 1)

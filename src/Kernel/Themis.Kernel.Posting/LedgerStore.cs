@@ -16,8 +16,8 @@ internal sealed record CompanyTerms(string BaseCurrency, int MinorUnits, Roundin
 /// <summary>An account row as the "Before last" lock class returned it (D-69, R-LED-08; the control flag, type and chart since milestone 2 step 11, P11-7).</summary>
 internal sealed record LockedJournalAccount(Guid Id, MasterDataStatus Status, bool IsControl, AccountType AccountType, Guid ChartId);
 
-/// <summary>What the posting reads of a line's master data after the company row lock (P7-1), with the item the line's lot belongs to (D-76, P12-8); null where the row is missing or the line names no lot.</summary>
-internal sealed record LineMasterData(ItemType? ItemType, LotTracking? LotTracking, UnitCode? BaseUnit, MasterDataStatus? ItemStatus, Code? ItemPostingGroup, MasterDataStatus? WarehouseStatus, Guid? LotItemId);
+/// <summary>What the posting reads of a line's master data after the company row lock (P7-1), with the item the line's lot belongs to (D-76, P12-8); null where the row is missing or the line names no lot. The factor is that of the item unit with the line's unit code, null when the item has none (D-91).</summary>
+internal sealed record LineMasterData(ItemType? ItemType, LotTracking? LotTracking, UnitCode? BaseUnit, MasterDataStatus? ItemStatus, Code? ItemPostingGroup, MasterDataStatus? WarehouseStatus, Guid? LotItemId, decimal? UnitFactor = null);
 
 /// <summary>A locked ItemCostState row (lock class 2).</summary>
 internal sealed record CostStateRow(Guid Id, Guid ItemId, CostState State, long Version);
@@ -28,8 +28,8 @@ internal sealed record BalanceKey(Guid ItemId, Guid WarehouseId, Guid? LotId, St
 /// <summary>A locked StockBalance row (lock class 3).</summary>
 internal sealed record BalanceRow(Guid Id, BalanceKey Key, decimal OnHand, decimal Reserved, long Version);
 
-/// <summary>What every ledger row of one posting shares: its source document, the company, the two dates and the currency of its amounts (R-MON-03).</summary>
-internal sealed record LedgerHeader(Guid DocumentId, Guid CompanyId, BusinessDate PostingDate, BusinessDate DocumentDate, string Currency);
+/// <summary>What every ledger row of one posting shares: its source document, the company, the two dates, the currency of its amounts (R-MON-03) and the document's party role, if it has one (C-20).</summary>
+internal sealed record LedgerHeader(Guid DocumentId, Guid CompanyId, BusinessDate PostingDate, BusinessDate DocumentDate, string Currency, Guid? PartyRoleId = null);
 
 /// <summary>A stock line of a posting of either kind: the document line, its balance key and the signed quantity the posting moves.</summary>
 internal sealed record StockLine(Guid LineId, int LineNumber, BalanceKey Key, decimal QuantityBase);
@@ -96,17 +96,19 @@ internal static class LedgerStore
     /// the item's type, lot tracking and base unit, and the warehouse status. Every command that blocks or deactivates one of
     /// these rows takes the company row FOR UPDATE after its own update, so this read is final for the posting; a lot keeps its item
     /// from creation and is never deleted (D-76), so its read is final without a lock. No row here is locked beyond the foreign keys' KEY SHARE of the writes that follow. A line whose item has no row in the company, or whose
-    /// warehouse is not in it, reads nulls.
+    /// warehouse is not in it, reads nulls. The factor of a line's item unit is read here too, for the lines that carry a unit (D-91): one that a
+    /// line of a document past Draft uses does not change (R-UOM-01), and the foreign keys need no row of it.
     /// </summary>
-    public static Task<IReadOnlyList<LineMasterData>> ReadLineMasterDataAsync(IUnitOfWork unitOfWork, Guid companyId, IReadOnlyList<StockLine> lines, CancellationToken cancellationToken) =>
+    public static Task<IReadOnlyList<LineMasterData>> ReadLineMasterDataAsync(IUnitOfWork unitOfWork, Guid companyId, IReadOnlyList<StockLine> lines, IReadOnlyList<StockMovement> movements, CancellationToken cancellationToken) =>
         unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT l.ord, i.item_type, i.lot_tracking, i.base_unit, c.status, c.item_posting_group, w.status, lo.item_id
-            FROM unnest(@items::uuid[], @warehouses::uuid[], @lots::uuid[]) WITH ORDINALITY AS l(item_id, warehouse_id, lot_id, ord)
+            SELECT l.ord, i.item_type, i.lot_tracking, i.base_unit, c.status, c.item_posting_group, w.status, lo.item_id, u.factor_to_base
+            FROM unnest(@items::uuid[], @warehouses::uuid[], @lots::uuid[], @units::text[]) WITH ORDINALITY AS l(item_id, warehouse_id, lot_id, unit_code, ord)
             LEFT JOIN kernel.item_company c ON c.item_id = l.item_id AND c.company_id = @company
             LEFT JOIN kernel.item i ON i.id = c.item_id
             LEFT JOIN kernel.warehouse w ON w.id = l.warehouse_id AND w.company_id = @company
             LEFT JOIN kernel.lot lo ON lo.id = l.lot_id
+            LEFT JOIN kernel.item_unit u ON u.item_id = l.item_id AND u.unit_code = l.unit_code
             ORDER BY l.ord
             """,
             new Dictionary<string, object?>
@@ -115,6 +117,7 @@ internal static class LedgerStore
                 ["items"] = lines.Select(line => line.Key.ItemId).ToArray(),
                 ["warehouses"] = lines.Select(line => line.Key.WarehouseId).ToArray(),
                 ["lots"] = lines.Select(line => line.Key.LotId).ToArray(),
+                ["units"] = movements.Select(movement => movement.UnitCode.Value).ToArray(),
             },
             reader => new LineMasterData(
                 reader.IsDBNull(1) ? null : Enum.Parse<ItemType>(reader.GetString(1)),
@@ -123,7 +126,8 @@ internal static class LedgerStore
                 reader.IsDBNull(4) ? null : Enum.Parse<MasterDataStatus>(reader.GetString(4)),
                 reader.IsDBNull(5) ? null : Code.From(reader.GetString(5)),
                 reader.IsDBNull(6) ? null : Enum.Parse<MasterDataStatus>(reader.GetString(6)),
-                reader.IsDBNull(7) ? null : reader.GetGuid(7)),
+                reader.IsDBNull(7) ? null : reader.GetGuid(7),
+                reader.IsDBNull(8) ? null : reader.GetDecimal(8)),
             cancellationToken);
 
     /// <summary>
@@ -231,8 +235,8 @@ internal static class LedgerStore
             // D-15: amounts signed debit positive; the transaction currency is the company currency in milestone 1 (R-MON-03).
             await unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
                 """
-                INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, posting_rule_id, amount, txn_currency, txn_amount, item_id, warehouse_id, source_line_id)
-                VALUES (@id, @entry, @company, @number, @account, @role, @rule, @amount, @currency, @amount, @item, @warehouse, @line)
+                INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, posting_rule_id, amount, txn_currency, txn_amount, item_id, warehouse_id, source_line_id, party_role_id)
+                VALUES (@id, @entry, @company, @number, @account, @role, @rule, @amount, @currency, @amount, @item, @warehouse, @line, @partyRole)
                 """,
                 new Dictionary<string, object?>
                 {
@@ -248,6 +252,7 @@ internal static class LedgerStore
                     ["item"] = line.ItemId,
                     ["warehouse"] = line.WarehouseId,
                     ["line"] = line.SourceLineId,
+                    ["partyRole"] = header.PartyRoleId,
                 },
                 cancellationToken);
         }
@@ -256,8 +261,8 @@ internal static class LedgerStore
     public static Task InsertInventoryEntryAsync(IUnitOfWork unitOfWork, LedgerHeader header, InventoryEntryRow entry, Guid? journalEntryId, Guid commandId, DateTimeOffset recordedAt, UserId recordedBy, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
             """
-            INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, lot_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, reversal_of_entry_id, command_id, recorded_at, recorded_by)
-            VALUES (@id, @company, @item, @warehouse, @lot, @status, @movement, @quantity, @cost, @unitCost, @postingDate, @documentDate, @line, @journal, @reversalOf, @command, @at, @by)
+            INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, lot_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, party_role_id, reversal_of_entry_id, command_id, recorded_at, recorded_by)
+            VALUES (@id, @company, @item, @warehouse, @lot, @status, @movement, @quantity, @cost, @unitCost, @postingDate, @documentDate, @line, @journal, @partyRole, @reversalOf, @command, @at, @by)
             """,
             new Dictionary<string, object?>
             {
@@ -275,6 +280,7 @@ internal static class LedgerStore
                 ["documentDate"] = header.DocumentDate.Value,
                 ["line"] = entry.SourceLineId,
                 ["journal"] = journalEntryId,
+                ["partyRole"] = header.PartyRoleId,
                 ["reversalOf"] = entry.ReversalOfEntryId,
                 ["command"] = commandId,
                 ["at"] = recordedAt,

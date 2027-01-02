@@ -30,11 +30,14 @@ one, can do the same.
 | `20261230221747_AddressAndContact` | `kernel.site` |
 | `20261231122819_PartyRole` | `kernel.item_company`, `kernel.address` |
 | `20270101063416_DocumentContractPurchaseOrder` | `kernel.document`, `kernel.document_line`; also builds an index on `kernel.document` |
+| `20270102164948_ModulePosting` | `kernel.inventory_entry`, `kernel.journal_line`; also builds an index on each |
 
 The examples come from the server log of one Themis.Migrator run on an empty PostgreSQL 16 database with
 `log_min_messages = debug1`, which names each index build and each table check. How long they take at a realistic size has
-not been measured, but for one: the new checks of `20270101063416_DocumentContractPurchaseOrder` on one million document lines took about 170 ms on one
-development machine with the rows just written. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
+not been measured, but for two, on one development machine with the rows just written: the new checks of `20270101063416_DocumentContractPurchaseOrder` on one million document lines took about 170 ms, and the changes of
+`20270102164948_ModulePosting` to one million inventory entries and two million journal lines about 1 second. **No document can be created, changed or posted from the
+first statement of `ModulePosting` until it commits.** It locks six tables against reading and writing (ACCESS EXCLUSIVE), in this order: `kernel.document_type`, `kernel.posting_profile_rule`, `kernel.account`,
+`kernel.document_link`, `kernel.inventory_entry` and `kernel.journal_line`; `kernel.party_role` can be read and not changed. It writes `posting_profile_rule` anew as a whole, which is a small table, and neither ledger table. Run Themis.Migrator with the host stopped, and time the upgrade on a copy of the database first. On a
 new installation they all run on empty tables.
 
 ## Run the migrator before the new host
@@ -266,6 +269,28 @@ There is no migration, no new permission and no new setting. What changes is tha
 - **A stored answer can outlive the erasure.** The answer of an earlier command on an order holds the texts until it expires: 7 days unless the setting `idempotency.retention_days` says otherwise (1 to 90). A backup made before the erasure holds them too.
 - An order that became open before this release beside a role, warehouse or item row that is Inactive now stays as it is. Its RELEASE is refused; reactivate the row or change or cancel the order.
 - When the supplier of such an order is anonymised, its erased Incoterm place can be neither replaced nor removed: PURCHASE_ORDER.UPDATE with a new place answers 422 `party_anonymised`. Cancel the order.
+
+## Goods receipts: map two account roles before release 6-4
+
+Milestone 3, release 6-1 prepares the posting of goods receipts. It adds no command and no permission, and no role needs a change. It adds two account roles of the posting profile:
+
+| Role | Account | Used for |
+|---|---|---|
+| `GOODS_RECEIVED_NOT_INVOICED` | a control account, usually a liability | what was received and not yet invoiced |
+| `RECEIPT_REVERSAL_DIFFERENCE` | an account that is no control account | the difference between what a receipt cost and what its reversal takes out |
+
+**Map both after this release and before release 6-4**, with POSTING_PROFILE_RULE.CREATE, for every item posting group that an Active Stocked item uses, from the first day of the earliest fiscal period that is not Closed. A
+rule without an item posting group maps every group. From release 6-4 on both roles count: a company that lacks a rule is then refused where the posting profile is checked, for example at ITEM.CREATE and FISCAL_PERIOD.SOFT_CLOSE (422
+`posting_profile_incomplete`).
+
+Themis.Migrator prints at the end of every run what is missing, and stops nothing:
+
+```
+Posting profile: 1 gap(s) for the goods receipt roles, which postings of goods receipts will need (D-71). Nothing is stopped.
+Posting profile: company SE01, role GOODS_RECEIVED_NOT_INVOICED, item group TRADE_GOODS, from 2026-01-01 (open-ended).
+```
+
+When nothing is missing it prints one line that says so. The invariant check has one more query, I-20, which ties the accrual to the receipts; it finds nothing before the first receipt is posted.
 
 ## A time zone stored in another letter case
 

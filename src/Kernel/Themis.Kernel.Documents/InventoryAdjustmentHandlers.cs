@@ -104,14 +104,14 @@ internal sealed class CreateInventoryAdjustmentHandler : ICommandHandler<CreateI
             return overLimit;
         }
 
-        Result<Guid?> warehouse = await DocumentDrafts.ResolveHeaderWarehouseAsync(unitOfWork, command.CompanyId, command.WarehouseId, cancellationToken);
+        Result<Guid?> warehouse = await DocumentDrafts.ResolveHeaderWarehouseAsync(unitOfWork, command.CompanyId, command.WarehouseId, acceptsBlocked: false, cancellationToken);
         if (warehouse.IsFailure)
         {
             return Result<InventoryAdjustmentView>.Failure(warehouse.Errors);
         }
 
         Guid id = EntityId.New();
-        Result<IReadOnlyList<DocumentLineRow>> lines = await DocumentDrafts.ResolveLinesAsync(unitOfWork, id, command.CompanyId, warehouse.Value, InventoryAdjustmentDrafts.Lines(command.Lines), packPurpose: null, cancellationToken);
+        Result<IReadOnlyList<DocumentLineRow>> lines = await DocumentDrafts.ResolveLinesAsync(unitOfWork, id, command.CompanyId, warehouse.Value, InventoryAdjustmentDrafts.Lines(command.Lines), packPurpose: null, acceptsBlocked: false, cancellationToken);
         if (lines.IsFailure)
         {
             return Result<InventoryAdjustmentView>.Failure(lines.Errors);
@@ -195,13 +195,13 @@ internal sealed class UpdateInventoryAdjustmentHandler : ICommandHandler<UpdateI
             return overLimit;
         }
 
-        Result<Guid?> warehouse = await DocumentDrafts.ResolveHeaderWarehouseAsync(unitOfWork, before.CompanyId, command.WarehouseId, cancellationToken);
+        Result<Guid?> warehouse = await DocumentDrafts.ResolveHeaderWarehouseAsync(unitOfWork, before.CompanyId, command.WarehouseId, acceptsBlocked: false, cancellationToken);
         if (warehouse.IsFailure)
         {
             return Result<InventoryAdjustmentView>.Failure(warehouse.Errors);
         }
 
-        Result<IReadOnlyList<DocumentLineRow>> wanted = await DocumentDrafts.ResolveLinesAsync(unitOfWork, before.Id, before.CompanyId, warehouse.Value, InventoryAdjustmentDrafts.Lines(command.Lines), packPurpose: null, cancellationToken);
+        Result<IReadOnlyList<DocumentLineRow>> wanted = await DocumentDrafts.ResolveLinesAsync(unitOfWork, before.Id, before.CompanyId, warehouse.Value, InventoryAdjustmentDrafts.Lines(command.Lines), packPurpose: null, acceptsBlocked: false, cancellationToken);
         if (wanted.IsFailure)
         {
             return Result<InventoryAdjustmentView>.Failure(wanted.Errors);

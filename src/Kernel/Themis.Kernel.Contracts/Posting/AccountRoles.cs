@@ -61,7 +61,7 @@ public sealed record AccountRoleDefinition(string Code, MappingKeys Keys, bool E
 }
 
 /// <summary>
-/// The account roles of Phases 0 to 2 (Phase 0 Specification, Posting profile: account roles and posting groups):
+/// The account roles of Phases 0 to 2, and the two of the goods receipt (D-91) (Phase 0 Specification, Posting profile: account roles and posting groups):
 /// system-defined, so a catalogue in code and no table (D-46). The persistence capability generates the database
 /// constraints for the role list, R-PP-06 and R-PP-04 from this catalogue, and an integration test proves the
 /// database agrees with it, so a role added here without its migration fails CI.
@@ -81,6 +81,12 @@ public static class AccountRoles
     public const string VatSettlement = "VAT_SETTLEMENT";
     public const string OpeningBalance = "OPENING_BALANCE";
 
+    /// <summary>The accrual of goods received and not yet invoiced (C-10, E-14; D-91): in the role list since milestone 3 step 6, release 6-1, and not counted under D-71 before the release that builds the goods receipt.</summary>
+    public const string GoodsReceivedNotInvoiced = "GOODS_RECEIVED_NOT_INVOICED";
+
+    /// <summary>What a reversed receipt leaves over when its goods are gone at another average (C-10, D-74 as amended); no command posts to it yet.</summary>
+    public const string ReceiptReversalDifference = "RECEIPT_REVERSAL_DIFFERENCE";
+
     /// <summary>The catalogue, in the order of the Specification's table.</summary>
     public static IReadOnlyList<AccountRoleDefinition> All { get; } =
     [
@@ -96,6 +102,8 @@ public static class AccountRoles
         new(InventoryAdjustment, MappingKeys.ItemPostingGroup | MappingKeys.ReasonCode, ExpectsControlAccount: false),
         new(VatSettlement, MappingKeys.None, ExpectsControlAccount: false),
         new(OpeningBalance, MappingKeys.None, ExpectsControlAccount: false),
+        new(GoodsReceivedNotInvoiced, MappingKeys.ItemPostingGroup, ExpectsControlAccount: true),
+        new(ReceiptReversalDifference, MappingKeys.ItemPostingGroup, ExpectsControlAccount: false),
     ];
 
     /// <summary>The keys in the Specification's ranking order (R-PP-01, D-19): party posting group and ship-to scope share the second rank, each role using at most one of them.</summary>

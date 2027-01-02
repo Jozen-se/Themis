@@ -45,7 +45,7 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
     internal readonly record struct Stock(decimal Quantity, decimal Value, decimal? Average);
 
     /// <summary>A line of the document: <paramref name="ToStatus"/> is set for a status change only.</summary>
-    private sealed record Line(Guid Id, int Number, Guid Item, Guid Warehouse, Guid? Lot, string Status, string? ToStatus, decimal Quantity, decimal? EnteredUnitCost, decimal? UnitCost, decimal? CostAmount);
+    private sealed record Line(Guid Id, int Number, Guid Item, Guid Warehouse, Guid? Lot, string Status, string? ToStatus, decimal Quantity, decimal? EnteredUnitCost, decimal? UnitCost, decimal? CostAmount, decimal? NetAmount);
 
     private sealed record Entry(Guid Id, Guid Line, Guid Item, Guid Warehouse, Guid? Lot, string Status, decimal Quantity, decimal Cost, decimal UnitCost);
 
@@ -66,8 +66,8 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
         // Printed at the end of the run also when it stays 0.
         counts.TryAdd(LastDecimal, 0);
         IReadOnlyList<Line> lines = await RowsAsync(connection,
-            "SELECT id, line_number, item_id, warehouse_id, lot_id, stock_status, to_stock_status, quantity_base, entered_unit_cost, unit_cost, cost_amount FROM kernel.document_line WHERE document_id = @document AND line_status <> 'Cancelled'",
-            reader => new Line(reader.GetGuid(0), reader.GetInt32(1), reader.GetGuid(2), reader.GetGuid(3), Nullable(reader, 4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetDecimal(7), reader.IsDBNull(8) ? null : reader.GetDecimal(8), reader.IsDBNull(9) ? null : reader.GetDecimal(9), reader.IsDBNull(10) ? null : reader.GetDecimal(10)),
+            "SELECT id, line_number, item_id, warehouse_id, lot_id, stock_status, to_stock_status, quantity_base, entered_unit_cost, unit_cost, cost_amount, line_net_amount FROM kernel.document_line WHERE document_id = @document AND line_status <> 'Cancelled'",
+            reader => new Line(reader.GetGuid(0), reader.GetInt32(1), reader.GetGuid(2), reader.GetGuid(3), Nullable(reader, 4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetDecimal(7), reader.IsDBNull(8) ? null : reader.GetDecimal(8), reader.IsDBNull(9) ? null : reader.GetDecimal(9), reader.IsDBNull(10) ? null : reader.GetDecimal(10), reader.IsDBNull(11) ? null : reader.GetDecimal(11)),
             cancellationToken, ("document", document));
         List<Entry> entries = await RowsAsync(connection,
             "SELECT e.id, e.source_line_id, e.item_id, e.warehouse_id, e.lot_id, e.stock_status, e.quantity_base, e.cost_amount, e.unit_cost FROM kernel.inventory_entry e JOIN kernel.document_line l ON l.id = e.source_line_id WHERE l.document_id = @document AND (e.reversal_of_entry_id IS NOT NULL) = @reversal",
@@ -113,7 +113,7 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
                 _lastCosted[(company.Id, line.Item)] = entry.Id;
             }
 
-            // E-01, E-02 and their reversals: the INVENTORY line carries the entry's cost, the other line the opposite; no cost, no lines (I-02, I-08).
+            // E-01, E-02, E-14 and the reversals: the INVENTORY line carries the entry's cost, the other line the opposite; no cost, no lines (I-02, I-08).
             decimal[] expected = movement.Cost == 0 ? [] : [movement.Cost, -movement.Cost];
             decimal[] actual = [.. journal[line.Id].OrderBy(row => row.Role == "INVENTORY" ? 0 : 1).Select(row => row.Amount)];
             if (!actual.SequenceEqual(expected) || (actual.Length > 0 && journal[line.Id].Count(row => row.Role == "INVENTORY") != 1))
@@ -164,8 +164,8 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
         {
             Stock before = _stock.GetValueOrDefault((company.Id, line.Item));
             decimal quantity = reversal ? -line.Quantity : line.Quantity;
-            // D-56, D-74: what comes back, comes back at the cost it left with.
-            decimal cost = reversal && quantity > 0 ? -_postedCost[line.Id] : Cost(before, quantity, line.EnteredUnitCost, company);
+            // D-56, D-74: what comes back, comes back at the cost it left with. D-91 (E-14): a goods receipt line costs its net amount, already in the company's minor units.
+            decimal cost = reversal && quantity > 0 ? -_postedCost[line.Id] : line.NetAmount ?? Cost(before, quantity, line.EnteredUnitCost, company);
             if (!reversal)
             {
                 _postedCost[line.Id] = cost;

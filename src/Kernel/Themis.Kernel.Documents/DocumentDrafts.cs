@@ -41,7 +41,7 @@ internal static class DocumentDrafts
             : null;
     }
 
-    public static async Task<Result<Guid?>> ResolveHeaderWarehouseAsync(IUnitOfWork unitOfWork, Guid companyId, Guid? warehouseId, CancellationToken cancellationToken)
+    public static async Task<Result<Guid?>> ResolveHeaderWarehouseAsync(IUnitOfWork unitOfWork, Guid companyId, Guid? warehouseId, bool acceptsBlocked, CancellationToken cancellationToken)
     {
         if (warehouseId is not { } warehouse)
         {
@@ -59,16 +59,17 @@ internal static class DocumentDrafts
         }
 
         // R-DOC-01 (milestone 2 step 7, P7-6): a plain check; POST decides on its read after the company row lock.
-        return found.Status == MasterDataStatus.Active
+        return Accepted(found.Status, acceptsBlocked)
             ? warehouse
-            : Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Warehouse {warehouse} is {found.Status}; a draft names only an Active warehouse.");
+            : Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Warehouse {warehouse} is {found.Status}; a draft names only {Wanted(acceptsBlocked)} warehouse.");
     }
 
     /// <summary>
     /// The lines as they will be stored: item snapshot, unit, quantity at the unit's decimals, base quantity, warehouse from the line or the
     /// header. A line may be in a pack unit only when the caller names the purpose the pack unit must have; the kernel's own types name none.
+    /// A type whose posting brings goods in also takes a Blocked item or warehouse (C-28, D-91), because Blocked stops new uses and not goods that are on their way.
     /// </summary>
-    public static async Task<Result<IReadOnlyList<DocumentLineRow>>> ResolveLinesAsync(IUnitOfWork unitOfWork, Guid documentId, Guid companyId, Guid? headerWarehouse, IReadOnlyList<DraftLine> inputs, ItemUnitPurpose? packPurpose, CancellationToken cancellationToken)
+    public static async Task<Result<IReadOnlyList<DocumentLineRow>>> ResolveLinesAsync(IUnitOfWork unitOfWork, Guid documentId, Guid companyId, Guid? headerWarehouse, IReadOnlyList<DraftLine> inputs, ItemUnitPurpose? packPurpose, bool acceptsBlocked, CancellationToken cancellationToken)
     {
         List<DocumentLineRow> lines = [];
         foreach (DraftLine input in inputs)
@@ -89,9 +90,9 @@ internal static class DocumentDrafts
             }
 
             // R-DOC-01 (milestone 2 step 7, P7-6): a plain check on the item's row in the company; POST decides after the company row lock.
-            if (item.Status != MasterDataStatus.Active)
+            if (!Accepted(item.Status, acceptsBlocked))
             {
-                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {input.LineNumber}: item {input.ItemId} is {item.Status} in the company; a draft line names only an Active item.", With(details, "itemId"));
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {input.LineNumber}: item {input.ItemId} is {item.Status} in the company; a draft line names only {Wanted(acceptsBlocked)} item.", With(details, "itemId"));
             }
 
             // D-76 (P12-7): a named lot is the item's; whether the item needs one is decided at POST. A lot is never deleted and keeps
@@ -128,9 +129,9 @@ internal static class DocumentDrafts
                 }
 
                 // R-DOC-01 (milestone 2 step 7, P7-6): a plain check; the header's warehouse was checked when it was resolved.
-                if (found.Status != MasterDataStatus.Active)
+                if (!Accepted(found.Status, acceptsBlocked))
                 {
-                    return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {input.LineNumber}: warehouse {warehouse} is {found.Status}; a draft line names only an Active warehouse.", With(details, "warehouseId"));
+                    return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {input.LineNumber}: warehouse {warehouse} is {found.Status}; a draft line names only {Wanted(acceptsBlocked)} warehouse.", With(details, "warehouseId"));
                 }
             }
 
@@ -240,6 +241,10 @@ internal static class DocumentDrafts
 
     /// <summary>A quantity at its unit's decimals, or without trailing zeros in a pack unit that is no unit of measure (D-37).</summary>
     internal static decimal AtUnit(decimal quantity, int? decimals) => decimals is { } scale ? DecimalRounding.AtScale(quantity, scale) : DecimalRounding.Trim(quantity);
+
+    private static bool Accepted(MasterDataStatus status, bool acceptsBlocked) => status == MasterDataStatus.Active || (acceptsBlocked && status == MasterDataStatus.Blocked);
+
+    private static string Wanted(bool acceptsBlocked) => acceptsBlocked ? "an Active or Blocked" : "an Active";
 
     private static decimal? Trimmed(decimal? value) => value is { } number ? DecimalRounding.Trim(number) : null;
 

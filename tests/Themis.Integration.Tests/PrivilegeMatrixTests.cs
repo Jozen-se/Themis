@@ -79,13 +79,13 @@ public sealed class PrivilegeMatrixTests
     }
 
     [Fact]
-    public void I_14_D_80_RR_88_P14_3_the_invariant_check_role_reads_the_13_tables_and_the_view_of_the_queries_and_inserts_into_its_two_result_tables_only()
+    public void I_14_D_80_RR_88_P14_3_the_invariant_check_role_reads_the_14_tables_and_the_view_of_the_queries_and_inserts_into_its_two_result_tables_only()
     {
         Assert.All(KernelPrivilegeMatrix.InvariantCheck, grant => Assert.Equal("themis_invariant", grant.Role));
         Assert.All(KernelPrivilegeMatrix.InvariantCheck, grant => Assert.Null(grant.UpdateColumns));
         Assert.Equal(
             [
-                "kernel.account Select", "kernel.company Select", "kernel.document Select", "kernel.document_line Select", "kernel.document_type Select",
+                "kernel.account Select", "kernel.company Select", "kernel.document Select", "kernel.document_line Select", "kernel.document_link Select", "kernel.document_type Select",
                 "kernel.fiscal_period Select", "kernel.invariant_finding Select,Insert", "kernel.invariant_run Select,Insert", "kernel.inventory_entry Select",
                 "kernel.item Select", "kernel.item_cost_state Select", "kernel.journal_entry Select", "kernel.journal_line Select", "kernel.number_series Select",
                 "kernel.stock_balance Select", "reporting.stock_by_warehouse Select",

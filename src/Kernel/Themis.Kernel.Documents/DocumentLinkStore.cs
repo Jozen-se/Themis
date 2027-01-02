@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using Themis.Kernel.Contracts.Documents;
 using Themis.Kernel.Contracts.Persistence;
@@ -37,8 +38,23 @@ internal static class DocumentLinkStore
             ORDER BY k.id
             """,
             new Dictionary<string, object?> { ["document"] = documentId },
-            reader => new ModuleDocumentLink(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetGuid(3), reader.GetGuid(4), reader.GetGuid(5), Enum.Parse<DocumentLinkType>(reader.GetString(6)),
-                DecimalRounding.Trim(reader.GetDecimal(7)), reader.IsDBNull(8) ? null : DecimalRounding.Trim(reader.GetDecimal(8))),
+            ReadLink,
+            cancellationToken);
+
+    /// <summary>The links from a line of the document, in id order, with the type and the status of the document each leads to (D-91, S6-4).</summary>
+    public static Task<IReadOnlyList<ModuleSourceLink>> FromDocumentAsync(IUnitOfWork unitOfWork, Guid documentId, CancellationToken cancellationToken) =>
+        unitOfWork.QueryAsync(DatabaseRole.Kernel,
+            """
+            SELECT k.id, k.company_id, f.document_id, k.from_line_id, t.document_id, k.to_line_id, k.link_type, k.quantity_base, k.amount, d.document_type, d.status
+            FROM kernel.document_line f
+            JOIN kernel.document_link k ON k.from_line_id = f.id
+            JOIN kernel.document_line t ON t.id = k.to_line_id
+            JOIN kernel.document d ON d.id = t.document_id
+            WHERE f.document_id = @document
+            ORDER BY k.id
+            """,
+            new Dictionary<string, object?> { ["document"] = documentId },
+            reader => new ModuleSourceLink(ReadLink(reader), reader.GetString(9), DocumentStatusCode.From(reader.GetString(10))),
             cancellationToken);
 
     /// <summary>R-AUD-01: a link has an audit event of its own and no outbox event; the event of the command's document tells what happened.</summary>
@@ -54,4 +70,8 @@ internal static class DocumentLinkStore
         DocumentAudit.Add(changes, "version", null, "1");
         return changes;
     }
+
+    private static ModuleDocumentLink ReadLink(DbDataReader reader) =>
+        new(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetGuid(3), reader.GetGuid(4), reader.GetGuid(5), Enum.Parse<DocumentLinkType>(reader.GetString(6)),
+            DecimalRounding.Trim(reader.GetDecimal(7)), reader.IsDBNull(8) ? null : DecimalRounding.Trim(reader.GetDecimal(8)));
 }

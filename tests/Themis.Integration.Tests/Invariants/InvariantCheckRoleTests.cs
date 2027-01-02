@@ -33,6 +33,7 @@ public sealed class InvariantCheckRoleTests : IAsyncLifetime
         ["I-17"] = "company_id, journal_entry_id, journal_line_id, account_id, violation",
         ["I-18"] = "company_id, entity_id, table_name, violation",
         ["I-19"] = "company_id, entity_id, table_name, violation",
+        ["I-20"] = "company_id, part, source_line_id, posting_date, amount, expected, txn_amount, expected_txn",
     };
 
     private readonly PostgresFixture _db;

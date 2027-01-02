@@ -21,13 +21,20 @@ public abstract class PurchaseDocumentTestBase : IAsyncLifetime
 
     private protected PurchaseProbeData Data { get; private set; } = null!;
 
+    /// <summary>Holds a command after a call of the contract, with the locks taken so far; new for every test.</summary>
+    private protected DocumentCallHold Hold { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
         await _db.ResetAsync(Ct);
         DocumentScript script = new();
-        Host = await _db.StartHostAsync(new DocumentCallHold(), PurchaseProbeData.Register(script));
+        Host = await _db.StartHostAsync(Hold, PurchaseProbeData.Register(script));
         Data = await PurchaseProbeData.CreateAsync(Host, script, Ct);
+        await SetupAsync();
     }
+
+    /// <summary>What a test class adds to the data of every test.</summary>
+    private protected virtual Task SetupAsync() => Task.CompletedTask;
 
     public async ValueTask DisposeAsync()
     {
