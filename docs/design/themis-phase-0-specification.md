@@ -1,6 +1,6 @@
 <!-- SNAPSHOT. Do not edit by hand. Regenerate from the live document. -->
 
-> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 671, taken 2027-01-02.
+> **Snapshot** of the live document *Themis Phase 0 Specification* (https://claude.ai/code/artifact/237492a8-0f0a-4e9d-a8da-44f65de0a56b), revision 673, taken 2027-01-02.
 > The live document is authoritative; this copy exists so that code review and offline reading can cite rule IDs
 > without leaving the repository. Where this copy and the live document differ, the live document wins.
 > Diagrams are not reproduced; their captions are kept in place.
@@ -1266,7 +1266,7 @@ These mappings are configuration data in a localisation package, not code. They 
 
 ## Invariants Claude Code must test
 
-Nineteen invariants define "the books are correct". Each is an automated test after every command in property-based test runs, and a nightly check in production; any failure stops period close: CLOSE checks I-06 and I-07 itself and refuses while the latest invariant check run has a finding that counts for the company or is too old (milestone 2 step 14, D-80).
+Twenty invariants define "the books are correct". Each is an automated test after every command in property-based test runs, and a nightly check in production; any failure stops period close: CLOSE checks I-06 and I-07 itself and refuses while the latest invariant check run has a finding that counts for the company or is too old (milestone 2 step 14, D-80).
 
 | ID | Invariant | Protects |
 |---|---|---|
@@ -1289,6 +1289,7 @@ Nineteen invariants define "the books are correct". Each is an automated test af
 | I-17 | No JournalLine without an account role is on a control account. | R-ACC-01, D-75 |
 | I-18 | Every InventoryEntry and StockBalance row of a lot-tracked item names a lot, and no such row of an item that is not lot-tracked names one. That the lot is of the row’s item is held by a foreign key. | R-INV-01, D-76 |
 | I-19 | An InventoryEntry names the item, warehouse and lot of its document line. A document line has a to-status only when its document is a stock status change. A Cancelled line has no entries. For each line that is not Cancelled of a Posted or Reversed stock status change, the entries that are not reversing entries are exactly two: one out of the line’s stock status and one into its to-status, with opposite quantities of the line’s base quantity and the same item, warehouse and lot. | R-INV-01, R-INV-08, D-76 |
+| I-20 | For every document line of a type whose registry row declares the movement type Receipt (in an installation the goods receipt) and whose cost is not 0: the journal lines in role GOODS_RECEIVED_NOT_INVOICED that carry the line as their source line sum, in company currency, to minus the cost of the line’s original Receipt entry up to the reversal’s posting date and to 0 from it; in transaction currency they sum to minus the line net amount stored on the document line, and to 0 from the reversal. Per company and at any date, in company currency: the lines in roles GOODS_RECEIVED_NOT_INVOICED and RECEIPT_REVERSAL_DIFFERENCE together equal minus the cost of all inventory entries of documents of such types, receipts and their reversals together. A difference is never on the accrual. (Phase 1 Specification, part 1, section 9, C-11; built from milestone 3 step 6, D-91.) | R-INV-06, R-ACC-01, D-81 |
 
 **Scenario catalogue** (RR-17, RR-20; D-73). One row per scenario; its step-by-step script is written when its phase is specified and becomes that phase’s acceptance test.
 

@@ -103,11 +103,13 @@ public sealed class PostingProfileValidatorTests
     [Fact]
     public void The_account_role_catalogue_is_the_specifications_table()
     {
-        Assert.Equal(12, AccountRoles.All.Count);
-        Assert.Equal(["INVENTORY", "RECEIVABLES", "OUTPUT_VAT"], AccountRoles.All.Where(r => r.ExpectsControlAccount).Select(r => r.Code));
+        Assert.Equal(14, AccountRoles.All.Count);
+        Assert.Equal(["INVENTORY", "RECEIVABLES", "OUTPUT_VAT", "GOODS_RECEIVED_NOT_INVOICED"], AccountRoles.All.Where(r => r.ExpectsControlAccount).Select(r => r.Code));
         Assert.Equal(MappingKeys.ItemPostingGroup | MappingKeys.ReasonCode, AccountRoles.Get("INVENTORY_ADJUSTMENT").Keys);
         Assert.Equal(MappingKeys.ItemPostingGroup | MappingKeys.ShipToScope | MappingKeys.TaxCode, AccountRoles.Get("REVENUE").Keys);
         Assert.Equal(MappingKeys.None, AccountRoles.Get("BANK").Keys);
+        Assert.Equal(MappingKeys.ItemPostingGroup, AccountRoles.Get("GOODS_RECEIVED_NOT_INVOICED").Keys);
+        Assert.Equal(MappingKeys.ItemPostingGroup, AccountRoles.Get("RECEIPT_REVERSAL_DIFFERENCE").Keys);
         // Each role uses at most one of party posting group and ship-to scope (resolution step 2).
         Assert.All(AccountRoles.All, r => Assert.False(r.Uses(MappingKeys.PartyPostingGroup) && r.Uses(MappingKeys.ShipToScope)));
         Assert.False(AccountRoles.Contains("inventory"));

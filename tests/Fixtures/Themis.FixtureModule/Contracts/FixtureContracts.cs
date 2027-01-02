@@ -42,6 +42,11 @@ public static class FixtureContracts
         new CommandRoute<CancelOrder, FixtureDocument>("/v1/fixture/orders/{id}/cancel"),
         new CommandRoute<CreateReceiptFromOrder, FixtureDocument>("/v1/fixture/receipts"),
         new CommandRoute<AcceptReceipt, FixtureDocument>("/v1/fixture/receipts/{id}/accept"),
+        new CommandRoute<CreatePurchase, FixtureDocument>("/v1/fixture/purchases"),
+        new CommandRoute<ReleasePurchase, FixtureDocument>("/v1/fixture/purchases/{id}/release"),
+        new CommandRoute<CreateGoodsReceipt, FixtureDocument>("/v1/fixture/goods-receipts"),
+        new CommandRoute<UpdateGoodsReceipt, FixtureDocument>("/v1/fixture/goods-receipts/{id}/update"),
+        new CommandRoute<PostGoodsReceipt, FixtureDocument>("/v1/fixture/goods-receipts/{id}/post"),
     ];
 }
 

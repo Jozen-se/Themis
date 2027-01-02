@@ -15,7 +15,7 @@ public sealed record PostingEventDefinition(string Id, string Description, strin
 
 /// <summary>
 /// The posting event catalogue (Specification, Completeness; D-71, P5-3, P5-17): a code list of the posting events E-01 to
-/// E-13 with their document types, roles and item types. A role counts for R-PP-05 only when an event whose document type
+/// E-14 with their document types, roles and item types. A role counts for R-PP-05 only when an event whose document type
 /// is built resolves it (D-67), and for an item posting group only when an Active ItemCompany row of an item whose type can
 /// produce that event uses the group. ROUNDING (E-10, any entry) is not counted while every entry is in the company
 /// currency (D-65); it counts from the release that allows postings in a foreign currency (P5-3). A test ties the counted
@@ -49,6 +49,8 @@ public static class PostingEvents
         new("E-11", "Realised exchange difference (at settlement)", null, [AccountRoles.Receivables, AccountRoles.RealisedFx], []),
         new("E-12", "VAT settlement", "VAT_SETTLEMENT", [AccountRoles.OutputVat, AccountRoles.VatSettlement], []),
         new("E-13", "Opening open item", "OPENING_OPEN_ITEMS", [AccountRoles.Receivables, AccountRoles.OpeningBalance], []),
+        // D-91 (S6-14): not built, because no kernel type posts it; the release that builds the goods receipt's POST derives the built types from the combined catalogue.
+        new("E-14", "Goods receipt", "GOODS_RECEIPT", [AccountRoles.Inventory, AccountRoles.GoodsReceivedNotInvoiced], Stocked),
     ];
 
     /// <summary>The events whose document type is built (D-67).</summary>

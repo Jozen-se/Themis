@@ -46,6 +46,16 @@ internal static class FixtureModuleServices
         services.AddScoped<IScopeResolver<CancelOrder>, FixtureDocumentScopeResolver>();
         services.AddScoped<IScopeResolver<CreateReceiptFromOrder>, FixtureDocumentScopeResolver>();
         services.AddScoped<IScopeResolver<AcceptReceipt>, FixtureDocumentScopeResolver>();
+        // Milestone 3 step 6 (D-91, S6-3): a purchase and a goods receipt that posts, over the post call of the contract.
+        services.AddScoped<ICommandHandler<CreatePurchase, FixtureDocument>, CreatePurchaseHandler>();
+        services.AddScoped<ICommandHandler<ReleasePurchase, FixtureDocument>, ReleasePurchaseHandler>();
+        services.AddScoped<ICommandHandler<CreateGoodsReceipt, FixtureDocument>, CreateGoodsReceiptHandler>();
+        services.AddScoped<ICommandHandler<UpdateGoodsReceipt, FixtureDocument>, UpdateGoodsReceiptHandler>();
+        services.AddScoped<ICommandHandler<PostGoodsReceipt, FixtureDocument>, PostGoodsReceiptHandler>();
+        services.AddScoped<IScopeResolver<ReleasePurchase>, GoodsReceiptScopeResolver>();
+        services.AddScoped<IScopeResolver<CreateGoodsReceipt>, GoodsReceiptScopeResolver>();
+        services.AddScoped<IScopeResolver<UpdateGoodsReceipt>, GoodsReceiptScopeResolver>();
+        services.AddScoped<IScopeResolver<PostGoodsReceipt>, GoodsReceiptScopeResolver>();
         return services;
     }
 }

@@ -85,8 +85,8 @@ public sealed class DocumentListAndLinkTests : PurchaseDocumentTestBase, IClassF
 
         ModuleDocumentLink link = await LinkedAsync(source, 1, quantity: 2m, amount: 20.5m);
 
-        ModuleDocument target = await Data.FindAsync(link.FromDocumentId);
-        Assert.Equal((target.Lines[0].Id, source.Id, source.Lines[1].Id, DocumentLinkType.Fulfils, 2m, 20.5m), (link.FromLineId, link.ToDocumentId, link.ToLineId, link.LinkType, link.QuantityBase, link.Amount));
+        ModuleDocument target = await Data.FindAsync(link.ToDocumentId);
+        Assert.Equal((source.Id, source.Lines[1].Id, target.Lines[0].Id, DocumentLinkType.Fulfils, 2m, 20.5m), (link.FromDocumentId, link.FromLineId, link.ToLineId, link.LinkType, link.QuantityBase, link.Amount));
         foreach (Guid side in new[] { source.Id, target.Id })
         {
             await using IKernelUnitOfWork unitOfWork = await Data.OpenAsync();
@@ -94,7 +94,30 @@ public sealed class DocumentListAndLinkTests : PurchaseDocumentTestBase, IClassF
         }
 
         JsonObject audit = await Data.AuditAsync(link.Id, "DocumentLink");
-        Assert.Equal((source.Lines[1].Id.ToString(), "2", "20.5"), (audit["toLineId"]!["after"]!.GetValue<string>(), audit["quantityBase"]!["after"]!.GetValue<string>(), audit["amount"]!["after"]!.GetValue<string>()));
+        Assert.Equal((source.Lines[1].Id.ToString(), "2", "20.5"), (audit["fromLineId"]!["after"]!.GetValue<string>(), audit["quantityBase"]!["after"]!.GetValue<string>(), audit["amount"]!["after"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task S6_5_SourceLinksAsync_counts_the_links_from_the_sources_lines_with_the_status_of_the_other_document_and_not_one_written_the_other_way()
+    {
+        ModuleDocument source = await Data.DraftAsync(Data.Line(1), Data.Line(2));
+        ModuleDocumentLink link = await LinkedAsync(source, 1, quantity: 2m);
+        ModuleDocumentLink wrongWay = await Data.SucceedAsync(async (documents, context) =>
+        {
+            Succeeded(await documents.LockSourceAsync(context, Type, source.Id, [source.Lines[0].Id], Ct));
+            ModuleDocument created = Succeeded(await documents.CreateAsync(context, Type, "CREATE", Data.OfSupplier, [Data.Line()], null, Ct));
+            return await documents.CreateLinkAsync(context, new ModuleDocumentLinkInput(LifecycleTestData.Se01, created.Lines[0].Id, source.Lines[0].Id, DocumentLinkType.Fulfils, 1m), Ct);
+        });
+
+        IReadOnlyList<ModuleSourceLink> counted = await Data.SucceedAsync(async (documents, context) =>
+        {
+            Succeeded(await documents.LockSourceAsync(context, Type, source.Id, [], Ct));
+            return Result<IReadOnlyList<ModuleSourceLink>>.Success(await documents.SourceLinksAsync(context, source.Id, Ct));
+        });
+
+        // The contract does not refuse the wrong direction: a limit, recorded in docs/development.md. What counts a receipt must not see it.
+        Assert.Equal([new ModuleSourceLink(link, Type, (await Data.FindAsync(link.ToDocumentId)).Status)], counted);
+        Assert.Equal(source.Id, wrongWay.ToDocumentId);
     }
 
     [Fact]
@@ -155,12 +178,12 @@ public sealed class DocumentListAndLinkTests : PurchaseDocumentTestBase, IClassF
         return Succeeded(await Data.Documents.ListAsync(unitOfWork, Type, company, statuses, partyRole, after, limit, Ct));
     }
 
-    /// <summary>A new document whose line 1 fulfils a line of the source, as a goods receipt does.</summary>
+    /// <summary>A new document whose line 1 is linked from a line of the source, in the direction of a goods receipt: from the order line to the receipt line (S6-5).</summary>
     private Task<ModuleDocumentLink> LinkedAsync(ModuleDocument source, int line, decimal quantity = 1m, decimal? amount = null) => Data.SucceedAsync(async (documents, context) =>
     {
         Succeeded(await documents.LockSourceAsync(context, Type, source.Id, [source.Lines[line].Id], Ct));
         ModuleDocument created = Succeeded(await documents.CreateAsync(context, Type, "CREATE", Data.OfSupplier, [Data.Line()], null, Ct));
-        return await documents.CreateLinkAsync(context, new ModuleDocumentLinkInput(LifecycleTestData.Se01, created.Lines[0].Id, source.Lines[line].Id, DocumentLinkType.Fulfils, quantity, amount), Ct);
+        return await documents.CreateLinkAsync(context, new ModuleDocumentLinkInput(LifecycleTestData.Se01, source.Lines[line].Id, created.Lines[0].Id, DocumentLinkType.Fulfils, quantity, amount), Ct);
     });
 
     private Task<string> LinkRefusalAsync(ModuleDocument source, Guid toLine, decimal quantity) => Data.RefusalAsync(async (documents, context) =>

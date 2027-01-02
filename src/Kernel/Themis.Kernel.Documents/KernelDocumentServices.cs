@@ -14,7 +14,7 @@ internal static class KernelDocumentServices
     public static IServiceCollection AddKernelDocuments(this IServiceCollection services)
     {
         // C-17 (P31-5): the kernel's document types with those of every module the composition root registers as ModuleDocumentTypes.
-        services.AddSingleton(provider => new DocumentTypeCatalogue(provider.GetServices<ModuleDocumentTypes>()));
+        services.TryAddSingleton(provider => new DocumentTypeCatalogue(provider.GetServices<ModuleDocumentTypes>()));
         services.AddSingleton<IDocumentStateMachine, DocumentStateMachine>();
         services.AddSingleton<INumberSeriesService, NumberSeriesService>();
         // S5-7 (D-90): the classified fields, which the contract below keeps out of its events; the same registration as beside the audit store.

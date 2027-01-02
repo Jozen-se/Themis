@@ -61,6 +61,9 @@ internal sealed class JournalLine
 
     public Guid? SourceLineId { get; init; }
 
+    /// <summary>The party role of the document that posted the row (C-20, D-91); empty for a document without one and for every row written before it.</summary>
+    public Guid? PartyRoleId { get; init; }
+
     public string Extension { get; init; } = "{}";
 }
 
@@ -94,6 +97,9 @@ internal sealed class InventoryEntry
     public required Guid SourceLineId { get; init; }
 
     public Guid? JournalEntryId { get; init; }
+
+    /// <summary>The party role of the document that posted the row (C-20, D-91); empty for a document without one and for every row written before it.</summary>
+    public Guid? PartyRoleId { get; init; }
 
     public Guid? ReversalOfEntryId { get; init; }
 

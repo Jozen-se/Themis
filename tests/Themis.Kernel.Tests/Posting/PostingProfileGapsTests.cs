@@ -27,7 +27,7 @@ public sealed class PostingProfileGapsTests
     private static readonly string[] SpecificationDocumentTypes =
     [
         "MANUAL_JOURNAL", "INVENTORY_ADJUSTMENT", "STOCK_STATUS_CHANGE", "SALES_ORDER", "DELIVERY", "CUSTOMER_INVOICE",
-        "CREDIT_NOTE", "CUSTOMER_PAYMENT", "CUSTOMER_RETURN", "VAT_SETTLEMENT", "OPENING_OPEN_ITEMS",
+        "CREDIT_NOTE", "CUSTOMER_PAYMENT", "CUSTOMER_RETURN", "VAT_SETTLEMENT", "OPENING_OPEN_ITEMS", "GOODS_RECEIPT",
     ];
 
     private static BusinessDate D(string iso) => BusinessDate.Parse(iso);
@@ -84,6 +84,22 @@ public sealed class PostingProfileGapsTests
     }
 
     [Fact]
+    public void D_91_D_71_E_14_names_GOODS_RECEIPT_which_is_not_built_so_its_accrual_role_and_the_reversal_difference_are_not_counted()
+    {
+        PostingEventDefinition receipt = Assert.Single(PostingEvents.All, posting => posting.Id == "E-14");
+
+        Assert.Equal("GOODS_RECEIPT", receipt.DocumentType);
+        Assert.Equal([AccountRoles.Inventory, AccountRoles.GoodsReceivedNotInvoiced], receipt.Roles);
+        Assert.DoesNotContain("GOODS_RECEIPT", PostingEvents.BuiltDocumentTypes);
+        Assert.DoesNotContain(receipt, PostingEvents.Built);
+        foreach (string role in new[] { AccountRoles.GoodsReceivedNotInvoiced, AccountRoles.ReceiptReversalDifference })
+        {
+            Assert.False(PostingEvents.IsCounted(role));
+            Assert.All(Enum.GetValues<ItemType>(), type => Assert.DoesNotContain(role, PostingEvents.CountedRolesFor(type)));
+        }
+    }
+
+    [Fact]
     public void P5_3_D_65_ROUNDING_of_E_10_is_not_counted_in_Phase_0()
     {
         PostingEventDefinition rounding = Assert.Single(PostingEvents.All, posting => posting.Id == "E-10");
@@ -94,9 +110,9 @@ public sealed class PostingProfileGapsTests
     }
 
     [Fact]
-    public void P5_3_D_71_the_catalogue_holds_E_01_to_E_13_in_order_with_Specification_document_types_and_known_roles()
+    public void P5_3_D_71_D_91_the_catalogue_holds_E_01_to_E_14_in_order_with_Specification_document_types_and_known_roles()
     {
-        Assert.Equal(Enumerable.Range(1, 13).Select(n => $"E-{n:00}"), PostingEvents.All.Select(posting => posting.Id));
+        Assert.Equal(Enumerable.Range(1, 14).Select(n => $"E-{n:00}"), PostingEvents.All.Select(posting => posting.Id));
         foreach (PostingEventDefinition posting in PostingEvents.All)
         {
             Assert.True(posting.DocumentType is null || SpecificationDocumentTypes.Contains(posting.DocumentType, StringComparer.Ordinal), $"{posting.Id}: {posting.DocumentType}");

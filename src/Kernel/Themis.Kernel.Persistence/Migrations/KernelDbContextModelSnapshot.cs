@@ -771,6 +771,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("gapless");
 
+                    b.PrimitiveCollection<string[]>("MovementTypes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("character varying(20)[]")
+                        .HasColumnName("movement_types")
+                        .HasDefaultValueSql("'{}'::character varying[]");
+
                     b.Property<string>("NumberAssigned")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -815,6 +822,8 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("document_type", "kernel", t =>
                         {
+                            t.HasCheckConstraint("ck_document_type_movement_types", "movement_types <@ ARRAY['AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn', 'Receipt']::character varying[] AND (cardinality(movement_types) = 0 OR posts_inventory)");
+
                             t.HasCheckConstraint("ck_document_type_number_assigned", "number_assigned IN ('OnCreate', 'OnPost', 'NumberingOnly')");
 
                             t.HasCheckConstraint("ck_document_type_numbering_only", "number_assigned <> 'NumberingOnly' OR (posts_inventory = false AND posts_general_ledger = false AND party_role IS NULL)");
@@ -3929,6 +3938,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("movement_type");
 
+                    b.Property<Guid?>("PartyRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_role_id");
+
                     b.Property<DateOnly>("PostingDate")
                         .HasColumnType("date")
                         .HasColumnName("posting_date");
@@ -3984,6 +3997,10 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.HasIndex("LotId", "ItemId");
 
+                    b.HasIndex("PartyRoleId", "CompanyId")
+                        .HasDatabaseName("ix_inventory_entry_party_role")
+                        .HasFilter("party_role_id IS NOT NULL");
+
                     b.HasIndex("SourceLineId", "CompanyId");
 
                     b.HasIndex("WarehouseId", "CompanyId");
@@ -3999,7 +4016,7 @@ namespace Themis.Kernel.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_inventory_entry_journal_entry", "cost_amount = 0 OR journal_entry_id IS NOT NULL");
 
-                            t.HasCheckConstraint("ck_inventory_entry_movement_type", "movement_type IN ('AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn')");
+                            t.HasCheckConstraint("ck_inventory_entry_movement_type", "movement_type IN ('AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn', 'Receipt')");
 
                             t.HasCheckConstraint("ck_inventory_entry_quantity", "quantity_base <> 0");
 
@@ -4219,6 +4236,10 @@ namespace Themis.Kernel.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
 
+                    b.Property<Guid?>("PartyRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_role_id");
+
                     b.Property<Guid?>("PostingRuleId")
                         .HasColumnType("uuid")
                         .HasColumnName("posting_rule_id");
@@ -4258,6 +4279,10 @@ namespace Themis.Kernel.Persistence.Migrations
                     b.HasIndex("JournalEntryId", "LineNumber")
                         .IsUnique()
                         .HasDatabaseName("ux_journal_line_entry_number");
+
+                    b.HasIndex("PartyRoleId", "CompanyId")
+                        .HasDatabaseName("ix_journal_line_party_role")
+                        .HasFilter("party_role_id IS NOT NULL");
 
                     b.HasIndex("SourceLineId", "CompanyId");
 
@@ -4310,7 +4335,7 @@ namespace Themis.Kernel.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("boolean")
                         .HasColumnName("expects_control")
-                        .HasComputedColumnSql("account_role IN ('INVENTORY', 'RECEIVABLES', 'OUTPUT_VAT')", true);
+                        .HasComputedColumnSql("account_role IN ('INVENTORY', 'RECEIVABLES', 'OUTPUT_VAT', 'GOODS_RECEIVED_NOT_INVOICED')", true);
 
                     b.Property<string>("Extension")
                         .IsRequired()
@@ -4381,9 +4406,9 @@ namespace Themis.Kernel.Persistence.Migrations
 
                     b.ToTable("posting_profile_rule", "kernel", t =>
                         {
-                            t.HasCheckConstraint("ck_posting_profile_rule_account_role", "account_role IN ('INVENTORY', 'COGS', 'REVENUE', 'RECEIVABLES', 'OUTPUT_VAT', 'BANK', 'PAYMENT_DIFFERENCE', 'REALISED_FX', 'ROUNDING', 'INVENTORY_ADJUSTMENT', 'VAT_SETTLEMENT', 'OPENING_BALANCE')");
+                            t.HasCheckConstraint("ck_posting_profile_rule_account_role", "account_role IN ('INVENTORY', 'COGS', 'REVENUE', 'RECEIVABLES', 'OUTPUT_VAT', 'BANK', 'PAYMENT_DIFFERENCE', 'REALISED_FX', 'ROUNDING', 'INVENTORY_ADJUSTMENT', 'VAT_SETTLEMENT', 'OPENING_BALANCE', 'GOODS_RECEIVED_NOT_INVOICED', 'RECEIPT_REVERSAL_DIFFERENCE')");
 
-                            t.HasCheckConstraint("ck_posting_profile_rule_keys_by_role", "(account_role = 'INVENTORY' AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'COGS' AND party_posting_group IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'REVENUE' AND party_posting_group IS NULL AND reason_code IS NULL) OR (account_role = 'RECEIVABLES' AND item_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'OUTPUT_VAT' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND reason_code IS NULL) OR (account_role = 'BANK' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'PAYMENT_DIFFERENCE' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'REALISED_FX' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'ROUNDING' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'INVENTORY_ADJUSTMENT' AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL) OR (account_role = 'VAT_SETTLEMENT' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'OPENING_BALANCE' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL)");
+                            t.HasCheckConstraint("ck_posting_profile_rule_keys_by_role", "(account_role = 'INVENTORY' AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'COGS' AND party_posting_group IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'REVENUE' AND party_posting_group IS NULL AND reason_code IS NULL) OR (account_role = 'RECEIVABLES' AND item_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'OUTPUT_VAT' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND reason_code IS NULL) OR (account_role = 'BANK' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'PAYMENT_DIFFERENCE' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'REALISED_FX' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'ROUNDING' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'INVENTORY_ADJUSTMENT' AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL) OR (account_role = 'VAT_SETTLEMENT' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'OPENING_BALANCE' AND item_posting_group IS NULL AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'GOODS_RECEIVED_NOT_INVOICED' AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL) OR (account_role = 'RECEIPT_REVERSAL_DIFFERENCE' AND party_posting_group IS NULL AND ship_to_scope IS NULL AND tax_code_id IS NULL AND reason_code IS NULL)");
 
                             t.HasCheckConstraint("ck_posting_profile_rule_party_posting_group", "party_posting_group IS NULL OR party_posting_group IN ('Domestic', 'EU', 'NonEU')");
 
@@ -5316,6 +5341,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_inventory_entry_lot_item");
 
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.PartyRole", null)
+                        .WithMany()
+                        .HasForeignKey("PartyRoleId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inventory_entry_party_role_company");
+
                     b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentLine", null)
                         .WithMany()
                         .HasForeignKey("SourceLineId", "CompanyId")
@@ -5418,6 +5450,13 @@ namespace Themis.Kernel.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_journal_line_entry_company");
+
+                    b.HasOne("Themis.Kernel.Persistence.Entities.Organisation.PartyRole", null)
+                        .WithMany()
+                        .HasForeignKey("PartyRoleId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_journal_line_party_role_company");
 
                     b.HasOne("Themis.Kernel.Persistence.Entities.Documents.DocumentLine", null)
                         .WithMany()

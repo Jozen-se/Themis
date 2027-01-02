@@ -1070,23 +1070,25 @@ draft: an Active company, the line limit, Active items and warehouses.
 | Call | What it does | Lock order (R-LED-08) |
 |---|---|---|
 | `LockOwnAsync` | Locks the command's own document and reads it, for a command that needs other locks before its write | class 1, first |
-| `ReplaceDraftAsync`, `TransitionAsync` | Change the command's own document under its version | class 1, first; or later, until a document is created, when the command already holds that document |
+| `ReplaceDraftAsync`, `TransitionAsync` | Change the command's own document under its version | class 1, first; or later, until a document is created or posted, when the command already holds that document |
 | `LockSourceAsync` | Locks one source document, then the claimed lines in id order, and reads both after the locks | class 1a, after the own document |
 | `SystemTransitionAsync` | Moves the source by a system verb, once `LockSourceAsync` has succeeded | holds the lock already |
 | `LockCompanyAsync` | Locks the company row FOR SHARE and reads it after the lock | class 1b, after the source |
-| `LockPartyRoleAsync` | Locks one party role row FOR SHARE and reads it after the lock; the company must be locked first | after the company |
+| `LockPartyRoleAsync` | Locks one party role row FOR SHARE, or FOR NO KEY UPDATE with `PartyRoleLock.Exclusive`, and reads it after the lock; the company must be locked first | after the company |
 | `LockItemUnitsAsync` | Locks item unit rows FOR SHARE in one statement in id order, and returns them as locked | after the party role |
 | `CreateAsync` | Creates a Draft, with its number when the type is numbered on create | after all of these; the number is the last lock |
 | `CreateLinkAsync` | Links two lines of documents the command holds or created | holds the locks already |
 | `StoreValuesAsync` | Stores personal values of the module's own row | holds the lock already |
-| `FindAsync`, `ListAsync`, `LinksAsync`, `ReadValuesAsync` | Read a document with its lines, a page of headers, links, personal values | none |
+| `PostAsync` | Posts the command's own document, with its source's change (below) | last: the posting service takes the cost states, balances, accounts and number series |
+| `SourceLinksAsync` | The links from the lines of the locked source, with the type and status of each document they lead to | holds the lock already |
+| `FindAsync`, `ListAsync`, `LinksAsync`, `ReadValuesAsync`, `StatusesAsync` | Read a document with its lines, a page of headers, links, personal values, the statuses of given ids | none |
 
 `LockOwnAsync` is the class 1 lock of a module command that needs other locks before its write (`SELECT ... FOR UPDATE`), such as the RELEASE of a purchase order: a second
 command on the document waits there and then finds the new version (412). A command that has nothing to lock in between needs no such call; its versioned update is the lock.
 
 The contract throws (500, nothing kept) when a command calls it out of that order. It keeps the order for its own calls only: a module's own
 statements are the module's to place, and a row they lock after a `CreateAsync` that took a number is locked after the last lock class. It also
-throws for a document type no module declares, for a transition to `Posted` or `Reversed`, which only a posting makes, and for a system verb outside
+throws for a document type no module declares, for a transition to `Posted` or `Reversed` outside `PostAsync`, and for a system verb outside
 `SystemTransitionAsync`.
 
 A **system verb** starts with `SYSTEM_` (`DocumentTypes.IsSystemVerb`), creates no document and has one target status. No command and no permission carries
@@ -1128,7 +1130,33 @@ Its limits, which reviews look for:
 
 The fixture module's order and receipt are the pattern (`OrderHandlers`, `ReceiptHandlers`); `ModuleDocumentTests`, `ModuleDocumentRaceTests` and
 `ModuleDocumentContractTests` prove the contract with them on a database of their own. The type `PROBE_PURCHASE` of the tests stands in for the purchase order: `PurchaseDraftContractTests`,
-`PurchaseTransitionContractTests`, `DocumentListAndLinkTests`, `DocumentValueStoreTests` and `PurchaseLockRaceTests`. No process module uses it yet.
+`PurchaseTransitionContractTests`, `DocumentListAndLinkTests`, `DocumentValueStoreTests` and `PurchaseLockRaceTests`. The purchase order uses the contract; no process module posts yet.
+
+**A module's document that is posted** (milestone 3 step 6, release 6-1; D-91, S6-3, S6-5, E-14). The goods receipt of release 6-4 is the first user; until then only the fixture module's
+purchase and goods receipt (`GoodsReceiptHandlers`) post, in the tests.
+
+- **The declaration.** A type names the movement types its posting may write (`DocumentTypeDefinition.MovementTypes`, stored in `document_type.movement_types`), and the posting service throws for any other. A module's
+  type declares Receipt or none. With Receipt it must post stock and general ledger, have the party role Supplier and take its number on post; its drafts may then name a Blocked item or warehouse
+  (C-28), and its posting accepts one. Inactive is refused.
+- **`PostAsync` does all of it once.** It checks the transition, the version, and with a four-eyes setting that neither the creator nor the last changer posts (R-SEC-03). The posting service writes one Receipt
+  entry per line that is not Cancelled, and debits INVENTORY and credits GOODS_RECEIVED_NOT_INVOICED with the line's cost (E-14). The document then gets its status, number, dates, rate 1 and costs in one
+  version, with an audit event for the header and one per line, and one outbox event. The party role stands on every ledger row that the posting writes, and on no row of the kernel's own types.
+- **The cost of a line is its line net amount**, in the company's currency (another currency is refused until milestone 3 step 7, D-65). A line of cost 0 writes its stock and no journal lines.
+- **A base quantity is compared, not recalculated:** the posting service reads the unit's factor again and answers `line_base_quantity_stale` or `line_unit_not_allowed` (R-UOM-01).
+- **The source** gets one new version per post, with its open quantities and line statuses. It gets a status and an outbox event only when the post names a system verb. A system verb to the status it has already throws.
+- **Links go from the line that is fulfilled to the line that fulfils it**, from the order line to the receipt line. `SourceLinksAsync` reads that side only.
+- **Locks.** Own document, source with its lines, company, party role, item units, then `PostAsync`; nothing can be locked or changed after it. A command that decides on what other documents of the role have written takes
+  the role with `PartyRoleLock.Exclusive`; commands that only name the role wait for neither mode.
+
+Its limits:
+
+- **The net amount is the module's.** The kernel checks that it is there, not negative and within the currency's minor units, and does not recompute it from quantity and price. I-20 compares the ledger with the stored
+  amount, so it cannot find one that was calculated wrongly.
+- **The direction of a link is not checked**, because the contract does not know which type fulfils which. A link written the other way round is stored and not counted.
+- A document that `SourceLinksAsync` shows as Draft can still be discarded meanwhile, since DISCARD does not lock the source. Posted is final for the command.
+- A post can become part of the three-way deadlock of RR-165: a command on the party role, a command that waits to lock the company for itself, and the post, which holds the company and waits for the role. PostgreSQL ends
+  one of them, and the command runs again as a whole (D-41).
+- Nothing reverses a module's document yet (release 6-2).
 
 The state machine engine (`DocumentStateMachine`, `Themis.Kernel.Documents`) allows a command only if
 `document_transition` lists it for the document's type and current status, else 422 with ruleId `R-DOC-01` and code
@@ -1848,6 +1876,10 @@ The completeness check (`PostingProfileCompletenessCheck`, behind `IPostingProfi
 calls the same code. The counted roles come from the posting event catalogue (`PostingEvents`): the roles of the events
 whose document types are built.
 
+Since milestone 3 step 6, release 6-1 (S6-14, D-91) two more roles can be mapped, by item posting group: `GOODS_RECEIVED_NOT_INVOICED`, a control account, and `RECEIPT_REVERSAL_DIFFERENCE`, which is none. They are not
+counted yet, so no command is refused for lack of them; release 6-4 counts both. Until then VALIDATE_POSTING_PROFILE lists the goods receipt (E-14) as information with INVENTORY and GOODS_RECEIVED_NOT_INVOICED, and
+Themis.Migrator prints at the end of every run which groups of Active Stocked items lack a rule for either role (`GoodsReceiptProfileReport`). It never changes the exit code.
+
 A rule change is a new validity period: role, keys and valid_from never change (400 `posting_rule_field_fixed`), and a
 change or end date must lie after the latest posting date of every journal line that records the rule
 (`posting_rule_used_after_date`, R-MD-02). Every command that changes the profile takes the company row FOR UPDATE (lock
@@ -1950,7 +1982,7 @@ other KPI definitions, values at a past date, a read replica.
 
 ## Invariant queries and property-based runs
 
-Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-19.sql`, named by ID;
+Step 11 writes every checkable invariant once as a query in `db/invariants` (`I-01.sql` to `I-20.sql`, named by ID;
 see the README there): each returns the violating rows with their company first and takes no parameters. The same files serve
 the tests and the invariant check program (below), and on committed data both run them as `themis_invariant` (RR-88). `InvariantQueryTests` proves them: every invariant of the Specification has a query, is held by
 the privilege tests (I-11, I-14) or is listed with the phase that makes it checkable (I-05 reservations and I-10
@@ -1968,6 +2000,8 @@ keys give another company its own document, line and warehouse, so that plant re
 journal lines without an account role off control accounts, each with a planted row. Since step 12 I-16 compares the lot and I-18
 keeps lots on lot-tracked items and off the others. I-19 (hardening release H-1) ties an entry to its document line and the two
 entries of a stock status change line to its two stock statuses and its quantity, with a planted row for each of its parts.
+I-20 (milestone 3 step 6) ties the accrual of goods receipts to their stock entries and net amounts, for every type that declares the movement type Receipt. It compares the change on each date instead of a balance, so a
+finding names the date that is wrong. No command reverses a receipt yet, so its part on reversals is shown with planted rows only.
 
 `InvariantPropertyTests` (trait `Category=Invariant`, in the integration test project because it needs the pipeline
 host and PostgreSQL) runs random command sequences through the real pipeline over HTTP with CsCheck: ITEM.CREATE and
@@ -2032,6 +2066,10 @@ seed that each document type was posted, reversed and refused, that a quantity h
 that a reversal had a cost; the fixed pair of the concurrent variant does the same for its reversals and status changes. A failure in a
 fixed sequence prints the stored form too. The bars on the random sequences alone (a posting, a reversal and a refusal of adjustments and status changes,
 and the four of the concurrent variant) are met by chance, with a wide margin at 200 sequences.
+
+Goods receipts have a run of their own (`ReceiptPropertyTests`, milestone 3 step 6, release 6-1), because the random sequences above have no document type that posts them before release 6-4. It sends random purchases, receipts and
+adjustments through the fixture module in SE01, compares stock, costs and journal lines with `CostModel` and checks every query after each posting. It runs one sequence for every 40 of `THEMIS_PROPERTY_SEQUENCES`, and at least
+20. It prints its seed, and `THEMIS_PROPERTY_SEED` starts it from that seed; it does not shrink.
 
 ```bash
 THEMIS_PROPERTY_SEQUENCES=20 dotnet test --project tests/Themis.Integration.Tests --filter-trait "Category=Invariant"

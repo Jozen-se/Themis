@@ -55,6 +55,10 @@ internal sealed partial class InventoryPostingService : IPostingService
     public const string ReversalWithoutOriginalAccounts = "reversal_without_original_accounts";
     public const string AccountInactive = "account_inactive";
 
+    /// <summary>E-14 (D-91): the two roles of a goods receipt line, chosen here and by no caller.</summary>
+    private static readonly PostingRole Stock = new(AccountRoles.Inventory);
+    private static readonly PostingRole Accrual = new(AccountRoles.GoodsReceivedNotInvoiced);
+
     private const string NumericValueOutOfRange = "22003";
 
     private readonly IAccountResolver _accounts;
@@ -62,14 +66,16 @@ internal sealed partial class InventoryPostingService : IPostingService
     private readonly IOrganisationReader _organisation;
     private readonly IPostingHook _hook;
     private readonly IPostingLockSeam _seam;
+    private readonly DocumentTypeCatalogue _types;
 
-    public InventoryPostingService(IAccountResolver accounts, INumberSeriesService numbers, IOrganisationReader organisation, IPostingHook hook, IPostingLockSeam seam)
+    public InventoryPostingService(IAccountResolver accounts, INumberSeriesService numbers, IOrganisationReader organisation, IPostingHook hook, IPostingLockSeam seam, DocumentTypeCatalogue types)
     {
         _accounts = accounts;
         _numbers = numbers;
         _organisation = organisation;
         _hook = hook;
         _seam = seam;
+        _types = types;
     }
 
     public async Task<Result<PostingOutcome>> PostAsync(PostingRequest request, ICommandContext context, CancellationToken cancellationToken)
@@ -116,10 +122,23 @@ internal sealed partial class InventoryPostingService : IPostingService
             throw new ArgumentException("A posting holds costed movements or status moves, never both, and a status move takes a positive quantity to another status (P10-5).", nameof(request));
         }
 
+        // D-91 (S6-15): a receipt line brings stock in, at a cost of 0 or more; the same mistakes of a caller.
+        if (posting is not null && posting.Movements.OfType<ReceiptMovement>().ToArray() is { Length: > 0 } receipts
+            && (receipts.Length != posting.Movements.Count || receipts.Any(movement => movement.QuantityBase <= 0 || movement.CostAmount < 0)))
+        {
+            throw new ArgumentException("A posting of receipt lines holds nothing else, and a receipt line has a quantity above 0 and a cost of 0 or more (D-91).", nameof(request));
+        }
+
         // P11-6: a document posts either stock movements or journal lines, as its type says; the other kind is a caller's mistake.
-        if ((posting?.DocumentNumberSeries ?? journal?.DocumentNumberSeries) is { } documentType && PostsJournalLines(DocumentTypes.Get(documentType)) != journal is not null)
+        if ((posting?.DocumentNumberSeries ?? journal?.DocumentNumberSeries) is { } documentType && PostsJournalLines(_types.Get(documentType)) != journal is not null)
         {
             throw new ArgumentException($"A {documentType} document is not posted by a {request.GetType().Name}: stock movements and journal lines never mix (P11-6).", nameof(request));
+        }
+
+        // D-91 (S6-3): the registry says what a posting of the type may write into the inventory; anything else is a caller's mistake.
+        if (posting?.Movements.SelectMany(TypesOf).Except(_types.Get(posting.DocumentNumberSeries).MovementTypes).ToArray() is { Length: > 0 } undeclared)
+        {
+            throw new ArgumentException($"The type {posting.DocumentNumberSeries} does not declare the movement type {string.Join(", ", undeclared)} (D-91).", nameof(request));
         }
 
         // R-LED-08, class 1b (D-65): the company row FOR SHARE, after the document row and before ItemCostState; the base
@@ -137,7 +156,14 @@ internal sealed partial class InventoryPostingService : IPostingService
         }
 
         // P11-6, P11-9: a manual journal by its request, its reversal by the document's type, read before any line is.
-        if (journal is not null || (posting is null && PostsJournalLines(await ReversalStore.DocumentTypeAsync(unitOfWork, request.CompanyId, request.DocumentId, cancellationToken))))
+        DocumentTypeDefinition? reversed = request is ReversalPosting ? await ReversalStore.DocumentTypeAsync(unitOfWork, _types, request.CompanyId, request.DocumentId, cancellationToken) : null;
+        if (reversed is { DeclaresReceipt: true })
+        {
+            // D-74 as amended: a receipt is reversed by the mirror rule, which this release does not have; an adjustment's reversal would be wrong for it.
+            throw new InvalidOperationException($"The reversal of a {reversed.Code} document is not built (D-91).");
+        }
+
+        if (journal is not null || (reversed is not null && PostsJournalLines(reversed)))
         {
             return await PostJournalAsync(request, journal, terms, context, cancellationToken);
         }
@@ -147,7 +173,7 @@ internal sealed partial class InventoryPostingService : IPostingService
         (IReadOnlyList<StockLine> lines, IReadOnlyList<StatusMove> moves) = posting is null
             ? await ReversalStore.LinesAsync(unitOfWork, request.CompanyId, request.DocumentId, cancellationToken)
             : new ReversalLines(
-                [.. movements.OfType<PostingMovement>().Select(movement => new StockLine(movement.LineId, movement.LineNumber, Key(movement), movement.QuantityBase))],
+                [.. movements.Where(movement => movement is not StatusMovement).Select(movement => new StockLine(movement.LineId, movement.LineNumber, Key(movement), movement.QuantityBase))],
                 [.. movements.OfType<StatusMovement>().Select(movement => new StatusMove(movement.LineId, movement.LineNumber, Key(movement), Key(movement) with { StockStatus = movement.ToStockStatus }, movement.QuantityBase))]);
         if (moves.Count > 0)
         {
@@ -157,7 +183,7 @@ internal sealed partial class InventoryPostingService : IPostingService
 
         // RR-67 (P7-1, P7-6): every status, the item posting group and the base unit, read in the statement after the company row
         // lock; this read decides, whatever the document framework read before the lock.
-        IReadOnlyList<LineMasterData> masterData = await LedgerStore.ReadLineMasterDataAsync(unitOfWork, request.CompanyId, lines, cancellationToken);
+        IReadOnlyList<LineMasterData> masterData = await LedgerStore.ReadLineMasterDataAsync(unitOfWork, request.CompanyId, lines, movements, cancellationToken);
         if (masterData.Count != lines.Count)
         {
             throw new InvalidOperationException($"The locked read returned {masterData.Count} rows for {lines.Count} lines.");
@@ -179,7 +205,9 @@ internal sealed partial class InventoryPostingService : IPostingService
         if (posting is not null && terms.BaseCurrency != posting.Currency.Value)
         {
             // Specification, INVENTORY_ADJUSTMENT POST: a guard without a rule of its own, under R-DOC-01 with a code naming it.
-            return Error.Rule("R-DOC-01", CurrencyNotBase, $"The document's currency {posting.Currency} is not the company's base currency {terms.BaseCurrency}; discard the draft and create it again.");
+            // A receipt has the currency of its order, so creating it again would not help (D-91).
+            string remedy = movements.Any(movement => movement is ReceiptMovement) ? "; a receipt in another currency cannot be posted." : "; discard the draft and create it again.";
+            return Error.Rule("R-DOC-01", CurrencyNotBase, $"The document's currency {posting.Currency} is not the company's base currency {terms.BaseCurrency}{remedy}");
         }
 
         // R-LED-08, classes 2 and 3: every row the lines touch, inserted when missing and locked in key order, before any check reads it.
@@ -193,7 +221,7 @@ internal sealed partial class InventoryPostingService : IPostingService
             ? await MoveStatusesAsync(unitOfWork, request, posting, moves, work, cancellationToken)
             : posting is null
                 ? await CostReversalAsync(unitOfWork, request, lines, work, cancellationToken)
-                : await CostMovementsAsync(unitOfWork, posting, [.. movements.Cast<PostingMovement>()], lines, masterData, work, cancellationToken);
+                : await CostMovementsAsync(unitOfWork, posting, movements, lines, masterData, work, cancellationToken);
         if (costed.IsFailure)
         {
             return Result<PostingOutcome>.Failure(costed.Errors);
@@ -246,7 +274,7 @@ internal sealed partial class InventoryPostingService : IPostingService
 
         try
         {
-            await WriteAsync(unitOfWork, new LedgerHeader(request.DocumentId, request.CompanyId, request.PostingDate, costed.Value.DocumentDate, terms.BaseCurrency), entry, work, context.CommandId.Value, now, by, cancellationToken);
+            await WriteAsync(unitOfWork, new LedgerHeader(request.DocumentId, request.CompanyId, request.PostingDate, costed.Value.DocumentDate, terms.BaseCurrency, posting?.PartyRoleId), entry, work, context.CommandId.Value, now, by, cancellationToken);
         }
         catch (DbException exception) when (exception.SqlState == NumericValueOutOfRange)
         {
@@ -288,20 +316,24 @@ internal sealed partial class InventoryPostingService : IPostingService
 
     /// <summary>
     /// A new posting's movements in line order (R-INV-09): the cost, the stock check, and for every non-zero cost both accounts
-    /// by the roles the movement names (R-PP-01, R-PP-02, D-49), the debit line first (D-15): E-01 and E-02 for an adjustment.
+    /// by the roles the movement names (R-PP-01, R-PP-02, D-49), the debit line first (D-15): E-01 and E-02 for an adjustment, E-14 for a receipt.
     /// </summary>
-    private async Task<Result<PostingBasis>> CostMovementsAsync(IUnitOfWork unitOfWork, NewPosting posting, IReadOnlyList<PostingMovement> movements, IReadOnlyList<StockLine> lines, IReadOnlyList<LineMasterData> masterData, PostingWork work, CancellationToken cancellationToken)
+    private async Task<Result<PostingBasis>> CostMovementsAsync(IUnitOfWork unitOfWork, NewPosting posting, IReadOnlyList<StockMovement> movements, IReadOnlyList<StockLine> lines, IReadOnlyList<LineMasterData> masterData, PostingWork work, CancellationToken cancellationToken)
     {
         // P9-14: within one posting each role with its keys resolves once, on the one posting date; every line with them reuses it.
         Dictionary<(string Role, PostingKeys Keys), AccountResolution> resolved = [];
         for (int index = 0; index < movements.Count; index++)
         {
-            PostingMovement movement = movements[index];
             StockLine line = lines[index];
-            bool inbound = movement.QuantityBase > 0;
-            Result<InventoryEntryRow> entry = inbound
-                ? work.MoveIn(line, movement.MovementType, state => MovingAverageCost.Inbound(state, line.QuantityBase, movement.EnteredUnitCost, work.Terms.MinorUnits, work.Terms.RoundingMode), reversalOf: null)
-                : work.MoveOut(line, movement.MovementType, reversalOf: null);
+            bool inbound = line.QuantityBase > 0;
+            (Result<InventoryEntryRow> entry, PostingRole debitRole, PostingRole creditRole) = movements[index] switch
+            {
+                PostingMovement movement when inbound => (work.MoveIn(line, movement.MovementType, state => MovingAverageCost.Inbound(state, line.QuantityBase, movement.EnteredUnitCost, work.Terms.MinorUnits, work.Terms.RoundingMode), reversalOf: null), movement.Debit, movement.Credit),
+                PostingMovement movement => (work.MoveOut(line, movement.MovementType, reversalOf: null), movement.Debit, movement.Credit),
+                // D-91 (E-14): the cost is the amount handed over, rounded once before it, so the algorithm adds it as it is (R-INV-05, R-MON-02).
+                ReceiptMovement receipt => (work.MoveIn(line, MovementType.Receipt, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, receipt.CostAmount), reversalOf: null), Stock, Accrual),
+                _ => throw new InvalidOperationException($"Line {line.LineNumber} has no costed movement (P10-5)."),
+            };
             if (entry.IsFailure)
             {
                 return Result<PostingBasis>.Failure(entry.Errors);
@@ -318,7 +350,7 @@ internal sealed partial class InventoryPostingService : IPostingService
             // that carries the stock resolves first: the debit of an inbound movement, the credit of an outbound one.
             Code group = masterData[index].ItemPostingGroup!.Value;
             Dictionary<PostingRole, (AccountResolution Account, PostingKeys Keys)> sides = [];
-            foreach (PostingRole role in inbound ? new[] { movement.Debit, movement.Credit } : [movement.Credit, movement.Debit])
+            foreach (PostingRole role in inbound ? new[] { debitRole, creditRole } : [creditRole, debitRole])
             {
                 PostingKeys keys = new(group, ReasonCode: role.ReasonCode);
                 if (!resolved.TryGetValue((role.AccountRole, keys), out AccountResolution? account))
@@ -336,8 +368,8 @@ internal sealed partial class InventoryPostingService : IPostingService
                 sides[role] = (account, keys);
             }
 
-            (AccountResolution debit, PostingKeys debitKeys) = sides[movement.Debit];
-            (AccountResolution credit, PostingKeys creditKeys) = sides[movement.Credit];
+            (AccountResolution debit, PostingKeys debitKeys) = sides[debitRole];
+            (AccountResolution credit, PostingKeys creditKeys) = sides[creditRole];
             work.AddJournalLine(line, debit.AccountId, debit.AccountRole, debit.PostingRuleId, cost, debitKeys);
             work.AddJournalLine(line, credit.AccountId, credit.AccountRole, credit.PostingRuleId, -cost, creditKeys);
         }
@@ -413,6 +445,14 @@ internal sealed partial class InventoryPostingService : IPostingService
         return new PostingBasis(posting?.DocumentDate ?? originals!.Values.First().Out.DocumentDate, null);
     }
 
+    private static IEnumerable<MovementType> TypesOf(StockMovement movement) => movement switch
+    {
+        PostingMovement costed => [costed.MovementType],
+        StatusMovement => [MovementType.StatusOut, MovementType.StatusIn],
+        ReceiptMovement => [MovementType.Receipt],
+        _ => throw new InvalidOperationException($"{movement.GetType().Name} is not a kind of movement this service knows."),
+    };
+
     private static BalanceKey Key(StockMovement movement) => new(movement.ItemId, movement.WarehouseId, movement.LotId, movement.StockStatus);
 
     /// <summary>
@@ -464,7 +504,9 @@ internal sealed partial class InventoryPostingService : IPostingService
     /// The master data guards of a new posting on the read after the company row lock (P7-1, P7-6; RR-67), line by line in line
     /// order, each under R-DOC-01 with its own code: the item set up in the company and Stocked, its row Active, a lot
     /// on the line exactly when the item is lot-tracked (D-76, P12-8), the line's unit still the item's base unit, the warehouse
-    /// Active, and the lot one of the item. The lot's status is not read: a Blocked lot can be adjusted and moved in Phase 0.
+    /// Active, and the lot one of the item. The lot's status is not read: a Blocked lot can be adjusted and moved in Phase 0. A receipt line
+    /// differs in two points (D-91): a Blocked item or warehouse is accepted, so that a Released order can complete (C-28), and its unit may be
+    /// one of the item's item units, whose factor must still give the line's base quantity.
     /// </summary>
     private static Error? NewPostingLineGuards(IReadOnlyList<StockMovement> movements, IReadOnlyList<LineMasterData> read)
     {
@@ -478,7 +520,8 @@ internal sealed partial class InventoryPostingService : IPostingService
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotStocked, $"Line {line.LineNumber}: item {line.ItemId} is not a Stocked item.", details);
             }
 
-            if (data.ItemStatus != MasterDataStatus.Active)
+            ReceiptMovement? receipt = line as ReceiptMovement;
+            if (!Usable(data.ItemStatus, receipt is not null))
             {
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.ItemNotActive, $"Line {line.LineNumber}: item {line.ItemId} is {data.ItemStatus} in the company.", details);
             }
@@ -493,15 +536,28 @@ internal sealed partial class InventoryPostingService : IPostingService
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LotNotAllowed, $"Line {line.LineNumber}: item {line.ItemId} is not lot-tracked and takes no lot.", details);
             }
 
-            if (data.BaseUnit != line.UnitCode)
+            if (receipt is not null)
+            {
+                if ((data.BaseUnit == line.UnitCode ? 1m : data.UnitFactor) is not { } factor)
+                {
+                    return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LineUnitNotAllowed, $"Line {line.LineNumber}: unit {line.UnitCode.Value} is neither the base unit {data.BaseUnit?.Value} of item {line.ItemId} nor one of its item units.", details);
+                }
+
+                if (!IsProduct(receipt.Quantity, factor, receipt.QuantityBase))
+                {
+                    return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LineBaseQuantityStale, $"Line {line.LineNumber}: the base quantity {receipt.QuantityBase.ToString(CultureInfo.InvariantCulture)} is not {receipt.Quantity.ToString(CultureInfo.InvariantCulture)} {line.UnitCode.Value} at the unit's present factor {factor.ToString(CultureInfo.InvariantCulture)}.", details);
+                }
+            }
+            else if (data.BaseUnit != line.UnitCode)
             {
                 return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.LineUnitNotBaseUnit, $"Line {line.LineNumber}: the line is in unit {line.UnitCode.Value}, but the base unit of item {line.ItemId} is {data.BaseUnit?.Value}; discard the draft and create it again.", details);
             }
 
-            if (data.WarehouseStatus != MasterDataStatus.Active)
+            if (!Usable(data.WarehouseStatus, receipt is not null))
             {
                 string status = data.WarehouseStatus?.ToString() ?? "not in the company";
-                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {line.LineNumber}: warehouse {line.WarehouseId} is {status}; only an Active warehouse takes postings.", details);
+                string rule = receipt is null ? "only an Active warehouse takes postings" : "an Inactive warehouse takes no receipt";
+                return Error.Rule(PostingGuardCodes.RuleId, PostingGuardCodes.WarehouseNotActive, $"Line {line.LineNumber}: warehouse {line.WarehouseId} is {status}; {rule}.", details);
             }
 
             if (line.LotId is { } lot && data.LotItemId != line.ItemId)
@@ -512,6 +568,12 @@ internal sealed partial class InventoryPostingService : IPostingService
 
         return null;
     }
+
+    /// <summary>Whether quantity x factor is exactly the base quantity (R-INV-02, R-UOM-01), at the six decimals a stored quantity can have.</summary>
+    private static bool IsProduct(decimal quantity, decimal factor, decimal quantityBase) =>
+        DecimalBounds.ProductFitsNumeric(quantity, factor, 20, 6) && DecimalBounds.TryMultiplyExact(quantity, factor, 6, out decimal product) && product == quantityBase;
+
+    private static bool Usable(MasterDataStatus? status, bool receipt) => status == MasterDataStatus.Active || (receipt && status == MasterDataStatus.Blocked);
 
     /// <summary>
     /// The master data guards of a reversal on the same read (P9-4, D-74), in line number order: the item's row in the company and

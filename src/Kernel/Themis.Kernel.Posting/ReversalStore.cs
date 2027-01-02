@@ -238,12 +238,12 @@ internal static class ReversalStore
     /// P11-9: the type of the document to reverse, read after the company row lock and before any line read; the document row is
     /// locked (class 1) and its type never changes.
     /// </summary>
-    public static async Task<DocumentTypeDefinition> DocumentTypeAsync(IUnitOfWork unitOfWork, Guid companyId, Guid documentId, CancellationToken cancellationToken) =>
+    public static async Task<DocumentTypeDefinition> DocumentTypeAsync(IUnitOfWork unitOfWork, DocumentTypeCatalogue types, Guid companyId, Guid documentId, CancellationToken cancellationToken) =>
         await unitOfWork.ScalarAsync(DatabaseRole.Kernel,
             "SELECT document_type FROM kernel.document WHERE id = @document AND company_id = @company",
             new Dictionary<string, object?> { ["document"] = documentId, ["company"] = companyId },
             cancellationToken) is string type
-            ? DocumentTypes.Get(type)
+            ? types.Get(type)
             : throw Broken(documentId, $"company {companyId} has no such document");
 
     /// <summary>

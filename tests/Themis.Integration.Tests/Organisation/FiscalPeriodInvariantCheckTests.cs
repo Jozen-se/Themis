@@ -74,6 +74,18 @@ public sealed class FiscalPeriodInvariantCheckTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R_DOC_01_D_80_D_91_CLOSE_is_refused_with_invariant_check_failed_on_a_finding_of_I_20()
+    {
+        await SoftCloseAsync(2);
+        await PlantAsync(Now, ("I-20", Se01));
+
+        CommandReply refused = await CloseAsync(2);
+
+        AssertRefused(refused, "invariant_check_failed");
+        Assert.Equal("I-20", Detail(refused, "invariants"));
+    }
+
+    [Fact]
     public async Task R_DOC_01_D_80_P14_7_CLOSE_is_accepted_with_no_run_at_all()
     {
         await SoftCloseAsync(2);

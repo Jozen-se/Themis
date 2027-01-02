@@ -16,6 +16,9 @@ internal sealed class DocumentType : MasterDataRow
     public required bool PostsGeneralLedger { get; set; }
 
     public string? PartyRole { get; set; }
+
+    /// <summary>The movement types a posting of the type may write (D-91, S6-3); empty on a type that posts no inventory.</summary>
+    public string[] MovementTypes { get; set; } = [];
 }
 
 /// <summary>One status a document of the type may have (C-17); system-owned like the type. A document and both ends of a transition reference it.</summary>

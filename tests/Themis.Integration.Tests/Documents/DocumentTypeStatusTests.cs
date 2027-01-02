@@ -99,6 +99,23 @@ public sealed class DocumentTypeStatusTests : IClassFixture<SeededDatabase>, IAs
     }
 
     [Fact]
+    public async Task S6_3_D_91_the_database_refuses_an_unknown_movement_type_and_any_for_a_type_that_posts_no_inventory()
+    {
+        await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(Ct);
+        Assert.Equal(
+            ["FIXTURE_GOODS_RECEIPT {Receipt}", "INVENTORY_ADJUSTMENT {AdjustmentIn,AdjustmentOut}", "STOCK_STATUS_CHANGE {StatusOut,StatusIn}"],
+            await ListAsync(connection, "SELECT code || ' ' || movement_types::text FROM kernel.document_type WHERE cardinality(movement_types) > 0 ORDER BY code"));
+
+        const string check = "23514";
+        string Set(string type, string movements) => $"UPDATE kernel.document_type SET movement_types = '{movements}' WHERE code = '{type}'";
+        Assert.Equal("ck_document_type_movement_types", await RefusedByAsync(connection, check, Set(FixtureDocumentTypes.GoodsReceipt, "{NoSuchMovement}")));
+        Assert.Equal("ck_document_type_movement_types", await RefusedByAsync(connection, check, Set(FixtureDocumentTypes.Order, "{Receipt}")));
+        Assert.Null(await RefusedByAsync(connection, check, Set(FixtureDocumentTypes.GoodsReceipt, "{}")));
+        await transaction.RollbackAsync(Ct);
+    }
+
+    [Fact]
     public async Task R_DOC_01_P31_5_the_database_refuses_a_transition_with_either_end_in_a_status_of_another_type_and_a_second_creation_with_the_same_verb()
     {
         await using NpgsqlConnection connection = await PostgresFixture.OpenAsync(_db.SuperuserConnectionString, Ct);

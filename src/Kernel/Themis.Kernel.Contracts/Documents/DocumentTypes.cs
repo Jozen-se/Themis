@@ -1,4 +1,5 @@
 using Themis.Kernel.Contracts.Messaging;
+using Themis.Kernel.Contracts.Posting;
 using Themis.Kernel.Contracts.Security;
 
 namespace Themis.Kernel.Contracts.Documents;
@@ -56,6 +57,15 @@ public sealed record DocumentTypeDefinition(
     /// guards that will read it, such as the DEACTIVATE guards, do not yet.
     /// </summary>
     public IReadOnlyList<DocumentStatusCode> OpenStatuses { get; init; } = [];
+
+    /// <summary>
+    /// The movement types a posting of the type may write (D-91, S6-3), stored with the type; the posting service refuses to post any other. A
+    /// process module's type declares Receipt or none.
+    /// </summary>
+    public IReadOnlyList<MovementType> MovementTypes { get; init; } = [];
+
+    /// <summary>Whether the type posts goods receipts (D-91): its documents follow E-14 and I-20, and its drafts may name a Blocked item or warehouse (C-28).</summary>
+    public bool DeclaresReceipt => MovementTypes.Contains(MovementType.Receipt);
 
     public bool IsNumberingOnly => NumberAssigned == NumberAssignment.NumberingOnly;
 
@@ -122,7 +132,7 @@ public static class DocumentTypes
             new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(InventoryAdjustment, DiscardVerb)),
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, InventoryAdjustedEvent),
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(InventoryAdjustment, ReverseVerb)),
-        ]) { OpenStatuses = [DocumentStatus.Draft] },
+        ]) { OpenStatuses = [DocumentStatus.Draft], MovementTypes = [MovementType.AdjustmentIn, MovementType.AdjustmentOut] },
         // D-75, R-INV-08: no journal entry, so I-08 leaves the type out (PostsGeneralLedger false).
         new(StockStatusChange, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: false, PartyRole: null, KernelStatuses,
         [
@@ -131,7 +141,7 @@ public static class DocumentTypes
             new(DiscardVerb, DocumentStatus.Draft, DocumentStatus.Discarded, EventNames.Generated(StockStatusChange, DiscardVerb)),
             new(PostVerb, DocumentStatus.Draft, DocumentStatus.Posted, StockStatusChangedEvent),
             new(ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, EventNames.Generated(StockStatusChange, ReverseVerb)),
-        ]) { OpenStatuses = [DocumentStatus.Draft] },
+        ]) { OpenStatuses = [DocumentStatus.Draft], MovementTypes = [MovementType.StatusOut, MovementType.StatusIn] },
         // D-75 (P11-1): the lines name accounts and amounts themselves, so posting event E-09 has no account roles.
         new(ManualJournal, NumberAssignment.OnPost, Gapless: true, PostsInventory: false, PostsGeneralLedger: true, PartyRole: null, KernelStatuses,
         [
@@ -161,7 +171,7 @@ public static class DocumentTypes
     /// a numbering-only row posts nothing, names no party role and has no statuses and no transitions; every other row has
     /// a transition that creates a document, from no status into Draft with any verb (C-17) or, for the types of
     /// <see cref="CreatedFromDraft"/> only, CREATE from Draft into Draft; each (command, from) pair once, every status listed once, every open status and both ends of a transition
-    /// among the type's statuses; a system verb creates no document and has one target status, which has no other system verb (P31-6); and
+    /// among the type's statuses; movement types only on a type that posts inventory, and Receipt only as D-91 has it; a system verb creates no document and has one target status, which has no other system verb (P31-6); and
     /// every event name a code that no other type and no master data command uses (D-85).
     /// </summary>
     public static IReadOnlyList<string> Violations(IEnumerable<DocumentTypeDefinition> registry)
@@ -183,9 +193,9 @@ public static class DocumentTypes
 
             if (type.IsNumberingOnly)
             {
-                if (type.PostsInventory || type.PostsGeneralLedger || type.PartyRole is not null || type.Statuses.Count > 0 || type.OpenStatuses.Count > 0 || type.Transitions.Count > 0)
+                if (type.PostsInventory || type.PostsGeneralLedger || type.PartyRole is not null || type.Statuses.Count > 0 || type.OpenStatuses.Count > 0 || type.Transitions.Count > 0 || type.MovementTypes.Count > 0)
                 {
-                    violations.Add($"{type.Code}: a numbering-only row posts nothing, names no party role and has no statuses or transitions.");
+                    violations.Add($"{type.Code}: a numbering-only row posts nothing, names no party role and has no statuses, transitions or movement types.");
                 }
 
                 continue;
@@ -216,6 +226,23 @@ public static class DocumentTypes
             if (type.OpenStatuses.Except(type.Statuses).Any() || type.OpenStatuses.Distinct().Count() != type.OpenStatuses.Count)
             {
                 violations.Add($"{type.Code}: an open status is one of the type's statuses and is listed once.");
+            }
+
+            // D-91 (S6-3): what a posting of the type may write into the inventory.
+            if (type.MovementTypes.Distinct().Count() != type.MovementTypes.Count || (type.MovementTypes.Count > 0 && !type.PostsInventory))
+            {
+                violations.Add($"{type.Code}: a movement type is listed once, and only on a type that posts inventory.");
+            }
+
+            if (Find(type.Code) is null && type.MovementTypes.Any(movement => movement != MovementType.Receipt))
+            {
+                violations.Add($"{type.Code}: a module's type declares no other movement type than {MovementType.Receipt}.");
+            }
+
+            // D-91, E-14: a receipt has a supplier and a journal entry, and is numbered when it is posted.
+            if (type.DeclaresReceipt && (!type.PostsGeneralLedger || type.PartyRole != "Supplier" || type.NumberAssigned != NumberAssignment.OnPost))
+            {
+                violations.Add($"{type.Code}: a type that declares {MovementType.Receipt} posts the general ledger, has the party role Supplier and takes its number when it is posted.");
             }
 
             string[] undeclared = [.. type.Transitions.SelectMany(t => new[] { t.From, t.To }).OfType<DocumentStatusCode>().Distinct().Except(type.Statuses).Select(status => status.Value)];

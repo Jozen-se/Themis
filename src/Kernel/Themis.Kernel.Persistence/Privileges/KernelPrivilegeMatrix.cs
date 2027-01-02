@@ -121,7 +121,7 @@ internal static class KernelPrivilegeMatrix
     /// What themis_invariant holds, the login role of Themis.InvariantCheck (milestone 2 step 14; D-80, P14-3, RR-88): SELECT on exactly the
     /// tables and the view the queries of db/invariants read, SELECT and INSERT on its two result tables. A list of its own, because
     /// <see cref="GrantsFor"/> picks from <see cref="Declared"/> by table name and would change the SQL of merged migrations (RR-39);
-    /// the I-14 test compares the database with both lists.
+    /// the I-14 test compares the database with both lists. document_link is there ahead of its query, which checks I-10 (D-91, S6-1).
     /// </summary>
     public static IReadOnlyList<TableGrant> InvariantCheck { get; } =
     [
@@ -129,6 +129,7 @@ internal static class KernelPrivilegeMatrix
         TableGrant.ReadOnly(Kernel, "company", InvariantRole),
         TableGrant.ReadOnly(Kernel, "document", InvariantRole),
         TableGrant.ReadOnly(Kernel, "document_line", InvariantRole),
+        TableGrant.ReadOnly(Kernel, "document_link", InvariantRole),
         TableGrant.ReadOnly(Kernel, "document_type", InvariantRole),
         TableGrant.ReadOnly(Kernel, "fiscal_period", InvariantRole),
         TableGrant.ReadOnly(Kernel, "inventory_entry", InvariantRole),

@@ -44,7 +44,7 @@ public sealed class PolicyCatalogueTests : IAsyncLifetime
     /// <summary>P14-4 (D-80): the tables the invariant queries read, each with a read policy of its own for themis_invariant.</summary>
     private static readonly string[] InvariantReadTables =
     [
-        "document", "document_line", "fiscal_period", "inventory_entry", "item_cost_state", "journal_entry", "journal_line", "number_series", "stock_balance",
+        "document", "document_line", "document_link", "fiscal_period", "inventory_entry", "item_cost_state", "journal_entry", "journal_line", "number_series", "stock_balance",
     ];
 
     private const string RowLevelSecurity = "rls";

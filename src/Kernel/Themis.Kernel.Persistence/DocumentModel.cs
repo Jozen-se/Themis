@@ -39,6 +39,7 @@ internal static class DocumentModel
             entity.Property(e => e.PostsInventory).HasColumnName("posts_inventory");
             entity.Property(e => e.PostsGeneralLedger).HasColumnName("posts_general_ledger");
             entity.Property(e => e.PartyRole).HasColumnName("party_role").HasMaxLength(CodeLength);
+            entity.Property(e => e.MovementTypes).HasColumnName("movement_types").HasColumnType("character varying(20)[]").HasDefaultValueSql("'{}'::character varying[]");
             entity.HasAlternateKey(e => e.Code).HasName("ak_document_type_code");
             entity.HasAlternateKey(e => new { e.Code, e.Gapless }).HasName(DocumentTypeGaplessKey);
             entity.ToTable(table =>
@@ -46,6 +47,8 @@ internal static class DocumentModel
                 table.HasCheckConstraint("ck_document_type_number_assigned", "number_assigned IN ('OnCreate', 'OnPost', 'NumberingOnly')");
                 // Specification, DocumentType: a numbering-only row has no documents, so it posts nothing and names no party role.
                 table.HasCheckConstraint("ck_document_type_numbering_only", "number_assigned <> 'NumberingOnly' OR (posts_inventory = false AND posts_general_ledger = false AND party_role IS NULL)");
+                // D-91 (S6-3): the declared movement types are those an inventory entry can have, and only a type that posts inventory has any.
+                table.HasCheckConstraint("ck_document_type_movement_types", $"movement_types <@ ARRAY[{LedgerModel.MovementTypeList}]::character varying[] AND (cardinality(movement_types) = 0 OR posts_inventory)");
             });
         });
 

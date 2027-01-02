@@ -57,7 +57,8 @@ internal static class InvariantCheckData
     /// A few rows in the company that violate every invariant with a query but I-02, whose violations the table constraints refuse: a
     /// Posted adjustment whose costed entry of a lot-tracked item is in another warehouse than its line, has no lot, no balance and no
     /// cost state; two journal entries of it outside every series, one unbalanced on a control account without a role, one reversing the
-    /// other; and a second item with a balance and a cost state and no entries.
+    /// other; a goods receipt accrual on its line that no receipt's cost explains; and a second item with a balance and a cost state and no
+    /// entries. And a link of the document's two lines, which no query reads yet, so that the role's read of kernel.document_link has a row.
     /// </summary>
     public static Task PlantEveryViolationAsync(PostgresFixture db, Guid company, Guid warehouse, Guid otherWarehouse, Guid junePeriod, string prefix, CancellationToken cancellationToken)
     {
@@ -65,6 +66,7 @@ internal static class InvariantCheckData
         Guid second = Guid.NewGuid();
         Guid document = Guid.NewGuid();
         Guid line = Guid.NewGuid();
+        Guid text = Guid.NewGuid();
         Guid entry = Guid.NewGuid();
         Guid reversing = Guid.NewGuid();
         const string june = "2026-06-15";
@@ -75,12 +77,16 @@ internal static class InvariantCheckData
             INSERT INTO kernel.document (id, company_id, document_type, status, document_number, draft_reference, document_date, posting_date, currency, warehouse_id, posted_at, posted_by, created_at, created_by, updated_at, updated_by)
             VALUES ('{document}', '{company}', 'INVENTORY_ADJUSTMENT', 'Posted', '{prefix}-DOC', '{document}', '{june}', '{june}', 'SEK', '{warehouse}', now(), '{SystemUser}', {Audit});
             INSERT INTO kernel.document_line (id, company_id, document_id, line_number, line_type, item_id, description, quantity, unit_code, quantity_base, warehouse_id, stock_status, line_status, created_at, created_by, updated_at, updated_by)
-            VALUES ('{line}', '{company}', '{document}', 1, 'Item', '{item}', 'Planted line', 1, 'H87', 1, '{warehouse}', 'Available', 'Open', {Audit});
+            VALUES ('{line}', '{company}', '{document}', 1, 'Item', '{item}', 'Planted line', 1, 'H87', 1, '{warehouse}', 'Available', 'Open', {Audit}),
+                   ('{text}', '{company}', '{document}', 2, 'Text', NULL, 'Planted text', NULL, NULL, NULL, NULL, NULL, 'Open', {Audit});
+            INSERT INTO kernel.document_link (id, company_id, from_line_id, to_line_id, link_type, quantity_base, created_at, created_by, updated_at, updated_by)
+            VALUES (gen_random_uuid(), '{company}', '{line}', '{text}', 'Fulfils', 1, {Audit});
             INSERT INTO kernel.journal_entry (id, company_id, entry_number, fiscal_period_id, posting_date, document_date, source_document_id, command_id, description, recorded_at, recorded_by, reversal_of_entry_id)
             VALUES ('{entry}', '{company}', '{prefix}-JE1', '{junePeriod}', '{june}', '{june}', '{document}', gen_random_uuid(), 'Planted entry', now(), '{SystemUser}', NULL),
                    ('{reversing}', '{company}', '{prefix}-JE2', '{junePeriod}', '{june}', '{june}', '{document}', gen_random_uuid(), 'Planted entry', now(), '{SystemUser}', '{entry}');
-            INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, amount, txn_currency, txn_amount)
-            VALUES (gen_random_uuid(), '{entry}', '{company}', 1, '{Milestone1GeneralLedgerFixture.InventoryAccountId}', NULL, 5, 'SEK', 5);
+            INSERT INTO kernel.journal_line (id, journal_entry_id, company_id, line_number, account_id, account_role, amount, txn_currency, txn_amount, source_line_id)
+            VALUES (gen_random_uuid(), '{entry}', '{company}', 1, '{Milestone1GeneralLedgerFixture.InventoryAccountId}', NULL, 5, 'SEK', 5, NULL),
+                   (gen_random_uuid(), '{entry}', '{company}', 2, '{Milestone1GeneralLedgerFixture.AdjustmentAccountId}', 'GOODS_RECEIVED_NOT_INVOICED', -3, 'SEK', -3, '{line}');
             INSERT INTO kernel.inventory_entry (id, company_id, item_id, warehouse_id, stock_status, movement_type, quantity_base, cost_amount, unit_cost, posting_date, document_date, source_line_id, journal_entry_id, command_id, recorded_at, recorded_by)
             VALUES (gen_random_uuid(), '{company}', '{item}', '{otherWarehouse}', 'Available', 'AdjustmentIn', 1, 4, 4, '{june}', '{june}', '{line}', '{entry}', gen_random_uuid(), now(), '{SystemUser}');
             INSERT INTO kernel.stock_balance (id, company_id, item_id, warehouse_id, stock_status, on_hand_base, reserved_base, created_at, created_by, updated_at, updated_by)

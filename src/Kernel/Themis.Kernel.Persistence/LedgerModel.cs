@@ -21,6 +21,9 @@ internal static class LedgerModel
 {
     private const int CodeLength = 40;
 
+    /// <summary>The movement types an inventory entry can have and a document type can declare (D-91), as SQL literals.</summary>
+    public const string MovementTypeList = "'AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn', 'Receipt'";
+
     // D-51: the NOT VALID check that requires command_id on every audit event written from step 8 on is created by the posting
     // migration as literal SQL (RR-39); it stays NOT VALID so the events written before it stay as they are (R-AUD-01).
 
@@ -77,6 +80,7 @@ internal static class LedgerModel
             entity.Property(e => e.ItemId).HasColumnName("item_id");
             entity.Property(e => e.WarehouseId).HasColumnName("warehouse_id");
             entity.Property(e => e.SourceLineId).HasColumnName("source_line_id");
+            entity.Property(e => e.PartyRoleId).HasColumnName("party_role_id");
             entity.Property(e => e.Extension).HasColumnName("extension").HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
             entity.HasIndex(e => new { e.JournalEntryId, e.LineNumber }).IsUnique().HasDatabaseName("ux_journal_line_entry_number");
             entity.HasIndex(e => e.AccountId).HasDatabaseName("ix_journal_line_account");
@@ -91,6 +95,10 @@ internal static class LedgerModel
                 .HasConstraintName("fk_journal_line_warehouse_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<DocumentLine>().WithMany().HasForeignKey(e => new { e.SourceLineId, e.CompanyId }).HasPrincipalKey(l => new { l.Id, l.CompanyId })
                 .HasConstraintName("fk_journal_line_source_line_company").OnDelete(DeleteBehavior.Restrict);
+            // C-20, D-91: the party role of the document that posted the line, an analysis key; empty for a document without one.
+            entity.HasIndex(e => new { e.PartyRoleId, e.CompanyId }).HasDatabaseName("ix_journal_line_party_role").HasFilter("party_role_id IS NOT NULL");
+            entity.HasOne<PartyRole>().WithMany().HasForeignKey(e => new { e.PartyRoleId, e.CompanyId }).HasPrincipalKey(r => new { r.Id, r.CompanyId })
+                .HasConstraintName("fk_journal_line_party_role_company").OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("ck_journal_line_amount", "amount <> 0");
@@ -117,6 +125,7 @@ internal static class LedgerModel
             entity.Property(e => e.DocumentDate).HasColumnName("document_date");
             entity.Property(e => e.SourceLineId).HasColumnName("source_line_id");
             entity.Property(e => e.JournalEntryId).HasColumnName("journal_entry_id");
+            entity.Property(e => e.PartyRoleId).HasColumnName("party_role_id");
             entity.Property(e => e.ReversalOfEntryId).HasColumnName("reversal_of_entry_id");
             entity.Property(e => e.CommandId).HasColumnName("command_id");
             entity.Property(e => e.RecordedAt).HasColumnName("recorded_at");
@@ -134,6 +143,10 @@ internal static class LedgerModel
                 .HasConstraintName("fk_inventory_entry_lot_item").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<DocumentLine>().WithMany().HasForeignKey(e => new { e.SourceLineId, e.CompanyId }).HasPrincipalKey(l => new { l.Id, l.CompanyId })
                 .HasConstraintName("fk_inventory_entry_source_line_company").OnDelete(DeleteBehavior.Restrict);
+            // C-20, D-91: as on the journal line.
+            entity.HasIndex(e => new { e.PartyRoleId, e.CompanyId }).HasDatabaseName("ix_inventory_entry_party_role").HasFilter("party_role_id IS NOT NULL");
+            entity.HasOne<PartyRole>().WithMany().HasForeignKey(e => new { e.PartyRoleId, e.CompanyId }).HasPrincipalKey(r => new { r.Id, r.CompanyId })
+                .HasConstraintName("fk_inventory_entry_party_role_company").OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<JournalEntry>().WithMany().HasForeignKey(e => new { e.JournalEntryId, e.CompanyId }).HasPrincipalKey(j => new { j.Id, j.CompanyId })
                 .HasConstraintName("fk_inventory_entry_journal_entry_company").OnDelete(DeleteBehavior.Restrict);
             // D-74 (P9-7, R-LED-01): at most one reversing entry per entry; the unique index is the backstop behind the document's status and version.
@@ -144,7 +157,7 @@ internal static class LedgerModel
                 // D-77: as on the document, no date is an infinity.
                 table.HasCheckConstraint("ck_inventory_entry_dates_finite", "isfinite(document_date) AND isfinite(posting_date)");
                 table.HasCheckConstraint("ck_inventory_entry_stock_status", "stock_status IN ('Available', 'Blocked')");
-                table.HasCheckConstraint("ck_inventory_entry_movement_type", "movement_type IN ('AdjustmentIn', 'AdjustmentOut', 'Issue', 'ReturnIn', 'StatusOut', 'StatusIn')");
+                table.HasCheckConstraint("ck_inventory_entry_movement_type", $"movement_type IN ({MovementTypeList})");
                 // I-02: a quantity is never 0; the cost shares its sign or is 0 (I-08).
                 table.HasCheckConstraint("ck_inventory_entry_quantity", "quantity_base <> 0");
                 table.HasCheckConstraint("ck_inventory_entry_cost_sign", "cost_amount = 0 OR sign(cost_amount) = sign(quantity_base)");
