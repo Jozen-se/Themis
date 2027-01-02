@@ -127,7 +127,7 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
                     if (adjustments.Count > 0)
                     {
                         Guid reversed = adjustments[step.Draw % adjustments.Count];
-                        if (await PostedAsync(step.Kind, reversed, reversal: true, () => Host.PostAsync($"{LifecycleTestData.Adjustments}/{reversed}/reverse", new { postingDate = "2026-06-20", reason = "Property run" }, ModuleDocumentTestData.NewKey(), "\"2\"", TestUsers.ClerkSubject, cancellationToken: Ct), "stock_insufficient"))
+                        if (await PostedAsync(step.Kind, reversed, reversal: true, () => Host.PostAsync($"{LifecycleTestData.Adjustments}/{reversed}/reverse", new { postingDate = "2026-06-20", reason = "Property run" }, ModuleDocumentTestData.NewKey(), "\"2\"", TestUsers.ClerkSubject, cancellationToken: Ct), "stock_insufficient", mayLackAccounts: true))
                         {
                             adjustments.Remove(reversed);
                         }
@@ -164,13 +164,16 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
         }
     }
 
-    /// <summary>Posts, and compares what it wrote; true when it was accepted. The only refusal is the one named, and a receipt's is known in advance.</summary>
-    private async Task<bool> PostedAsync(Kind kind, Guid document, bool reversal, Func<Task<CommandReply>> post, string refusal, bool? accepted = null, Action? onPosted = null)
+    /// <summary>Posts, and compares what it wrote; true when it was accepted. The only refusal is the one named, and a receipt's is known in advance. The reversal of an
+    /// adjustment that cost 0 and wrote no journal lines may also be refused, when the stock has a cost by then (R-PP-03).</summary>
+    private async Task<bool> PostedAsync(Kind kind, Guid document, bool reversal, Func<Task<CommandReply>> post, string refusal, bool? accepted = null, Action? onPosted = null, bool mayLackAccounts = false)
     {
         CommandReply reply = await post();
         _counts.AddOrUpdate($"{kind} {reply.Status}", 1, (_, count) => count + 1);
         bool posted = reply.Status == 200;
-        Assert.True((posted || (reply.Status == 422 && reply.Code == refusal)) && (accepted is null || accepted == posted), reply.Body);
+        bool lacksAccounts = mayLackAccounts && reply.Code == "reversal_without_original_accounts"
+            && await _goods.RawAsync("SELECT sum(cost_amount) = 0 FROM kernel.document_line WHERE document_id = @id", ("id", document)) is true;
+        Assert.True((posted || (reply.Status == 422 && (reply.Code == refusal || lacksAccounts))) && (accepted is null || accepted == posted), reply.Body);
         if (posted)
         {
             onPosted?.Invoke();
