@@ -183,6 +183,9 @@ internal sealed class HoldingModuleDocuments : IModuleDocuments
     public Task<Result<ModuleDocument>> PostAsync(ICommandContext context, ModuleDocumentPosting posting, CancellationToken cancellationToken) =>
         HeldAsync(nameof(PostAsync), _inner.PostAsync(context, posting, cancellationToken), cancellationToken);
 
+    public Task<Result<ModuleDocument>> ReverseAsync(ICommandContext context, ModuleDocumentReversal reversal, CancellationToken cancellationToken) =>
+        HeldAsync(nameof(ReverseAsync), _inner.ReverseAsync(context, reversal, cancellationToken), cancellationToken);
+
     public Task<IReadOnlyList<ModuleSourceLink>> SourceLinksAsync(ICommandContext context, Guid sourceId, CancellationToken cancellationToken) =>
         _inner.SourceLinksAsync(context, sourceId, cancellationToken);
 

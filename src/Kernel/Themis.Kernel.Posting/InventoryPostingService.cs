@@ -33,7 +33,9 @@ namespace Themis.Kernel.Posting;
 /// D-49; each role and set of keys once per posting, P9-14; E-01, E-02) and posts to Active accounts only. A reversal (D-56, D-74)
 /// finds the original entries and journal lines itself after class 3, brings stock back at the amount copied from the original
 /// entry and then takes stock out at the algorithm's cost (P9-3, P9-6), copies account, role and rule from the original journal
-/// lines (R-PP-03) and may post to a Blocked account, never to an Inactive one.
+/// lines (R-PP-03) and may post to a Blocked account, never to an Inactive one. The reversal of a document that declares Receipt follows
+/// the mirror rule instead (D-91): stock out at the receipt's own cost as far as the value on hand allows, the accrual undone exactly, and
+/// the rest in a difference line, which is the one line a reversal resolves (C-21).
 /// </para>
 /// <para>
 /// A status change (milestone 2 step 10; R-INV-08, D-75) takes the same guards and locks, with the balance rows of both keys of
@@ -157,12 +159,6 @@ internal sealed partial class InventoryPostingService : IPostingService
 
         // P11-6, P11-9: a manual journal by its request, its reversal by the document's type, read before any line is.
         DocumentTypeDefinition? reversed = request is ReversalPosting ? await ReversalStore.DocumentTypeAsync(unitOfWork, _types, request.CompanyId, request.DocumentId, cancellationToken) : null;
-        if (reversed is { DeclaresReceipt: true })
-        {
-            // D-74 as amended: a receipt is reversed by the mirror rule, which this release does not have; an adjustment's reversal would be wrong for it.
-            throw new InvalidOperationException($"The reversal of a {reversed.Code} document is not built (D-91).");
-        }
-
         if (journal is not null || (reversed is not null && PostsJournalLines(reversed)))
         {
             return await PostJournalAsync(request, journal, terms, context, cancellationToken);
@@ -219,6 +215,8 @@ internal sealed partial class InventoryPostingService : IPostingService
         // One pass over the lines in their order, carrying the cost state and the stock from line to line (R-INV-09).
         Result<PostingBasis> costed = moves.Count > 0
             ? await MoveStatusesAsync(unitOfWork, request, posting, moves, work, cancellationToken)
+            : reversed is { DeclaresReceipt: true }
+                ? await CostReceiptReversalAsync(unitOfWork, request, lines, masterData, work, cancellationToken)
             : posting is null
                 ? await CostReversalAsync(unitOfWork, request, lines, work, cancellationToken)
                 : await CostMovementsAsync(unitOfWork, posting, movements, lines, masterData, work, cancellationToken);
@@ -229,7 +227,7 @@ internal sealed partial class InventoryPostingService : IPostingService
 
         // D-69, R-LED-08: the accounts the lines resolved or copied, FOR SHARE on the account table alone, just before the number
         // series; the status read from the lock decides (R-PP-02, R-PP-03). Zero-cost lines have no account, so they lock nothing.
-        if (await LockedAccountGuardAsync(unitOfWork, posting is null, request.PostingDate, work, cancellationToken) is { } inactive)
+        if (await LockedAccountGuardAsync(unitOfWork, request.PostingDate, work, cancellationToken) is { } inactive)
         {
             return inactive;
         }
@@ -274,7 +272,7 @@ internal sealed partial class InventoryPostingService : IPostingService
 
         try
         {
-            await WriteAsync(unitOfWork, new LedgerHeader(request.DocumentId, request.CompanyId, request.PostingDate, costed.Value.DocumentDate, terms.BaseCurrency, posting?.PartyRoleId), entry, work, context.CommandId.Value, now, by, cancellationToken);
+            await WriteAsync(unitOfWork, new LedgerHeader(request.DocumentId, request.CompanyId, request.PostingDate, costed.Value.DocumentDate, terms.BaseCurrency, costed.Value.PartyRoleId), entry, work, context.CommandId.Value, now, by, cancellationToken);
         }
         catch (DbException exception) when (exception.SqlState == NumericValueOutOfRange)
         {
@@ -329,7 +327,7 @@ internal sealed partial class InventoryPostingService : IPostingService
             (Result<InventoryEntryRow> entry, PostingRole debitRole, PostingRole creditRole) = movements[index] switch
             {
                 PostingMovement movement when inbound => (work.MoveIn(line, movement.MovementType, state => MovingAverageCost.Inbound(state, line.QuantityBase, movement.EnteredUnitCost, work.Terms.MinorUnits, work.Terms.RoundingMode), reversalOf: null), movement.Debit, movement.Credit),
-                PostingMovement movement => (work.MoveOut(line, movement.MovementType, reversalOf: null), movement.Debit, movement.Credit),
+                PostingMovement movement => (work.MoveOut(line, movement.MovementType, state => work.Outbound(state, line), reversalOf: null), movement.Debit, movement.Credit),
                 // D-91 (E-14): the cost is the amount handed over, rounded once before it, so the algorithm adds it as it is (R-INV-05, R-MON-02).
                 ReceiptMovement receipt => (work.MoveIn(line, MovementType.Receipt, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, receipt.CostAmount), reversalOf: null), Stock, Accrual),
                 _ => throw new InvalidOperationException($"Line {line.LineNumber} has no costed movement (P10-5)."),
@@ -374,7 +372,7 @@ internal sealed partial class InventoryPostingService : IPostingService
             work.AddJournalLine(line, credit.AccountId, credit.AccountRole, credit.PostingRuleId, -cost, creditKeys);
         }
 
-        return new PostingBasis(posting.DocumentDate, null);
+        return new PostingBasis(posting.DocumentDate, null, posting.PartyRoleId);
     }
 
     /// <summary>
@@ -394,7 +392,7 @@ internal sealed partial class InventoryPostingService : IPostingService
             // outbound entry's cost is never above 0 (ck_inventory_entry_cost_sign).
             Result<InventoryEntryRow> entry = line.QuantityBase > 0
                 ? work.MoveIn(line, MovementType.AdjustmentIn, state => MovingAverageCost.InboundAtAmount(state, line.QuantityBase, Math.Abs(original.Entry.CostAmount)), original.Entry.Id)
-                : work.MoveOut(line, MovementType.AdjustmentOut, original.Entry.Id);
+                : work.MoveOut(line, MovementType.AdjustmentOut, state => work.Outbound(state, line), original.Entry.Id);
             if (entry.IsFailure)
             {
                 return Result<PostingBasis>.Failure(entry.Errors);
@@ -418,8 +416,87 @@ internal sealed partial class InventoryPostingService : IPostingService
             work.AddJournalLine(line, accounts.Debit.AccountId, accounts.Debit.AccountRole!, accounts.Debit.PostingRuleId!.Value, -cost, keys: null);
         }
 
+        return ReversalBasis(originals);
+    }
+
+    /// <summary>
+    /// The reversal of a receipt by the mirror rule (D-74 as amended by D-91; purchasing specification section 7), line by line in line
+    /// number order. C is the cost the receipt stored and X what the movement takes: the whole value when it empties the item's stock, else C
+    /// as far as the value on hand allows. The accrual account is debited with C, so the accrual is undone exactly whatever happened to the
+    /// stock since; INVENTORY is credited with X; and what remains, D = C - X, goes to RECEIPT_REVERSAL_DIFFERENCE. The first two copy
+    /// account, role and rule of the original lines (R-PP-03). The difference has no original line, so it is resolved on the reversal's
+    /// posting date (R-PP-02, C-21), and only when there is one. A line whose receipt cost nothing writes no journal line (I-02); when it
+    /// empties a stock that has a value, the accrual it would need was never there and the whole reversal is refused.
+    /// </summary>
+    private async Task<Result<PostingBasis>> CostReceiptReversalAsync(IUnitOfWork unitOfWork, PostingRequest request, IReadOnlyList<StockLine> lines, IReadOnlyList<LineMasterData> masterData, PostingWork work, CancellationToken cancellationToken)
+    {
+        // R-LED-08: read after class 3 and without a lock; ledger rows never change (R-LED-06).
+        IReadOnlyDictionary<Guid, OriginalPosting> originals = await ReversalStore.OriginalsAsync(unitOfWork, request.CompanyId, request.DocumentId, work.Terms.BaseCurrency, lines, cancellationToken);
+        // P9-14: the difference role resolves once per item posting group; the date is the same for every line.
+        Dictionary<PostingKeys, AccountResolution> resolved = [];
+        for (int index = 0; index < lines.Count; index++)
+        {
+            StockLine line = lines[index];
+            OriginalPosting original = originals[line.LineId];
+            decimal received = original.Entry.CostAmount;
+            Result<InventoryEntryRow> entry = work.MoveOut(line, MovementType.Receipt, state => MovingAverageCost.OutboundAtAmount(state, -line.QuantityBase, received), original.Entry.Id);
+            if (entry.IsFailure)
+            {
+                return Result<PostingBasis>.Failure(entry.Errors);
+            }
+
+            decimal taken = Math.Abs(entry.Value.CostAmount);
+            decimal difference = received - taken;
+            if (original.Accounts is not { } accounts)
+            {
+                if (difference != 0)
+                {
+                    return Error.Rule("R-PP-03", ReversalWithoutOriginalAccounts, $"Line {line.LineNumber}: the receipt line had no cost and wrote no journal lines, so its reversal, which takes the last stock with a value of {taken}, has no accounts to reuse; correct the stock by an inventory adjustment.", LineDetails(line));
+                }
+
+                continue;
+            }
+
+            if (accounts.Debit.AccountRole != AccountRoles.Inventory || accounts.Credit.AccountRole != AccountRoles.GoodsReceivedNotInvoiced)
+            {
+                throw new InvalidOperationException($"Document {request.DocumentId} cannot be reversed: line {line.LineNumber} was not posted as a receipt (E-14, D-91).");
+            }
+
+            work.AddJournalLine(line, accounts.Credit.AccountId, accounts.Credit.AccountRole, accounts.Credit.PostingRuleId!.Value, received, keys: null);
+            if (taken != 0)
+            {
+                work.AddJournalLine(line, accounts.Debit.AccountId, accounts.Debit.AccountRole, accounts.Debit.PostingRuleId!.Value, -taken, keys: null);
+            }
+
+            if (difference == 0)
+            {
+                continue;
+            }
+
+            PostingKeys keys = new(masterData[index].ItemPostingGroup!.Value);
+            if (!resolved.TryGetValue(keys, out AccountResolution? account))
+            {
+                Result<AccountResolution> resolution = await _accounts.ResolveAsync(unitOfWork, request.CompanyId, AccountRoles.ReceiptReversalDifference, request.PostingDate, keys, cancellationToken);
+                if (resolution.IsFailure)
+                {
+                    return Result<PostingBasis>.Failure(resolution.Errors);
+                }
+
+                account = resolution.Value;
+                resolved[keys] = account;
+            }
+
+            work.AddJournalLine(line, account.AccountId, account.AccountRole, account.PostingRuleId, -difference, keys);
+        }
+
+        return ReversalBasis(originals);
+    }
+
+    /// <summary>What a reversal's ledger rows take from the originals: the document date, the journal entry they undo and the party role (C-20).</summary>
+    private static PostingBasis ReversalBasis(IReadOnlyDictionary<Guid, OriginalPosting> originals)
+    {
         StoredInventoryEntry[] entries = [.. originals.Values.Select(original => original.Entry)];
-        return new PostingBasis(entries[0].DocumentDate, entries.Select(original => original.JournalEntryId).FirstOrDefault(id => id is not null));
+        return new PostingBasis(entries[0].DocumentDate, entries.Select(original => original.JournalEntryId).FirstOrDefault(id => id is not null), entries[0].PartyRoleId);
     }
 
     /// <summary>
@@ -442,7 +519,7 @@ internal sealed partial class InventoryPostingService : IPostingService
             }
         }
 
-        return new PostingBasis(posting?.DocumentDate ?? originals!.Values.First().Out.DocumentDate, null);
+        return new PostingBasis(posting?.DocumentDate ?? originals!.Values.First().Out.DocumentDate, null, posting?.PartyRoleId);
     }
 
     private static IEnumerable<MovementType> TypesOf(StockMovement movement) => movement switch
@@ -458,9 +535,12 @@ internal sealed partial class InventoryPostingService : IPostingService
     /// <summary>
     /// D-69: the accounts of the journal lines, locked FOR SHARE in id order; the status in the locked rows decides. A new posting
     /// needs Active ones (R-PP-02, naming role, keys and date in the same shape as AccountResolver); a reversal passes Active and
-    /// Blocked and refuses Inactive, naming role, account, line and the original rule (R-PP-03, D-56, P9-4).
+    /// Blocked and refuses Inactive, naming role, account, line and the original rule (R-PP-03, D-56, P9-4). Whether a line was resolved or
+    /// copied decides, not the kind of posting: a receipt reversal's difference line is resolved and needs an Active account like a new
+    /// posting's (C-21, D-91). Should a copied line name the same account, the stricter condition holds; R-PP-04 keeps the two roles of a receipt
+    /// and the difference on accounts of different kinds, so no command leads there.
     /// </summary>
-    private static async Task<Error?> LockedAccountGuardAsync(IUnitOfWork unitOfWork, bool reversal, BusinessDate postingDate, PostingWork work, CancellationToken cancellationToken)
+    private static async Task<Error?> LockedAccountGuardAsync(IUnitOfWork unitOfWork, BusinessDate postingDate, PostingWork work, CancellationToken cancellationToken)
     {
         if (work.JournalLines.Count == 0)
         {
@@ -472,16 +552,22 @@ internal sealed partial class InventoryPostingService : IPostingService
 
         foreach ((Guid accountId, MasterDataStatus status, _, _, _) in locked)
         {
-            if (status == MasterDataStatus.Active || (reversal && status == MasterDataStatus.Blocked))
+            if (status == MasterDataStatus.Active)
             {
                 continue;
             }
 
-            JournalLineRow journalLine = work.JournalLines.First(candidate => candidate.AccountId == accountId);
+            JournalLineRow[] own = [.. work.JournalLines.Where(candidate => candidate.AccountId == accountId)];
+            JournalLineRow journalLine = own.FirstOrDefault(candidate => work.Sources[candidate.Id].Keys is not null) ?? own[0];
             (StockLine line, PostingKeys? keys) = work.Sources[journalLine.Id];
-            return reversal
+            if (keys is null && status == MasterDataStatus.Blocked)
+            {
+                continue;
+            }
+
+            return keys is null
                 ? Error.Rule("R-PP-03", AccountInactive, $"Line {line.LineNumber}: the reversal posts {journalLine.AccountRole} to account {accountId}, which posting rule {journalLine.PostingRuleId} gave the original line and which is {status}; reactivate the account first (a Blocked account takes a reversal, D-56).", LineDetails(line))
-                : Error.Rule("R-PP-02", AccountResolver.AccountNotActive, $"no active account for {journalLine.AccountRole}, {keys!.Describe()}, posting date {postingDate}: rule {journalLine.PostingRuleId} maps to account {accountId}, which is {status} (D-69)");
+                : Error.Rule("R-PP-02", AccountResolver.AccountNotActive, $"no active account for {journalLine.AccountRole}, {keys.Describe()}, posting date {postingDate}: rule {journalLine.PostingRuleId} maps to account {accountId}, which is {status} (D-69)");
         }
 
         return null;
@@ -633,8 +719,8 @@ internal sealed partial class InventoryPostingService : IPostingService
         }
     }
 
-    /// <summary>What the pass over the lines learned besides the rows: the document date of the entries and, for a reversal, the original journal entry when there was one.</summary>
-    private sealed record PostingBasis(BusinessDate DocumentDate, Guid? ReversedJournalEntryId);
+    /// <summary>What the pass over the lines learned besides the rows: the document date of the entries and, for a reversal, the original journal entry when there was one; and the party role every ledger row names (C-20).</summary>
+    private sealed record PostingBasis(BusinessDate DocumentDate, Guid? ReversedJournalEntryId, Guid? PartyRoleId);
 
     /// <summary>The locked rows of classes 2 and 3, the cost state and stock carried from line to line, and the ledger rows built on the way (R-INV-09).</summary>
     private sealed class PostingWork
@@ -684,9 +770,9 @@ internal sealed partial class InventoryPostingService : IPostingService
         }
 
         /// <summary>
-        /// An outbound movement at the algorithm's cost (step 3, R-INV-07), after the stock check.
+        /// An outbound movement at the cost the given step of the algorithm sets (R-INV-07), after the stock check.
         /// </summary>
-        public Result<InventoryEntryRow> MoveOut(StockLine line, MovementType movement, Guid? reversalOf)
+        public Result<InventoryEntryRow> MoveOut(StockLine line, MovementType movement, Func<CostState, Costing> cost, Guid? reversalOf)
         {
             if (StockGuard(line) is { } insufficient)
             {
@@ -695,7 +781,7 @@ internal sealed partial class InventoryPostingService : IPostingService
 
             try
             {
-                return Add(line, movement, MovingAverageCost.Outbound(State[line.Key.ItemId], -line.QuantityBase, Terms.MinorUnits, Terms.RoundingMode), reversalOf);
+                return Add(line, movement, cost(State[line.Key.ItemId]), reversalOf);
             }
             catch (OverflowException)
             {
@@ -703,6 +789,9 @@ internal sealed partial class InventoryPostingService : IPostingService
                 return OutOfRange(LineDetails(line));
             }
         }
+
+        /// <summary>Step 3: what an outbound line costs at the average (R-INV-05), the whole value when it empties the stock.</summary>
+        public Costing Outbound(CostState state, StockLine line) => MovingAverageCost.Outbound(state, -line.QuantityBase, Terms.MinorUnits, Terms.RoundingMode);
 
         /// <summary>
         /// A status move (R-INV-08, P10-7): the stock check on the key it takes from, then a StatusOut and a StatusIn entry at cost

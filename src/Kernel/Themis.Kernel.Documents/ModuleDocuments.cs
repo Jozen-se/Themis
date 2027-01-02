@@ -86,6 +86,9 @@ internal sealed class ModuleDocuments : IModuleDocuments
     public Task<Result<ModuleDocument>> PostAsync(ICommandContext context, ModuleDocumentPosting posting, CancellationToken cancellationToken) =>
         PostCoreAsync(context, posting, cancellationToken).ThenResetRoleAsync(context.UnitOfWork, cancellationToken);
 
+    public Task<Result<ModuleDocument>> ReverseAsync(ICommandContext context, ModuleDocumentReversal reversal, CancellationToken cancellationToken) =>
+        ReverseCoreAsync(context, reversal, cancellationToken).ThenResetRoleAsync(context.UnitOfWork, cancellationToken);
+
     public Task<Result<CompanyInfo>> LockCompanyAsync(ICommandContext context, Guid companyId, CancellationToken cancellationToken) =>
         LockCompanyCoreAsync(context, companyId, cancellationToken).ThenResetRoleAsync(context.UnitOfWork, cancellationToken);
 
@@ -521,12 +524,7 @@ internal sealed class ModuleDocuments : IModuleDocuments
     private async Task<Result<ModuleDocument>> PostCoreAsync(ICommandContext context, ModuleDocumentPosting posting, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(posting);
-        DocumentTypeDefinition type = ModuleType(posting.DocumentType);
-        if (!type.DeclaresReceipt)
-        {
-            throw new InvalidOperationException($"{type.Code} declares no movement type that a module's document may post.");
-        }
-
+        DocumentTypeDefinition type = ReceiptType(posting.DocumentType);
         IUnitOfWork unitOfWork = context.UnitOfWork;
         DateTimeOffset now = context.Now;
         UserId by = context.Principal.UserId;
@@ -609,6 +607,94 @@ internal sealed class ModuleDocuments : IModuleDocuments
         return View(after, lines);
     }
 
+    /// <summary>
+    /// The reversal of a module's posted document (D-91; D-74 as amended): the guards on the locked row, then the posting service, which finds the original entries itself and
+    /// applies the mirror rule, then the document and its source. No person is refused for having posted it: four-eyes is a rule of the post (S6-5).
+    /// </summary>
+    private async Task<Result<ModuleDocument>> ReverseCoreAsync(ICommandContext context, ModuleDocumentReversal reversal, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reversal);
+        DocumentTypeDefinition type = ReceiptType(reversal.DocumentType);
+        if (reversal.Reason?.Trim() is not { Length: > 0 and <= ReverseInventoryAdjustmentValidator.ReasonMaxLength } reason)
+        {
+            throw new InvalidOperationException($"{type.Code} {reversal.Verb} needs a reason of 1 to {ReverseInventoryAdjustmentValidator.ReasonMaxLength} characters; the command's validator refuses any other.");
+        }
+
+        IUnitOfWork unitOfWork = context.UnitOfWork;
+        DateTimeOffset now = context.Now;
+        UserId by = context.Principal.UserId;
+        if (await FindRowAsync(unitOfWork, type.Code, reversal.Id, cancellationToken) is not { } before)
+        {
+            return NotFoundError(type.Code, reversal.Id);
+        }
+
+        _places.GetOrCreateValue(unitOfWork).Reverse(before.Id, before.CompanyId, reversal.Source?.Id);
+        Result<DocumentTransition> transition = await _stateMachine.ResolveAsync(unitOfWork, type.Code, before.Status, reversal.Verb, cancellationToken);
+        if (transition.IsFailure)
+        {
+            return Result<ModuleDocument>.Failure(transition.Errors);
+        }
+
+        if (transition.Value.To != DocumentStatus.Reversed)
+        {
+            throw new InvalidOperationException($"{type.Code} {reversal.Verb} leads to {transition.Value.To}, not to {DocumentStatus.Reversed}.");
+        }
+
+        if (before.Version != reversal.ExpectedVersion)
+        {
+            return Stale(before, reversal.ExpectedVersion);
+        }
+
+        if (before.PostingDate is not { } originalDate)
+        {
+            throw new InvalidOperationException($"{type.Code} {before.Id} is {before.Status} without a posting date (R-LED-04).");
+        }
+
+        // R-LED-04: the reversal has its own posting date, never before the original's; its period is the posting service's to check.
+        if (reversal.PostingDate.Value < originalDate)
+        {
+            return Error.Rule("R-LED-04", ReverseInventoryAdjustmentHandler.ReversalDateBeforeOriginal, $"The reversal's posting date {reversal.PostingDate} is before the original posting date {new BusinessDate(originalDate)}.");
+        }
+
+        Result<SourceDraft?> source = await SourceDraftAsync(unitOfWork, before, reversal.Source, cancellationToken);
+        if (source.IsFailure)
+        {
+            return Result<ModuleDocument>.Failure(source.Errors);
+        }
+
+        // R-DOC-02: a reversal leaves the lines as they were posted; they are read for the answer.
+        IReadOnlyList<DocumentLineRow> lines = await DocumentStore.LinesAsync(unitOfWork, before.Id, cancellationToken);
+
+        // P6-8 (R-LED-04): evaluated in the document's company, as for the post.
+        Result mayPostSoftClosed = await _accessControl.AuthorizeAsync(unitOfWork, context.Principal, FiscalPeriodPermissions.PostSoftClosed, RequestScope.ForCompany(before.CompanyId), now, cancellationToken);
+        Result<PostingOutcome> outcome = await _posting.PostAsync(new ReversalPosting(before.Id, before.CompanyId, reversal.PostingDate, mayPostSoftClosed.IsSuccess, reversal.JournalDescription), context, cancellationToken);
+        if (outcome.IsFailure)
+        {
+            return Result<ModuleDocument>.Failure(outcome.Errors);
+        }
+
+        DocumentRow after = before with { Status = transition.Value.To, Reason = reason, ReversedAt = now, ReversedBy = by.Value, ReversalPostingDate = reversal.PostingDate.Value, Version = before.Version + 1 };
+        if (await DocumentStore.ReverseDocumentAsync(unitOfWork, after, before.Version, now, by, cancellationToken) != 1)
+        {
+            throw new InvalidOperationException($"{type.Code} {before.Id} changed while this transaction held it.");
+        }
+
+        Record(context, transition.Value.EventName, after, DocumentAudit.DocumentChanges(before, after), reversal.Changes, []);
+        if (source.Value is { } change)
+        {
+            await StoreSourceAsync(context, change, reversal.Source!.Changes, cancellationToken);
+        }
+
+        return View(after, lines);
+    }
+
+    /// <summary>A module's type whose documents the posting service posts and reverses; another one is a defect of the handler.</summary>
+    private DocumentTypeDefinition ReceiptType(string documentType)
+    {
+        DocumentTypeDefinition type = ModuleType(documentType);
+        return type.DeclaresReceipt ? type : throw new InvalidOperationException($"{type.Code} declares no movement type that a module's document may post.");
+    }
+
     /// <summary>E-14: one receipt per line, at its line net amount times the rate 1, rounded once to the minor units of the company's currency (R-MON-02).</summary>
     private async Task<IReadOnlyList<ReceiptMovement>> ReceiptMovementsAsync(IUnitOfWork unitOfWork, DocumentRow document, IReadOnlyList<DocumentLineRow> lines, CancellationToken cancellationToken)
     {
@@ -622,7 +708,7 @@ internal sealed class ModuleDocuments : IModuleDocuments
             : throw new InvalidOperationException($"Line {line.LineNumber}: a post needs a line net amount of 0 or more, rounded to the minor units of {currency.Code}, not {line.LineNetAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}.");
     }
 
-    /// <summary>What the post changes on its source, decided before the posting; null without a source.</summary>
+    /// <summary>What the post or the reversal changes on its source, decided before the posting; null without a source.</summary>
     private async Task<Result<SourceDraft?>> SourceDraftAsync(IUnitOfWork unitOfWork, DocumentRow posted, ModuleSourceChange? change, CancellationToken cancellationToken)
     {
         if (change is null)
@@ -635,7 +721,7 @@ internal sealed class ModuleDocuments : IModuleDocuments
         // D-79: a command in the context of one company cannot even lock such a source. One in the installation context sees every company's documents.
         if (before.CompanyId != posted.CompanyId)
         {
-            throw new InvalidOperationException($"{before.DocumentType} {before.Id} belongs to company {before.CompanyId}, and the post of {posted.Id} is in company {posted.CompanyId}; a post changes a source of its own company only.");
+            throw new InvalidOperationException($"{before.DocumentType} {before.Id} belongs to company {before.CompanyId}, and {posted.Id} is in company {posted.CompanyId}; a post changes a source of its own company only, and so does a reversal.");
         }
 
         RequireNotClassified(before.DocumentType, change.Changes);
@@ -656,7 +742,7 @@ internal sealed class ModuleDocuments : IModuleDocuments
             // S6-3: no event without a status change, and a posting is never a side effect on the source.
             transition = resolved.Value.To != before.Status && resolved.Value.To != DocumentStatus.Posted && resolved.Value.To != DocumentStatus.Reversed
                 ? resolved.Value
-                : throw new InvalidOperationException($"{before.DocumentType} {verb} leads from {before.Status} to {resolved.Value.To}; a post moves its source to another status, and never to {DocumentStatus.Posted} or {DocumentStatus.Reversed}.");
+                : throw new InvalidOperationException($"{before.DocumentType} {verb} leads from {before.Status} to {resolved.Value.To}; a post moves its source to another status, and never to {DocumentStatus.Posted} or {DocumentStatus.Reversed}, and so does a reversal.");
         }
 
         List<DocumentLineRow> lines = [.. (await DocumentStore.LinesAsync(unitOfWork, before.Id, cancellationToken)).Where(line => line.LineStatus != LineStatus.Cancelled)];
@@ -921,7 +1007,8 @@ internal sealed class ModuleDocuments : IModuleDocuments
             line.Id, line.LineNumber, line.LineStatus, line.ItemId, line.Description, line.Quantity, UnitCode.From(line.UnitCode), line.QuantityBase, line.WarehouseId, line.StockStatus, line.LotId, line.Version,
             line.UnitPrice is { } price ? UnitPrice.From(price) : null, line.PriceUnitQty, line.DiscountPct is { } discount ? Percent.From(discount) : null, line.LineNetAmount, line.OpenQuantityBase, line.UnitCost, line.CostAmount))],
         document.PartyRoleId, document.ExchangeRate is { } rate ? Rate.From(rate) : null, document.Reason,
-        DocumentValues.FromJson(document.PartyAddressSnapshot), DocumentValues.FromJson(document.BillToSnapshot), DocumentValues.FromJson(document.ShipToSnapshot), document.PostedAt);
+        DocumentValues.FromJson(document.PartyAddressSnapshot), DocumentValues.FromJson(document.BillToSnapshot), DocumentValues.FromJson(document.ShipToSnapshot), document.PostedAt,
+        document.ReversedAt, document.ReversalPostingDate is { } reversalDate ? new BusinessDate(reversalDate) : null);
 
     private sealed record SourceDraft(DocumentRow Before, DocumentRow After, string? EventName, List<DocumentLineRow> Lines, IReadOnlyList<(int Index, DocumentLineRow After)> Changed);
 

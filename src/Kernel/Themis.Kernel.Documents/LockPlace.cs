@@ -2,7 +2,7 @@ namespace Themis.Kernel.Documents;
 
 /// <summary>
 /// How far one transaction has come in the lock order of the document contract (R-LED-08, D-82, D-90): its own existing document, one source
-/// document, the company, the party role, the item units, then the documents it creates, a number last, which a post takes too. Each place is taken at most once, and a
+/// document, the company, the party role, the item units, then the documents it creates, a number last, which a post and a reversal take too. Each place is taken at most once, and a
 /// step back is a defect of the handler, found before a statement is sent.
 /// </summary>
 internal sealed class LockPlace
@@ -101,17 +101,21 @@ internal sealed class LockPlace
             throw new InvalidOperationException($"R-LED-08: a command posts document {id} when it holds the document, its company and its party role.");
         }
 
-        if (sourceId is { } source)
+        TakeLast(sourceId, $"the post of document {id}");
+    }
+
+    /// <summary>
+    /// The reversal of the own document (D-91): the same last place. No party role is asked for, because a reversal is not refused for its status; the ledger rows that name
+    /// it are held by their foreign key.
+    /// </summary>
+    public void Reverse(Guid id, Guid companyId, Guid? sourceId)
+    {
+        if (_own != id || _company != companyId)
         {
-            RequireSource(source);
+            throw new InvalidOperationException($"R-LED-08: a command reverses document {id} when it holds the document and its company.");
         }
 
-        if (_place >= Place.Created)
-        {
-            throw OutOfOrder($"the post of document {id}");
-        }
-
-        _place = Place.Number;
+        TakeLast(sourceId, $"the reversal of document {id}");
     }
 
     public void AddCreated(Guid id) => _created.Add(id);
@@ -120,7 +124,7 @@ internal sealed class LockPlace
     {
         if (_source != id || !_sourceAccepted)
         {
-            throw new InvalidOperationException($"Document {id} is not the source this transaction locked and accepted; only that one takes a system transition, a change by a post or a read of its links.");
+            throw new InvalidOperationException($"Document {id} is not the source this transaction locked and accepted; only that one takes a system transition, a change by a post or a reversal, or a read of its links.");
         }
     }
 
@@ -142,6 +146,21 @@ internal sealed class LockPlace
         }
     }
 
+    private void TakeLast(Guid? sourceId, string what)
+    {
+        if (sourceId is { } source)
+        {
+            RequireSource(source);
+        }
+
+        if (_place >= Place.Created)
+        {
+            throw OutOfOrder(what);
+        }
+
+        _place = Place.Number;
+    }
+
     private void Advance(Place to, string what)
     {
         if (_place >= to)
@@ -153,5 +172,5 @@ internal sealed class LockPlace
     }
 
     private static InvalidOperationException OutOfOrder(string what) =>
-        new($"R-LED-08: a command locks its own existing document, then one source document, then the company, the party role and the item units, and then creates a document or posts its own, a number last; it asked for {what} out of that order.");
+        new($"R-LED-08: a command locks its own existing document, then one source document, then the company, the party role and the item units, and then creates a document, or posts or reverses its own, a number last; it asked for {what} out of that order.");
 }

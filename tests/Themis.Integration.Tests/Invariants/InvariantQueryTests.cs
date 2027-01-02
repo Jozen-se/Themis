@@ -922,7 +922,7 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
     public async Task I_20_D_81_a_planted_reversal_clears_the_accrual_at_the_receipts_amount_and_books_the_rest_as_the_difference_or_is_reported(string reversedCost, string? difference) =>
         await InTransactionAsync(async (connection, scaffold) =>
         {
-            // No command reverses a module's document before release 6-2, so these rows are the only proof of the reversal's half of I-20 here.
+            // Real reversals run against this query in ModuleDocumentReversalTests and ReceiptPropertyTests; here are the faults no command writes.
             const string july = "2026-07-01";
             await ReceiptAsync(connection, scaffold, net: "1000");
             Guid entry = await JournalEntryAsync(connection, scaffold, "I20-1");
@@ -953,10 +953,117 @@ public sealed partial class InvariantQueryTests : IAsyncLifetime
             await AssertReceiptRowsAsync(connection, $"company 2026-07-01 {int.Parse(opposite, CultureInfo.InvariantCulture) + 5} {opposite}");
         });
 
+    /// <summary>The extension of I-08 (D-91): the cost of the receipt decides whether its reversal has a journal entry, because the accrual is undone also when the stock gives no value.</summary>
+    [Fact]
+    public async Task I_08_D_91_a_planted_reversed_receipt_has_its_reversing_journal_entry_when_the_receipt_had_a_cost_whatever_the_reversal_took_or_is_reported() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            await ReceiptAsync(connection, scaffold, net: "1000");
+            Guid entry = await JournalEntryAsync(connection, scaffold, "I08-1");
+            Guid original = Guid.NewGuid();
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "1000", June, entry, original));
+            await ReversedAsync(connection, scaffold);
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            // The reversal took no value: with the journal entry it is right, and without it the accrual stays.
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "0", June, null, reversalOf: original));
+            await AssertReportedAsync(connection, "I-08", $"entity_id={scaffold.Document}; table_name=kernel.document; violation=reversed receipt with a cost and no reversing journal entry");
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "0", June, null, reversalOf: original));
+            await JournalEntryAsync(connection, scaffold, "I08-2", reversalOf: entry);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-08", Ct));
+        });
+
+    [Fact]
+    public async Task I_08_D_91_a_planted_reversed_receipt_that_cost_0_has_no_reversing_journal_entry_or_is_reported() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            await ReceiptAsync(connection, scaffold, net: "0");
+            Guid original = Guid.NewGuid();
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "0", June, null, original));
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "0", June, null, reversalOf: original));
+            await ReversedAsync(connection, scaffold);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-08", Ct));
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            // The reversing entry names an entry of another document, since this one has none.
+            Scaffold other = await ScaffoldAsync(connection, "OTHER");
+            await ExecuteAsync(connection, $"UPDATE kernel.document SET status = 'Draft' WHERE id = '{other.Document}'");
+            await JournalEntryAsync(connection, scaffold, "I08-2", reversalOf: await JournalEntryAsync(connection, other, "I08-1"));
+            await AssertReportedAsync(connection, "I-08", $"entity_id={scaffold.Document}; table_name=kernel.document; violation=reversed receipt without a cost and a reversing journal entry");
+        });
+
+    [Fact]
+    public async Task I_19_D_91_a_planted_Posted_receipt_line_without_exactly_one_Receipt_entry_of_its_quantity_and_status_is_reported() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            const string violation = "receipt line without exactly one original Receipt entry of its quantity in its stock status";
+            string expected = $"entity_id={scaffold.Line}; table_name=kernel.document_line; violation={violation}";
+            await ReceiptAsync(connection, scaffold, net: "1000");
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET quantity = 100, quantity_base = 100 WHERE id = '{scaffold.Line}'");
+            Guid journal = await JournalEntryAsync(connection, scaffold, "I19-1");
+            string right = ReceiptEntrySql(scaffold, "1000", June, journal);
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            // No entry: what I-08, I-16 and I-20 do not see when the accrual is missing too.
+            await AssertReportedAsync(connection, "I-19", expected);
+            foreach (string wrong in new[]
+                     {
+                         right + "; " + ReceiptEntrySql(scaffold, "1000", June, journal),
+                         right.Replace("'Receipt'", "'AdjustmentIn'", StringComparison.Ordinal),
+                         right + "; " + InventoryEntrySql(scaffold, "5", "0", June, null),
+                         right.Replace("'Available'", "'Blocked'", StringComparison.Ordinal),
+                         ReceiptEntrySql(scaffold, "1000", June, journal).Replace(" 100, ", " 99, ", StringComparison.Ordinal),
+                     })
+            {
+                await ExecuteAsync(connection, wrong);
+                await AssertReportedAsync(connection, "I-19", expected);
+            }
+
+            // The right one is no violation; a Draft, a Cancelled line and a type that does not declare Receipt need none.
+            await ExecuteAsync(connection, right);
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+            foreach (string exempt in new[]
+                     {
+                         $"UPDATE kernel.document SET status = 'Draft' WHERE id = '{scaffold.Document}'",
+                         $"UPDATE kernel.document_line SET line_status = 'Cancelled' WHERE id = '{scaffold.Line}'",
+                         "UPDATE kernel.document_type SET movement_types = '{}' WHERE code = 'PLANTED_RECEIPT'",
+                     })
+            {
+                await ExecuteAsync(connection, "ROLLBACK TO SAVEPOINT part");
+                await ExecuteAsync(connection, exempt);
+                Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+            }
+        });
+
+    [Fact]
+    public async Task I_19_D_91_a_planted_Reversed_receipt_line_without_exactly_one_reversing_entry_is_reported() =>
+        await InTransactionAsync(async (connection, scaffold) =>
+        {
+            string expected = $"entity_id={scaffold.Line}; table_name=kernel.document_line; violation=line of a reversed receipt without exactly one reversing entry";
+            await ReceiptAsync(connection, scaffold, net: "1000");
+            await ExecuteAsync(connection, $"UPDATE kernel.document_line SET quantity = 100, quantity_base = 100 WHERE id = '{scaffold.Line}'");
+            Guid journal = await JournalEntryAsync(connection, scaffold, "I19-1");
+            Guid original = Guid.NewGuid();
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "1000", June, journal, original));
+            await ReversedAsync(connection, scaffold);
+            Guid reversing = await JournalEntryAsync(connection, scaffold, "I19-2", reversalOf: journal);
+            await ExecuteAsync(connection, "SAVEPOINT part");
+
+            await AssertReportedAsync(connection, "I-19", expected);
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "-1000", June, reversing, reversalOf: original));
+            Assert.Empty(await InvariantQueries.RowsAsync(connection, "I-19", Ct));
+
+            // The unique index allows one reversing entry per entry, so a second one names an entry of another document.
+            Scaffold other = await ScaffoldAsync(connection, "OTHER");
+            Guid others = await InventoryEntryAsync(connection, other, "1", "0", journal);
+            await ExecuteAsync(connection, ReceiptEntrySql(scaffold, "-1000", June, reversing, reversalOf: others));
+            await AssertReportedAsync(connection, "I-19", expected);
+        });
+
     /// <summary>Makes the scaffold's document one of a planted type that declares Receipt, with the net amount on its line; no product type does before release 6-4.</summary>
     private static Task ReceiptAsync(NpgsqlConnection connection, Scaffold scaffold, string net) => ExecuteAsync(connection,
         $"INSERT INTO kernel.document_type (id, code, number_assigned, gapless, posts_inventory, posts_general_ledger, movement_types, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'PLANTED_RECEIPT', 'OnPost', false, true, true, '{{Receipt}}', {Audit}); " +
-        $"INSERT INTO kernel.document_type_status (id, document_type, status, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'PLANTED_RECEIPT', 'Posted', {Audit}); " +
+        $"INSERT INTO kernel.document_type_status (id, document_type, status, created_at, created_by, updated_at, updated_by) VALUES (gen_random_uuid(), 'PLANTED_RECEIPT', 'Posted', {Audit}), (gen_random_uuid(), 'PLANTED_RECEIPT', 'Reversed', {Audit}), (gen_random_uuid(), 'PLANTED_RECEIPT', 'Draft', {Audit}); " +
         $"UPDATE kernel.document SET document_type = 'PLANTED_RECEIPT' WHERE id = '{scaffold.Document}'; UPDATE kernel.document_line SET line_net_amount = {net} WHERE id = '{scaffold.Line}'");
 
     private static string ReceiptEntrySql(Scaffold scaffold, string cost, string postingDate, Guid? journalEntry, Guid? id = null, Guid? reversalOf = null) =>

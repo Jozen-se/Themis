@@ -52,10 +52,12 @@ internal static class FixtureModuleServices
         services.AddScoped<ICommandHandler<CreateGoodsReceipt, FixtureDocument>, CreateGoodsReceiptHandler>();
         services.AddScoped<ICommandHandler<UpdateGoodsReceipt, FixtureDocument>, UpdateGoodsReceiptHandler>();
         services.AddScoped<ICommandHandler<PostGoodsReceipt, FixtureDocument>, PostGoodsReceiptHandler>();
+        services.AddScoped<ICommandHandler<ReverseGoodsReceipt, FixtureDocument>, ReverseGoodsReceiptHandler>();
         services.AddScoped<IScopeResolver<ReleasePurchase>, GoodsReceiptScopeResolver>();
         services.AddScoped<IScopeResolver<CreateGoodsReceipt>, GoodsReceiptScopeResolver>();
         services.AddScoped<IScopeResolver<UpdateGoodsReceipt>, GoodsReceiptScopeResolver>();
         services.AddScoped<IScopeResolver<PostGoodsReceipt>, GoodsReceiptScopeResolver>();
+        services.AddScoped<IScopeResolver<ReverseGoodsReceipt>, GoodsReceiptScopeResolver>();
         return services;
     }
 }

@@ -9,9 +9,9 @@ using Themis.Integration.Tests.Pipeline;
 namespace Themis.Integration.Tests.Invariants;
 
 /// <summary>
-/// Random goods receipts of the fixture module among random adjustments and reversals of adjustments of the same items (milestone 3 step 6, release 6-1; D-91, D-27). After every
-/// posting the ledger is what <see cref="CostModel"/> expects, every invariant query holds, I-20 among them, the accrual is minus the net amounts of all receipts, calculated here from
-/// quantity, price, price unit and discount, and the purchase line is open for exactly what is left of it. The real goods receipt is no step of <see cref="InvariantPropertyTests"/> before release 6-4, and the
+/// Random goods receipts of the fixture module and their reversals among random adjustments and reversals of adjustments of the same items (milestone 3 step 6, releases 6-1 and 6-2; D-91,
+/// D-27). After every posting and reversal the ledger is what <see cref="CostModel"/> expects, every invariant query holds, I-20 among them, no stock or value is below 0, the accrual is
+/// minus the net amounts of all receipts that are not reversed, calculated here from quantity, price, price unit and discount, and the purchase line is open for exactly what is left of it. The real goods receipt is no step of <see cref="InvariantPropertyTests"/> before release 6-4, and the
 /// fixture's document types may not enter its databases, so this runs on a database of its own, one sequence after another with new items each, in SE01.
 /// It runs one sequence for every forty of THEMIS_PROPERTY_SEQUENCES, and 20 at least. THEMIS_PROPERTY_SEED reproduces a run from its first sequence; nothing is shrunk.
 /// </summary>
@@ -25,7 +25,7 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
     private static readonly PropertyCompany Company = PropertyCompany.All[0];
 
     private static readonly Gen<Step> StepGen = Gen.Select(
-        Gen.Frequency((5, Gen.Const(Kind.Receipt)), (2, Gen.Const(Kind.AdjustIn)), (3, Gen.Const(Kind.AdjustOut)), (1, Gen.Const(Kind.ReverseAdjustment))),
+        Gen.Frequency((5, Gen.Const(Kind.Receipt)), (2, Gen.Const(Kind.AdjustIn)), (3, Gen.Const(Kind.AdjustOut)), (1, Gen.Const(Kind.ReverseAdjustment)), (4, Gen.Const(Kind.ReverseReceipt))),
         Gen.Int[1, 4000],
         Gen.OneOf(Gen.Const("0"), Gen.Const("0.0001"), Gen.Const("0.005"), Gen.Const("0.333333"), Gen.Const("1"), Gen.Const("7.77"), Gen.Const("10"), Gen.Const("1234.5"), Gen.Const("99999.99")),
         Gen.OneOf(Gen.Const("1"), Gen.Const("3"), Gen.Const("100"), Gen.Const("1000")),
@@ -51,6 +51,7 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
         AdjustIn,
         AdjustOut,
         ReverseAdjustment,
+        ReverseReceipt,
     }
 
     /// <summary><paramref name="Quantity"/> is in the last decimal of the item's unit; <paramref name="Draw"/> is 0 to 99 and picks the line of a purchase, its unit and its share.</summary>
@@ -58,6 +59,9 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
 
     /// <summary>A line of a purchase that is not received in full.</summary>
     private sealed record OpenLine(Doc Purchase, Guid Line, Guid Item, decimal Ordered, decimal Open, decimal Factor, decimal Smallest, Step Terms);
+
+    /// <summary>A Posted receipt of one purchase line, in that line's unit.</summary>
+    private sealed record Received(Doc Document, OpenLine Line, decimal Quantity, decimal Net);
 
     private protected override async Task SetupAsync()
     {
@@ -70,7 +74,7 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
     }
 
     [Fact]
-    public async Task D_91_E_14_I_20_random_receipts_among_adjustments_keep_stock_value_accrual_and_open_quantity_exact()
+    public async Task D_91_E_14_I_20_random_receipts_and_reversals_among_adjustments_keep_stock_value_accrual_and_open_quantity_exact()
     {
         string? configured = Environment.GetEnvironmentVariable("THEMIS_PROPERTY_SEED");
         string seed = string.IsNullOrWhiteSpace(configured) ? new PCG((uint)Random.Shared.Next(), (ulong)Random.Shared.NextInt64()).ToString() : configured.Trim();
@@ -84,6 +88,7 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
             try
             {
                 await RunAsync(steps, log);
+                await EndWithDifferenceAsync(steps[0], dearer: number % 2 == 0);
             }
             catch (Exception failure) when (failure is not OperationCanceledException)
             {
@@ -92,8 +97,8 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine(string.Join(", ", _counts.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")));
-        // Not vacuous: 20 sequences of 6 to 14 steps, near half of them receipts, post many more than these.
-        Assert.All(["Receipt 200", "AdjustIn 200", "AdjustOut 200"], outcome => Assert.True(_counts.GetValueOrDefault(outcome) >= 5, $"{outcome}: {_counts.GetValueOrDefault(outcome)}"));
+        // Not vacuous: 20 sequences of 6 to 14 steps, a third of them receipts and a quarter reversals of one, do many more than these.
+        Assert.All(["Receipt 200", "AdjustIn 200", "AdjustOut 200", "ReverseReceipt 200", CostModel.WithoutDifference, CostModel.WithDifference, CostModel.WithDebitDifference], outcome => Assert.True(_counts.GetValueOrDefault(outcome) >= 5, $"{outcome}: {_counts.GetValueOrDefault(outcome)}"));
     }
 
     private async Task RunAsync(IReadOnlyList<Step> steps, StringBuilder log)
@@ -104,6 +109,7 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
         Guid kilograms = await ItemAsync("KGM");
         List<OpenLine> open = [];
         List<Guid> adjustments = [];
+        List<Received> receipts = [];
         foreach (Step step in steps)
         {
             log.AppendLine(step.ToString());
@@ -111,17 +117,26 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
             switch (step.Kind)
             {
                 case Kind.Receipt:
-                    await ReceiveAsync(step, item, smallest, open);
+                    await ReceiveAsync(step, item, smallest, open, receipts);
+                    break;
+                case Kind.ReverseReceipt:
+                    if (receipts.Count > 0)
+                    {
+                        Received receipt = receipts[step.Draw % receipts.Count];
+                        if (step.Quantity % 3 != 0)
+                        {
+                            // Two times in three everything else that is Available is sold first, so that the receipt is often the last stock and the average decides what it takes.
+                            await SellOthersAsync(receipt, adjustments);
+                        }
+
+                        await ReverseAsync(receipt, open, receipts);
+                    }
+
                     break;
                 case Kind.AdjustIn:
                 case Kind.AdjustOut:
                     bool inbound = step.Kind == Kind.AdjustIn;
-                    Guid draft = await _stock.DraftAsync(item, LifecycleTestData.DefaultWarehouse, ModuleDocumentTestData.NewKey(), Text((inbound ? step.Quantity : -1 - (step.Quantity / 4)) * smallest), inbound ? step.Price : null);
-                    if (await PostedAsync(step.Kind, draft, reversal: false, () => _stock.PostAsync(draft, ModuleDocumentTestData.NewKey()), "stock_insufficient"))
-                    {
-                        adjustments.Add(draft);
-                    }
-
+                    await AdjustAsync(step.Kind, item, (inbound ? step.Quantity : -1 - (step.Quantity / 4)) * smallest, inbound ? step.Price : null, adjustments);
                     break;
                 default:
                     if (adjustments.Count > 0)
@@ -138,8 +153,44 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
         }
     }
 
+    /// <summary>
+    /// What the steps reach too seldom to rely on: an item with other stock of a random quantity, all of it sold after a receipt at a price above or below every other, so that the reversal has a
+    /// difference on the credit or the debit side. It is checked like every other step.
+    /// </summary>
+    private async Task EndWithDifferenceAsync(Step draw, bool dearer)
+    {
+        Guid item = await ItemAsync("H87");
+        List<Received> receipts = [];
+        List<Guid> adjustments = [];
+        await AdjustAsync(Kind.AdjustIn, item, draw.Quantity, "7.77", adjustments);
+        Step receipt = draw with { Kind = Kind.Receipt, Price = dearer ? "200000" : "0.5", Per = "1", Discount = "0", Draw = 6, SecondItem = true };
+        await ReceiveAsync(receipt, item, 1m, [], receipts);
+        await SellOthersAsync(receipts[0], adjustments);
+        await ReverseAsync(receipts[0], [], receipts);
+    }
+
+    private async Task AdjustAsync(Kind kind, Guid item, decimal quantity, string? cost, List<Guid> adjustments)
+    {
+        Guid draft = await _stock.DraftAsync(item, LifecycleTestData.DefaultWarehouse, ModuleDocumentTestData.NewKey(), Text(quantity), cost);
+        if (await PostedAsync(kind, draft, reversal: false, () => _stock.PostAsync(draft, ModuleDocumentTestData.NewKey()), "stock_insufficient"))
+        {
+            adjustments.Add(draft);
+        }
+    }
+
+    private async Task SellOthersAsync(Received receipt, List<Guid> adjustments)
+    {
+        decimal others = (decimal)(await _goods.RawAsync(
+            "SELECT coalesce((SELECT sum(on_hand_base) FROM kernel.stock_balance WHERE item_id = l.item_id AND stock_status = 'Available'), 0) - CASE WHEN l.stock_status = 'Available' THEN l.quantity_base ELSE 0 END FROM kernel.document_line l WHERE l.id = @id",
+            ("id", receipt.Document.Lines[0])))!;
+        if (others > 0)
+        {
+            await AdjustAsync(Kind.AdjustOut, receipt.Line.Item, -others, null, adjustments);
+        }
+    }
+
     /// <summary>A receipt of a new purchase with two lines at the step's price, or of a line an earlier one left open, also of more than is open.</summary>
-    private async Task ReceiveAsync(Step step, Guid item, decimal smallest, List<OpenLine> open)
+    private async Task ReceiveAsync(Step step, Guid item, decimal smallest, List<OpenLine> open, List<Received> receipts)
     {
         if (open.Count == 0 || step.Draw < 60)
         {
@@ -162,6 +213,35 @@ public sealed class ReceiptPropertyTests : PurchaseDocumentTestBase, IClassFixtu
         {
             open.Add(line with { Open = left });
         }
+
+        if (posted)
+        {
+            receipts.Add(new Received(receipt with { Version = 2 }, line, received, net));
+        }
+    }
+
+    /// <summary>
+    /// The reversal of a receipt by the mirror rule (D-91). It is refused when its stock is not there, or when the model finds that a line that cost 0 would take the last stock with a value;
+    /// accepted, it clears exactly what the receipt accrued and opens its purchase line again.
+    /// </summary>
+    private async Task ReverseAsync(Received receipt, List<OpenLine> open, List<Received> receipts)
+    {
+        bool stocked = await _goods.RawAsync(
+            "SELECT coalesce(sum(b.on_hand_base), 0) >= l.quantity_base FROM kernel.document_line l LEFT JOIN kernel.stock_balance b ON (b.item_id, b.warehouse_id, b.stock_status) = (l.item_id, l.warehouse_id, l.stock_status) WHERE l.id = @id GROUP BY l.id",
+            ("id", receipt.Document.Lines[0])) is true;
+        bool lacks = stocked && _model.LacksAccounts(Company.Id, [(receipt.Document.Lines[0], receipt.Line.Item, receipt.Quantity * receipt.Line.Factor)]);
+        bool reversed = await PostedAsync(Kind.ReverseReceipt, receipt.Document.Id, reversal: true, () => _goods.ReverseAsync(receipt.Document, "2026-06-25"), stocked ? "reversal_without_original_accounts" : "stock_insufficient", stocked && !lacks, () => _accrued -= receipt.Net);
+        if (!reversed)
+        {
+            return;
+        }
+
+        receipts.Remove(receipt);
+        OpenLine before = open.FirstOrDefault(line => line.Line == receipt.Line.Line) ?? receipt.Line with { Open = 0m };
+        open.Remove(before);
+        open.Add(before with { Open = before.Open + receipt.Quantity });
+        Assert.Equal(Text((before.Open + receipt.Quantity) * before.Factor), await _goods.RawAsync("SELECT trim_scale(open_quantity_base)::text FROM kernel.document_line WHERE id = @id", ("id", before.Line)));
+        Assert.Equal(true, await _goods.RawAsync("SELECT bool_and(quantity_base >= 0 AND inventory_value >= 0) FROM kernel.item_cost_state"));
     }
 
     /// <summary>Posts, and compares what it wrote; true when it was accepted. The only refusal is the one named, and a receipt's is known in advance. The reversal of an

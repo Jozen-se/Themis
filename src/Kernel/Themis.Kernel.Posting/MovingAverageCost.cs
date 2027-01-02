@@ -20,7 +20,8 @@ internal sealed record Costing(decimal CostAmount, CostState Next);
 /// decimals, kept at zero stock). Costs are rounded to the currency's minor unit at these points only, in the
 /// company's rounding mode (R-MON-02, RR-74); the informational average and unit cost keep the Specification's rule,
 /// half away from zero at 10 decimals. Since milestone 2 step 9 every cost is computed exactly, whatever its size (P9-13),
-/// and a reversal brings stock back at the amount copied from the entry it reverses (step 1, D-56, D-74).
+/// and a reversal brings stock back at the amount copied from the entry it reverses (step 1, D-56, D-74). The reversal of a receipt takes
+/// stock out at the receipt's amount as far as the value on hand allows (D-91).
 /// </summary>
 internal static class MovingAverageCost
 {
@@ -77,6 +78,22 @@ internal static class MovingAverageCost
         ArgumentOutOfRangeException.ThrowIfGreaterThan(quantity, state.Quantity);
         // R-INV-07: emptying the stock takes the full remaining value, so stock value never turns negative.
         decimal cost = quantity == state.Quantity ? state.Value : DecimalRounding.MultiplyDivide(quantity, state.Value, state.Quantity, minorUnits, mode);
+        return new Costing(-cost, After(state.Quantity - quantity, state.Value - cost, state.AverageCost));
+    }
+
+    /// <summary>
+    /// The mirror rule's outbound movement (D-74 as amended by D-91): the amount asked for, at most the value on hand, and the whole value
+    /// when the movement empties the stock (R-INV-07), so neither quantity nor value turns negative. The amount and the value are in the
+    /// currency's minor units already, so nothing is rounded (R-MON-02). The cost amount is returned negative, signed like the quantity; the
+    /// caller has checked the stock (R-INV-03) and books what it asked for and did not get.
+    /// </summary>
+    public static Costing OutboundAtAmount(CostState state, decimal quantity, decimal costAmount)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(quantity, 0m);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(quantity, state.Quantity);
+        ArgumentOutOfRangeException.ThrowIfNegative(costAmount);
+        decimal cost = quantity == state.Quantity ? state.Value : Math.Min(costAmount, state.Value);
         return new Costing(-cost, After(state.Quantity - quantity, state.Value - cost, state.AverageCost));
     }
 

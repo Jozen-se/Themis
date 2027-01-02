@@ -243,15 +243,6 @@ public sealed class ModuleDocumentPostingContractTests : PurchaseDocumentTestBas
         Assert.Equal(0L, await Host.CountAsync("kernel.inventory_entry", Ct));
     }
 
-    [Fact]
-    public async Task S6_7_a_receipt_has_no_reversal_before_the_mirror_rule_is_built()
-    {
-        Doc.Of(await _goods.PostAsync(_receipt));
-
-        await Data.AssertDefectAsync("The reversal of a FIXTURE_GOODS_RECEIPT document is not built", async (_, context) =>
-            await Host.Services.GetRequiredService<IPostingService>().PostAsync(new ReversalPosting(_receipt.Id, LifecycleTestData.Se01, June, false, "Probe"), context, Ct));
-    }
-
     /// <summary>The locks of a post in their order, without the one named.</summary>
     private async Task LockAsync(IModuleDocuments documents, ICommandContext context, string? without = null, PartyRoleLock mode = PartyRoleLock.Exclusive)
     {

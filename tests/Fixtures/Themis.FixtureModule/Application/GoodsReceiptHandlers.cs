@@ -165,25 +165,16 @@ internal sealed class PostGoodsReceiptHandler : ICommandHandler<PostGoodsReceipt
 
         ModuleDocument purchase = source.Value;
         Dictionary<Guid, ModuleDocumentLine> ordered = purchase.Lines.ToDictionary(line => line.Id);
-        Dictionary<Guid, decimal> open = purchase.Lines.ToDictionary(line => line.Id, line => line.QuantityBase);
-        foreach (ModuleSourceLink earlier in await _documents.SourceLinksAsync(context, purchase.Id, cancellationToken))
-        {
-            if (earlier.Status == DocumentStatus.Posted || earlier.Link.ToDocumentId == receipt.Id)
-            {
-                open[earlier.Link.FromLineId] -= earlier.Link.QuantityBase;
-            }
-        }
-
-        if (open.Values.Any(quantity => quantity < 0))
+        Dictionary<Guid, decimal> received = await PurchaseReceipts.ReceivedAsync(_documents, context, purchase, link => link.Status == DocumentStatus.Posted || link.Link.ToDocumentId == receipt.Id, cancellationToken);
+        if (purchase.Lines.Any(line => received[line.Id] > line.QuantityBase))
         {
             return Error.Rule("R-DOC-01", "over_received", "More would be received than is open.");
         }
 
-        string? verb = open.Values.All(quantity => quantity == 0) ? FixtureDocumentTypes.ReceiveAllVerb : purchase.Status == FixtureDocumentTypes.Released ? FixtureDocumentTypes.ReceivePartVerb : null;
         return FixtureDocuments.Snapshot(await _documents.PostAsync(context, new ModuleDocumentPosting(
             FixtureDocumentTypes.GoodsReceipt, receipt.Id, command.ExpectedVersion, DocumentTypes.PostVerb, command.PostingDate, "Fixture goods receipt",
             [.. receipt.Lines.Select(line => Priced(line, ordered[links[line.Id].FromLineId]))],
-            new ModuleSourceChange(purchase.Id, [.. open.Where(line => line.Value != ordered[line.Key].OpenQuantityBase).Select(line => new ModuleDocumentLineDerived(line.Key, OpenQuantityBase: line.Value, LineStatus: line.Value == 0 ? LineStatus.Closed : LineStatus.Open))], verb),
+            PurchaseReceipts.Change(purchase, received),
             SettingKeys.FourEyesGoodsReceipt), cancellationToken));
     }
 
@@ -192,8 +183,75 @@ internal sealed class PostGoodsReceiptHandler : ICommandHandler<PostGoodsReceipt
         new(line.Id, GoodsReceiptLines.Net(ordered, line.Quantity), UnitPrice: ordered.UnitPrice, PriceUnitQty: ordered.PriceUnitQty, DiscountPct: ordered.DiscountPct);
 }
 
+/// <summary>What a post and a reversal write on the purchase (S6-7), from the quantities its receipts bring, summed anew each time.</summary>
+internal static class PurchaseReceipts
+{
+    /// <summary>The base quantity received per line of the locked purchase, over the links the caller counts.</summary>
+    public static async Task<Dictionary<Guid, decimal>> ReceivedAsync(IModuleDocuments documents, ICommandContext context, ModuleDocument purchase, Func<ModuleSourceLink, bool> counts, CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, decimal> received = purchase.Lines.ToDictionary(line => line.Id, _ => 0m);
+        foreach (ModuleSourceLink link in (await documents.SourceLinksAsync(context, purchase.Id, cancellationToken)).Where(counts))
+        {
+            received[link.Link.FromLineId] += link.Link.QuantityBase;
+        }
+
+        return received;
+    }
+
+    /// <summary>
+    /// The open quantities that differ, and the status: Received when every line is received in full or Closed, Released when nothing is received, else
+    /// PartlyReceived, tested in this order. A Closed line stays Closed with 0 open; no status of a line changes here.
+    /// </summary>
+    public static ModuleSourceChange Change(ModuleDocument purchase, Dictionary<Guid, decimal> received)
+    {
+        Dictionary<Guid, decimal> open = purchase.Lines.ToDictionary(line => line.Id, line => line.LineStatus == LineStatus.Closed ? 0m : Math.Max(0m, line.QuantityBase - received[line.Id]));
+        (DocumentStatusCode status, string verb) = open.Values.All(quantity => quantity == 0) ? (FixtureDocumentTypes.Received, FixtureDocumentTypes.ReceiveAllVerb)
+            : received.Values.All(quantity => quantity == 0) ? (FixtureDocumentTypes.Released, FixtureDocumentTypes.ReceiveNoneVerb)
+            : (FixtureDocumentTypes.PartlyReceived, FixtureDocumentTypes.ReceivePartVerb);
+        return new ModuleSourceChange(purchase.Id, [.. purchase.Lines.Where(line => line.OpenQuantityBase != open[line.Id]).Select(line => new ModuleDocumentLineDerived(line.Id, OpenQuantityBase: open[line.Id]))], status == purchase.Status ? null : verb);
+    }
+}
+
+/// <summary>REVERSE in the order of S6-5: the receipt, its purchase with the received lines whatever their status, the company, and then the reverse call, which changes the purchase too. The supplier is not locked.</summary>
+internal sealed class ReverseGoodsReceiptHandler : ICommandHandler<ReverseGoodsReceipt, FixtureDocument>
+{
+    private readonly IModuleDocuments _documents;
+
+    public ReverseGoodsReceiptHandler(IModuleDocuments documents)
+    {
+        _documents = documents;
+    }
+
+    public async Task<Result<FixtureDocument>> HandleAsync(ReverseGoodsReceipt command, ICommandContext context, CancellationToken cancellationToken)
+    {
+        Result<ModuleDocument> own = await _documents.LockOwnAsync(context, FixtureDocumentTypes.GoodsReceipt, command.Id, command.ExpectedVersion, cancellationToken);
+        if (own.IsFailure)
+        {
+            return Result<FixtureDocument>.Failure(own.Errors);
+        }
+
+        IReadOnlyList<ModuleDocumentLink> links = await _documents.LinksAsync(context.UnitOfWork, command.Id, cancellationToken);
+        Result<ModuleDocument> source = await _documents.LockSourceAsync(context, FixtureDocumentTypes.Purchase, links[0].FromDocumentId, [.. links.Select(link => link.FromLineId).Distinct()], cancellationToken, anyLineStatus: true);
+        if (source.IsFailure)
+        {
+            return Result<FixtureDocument>.Failure(source.Errors);
+        }
+
+        Result<CompanyInfo> company = await _documents.LockCompanyAsync(context, own.Value.CompanyId, cancellationToken);
+        if (company.IsFailure)
+        {
+            return Result<FixtureDocument>.Failure(company.Errors);
+        }
+
+        Dictionary<Guid, decimal> received = await PurchaseReceipts.ReceivedAsync(_documents, context, source.Value, link => link.Status == DocumentStatus.Posted && link.Link.ToDocumentId != command.Id, cancellationToken);
+        return FixtureDocuments.Snapshot(await _documents.ReverseAsync(context, new ModuleDocumentReversal(
+            FixtureDocumentTypes.GoodsReceipt, command.Id, command.ExpectedVersion, DocumentTypes.ReverseVerb, command.PostingDate, command.Reason, $"Reversal of fixture goods receipt {own.Value.DocumentNumber}",
+            PurchaseReceipts.Change(source.Value, received)), cancellationToken));
+    }
+}
+
 /// <summary>The scope of a command on an existing purchase or goods receipt is the document's company (Build Brief, Authorisation).</summary>
-internal sealed class GoodsReceiptScopeResolver : IScopeResolver<ReleasePurchase>, IScopeResolver<CreateGoodsReceipt>, IScopeResolver<UpdateGoodsReceipt>, IScopeResolver<PostGoodsReceipt>
+internal sealed class GoodsReceiptScopeResolver : IScopeResolver<ReleasePurchase>, IScopeResolver<CreateGoodsReceipt>, IScopeResolver<UpdateGoodsReceipt>, IScopeResolver<PostGoodsReceipt>, IScopeResolver<ReverseGoodsReceipt>
 {
     private readonly IModuleDocuments _documents;
 
@@ -209,6 +267,8 @@ internal sealed class GoodsReceiptScopeResolver : IScopeResolver<ReleasePurchase
     public Task<Result<RequestScope>> ResolveAsync(UpdateGoodsReceipt request, IUnitOfWork unitOfWork, CancellationToken cancellationToken) => ResolveAsync(unitOfWork, FixtureDocumentTypes.GoodsReceipt, request.Id, cancellationToken);
 
     public Task<Result<RequestScope>> ResolveAsync(PostGoodsReceipt request, IUnitOfWork unitOfWork, CancellationToken cancellationToken) => ResolveAsync(unitOfWork, FixtureDocumentTypes.GoodsReceipt, request.Id, cancellationToken);
+
+    public Task<Result<RequestScope>> ResolveAsync(ReverseGoodsReceipt request, IUnitOfWork unitOfWork, CancellationToken cancellationToken) => ResolveAsync(unitOfWork, FixtureDocumentTypes.GoodsReceipt, request.Id, cancellationToken);
 
     private async Task<Result<RequestScope>> ResolveAsync(IUnitOfWork unitOfWork, string documentType, Guid id, CancellationToken cancellationToken) =>
         await _documents.FindAsync(unitOfWork, documentType, id, cancellationToken) is { } document

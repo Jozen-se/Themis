@@ -64,7 +64,7 @@ public sealed class ModuleDocumentPostingTests : PurchaseDocumentTestBase, IClas
         Assert.Equal(["documentNumber", "exchangeRate", "postedAt", "postedBy", "postingDate", "status", "version"], Names(await Data.AuditAsync(receipt.Id)));
         Assert.Equal(["costAmount", "discountPct", "lineNetAmount", "priceUnitQty", "unitCost", "unitPrice", "version"], Names(await Data.AuditAsync(receipt.Lines[0], "DocumentLine")));
         Assert.Equal(["status", "version"], Names(await Data.AuditAsync(purchase.Id)));
-        Assert.Equal(["lineStatus", "openQuantityBase", "version"], Names(await Data.AuditAsync(purchase.Lines[0], "DocumentLine")));
+        Assert.Equal(["openQuantityBase", "version"], Names(await Data.AuditAsync(purchase.Lines[0], "DocumentLine")));
 
         Assert.Equal("FIXTURE_GOODS_RECEIPT_CREATED FIXTURE_GOODS_RECEIVED", await Data.Orders.EventsAsync(receipt.Id));
         string payload = (await Data.EventAsync(receipt.Id)).ToJsonString();
@@ -88,12 +88,12 @@ public sealed class ModuleDocumentPostingTests : PurchaseDocumentTestBase, IClas
 
         // The status stays: a version and a header audit event, and no event.
         await ReceiveAsync(purchase, (0, "60"));
-        Assert.Equal("PartlyReceived 4: Closed 0 4, Open 30 3", await _goods.StateAsync(purchase.Id));
+        Assert.Equal("PartlyReceived 4: Open 0 4, Open 30 3", await _goods.StateAsync(purchase.Id));
         Assert.Equal(["version"], (await Data.AuditAsync(purchase.Id)).Select(change => change.Key));
         Assert.Equal("FIXTURE_PURCHASE_CREATED FIXTURE_PURCHASE_RELEASED FIXTURE_PURCHASE_PARTLY_RECEIVED", await Data.Orders.EventsAsync(purchase.Id));
 
         await ReceiveAsync(purchase, (1, "30"));
-        Assert.Equal("Received 5: Closed 0 4, Closed 0 4", await _goods.StateAsync(purchase.Id));
+        Assert.Equal("Received 5: Open 0 4, Open 0 4", await _goods.StateAsync(purchase.Id));
         Assert.EndsWith("FIXTURE_PURCHASE_PARTLY_RECEIVED FIXTURE_PURCHASE_RECEIVED", await Data.Orders.EventsAsync(purchase.Id), StringComparison.Ordinal);
         Assert.Equal("150 1500 10", await _goods.CostStateAsync(Data.Item));
         await _goods.AssertInvariantsAsync();

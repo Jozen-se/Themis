@@ -292,6 +292,15 @@ Posting profile: company SE01, role GOODS_RECEIVED_NOT_INVOICED, item group TRAD
 
 When nothing is missing it prints one line that says so. The invariant check has one more query, I-20, which ties the accrual to the receipts; it finds nothing before the first receipt is posted.
 
+**What the reversal of a receipt does to stock and accounts** (release 6-2; no installation can reverse a receipt before release 6-5). It adds no command, permission, setting or migration.
+
+- The accrual of the receipt is taken back exactly. The stock gives back the receipt's cost if it still has that much value. Whatever it cannot give, or gives more because it is emptied, is booked on the account of `RECEIPT_REVERSAL_DIFFERENCE`.
+- When the stock has less value than the receipt cost, the pieces that stay have the value 0. The next receipt or an adjustment gives them a cost again.
+- The difference account is needed only when there is a difference. It must then have a rule on the reversal's date (422 `posting_rule_missing`) and be Active (422 `posting_rule_account_not_active`). The accounts of the receipt itself may be Blocked.
+- After a reversal with a difference, the rule of that account cannot be ended or changed on or before the reversal's date (422 `posting_rule_used_after_date`).
+- The reversal of a receipt with a line of cost 0 is refused (422 `reversal_without_original_accounts`) when that line would take stock value with it. Correct the stock with an inventory adjustment.
+- The invariant checks I-08 and I-19 have new parts for receipts. They find nothing before the first receipt is posted.
+
 ## A time zone stored in another letter case
 
 Since fix release TZ-1 (D-87) a time zone name is accepted only in its official IANA spelling, such as `Europe/Stockholm`. Before it, a name in

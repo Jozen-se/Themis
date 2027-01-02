@@ -130,6 +130,37 @@ public sealed class ReversalCostingTests
         Assert.Throws<ArgumentOutOfRangeException>(() => MovingAverageCost.InboundAtAmount(CostState.Empty, 0m, 1m));
     }
 
+    // ---- D-91 ------------------------------------------------------------------------------------------------------
+
+    /// <summary>Purchasing specification, section 7: X is the whole value when the movement empties the stock, else the amount asked for, at most the value on hand.</summary>
+    [Theory]
+    [InlineData("200", "1800", "100", "1000", "1000", "100", "800", "8")]
+    [InlineData("150", "750", "100", "1000", "750", "50", "0", "0")]
+    [InlineData("100", "900", "100", "1000", "900", "0", "0", "7")]
+    [InlineData("100", "800", "100", "600", "800", "0", "0", "7")]
+    [InlineData("100", "0", "100", "1000", "0", "0", "0", "7")]
+    [InlineData("200", "1800", "100", "0", "0", "100", "1800", "18")]
+    [InlineData("3", "0.02", "1", "0.01", "0.01", "2", "0.01", "0.005")]
+    public void R_INV_07_D_91_an_outbound_movement_at_a_given_amount_takes_it_as_far_as_the_value_goes_and_the_whole_value_with_the_last_stock(
+        string onHand, string value, string quantity, string asked, string taken, string left, string leftValue, string average)
+    {
+        Costing costing = MovingAverageCost.OutboundAtAmount(new CostState(D(onHand), D(value), 7m), D(quantity), D(asked));
+
+        Assert.Equal((-D(taken), new CostState(D(left), D(leftValue), D(average))), (costing.CostAmount, costing.Next));
+
+        static decimal D(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void R_INV_03_D_91_an_outbound_movement_at_a_given_amount_takes_no_more_than_there_is_and_no_negative_amount()
+    {
+        CostState state = new(10m, 50m, 5m);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => MovingAverageCost.OutboundAtAmount(state, 11m, 1m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MovingAverageCost.OutboundAtAmount(state, 0m, 1m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MovingAverageCost.OutboundAtAmount(state, 1m, -0.01m));
+    }
+
     // ---- P9-12 -----------------------------------------------------------------------------------------------------
 
     [Fact]

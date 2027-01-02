@@ -8,7 +8,7 @@ namespace Themis.FixtureModule.Contracts;
 /// Document types declared as a process module declares its own (C-17, P31-5): an order-like type with statuses the kernel's types do
 /// not have, one of its commands allowed from two of them and two system transitions, and a receipt-like type created by a verb other
 /// than CREATE, whose ACCEPT stands in for a posting (P31-8); and, since
-/// milestone 3 step 6, a purchase and a goods receipt with the declarations the real ones have or will have, the second of which posts (D-91, S6-3). Themis.Migrator does not know them; a test writes them to the registry of
+/// milestone 3 step 6, a purchase and a goods receipt with the declarations the real ones have or will have, the second of which posts and is reversed (D-91, S6-3). Themis.Migrator does not know them; a test writes them to the registry of
 /// a database of its own through the migrator's seeder.
 /// </summary>
 public static class FixtureDocumentTypes
@@ -27,6 +27,9 @@ public static class FixtureDocumentTypes
     /// <summary>The system verbs of the order (P31-6), one per target status; the receipt's ACCEPT asks for them.</summary>
     public const string ReceivePartVerb = DocumentTypes.SystemVerbPrefix + "RECEIVE_PART";
     public const string ReceiveAllVerb = DocumentTypes.SystemVerbPrefix + "RECEIVE_ALL";
+
+    /// <summary>The purchase is Released again when a reversal leaves nothing received (S6-7).</summary>
+    public const string ReceiveNoneVerb = DocumentTypes.SystemVerbPrefix + "RECEIVE_NONE";
 
     public static DocumentStatusCode Draft { get; } = DocumentStatus.Draft;
     public static DocumentStatusCode Released { get; } = DocumentStatusCode.From("Released");
@@ -66,13 +69,17 @@ public static class FixtureDocumentTypes
             new(ReceivePartVerb, Released, PartlyReceived, "FIXTURE_PURCHASE_PARTLY_RECEIVED"),
             new(ReceiveAllVerb, Released, Received, "FIXTURE_PURCHASE_RECEIVED"),
             new(ReceiveAllVerb, PartlyReceived, Received, "FIXTURE_PURCHASE_RECEIVED"),
+            new(ReceivePartVerb, Received, PartlyReceived, "FIXTURE_PURCHASE_PARTLY_RECEIVED"),
+            new(ReceiveNoneVerb, PartlyReceived, Released, EventNames.Generated(Purchase, ReleaseVerb)),
+            new(ReceiveNoneVerb, Received, Released, EventNames.Generated(Purchase, ReleaseVerb)),
         ]) { OpenStatuses = [Draft, Released, PartlyReceived] },
-        new(GoodsReceipt, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: true, PartyRole: "Supplier", [Draft, DocumentStatus.Posted, DocumentStatus.Discarded],
+        new(GoodsReceipt, NumberAssignment.OnPost, Gapless: false, PostsInventory: true, PostsGeneralLedger: true, PartyRole: "Supplier", [Draft, DocumentStatus.Posted, DocumentStatus.Discarded, DocumentStatus.Reversed],
         [
             new(CreateFromOrderVerb, null, Draft, "FIXTURE_GOODS_RECEIPT_CREATED"),
             new(DocumentTypes.UpdateVerb, Draft, Draft, EventNames.Generated(GoodsReceipt, DocumentTypes.UpdateVerb)),
             new(DocumentTypes.DiscardVerb, Draft, DocumentStatus.Discarded, EventNames.Generated(GoodsReceipt, DocumentTypes.DiscardVerb)),
             new(DocumentTypes.PostVerb, Draft, DocumentStatus.Posted, "FIXTURE_GOODS_RECEIVED"),
+            new(DocumentTypes.ReverseVerb, DocumentStatus.Posted, DocumentStatus.Reversed, "FIXTURE_GOODS_RECEIPT_REVERSED"),
         ]) { OpenStatuses = [Draft], MovementTypes = [MovementType.Receipt] },
     ];
 }
