@@ -1018,8 +1018,7 @@ Draft (`DocumentTypes.CreatedFromDraft`); the catalogue check refuses it for eve
 in its Contracts project, `Themis.Host` registers the list as `ModuleDocumentTypes` and `Themis.Migrator` names it in `ModuleTypes`; a test
 compares the two. The migrator writes the combined catalogue, and NUMBER_SERIES.CREATE reads it (`DocumentTypeCatalogue`). An
 architecture test holds the event names a command declares to it; nothing checks an event name at run time.
-The posting service, the reversal and the posting profile check still read the kernel's list only. A module type that reverses
-must call that status `Reversed`. An event name belongs to one document type only, and to no master data command (D-85); the catalogue check refuses it otherwise.
+A module type that reverses must call that status `Reversed`. An event name belongs to one document type only, and to no master data command (D-85); the catalogue check refuses it otherwise.
 
 Each status of a type carries a flag `open` in the registry (`DocumentTypeDefinition.OpenStatuses`, milestone 3 step 5, S5-9, D-90): Draft for the kernel's three
 types. The seeder aligns it and the registry check compares it. The guards below read it from the registry, so a new type needs no change in them.
@@ -1080,6 +1079,7 @@ draft: an Active company, the line limit, Active items and warehouses.
 | `CreateLinkAsync` | Links two lines of documents the command holds or created | holds the locks already |
 | `StoreValuesAsync` | Stores personal values of the module's own row | holds the lock already |
 | `PostAsync` | Posts the command's own document, with its source's change (below) | last: the posting service takes the cost states, balances, accounts and number series |
+| `ReverseAsync` | Reverses the command's own posted document, with its source's change (below) | last, as `PostAsync`; the command holds its document, the company and the source it changes, and needs no party role |
 | `SourceLinksAsync` | The links from the lines of the locked source, with the type and status of each document they lead to | holds the lock already |
 | `FindAsync`, `ListAsync`, `LinksAsync`, `ReadValuesAsync`, `StatusesAsync` | Read a document with its lines, a page of headers, links, personal values, the statuses of given ids | none |
 
@@ -1088,7 +1088,7 @@ command on the document waits there and then finds the new version (412). A comm
 
 The contract throws (500, nothing kept) when a command calls it out of that order. It keeps the order for its own calls only: a module's own
 statements are the module's to place, and a row they lock after a `CreateAsync` that took a number is locked after the last lock class. It also
-throws for a document type no module declares, for a transition to `Posted` or `Reversed` outside `PostAsync`, and for a system verb outside
+throws for a document type no module declares, for a transition to `Posted` or `Reversed` outside `PostAsync` and `ReverseAsync`, and for a system verb outside
 `SystemTransitionAsync`.
 
 A **system verb** starts with `SYSTEM_` (`DocumentTypes.IsSystemVerb`), creates no document and has one target status. No command and no permission carries
@@ -1156,7 +1156,39 @@ Its limits:
 - A document that `SourceLinksAsync` shows as Draft can still be discarded meanwhile, since DISCARD does not lock the source. Posted is final for the command.
 - A post can become part of the three-way deadlock of RR-165: a command on the party role, a command that waits to lock the company for itself, and the post, which holds the company and waits for the role. PostgreSQL ends
   one of them, and the command runs again as a whole (D-41).
-- Nothing reverses a module's document yet (release 6-2).
+
+**The reversal of such a document follows the mirror rule** (release 6-2; D-91, C-21, D-74 as amended). `ReverseAsync` takes the document, its version, the verb, a posting date, a reason and the source's change. The fixture's
+`FIXTURE_GOODS_RECEIPT.REVERSE` is the pattern, `ModuleDocumentReversalTests` the proof. The kernel's own document types reverse as before.
+
+For each line, in line number order, C is the cost the receipt stored and V the value the stock has at that moment:
+
+| Situation | Stock takes out (X) | Accrual takes back | Difference line |
+|---|---|---|---|
+| Stock is left after it, and V is at least C | C | C | none |
+| Stock is left after it, and V is below C | V, so what is left has the value 0 | C | C less X, credit |
+| It empties the stock | V, also when V is above C | C | C less X: credit when positive, debit when negative, none when 0 |
+| There is less stock than the line brought | refused, `stock_insufficient` | | |
+
+- **The accrual is undone exactly**, so a reversed receipt leaves nothing in GOODS_RECEIVED_NOT_INVOICED. Nothing is rounded: C and V are stored amounts.
+- **The copied lines** keep the account, role and rule of the original (R-PP-03); a Blocked account passes, an Inactive one is refused.
+- **The difference line** (RECEIPT_REVERSAL_DIFFERENCE) is the one line a reversal resolves: on the reversal's posting date, with the posting group that the item has now, and only when the difference is not 0. Its rule must exist
+  (`posting_rule_missing`) and its account be Active (`posting_rule_account_not_active`). R-PP-04 keeps it apart from the two copied accounts, since it may not be a control account and they are; the guard would take the
+  stricter condition if one account had both kinds of line, which no test can reach.
+- **Rule history.** The difference line counts as a use of its rule, so that rule cannot be ended, changed or beaten on or before the reversal's date (`PostingProfileRuleStore.LatestPostingDateAsync`). Copied lines still do not count.
+- **The journal entry** is written when any original line had a cost, also when every X is 0; I-08 and I-20 check it.
+- **Guards**, in this order: `transition_not_allowed`, `version_stale` (412), `reversal_date_before_original`, then those of the posting service. Four-eyes posting does not apply. An empty reason or one above 500 characters throws: the command's validator answers it
+  with a 400.
+- **The party role** is copied from the original entries to every new ledger row. Its row is not locked and its status not read, so the receipt of an Inactive supplier can be reversed.
+- **The source** changes as at a post. The module computes the open quantity: the base quantity less the Posted receipts without this one, at least 0. A line that was closed short stays Closed with 0, so the fixture's POST leaves a fully
+  received line Open with 0.
+- **Trace.** One audit event for the document and none for its lines, one outbox event, and the source's own as at a post.
+
+Limits of the reversal:
+
+- **A cost 0 line has no accounts to copy.** When it empties a stock that still has a value, the whole reversal is refused (`reversal_without_original_accounts`); correct the stock with an adjustment.
+- **With such a line the line numbers can decide.** Example: 20 pieces worth 200 are left, and the receipt has 10 pieces at cost 100 and 10 at cost 0. With the cost 0 line last, it would take the remaining 100 and is refused. With it first, it takes 0,
+  the other line empties the stock, takes 200 and books a difference of 100.
+- **Company currency only.** An original in another currency throws until milestone 3 step 7 (D-65).
 
 The state machine engine (`DocumentStateMachine`, `Themis.Kernel.Documents`) allows a command only if
 `document_transition` lists it for the document's type and current status, else 422 with ruleId `R-DOC-01` and code
@@ -2001,7 +2033,8 @@ journal lines without an account role off control accounts, each with a planted 
 keeps lots on lot-tracked items and off the others. I-19 (hardening release H-1) ties an entry to its document line and the two
 entries of a stock status change line to its two stock statuses and its quantity, with a planted row for each of its parts.
 I-20 (milestone 3 step 6) ties the accrual of goods receipts to their stock entries and net amounts, for every type that declares the movement type Receipt. It compares the change on each date instead of a balance, so a
-finding names the date that is wrong. No command reverses a receipt yet, so its part on reversals is shown with planted rows only.
+finding names the date that is wrong. Since release 6-2 I-08 takes the cost of the receipt, not of its reversal, to decide whether a reversed receipt needs a reversing journal entry, and I-19 demands exactly one Receipt entry per
+receipt line and, once Reversed, exactly one reversing entry. Each new part has its planted row, and the reversals of `ModuleDocumentReversalTests` and `ReceiptPropertyTests` run against all three.
 
 `InvariantPropertyTests` (trait `Category=Invariant`, in the integration test project because it needs the pipeline
 host and PostgreSQL) runs random command sequences through the real pipeline over HTTP with CsCheck: ITEM.CREATE and
@@ -2067,9 +2100,10 @@ that a reversal had a cost; the fixed pair of the concurrent variant does the sa
 fixed sequence prints the stored form too. The bars on the random sequences alone (a posting, a reversal and a refusal of adjustments and status changes,
 and the four of the concurrent variant) are met by chance, with a wide margin at 200 sequences.
 
-Goods receipts have a run of their own (`ReceiptPropertyTests`, milestone 3 step 6, release 6-1), because the random sequences above have no document type that posts them before release 6-4. It sends random purchases, receipts and
+Goods receipts have a run of their own (`ReceiptPropertyTests`, milestone 3 step 6, release 6-1), because the random sequences above have no document type that posts them before release 6-4. It sends random purchases, receipts, reversals of receipts (release 6-2) and
 adjustments through the fixture module in SE01, compares stock, costs and journal lines with `CostModel` and checks every query after each posting. It runs one sequence for every 40 of `THEMIS_PROPERTY_SEQUENCES`, and at least
-20. It prints its seed, and `THEMIS_PROPERTY_SEED` starts it from that seed; it does not shrink.
+20. Each sequence ends with a receipt whose stock is sold beside other stock at another price before it is reversed, so every run has differences on both sides; the run fails when one of its outcomes came up fewer than five times.
+It prints its seed, and `THEMIS_PROPERTY_SEED` starts it from that seed; it does not shrink.
 
 ```bash
 THEMIS_PROPERTY_SEQUENCES=20 dotnet test --project tests/Themis.Integration.Tests --filter-trait "Category=Invariant"

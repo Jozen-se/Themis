@@ -41,7 +41,9 @@ public sealed record ModuleDocument(
     DocumentAddressSnapshot? PartyAddress = null,
     DocumentAddressSnapshot? BillTo = null,
     DocumentAddressSnapshot? ShipTo = null,
-    DateTimeOffset? PostedAt = null);
+    DateTimeOffset? PostedAt = null,
+    DateTimeOffset? ReversedAt = null,
+    BusinessDate? ReversalPostingDate = null);
 
 /// <summary>A line of a <see cref="ModuleDocument"/>. The line net amount and the open quantity in the base unit are what a transition derived, and empty before one did or after the line changed again; the unit cost and the cost amount are what its post stored (R-DOC-05).</summary>
 public sealed record ModuleDocumentLine(Guid Id, int LineNumber, LineStatus LineStatus, Guid ItemId, string Description, decimal Quantity, UnitCode UnitCode, decimal QuantityBase, Guid WarehouseId, StockStatus StockStatus, Guid? LotId, long Version,
@@ -135,10 +137,26 @@ public sealed record ModuleDocumentPosting(
     IReadOnlyDictionary<string, FieldChange>? Changes = null);
 
 /// <summary>
-/// What a post changes on the source this transaction locked (S6-3): open quantities and line statuses, one new version of the document and, with a system verb, its status. Only then does
+/// What a post or a reversal changes on the source this transaction locked (S6-3): open quantities and line statuses, one new version of the document and, with a system verb, its status. Only then does
 /// it publish an event, in which <see cref="Changes"/> join. A system verb that leads to the status the source has already is a defect that throws.
 /// </summary>
 public sealed record ModuleSourceChange(Guid Id, IReadOnlyList<ModuleDocumentLineDerived> Lines, string? SystemVerb = null, IReadOnlyDictionary<string, FieldChange>? Changes = null);
+
+/// <summary>
+/// The reversal of the command's own posted document (D-74 as amended by D-91), of a type that declares the movement type Receipt: always the whole document. The kernel
+/// finds what it posted itself, so nothing here names an amount, a line or an account. The reason has 1 to 500 characters, which the command's validator has checked. The
+/// module computes the open quantities of the source, as for a post. <see cref="Changes"/> are the changed fields of the module's extension row, for the outbox event.
+/// </summary>
+public sealed record ModuleDocumentReversal(
+    string DocumentType,
+    Guid Id,
+    long ExpectedVersion,
+    string Verb,
+    BusinessDate PostingDate,
+    string Reason,
+    string JournalDescription,
+    ModuleSourceChange? Source = null,
+    IReadOnlyDictionary<string, FieldChange>? Changes = null);
 
 /// <summary>How a command locks a party role: Shared with other documents of the role, or Exclusive against them too, for a command that decides on what they have written (S6-5). A row that only refers to the role waits for neither.</summary>
 public enum PartyRoleLock
@@ -181,12 +199,12 @@ public sealed record ModuleDocumentLink(Guid Id, Guid CompanyId, Guid FromDocume
 /// document with its lines (<see cref="LockSourceAsync"/>; class 1a), then the company (<see cref="LockCompanyAsync"/>; class 1b), the party role
 /// (<see cref="LockPartyRoleAsync"/>) and the item units (<see cref="LockItemUnitsAsync"/>), then a document it creates (<see cref="CreateAsync"/>), whose number, for a type numbered on
 /// create, is the last lock. A command takes only the locks it needs, each at most once, and the role only after its company. The document it has
-/// locked as its own may be changed after the later locks, until it creates or posts a document. <see cref="PostAsync"/> comes last: the posting service takes the cost states, the balances,
+/// locked as its own may be changed after the later locks, until it creates, posts or reverses a document. <see cref="PostAsync"/> or <see cref="ReverseAsync"/> comes last: the posting service takes the cost states, the balances,
 /// the accounts and the number series (D-91, S6-5), and no lock of this contract and no further change of the document follows it. A created document holds no lock another transaction can wait on, so a command that creates its document
 /// from a source locks the source first. The order is kept per transaction, for the calls of this contract only.
 /// </para>
 /// <para>
-/// A type that is not declared by a module, a transition into Posted or Reversed (which only <see cref="PostAsync"/> and the posting service make) and a system verb
+/// A type that is not declared by a module, a transition into Posted or Reversed (which only <see cref="PostAsync"/>, <see cref="ReverseAsync"/> and the posting service make) and a system verb
 /// outside <see cref="SystemTransitionAsync"/> are defects too: an exception, a 500, and nothing is kept. Not checked: that the type is the
 /// calling module's own, and that the verb is the one of the command that runs.
 /// </para>
@@ -234,6 +252,14 @@ public interface IModuleDocuments
     /// source, which is of the same company; else the call is a defect that throws. Refusals are those of the transition, the version (412), the four-eyes rule and the posting service.
     /// </summary>
     Task<Result<ModuleDocument>> PostAsync(ICommandContext context, ModuleDocumentPosting posting, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reverses the command's own document (D-91): the posting service writes the opposite entries by the mirror rule, the accrual exactly and the stock as far as it allows (R-LED-01,
+    /// R-LED-05), the document becomes Reversed with its reason, date and user, and the source is changed, each written once; number and lines stay. The command holds the document
+    /// (<see cref="LockOwnAsync"/>), its company and, when it changes one, the source, which is of the same company; else the call is a defect that throws. It needs no lock on the party
+    /// role. Refusals are those of the transition, the version (412), a date before the original's (R-LED-04) and the posting service.
+    /// </summary>
+    Task<Result<ModuleDocument>> ReverseAsync(ICommandContext context, ModuleDocumentReversal reversal, CancellationToken cancellationToken);
 
     /// <summary>Locks the company row, shared, and reads the company after the lock (class 1b, RR-67): its status does not change until the command ends. An unknown company is a 400.</summary>
     Task<Result<CompanyInfo>> LockCompanyAsync(ICommandContext context, Guid companyId, CancellationToken cancellationToken);

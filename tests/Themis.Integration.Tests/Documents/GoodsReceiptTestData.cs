@@ -19,13 +19,17 @@ internal sealed record ReceiptLineBody(Guid PurchaseLineId, string Quantity, str
 
 /// <summary>
 /// The fixture module's purchases and goods receipts through its commands (milestone 3 step 6, release 6-1; D-91), on a <see cref="ModuleDocumentsDatabase"/>:
-/// their number series, the accrual account with its rule, and three users who may prepare and post.
+/// their number series, the accrual and the difference account with their rules, and three users who may prepare, post and reverse.
 /// </summary>
 internal sealed class GoodsReceiptTestData
 {
     public const string Purchases = "/v1/fixture/purchases";
     public const string Receipts = "/v1/fixture/goods-receipts";
     public const string AccrualAccount = "2499";
+    public const string DifferenceAccount = "4995";
+
+    /// <summary>After <see cref="LifecycleTestData.June"/>, the date of the posts, and in the same Open period.</summary>
+    public const string ReversalDate = "2026-06-20";
 
     private readonly PipelineTestHost _host;
     private readonly CancellationToken _ct;
@@ -50,6 +54,7 @@ internal sealed class GoodsReceiptTestData
             CommandReply account = await _host.PostAsync(AccountTestData.Accounts, AccountTestData.Create(AccrualAccount, "Liability", isControl: true, name: "Goods received not invoiced"), Key(), cancellationToken: _ct);
             Assert.True(account.Status == 200, account.Body);
             await RuleAsync(AccountRoles.GoodsReceivedNotInvoiced, account.Json!["id"]!.GetValue<Guid>(), "TRADE_GOODS");
+            await RuleAsync(AccountRoles.ReceiptReversalDifference, await AccountAsync(DifferenceAccount), "TRADE_GOODS");
 
             // The clerk holds the fixture's role; the two others get it as rows, since no command of the fixture gives it.
             foreach (Guid user in new[] { Milestone1IdentityFixture.PreparerId, Milestone1IdentityFixture.OrganisationAdministratorId })
@@ -64,6 +69,13 @@ internal sealed class GoodsReceiptTestData
     }
 
     public Task<Guid> RuleAsync(string role, Guid account, string group) => new LifecycleTestData(_host, _ct).RuleAsync(LifecycleTestData.Se01, role, account, group, Key());
+
+    public async Task<Guid> AccountAsync(string number, string type = "Expense", bool isControl = false)
+    {
+        CommandReply account = await _host.PostAsync(AccountTestData.Accounts, AccountTestData.Create(number, type, isControl, name: "Receipt test " + number), Key(), cancellationToken: _ct);
+        Assert.True(account.Status == 200, account.Body);
+        return account.Json!["id"]!.GetValue<Guid>();
+    }
 
     public async Task FourEyesAsync(bool on)
     {
@@ -103,20 +115,23 @@ internal sealed class GoodsReceiptTestData
     public Task<CommandReply> PostAsync(Doc receipt, string postingDate = LifecycleTestData.June, string? subject = null) =>
         _host.PostAsync($"{Receipts}/{receipt.Id}/post", new { postingDate }, Key(), receipt.IfMatch, subject, cancellationToken: _ct);
 
-    /// <summary>The journal lines of the document in their order: role, amount in company and transaction currency, and the number of the source line.</summary>
-    public async Task<string> LedgerAsync(Guid document) => (string?)await _host.ScalarAsync(
+    public Task<CommandReply> ReverseAsync(Doc receipt, string postingDate = ReversalDate, string? subject = null) =>
+        _host.PostAsync($"{Receipts}/{receipt.Id}/reverse", new { postingDate, reason = "Wrong delivery" }, Key(), receipt.IfMatch, subject, cancellationToken: _ct);
+
+    /// <summary>The journal lines of the document's posting, or of its reversal, in their order: role, amount in company and transaction currency, and the number of the source line.</summary>
+    public async Task<string> LedgerAsync(Guid document, bool reversing = false) => (string?)await _host.ScalarAsync(
         """
         SELECT string_agg(concat_ws(' ', j.account_role, trim_scale(j.amount), j.txn_currency, trim_scale(j.txn_amount), 'line', l.line_number), ', ' ORDER BY j.line_number)
         FROM kernel.journal_line j JOIN kernel.journal_entry e ON e.id = j.journal_entry_id LEFT JOIN kernel.document_line l ON l.id = j.source_line_id
-        WHERE e.source_document_id = @id
-        """, _ct, ("id", document)) ?? string.Empty;
+        WHERE e.source_document_id = @id AND (e.reversal_of_entry_id IS NOT NULL) = @reversing
+        """, _ct, ("id", document), ("reversing", reversing)) ?? string.Empty;
 
-    /// <summary>The inventory entries of the document by line: movement type, status, quantity, cost, unit cost.</summary>
-    public async Task<string> EntriesAsync(Guid document) => (string?)await _host.ScalarAsync(
+    /// <summary>The inventory entries of the document's posting, or of its reversal, by line: movement type, status, quantity, cost, unit cost.</summary>
+    public async Task<string> EntriesAsync(Guid document, bool reversing = false) => (string?)await _host.ScalarAsync(
         """
         SELECT string_agg(concat_ws(' ', l.line_number, i.movement_type, i.stock_status, trim_scale(i.quantity_base), trim_scale(i.cost_amount), trim_scale(i.unit_cost)), ', ' ORDER BY l.line_number)
-        FROM kernel.inventory_entry i JOIN kernel.document_line l ON l.id = i.source_line_id WHERE l.document_id = @id
-        """, _ct, ("id", document)) ?? string.Empty;
+        FROM kernel.inventory_entry i JOIN kernel.document_line l ON l.id = i.source_line_id WHERE l.document_id = @id AND (i.reversal_of_entry_id IS NOT NULL) = @reversing
+        """, _ct, ("id", document), ("reversing", reversing)) ?? string.Empty;
 
     /// <summary>The document's status and version, and per line its status, open quantity and version.</summary>
     public async Task<string> StateAsync(Guid document) => (string)(await _host.ScalarAsync(

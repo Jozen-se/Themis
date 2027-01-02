@@ -47,6 +47,7 @@ public static class FixtureContracts
         new CommandRoute<CreateGoodsReceipt, FixtureDocument>("/v1/fixture/goods-receipts"),
         new CommandRoute<UpdateGoodsReceipt, FixtureDocument>("/v1/fixture/goods-receipts/{id}/update"),
         new CommandRoute<PostGoodsReceipt, FixtureDocument>("/v1/fixture/goods-receipts/{id}/post"),
+        new CommandRoute<ReverseGoodsReceipt, FixtureDocument>("/v1/fixture/goods-receipts/{id}/reverse"),
     ];
 }
 

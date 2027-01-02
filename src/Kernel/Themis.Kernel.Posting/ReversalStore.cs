@@ -7,7 +7,7 @@ using Themis.Kernel.Primitives;
 namespace Themis.Kernel.Posting;
 
 /// <summary>An inventory entry that names a line of the document to reverse, as stored.</summary>
-internal sealed record StoredInventoryEntry(Guid Id, Guid SourceLineId, BalanceKey Key, decimal QuantityBase, decimal CostAmount, BusinessDate DocumentDate, Guid? JournalEntryId, Guid? ReversalOfEntryId);
+internal sealed record StoredInventoryEntry(Guid Id, Guid SourceLineId, BalanceKey Key, decimal QuantityBase, decimal CostAmount, BusinessDate DocumentDate, Guid? JournalEntryId, Guid? ReversalOfEntryId, Guid? PartyRoleId = null);
 
 /// <summary>A journal line of an entry an original inventory entry names, as stored, with that entry's document and reversal link.</summary>
 internal sealed record StoredJournalLine(Guid JournalEntryId, Guid SourceDocumentId, Guid? ReversalOfEntryId, Guid? SourceLineId, Guid AccountId, string? AccountRole, Guid? PostingRuleId, decimal Amount, string Currency);
@@ -96,7 +96,7 @@ internal static class ReversalStore
     {
         IReadOnlyList<StoredInventoryEntry> entries = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
-            SELECT id, source_line_id, item_id, warehouse_id, stock_status, quantity_base, cost_amount, document_date, journal_entry_id, reversal_of_entry_id, lot_id
+            SELECT id, source_line_id, item_id, warehouse_id, stock_status, quantity_base, cost_amount, document_date, journal_entry_id, reversal_of_entry_id, lot_id, party_role_id
             FROM kernel.inventory_entry
             WHERE source_line_id = ANY(@lines) AND company_id = @company
             """,
@@ -109,7 +109,8 @@ internal static class ReversalStore
                 reader.GetDecimal(6),
                 new BusinessDate(reader.GetFieldValue<DateOnly>(7)),
                 reader.IsDBNull(8) ? null : reader.GetGuid(8),
-                reader.IsDBNull(9) ? null : reader.GetGuid(9)),
+                reader.IsDBNull(9) ? null : reader.GetGuid(9),
+                reader.IsDBNull(11) ? null : reader.GetGuid(11)),
             cancellationToken);
         IReadOnlyList<StoredJournalLine> journalLines = await unitOfWork.QueryAsync(DatabaseRole.Kernel,
             """
@@ -127,7 +128,8 @@ internal static class ReversalStore
     /// <summary>
     /// P9-12: each line has exactly one entry, its own (same item, warehouse, lot and stock status, the opposite of the quantity the
     /// reversal moves) and not itself a reversal; a costed entry has exactly two journal lines, one debit and one credit of its
-    /// cost with role and rule, in one original journal entry of this document and in the company's currency.
+    /// cost with role and rule, in one original journal entry of this document and in the company's currency. All entries name the same
+    /// party role or none (C-20), which the reversal copies.
     /// </summary>
     public static IReadOnlyDictionary<Guid, OriginalPosting> Match(Guid documentId, string currency, IReadOnlyList<StockLine> lines, IReadOnlyList<StoredInventoryEntry> entries, IReadOnlyList<StoredJournalLine> journalLines)
     {
@@ -139,6 +141,11 @@ internal static class ReversalStore
         if (journalLines.Any(line => line.SourceDocumentId != documentId || line.ReversalOfEntryId is not null) || journalLines.Select(line => line.JournalEntryId).Distinct().Count() > 1)
         {
             throw Broken(documentId, "its entries do not share one original journal entry of the document");
+        }
+
+        if (entries.Select(entry => entry.PartyRoleId).Distinct().Count() > 1)
+        {
+            throw Broken(documentId, "its entries do not share one party role");
         }
 
         ILookup<Guid, StoredInventoryEntry> entriesByLine = entries.ToLookup(entry => entry.SourceLineId);

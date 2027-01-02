@@ -32,6 +32,11 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
     public const string InTwoCompanies = "postings and reversals of an item another company stocks too";
     public const string ReversedAtCost = "reversals of a document that had a cost";
 
+    /// <summary>What the receipts' reversals did (D-91), which the run of receipts asks for.</summary>
+    public const string WithoutDifference = "receipt lines reversed without a difference";
+    public const string WithDifference = "receipt lines reversed with a credit difference";
+    public const string WithDebitDifference = "receipt lines reversed with a debit difference";
+
     private const int UnitCostDecimals = 10;
 
     private readonly Dictionary<(Guid Company, Guid Item), Stock> _stock = [];
@@ -51,8 +56,8 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
 
     private readonly record struct BalanceKey(Guid Company, Guid Item, Guid Warehouse, Guid? Lot, string Status);
 
-    /// <summary>One movement the model expects, in the order it is recorded; <paramref name="Costed"/> is false for the two of a status change.</summary>
-    private readonly record struct Movement(Line Line, string Status, decimal Quantity, decimal Cost, bool Costed);
+    /// <summary>One movement the model expects, in the order it is recorded; <paramref name="Costed"/> is false for the two of a status change, and <paramref name="Received"/> is what a reversed receipt line had cost (D-91).</summary>
+    private readonly record struct Movement(Line Line, string Status, decimal Quantity, decimal Cost, bool Costed, decimal? Received = null);
 
     /// <summary>Compares what a successful POST or REVERSE of <paramref name="document"/> wrote with what the model expects; the first difference, or null.</summary>
     public async Task<string?> AfterAsync(Guid document, PropertyCompany company, bool reversal, CancellationToken cancellationToken)
@@ -114,6 +119,16 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
             }
 
             // E-01, E-02, E-14 and the reversals: the INVENTORY line carries the entry's cost, the other line the opposite; no cost, no lines (I-02, I-08).
+            if (movement.Received is { } received)
+            {
+                if (ReversedReceiptDifference(movement, received, journal[line.Id]) is { } mirror)
+                {
+                    return mirror;
+                }
+
+                continue;
+            }
+
             decimal[] expected = movement.Cost == 0 ? [] : [movement.Cost, -movement.Cost];
             decimal[] actual = [.. journal[line.Id].OrderBy(row => row.Role == "INVENTORY" ? 0 : 1).Select(row => row.Amount)];
             if (!actual.SequenceEqual(expected) || (actual.Length > 0 && journal[line.Id].Count(row => row.Role == "INVENTORY") != 1))
@@ -146,6 +161,45 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
     }
 
     /// <summary>
+    /// The journal lines of a reversed receipt line (D-91; purchasing specification, section 7): the accrual takes the whole cost of the receipt, INVENTORY what the stock gave, and the
+    /// difference line the rest; an amount of 0 has no line.
+    /// </summary>
+    private string? ReversedReceiptDifference(Movement movement, decimal received, IEnumerable<(string? Role, decimal Amount)> journal)
+    {
+        decimal rest = -(received + movement.Cost);
+        (string, decimal)[] expected = [.. new[] { ("GOODS_RECEIVED_NOT_INVOICED", received), ("INVENTORY", movement.Cost), ("RECEIPT_REVERSAL_DIFFERENCE", rest) }.Where(line => line.Item2 != 0)];
+        (string, decimal)[] actual = [.. journal.Select(row => (row.Role ?? string.Empty, row.Amount)).OrderBy(row => row.Item1, StringComparer.Ordinal)];
+        Count(rest == 0 ? WithoutDifference : rest < 0 ? WithDifference : WithDebitDifference);
+        return actual.SequenceEqual(expected)
+            ? null
+            : Text($"line {movement.Line.Number}: the journal lines of the reversed receipt are {string.Join(", ", actual)} and the model expects {string.Join(", ", expected)}.");
+    }
+
+    /// <summary>
+    /// Whether the reversal of the receipt is refused although the stock is there: a line that cost 0 would take the last stock with a value (R-PP-03, D-91). The state the model carries does not change.
+    /// </summary>
+    public bool LacksAccounts(Guid company, IReadOnlyList<(Guid Line, Guid Item, decimal Quantity)> lines)
+    {
+        Dictionary<Guid, Stock> states = [];
+        foreach ((Guid line, Guid item, decimal quantity) in lines)
+        {
+            Stock before = states.TryGetValue(item, out Stock carried) ? carried : _stock.GetValueOrDefault((company, item));
+            decimal taken = Mirror(before, quantity, _postedCost[line]);
+            if (_postedCost[line] == 0 && taken != 0)
+            {
+                return true;
+            }
+
+            states[item] = After(before, -quantity, -taken);
+        }
+
+        return false;
+    }
+
+    /// <summary>What a reversed receipt line takes out of the stock: all of it with the last piece, else what the receipt brought, if there is that much.</summary>
+    private static decimal Mirror(Stock before, decimal quantity, decimal received) => before.Quantity == quantity || received > before.Value ? before.Value : received;
+
+    /// <summary>
     /// The movements in recording order (R-INV-09), each costed on the state the one before left. A posting takes its lines by number. A
     /// reversal first brings back what the document took out, then takes out what it brought in, each by number, so that stock is there to
     /// take (D-74); a status change is undone from its last line to its first (D-75).
@@ -164,15 +218,16 @@ internal sealed class CostModel(string connectionString, ConcurrentDictionary<st
         {
             Stock before = _stock.GetValueOrDefault((company.Id, line.Item));
             decimal quantity = reversal ? -line.Quantity : line.Quantity;
-            // D-56, D-74: what comes back, comes back at the cost it left with. D-91 (E-14): a goods receipt line costs its net amount, already in the company's minor units.
-            decimal cost = reversal && quantity > 0 ? -_postedCost[line.Id] : line.NetAmount ?? Cost(before, quantity, line.EnteredUnitCost, company);
+            // D-56, D-74: what comes back, comes back at the cost it left with. D-91 (E-14): a goods receipt line costs its net amount, already in the company's minor units, and its reversal follows the mirror rule.
+            decimal? received = reversal && line.NetAmount is not null ? _postedCost[line.Id] : null;
+            decimal cost = received is { } amount ? -Mirror(before, line.Quantity, amount) : reversal && quantity > 0 ? -_postedCost[line.Id] : line.NetAmount ?? Cost(before, quantity, line.EnteredUnitCost, company);
             if (!reversal)
             {
                 _postedCost[line.Id] = cost;
             }
 
             _stock[(company.Id, line.Item)] = After(before, quantity, cost);
-            yield return new Movement(line, line.Status, quantity, cost, Costed: true);
+            yield return new Movement(line, line.Status, quantity, cost, Costed: true, received);
         }
     }
 

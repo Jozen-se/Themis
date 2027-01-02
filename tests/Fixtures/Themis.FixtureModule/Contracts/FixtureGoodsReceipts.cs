@@ -32,3 +32,7 @@ public sealed record UpdateGoodsReceipt(Guid Id, long ExpectedVersion, string Ex
 /// <summary>Posts a goods receipt (S6-5): stock and accrual by the kernel, and what is still open on the purchase.</summary>
 [Command(FixtureDocumentTypes.GoodsReceipt + ".POST")]
 public sealed record PostGoodsReceipt(Guid Id, long ExpectedVersion, BusinessDate PostingDate) : ICommand<FixtureDocument>, IVersionedCommand;
+
+/// <summary>Reverses a Posted goods receipt as a whole (S6-7, D-91); the reason is the caller's to give, since the fixture has no validator for it.</summary>
+[Command(FixtureDocumentTypes.GoodsReceipt + "." + DocumentTypes.ReverseVerb)]
+public sealed record ReverseGoodsReceipt(Guid Id, long ExpectedVersion, BusinessDate PostingDate, string Reason) : ICommand<FixtureDocument>, IVersionedCommand;

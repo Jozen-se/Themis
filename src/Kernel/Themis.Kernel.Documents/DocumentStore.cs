@@ -239,6 +239,17 @@ internal static class DocumentStore
             new Dictionary<string, object?> { ["id"] = document.Id, ["status"] = document.Status.ToString(), ["number"] = document.DocumentNumber, ["postingDate"] = document.PostingDate, ["rate"] = document.ExchangeRate, ["postedAt"] = document.PostedAt, ["postedBy"] = document.PostedBy, ["now"] = now, ["by"] = by.Value, ["version"] = document.Version, ["expected"] = expectedVersion },
             cancellationToken);
 
+    /// <summary>The reversal of a module's document (D-91) in one versioned update (R-API-02) of a row this transaction holds: status, reason and the three reversal fields; number, posting date and lines stay.</summary>
+    public static Task<int> ReverseDocumentAsync(IUnitOfWork unitOfWork, DocumentRow document, long expectedVersion, DateTimeOffset now, UserId by, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(DatabaseRole.Kernel,
+            """
+            UPDATE kernel.document
+            SET status = @status, reason = @reason, reversed_at = @reversedAt, reversed_by = @reversedBy, reversal_posting_date = @reversalDate, updated_at = @now, updated_by = @by, version = @version
+            WHERE id = @id AND version = @expected
+            """,
+            new Dictionary<string, object?> { ["id"] = document.Id, ["status"] = document.Status.ToString(), ["reason"] = document.Reason, ["reversedAt"] = document.ReversedAt, ["reversedBy"] = document.ReversedBy, ["reversalDate"] = document.ReversalPostingDate, ["now"] = now, ["by"] = by.Value, ["version"] = document.Version, ["expected"] = expectedVersion },
+            cancellationToken);
+
     /// <summary>The statuses of those of the documents that exist with the type.</summary>
     public static async Task<IReadOnlyDictionary<Guid, DocumentStatusCode>> StatusesAsync(IUnitOfWork unitOfWork, string documentType, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         (await unitOfWork.QueryAsync(DatabaseRole.Kernel, "SELECT id, status FROM kernel.document WHERE document_type = @type AND id = ANY(@ids)",
